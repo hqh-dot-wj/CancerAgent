@@ -1,0 +1,433 @@
+{
+  "说明": "存量违规计数，只能减不能加。修好后运行 --update-baseline 缩小。",
+  "entries": {
+    "backend/app/core/config.py": {
+      "C901@Settings._validate_production_safety": 1,
+      "PLR2004@Settings._validate_admin_token_length": 1,
+      "PLR2004@Settings._validate_secret_length": 1,
+      "PLR2004@Settings.master_key_ring": 1,
+      "PLR2004@_is_weak_or_placeholder_secret": 1
+    },
+    "backend/app/core/crypto.py": {
+      "PLR2004@EnvelopeCipher.decrypt": 3,
+      "PLR2004@EnvelopeCipher.extract_version": 1,
+      "PLR2004@redact_text": 1,
+      "PLR2004@redact_value": 1,
+      "magic-number@EnvelopeCipher.decrypt": 6,
+      "magic-number@EnvelopeCipher.encrypt": 3,
+      "magic-number@_derive_kek": 1
+    },
+    "backend/app/core/errors.py": {
+      "func-lines@register_error_handlers": 1,
+      "magic-number@register_error_handlers._handle_unexpected_error": 2,
+      "magic-number@register_error_handlers._handle_validation_error": 2
+    },
+    "backend/app/core/etag.py": {
+      "magic-number@assert_if_match": 2,
+      "magic-number@compute_etag": 1
+    },
+    "backend/app/core/http_client.py": {
+      "C901@ResilientHttpClient.request": 1,
+      "C901@ResilientHttpClient.stream_bytes": 1,
+      "C901@ResilientHttpClient.stream_sse": 1,
+      "PLR0912@ResilientHttpClient.request": 1,
+      "PLR0912@ResilientHttpClient.stream_sse": 1,
+      "PLR0913@ResilientHttpClient.__init__": 1,
+      "PLR0915@ResilientHttpClient.request": 1,
+      "PLR0915@ResilientHttpClient.stream_sse": 1,
+      "PLR2004@ResilientHttpClient.get_json": 1,
+      "PLR2004@ResilientHttpClient.post_json": 1,
+      "PLR2004@ResilientHttpClient.request": 1,
+      "PLR2004@ResilientHttpClient.stream_bytes": 2,
+      "PLR2004@ResilientHttpClient.stream_sse": 2,
+      "await-in-loop@HttpClientPool.aclose": 1,
+      "file-lines@<file>": 1,
+      "func-lines@ResilientHttpClient.request": 1,
+      "func-lines@ResilientHttpClient.stream_bytes": 1,
+      "func-lines@ResilientHttpClient.stream_sse": 1,
+      "magic-number@CircuitOpenError.__init__": 1,
+      "magic-number@ResilientHttpClient._send_with_safe_redirects": 1,
+      "magic-number@ResilientHttpClient.get_json": 1,
+      "magic-number@ResilientHttpClient.post_json": 1,
+      "magic-number@ResilientHttpClient.request": 2,
+      "magic-number@ResilientHttpClient.stream_bytes": 2,
+      "magic-number@ResilientHttpClient.stream_sse": 2
+    },
+    "backend/app/core/http_safety.py": {
+      "C901@validate_and_resolve_outbound_url": 1,
+      "PLR0912@validate_and_resolve_outbound_url": 1,
+      "PLR0913@SafeHttpClient.__init__": 1,
+      "PLR0913@send_with_safe_redirects": 1,
+      "PLR0917@PinnedIPNetworkBackend.connect_tcp": 1,
+      "PLR2004@send_with_safe_redirects": 1,
+      "file-lines@<file>": 1,
+      "func-lines@send_with_safe_redirects": 1,
+      "func-lines@validate_and_resolve_outbound_url": 1,
+      "magic-number@PinnedAsyncHTTPTransport.__init__": 2,
+      "magic-number@ResponseTooLargeError.__init__": 1,
+      "magic-number@SSRFBlockedError.__init__": 1,
+      "magic-number@_default_resolve_host": 1,
+      "magic-number@_origin_key": 2,
+      "magic-number@build_pinned_async_client": 4,
+      "magic-number@send_with_safe_redirects": 7,
+      "magic-number@validate_and_resolve_outbound_url": 2,
+      "magic-number@validate_proxy_url": 3
+    },
+    "backend/app/core/idempotency.py": {
+      "PLR2004@IdempotencyStore.execute": 1,
+      "func-lines@IdempotencyStore.execute": 1,
+      "magic-number@IdempotencyStore.execute": 4
+    },
+    "backend/app/core/locking.py": {
+      "await-in-loop@DistributedLockManager.acquire": 1,
+      "magic-number@LockAcquireError.__init__": 1
+    },
+    "backend/app/core/logging.py": {
+      "PLR2004@JsonFormatter.__init__": 1,
+      "PLR2004@ReadableFormatter.__init__": 1
+    },
+    "backend/app/core/middleware.py": {
+      "func-lines@RequestContextMiddleware.__call__": 1,
+      "magic-number@RequestContextMiddleware.__call__": 1
+    },
+    "backend/app/core/pagination.py": {
+      "magic-number@decode_cursor": 2
+    },
+    "backend/app/core/redis.py": {
+      "loop-depth@RunEventStream.read": 1,
+      "magic-number@RedisManager.__init__": 1,
+      "magic-number@TokenBucketLimiter.consume": 5
+    },
+    "backend/app/core/storage.py": {
+      "magic-number@S3StorageClient.__init__": 2,
+      "magic-number@sanitize_filename": 1
+    },
+    "backend/app/core/tasks.py": {
+      "PLR0917@BaseTask.after_return": 1,
+      "PLR0917@BaseTask.on_failure": 1,
+      "PLR0917@BaseTask.on_retry": 1
+    },
+    "backend/app/core/telemetry.py": {
+      "PLR0913@build_genai_span_attributes": 1,
+      "magic-number@TelemetryManager.__init__": 8
+    },
+    "backend/app/core/transport/codecs.py": {
+      "C901@CodecRegistry.resolve_accept": 1,
+      "magic-number@CodecRegistry.resolve_accept": 1,
+      "magic-number@CodecRegistry.resolve_content_type": 1,
+      "magic-number@JsonCodec.decode": 2,
+      "magic-number@ProtobufCodec.decode": 2,
+      "magic-number@ProtobufCodec.encode": 1
+    },
+    "backend/app/core/utils/concurrency.py": {
+      "magic-number@Timer.elapsed_ms": 1
+    },
+    "backend/app/core/utils/ids.py": {
+      "magic-number@uuid7": 11
+    },
+    "backend/app/iam/service.py": {
+      "magic-number@_extract_client_ip": 2,
+      "magic-number@require_admin": 3
+    },
+    "backend/app/main.py": {
+      "C901@create_app": 1,
+      "PLR0912@create_app.lifespan": 1,
+      "PLR0915@create_app": 1,
+      "PLR0915@create_app.lifespan": 1,
+      "func-lines@create_app": 1,
+      "func-lines@create_app.lifespan": 1,
+      "magic-number@create_app.lifespan": 1
+    },
+    "backend/app/model_hub/adapters/anthropic.py": {
+      "C901@AnthropicMessagesDriver.stream": 1,
+      "C901@_build_anthropic_body": 1,
+      "PLR0912@AnthropicMessagesDriver.stream": 1,
+      "PLR0912@_build_anthropic_body": 1,
+      "PLR0915@AnthropicMessagesDriver.stream": 1,
+      "PLR0915@_build_anthropic_body": 1,
+      "PLR1702@AnthropicMessagesDriver.stream": 8,
+      "PLR1702@_build_anthropic_body": 1,
+      "PLR2004@AnthropicMessagesDriver.complete": 1,
+      "func-lines@AnthropicMessagesDriver.stream": 1,
+      "func-lines@_build_anthropic_body": 1,
+      "magic-number@AnthropicMessagesDriver.stream": 1,
+      "magic-number@_build_anthropic_body": 3
+    },
+    "backend/app/model_hub/adapters/audio.py": {
+      "PLR2004@OpenAIAudioDriver.transcribe": 1,
+      "func-lines@OpenAIAudioDriver.transcribe": 1,
+      "magic-number@OpenAIAudioDriver.transcribe": 1
+    },
+    "backend/app/model_hub/adapters/auth.py": {
+      "PLR0913@OAuth2TokenCache.get_bearer_token": 1,
+      "PLR0913@compute_aws_sigv4_headers": 1,
+      "PLR0913@resolve_dynamic_auth_headers": 1,
+      "PLR0915@OAuth2TokenCache.get_bearer_token": 1,
+      "PLR2004@OAuth2TokenCache.get_bearer_token": 1,
+      "PLR2004@_parse_sigv4_secret": 2,
+      "func-lines@OAuth2TokenCache.get_bearer_token": 1,
+      "func-lines@compute_aws_sigv4_headers": 1,
+      "magic-number@OAuth2TokenCache._write_distributed_token": 1,
+      "magic-number@OAuth2TokenCache.get_bearer_token": 8,
+      "magic-number@_parse_sigv4_secret": 1
+    },
+    "backend/app/model_hub/adapters/base.py": {
+      "PLR0911@classify_upstream_http_error": 1,
+      "PLR2004@classify_upstream_http_error": 2,
+      "PLR2004@map_client_exception": 1,
+      "file-lines@<file>": 1,
+      "magic-number@UpstreamConnection.create_http_client": 2,
+      "magic-number@classify_upstream_http_error": 11
+    },
+    "backend/app/model_hub/adapters/gemini.py": {
+      "C901@GeminiNativeDriver.stream": 1,
+      "C901@_build_gemini_body": 1,
+      "PLR0912@GeminiNativeDriver.stream": 1,
+      "PLR0912@_build_gemini_body": 1,
+      "PLR0915@GeminiNativeDriver.stream": 1,
+      "PLR0915@_build_gemini_body": 1,
+      "PLR1702@GeminiNativeDriver.stream": 4,
+      "PLR1702@_build_gemini_body": 2,
+      "PLR2004@GeminiNativeDriver.complete": 1,
+      "PLR2004@GeminiNativeDriver.embed": 1,
+      "func-lines@GeminiNativeDriver.stream": 1,
+      "func-lines@_build_gemini_body": 1,
+      "magic-number@GeminiNativeDriver.stream": 1
+    },
+    "backend/app/model_hub/adapters/media_job.py": {
+      "PLR2004@DashScopeAsyncMediaDriver.poll": 1,
+      "PLR2004@DashScopeAsyncMediaDriver.submit": 1,
+      "PLR2004@OpenAIImagesJobDriver.submit": 1,
+      "magic-number@DashScopeAsyncMediaDriver.submit": 1,
+      "magic-number@OpenAIImagesJobDriver.poll": 1
+    },
+    "backend/app/model_hub/adapters/moderation.py": {
+      "PLR2004@OpenAIModerationDriver.moderate": 1
+    },
+    "backend/app/model_hub/adapters/ocr_doc.py": {
+      "PLR2004@MinerUOcrDriver.parse_document": 1,
+      "func-lines@MinerUOcrDriver.parse_document": 1
+    },
+    "backend/app/model_hub/adapters/openai_compat.py": {
+      "C901@OpenAICompatDriver.stream": 1,
+      "C901@_build_chat_body": 1,
+      "C901@_convert_messages": 1,
+      "PLR0912@OpenAICompatDriver.stream": 1,
+      "PLR0912@_build_chat_body": 1,
+      "PLR0912@_convert_messages": 1,
+      "PLR0915@OpenAICompatDriver.stream": 1,
+      "PLR1702@OpenAICompatDriver.stream": 4,
+      "PLR2004@OpenAICompatDriver.complete": 1,
+      "PLR2004@OpenAICompatDriver.embed": 1,
+      "func-lines@OpenAICompatDriver.stream": 1,
+      "func-lines@_build_chat_body": 1,
+      "func-lines@_convert_messages": 1,
+      "magic-number@OpenAICompatDriver.stream": 3
+    },
+    "backend/app/model_hub/adapters/openai_responses.py": {
+      "C901@OpenAIResponsesDriver.stream": 1,
+      "C901@_build_responses_body": 1,
+      "PLR0912@OpenAIResponsesDriver.stream": 1,
+      "PLR0912@_build_responses_body": 1,
+      "PLR0915@OpenAIResponsesDriver.stream": 1,
+      "PLR0915@_build_responses_body": 1,
+      "PLR1702@OpenAIResponsesDriver.stream": 6,
+      "PLR2004@OpenAIResponsesDriver.complete": 1,
+      "func-lines@OpenAIResponsesDriver.stream": 1,
+      "func-lines@_build_responses_body": 1,
+      "magic-number@OpenAIResponsesDriver.stream": 3
+    },
+    "backend/app/model_hub/adapters/registry.py": {
+      "magic-number@DriverRegistry.get_chat_driver": 1,
+      "magic-number@DriverRegistry.get_doc_parse_driver": 1,
+      "magic-number@DriverRegistry.get_embed_driver": 1,
+      "magic-number@DriverRegistry.get_media_job_driver": 1,
+      "magic-number@DriverRegistry.get_moderation_driver": 1,
+      "magic-number@DriverRegistry.get_rerank_driver": 1,
+      "magic-number@DriverRegistry.get_stt_driver": 1,
+      "magic-number@DriverRegistry.get_tts_driver": 1
+    },
+    "backend/app/model_hub/adapters/rerank.py": {
+      "PLR2004@CohereCompatRerankDriver.rerank": 1,
+      "func-lines@CohereCompatRerankDriver.rerank": 1
+    },
+    "backend/app/model_hub/admin_service.py": {
+      "PLR0911@ModelHubAdminService.test_model_connectivity": 1,
+      "PLR2004@mask_secret_prefix": 2,
+      "await-in-loop@ModelHubAdminService.create_route": 2,
+      "file-lines@<file>": 1,
+      "func-lines@ModelHubAdminService.create_provider": 1,
+      "func-lines@ModelHubAdminService.create_route": 1,
+      "func-lines@ModelHubAdminService.test_model_connectivity": 1,
+      "magic-number@ModelHubAdminService.add_credential": 1,
+      "magic-number@ModelHubAdminService.add_endpoint": 1,
+      "magic-number@ModelHubAdminService.create_embedding_space": 2,
+      "magic-number@ModelHubAdminService.create_model": 1,
+      "magic-number@ModelHubAdminService.create_provider": 3,
+      "magic-number@ModelHubAdminService.create_route": 3,
+      "magic-number@ModelHubAdminService.test_model_connectivity": 8,
+      "magic-number@_validate_oauth2_credential_payload": 3,
+      "magic-number@mask_secret_prefix": 2
+    },
+    "backend/app/model_hub/catalog/pricing.py": {
+      "magic-number@calculate_cost_cny": 3
+    },
+    "backend/app/model_hub/catalog/sanitizer.py": {
+      "func-lines@sanitize_chat_request_for_target": 1
+    },
+    "backend/app/model_hub/catalog/tokenizer.py": {
+      "PLR2004@estimate_text_tokens": 7,
+      "magic-number@estimate_messages_tokens": 2,
+      "magic-number@estimate_text_tokens": 3
+    },
+    "backend/app/model_hub/domain/exceptions.py": {
+      "PLR0913@ModelGatewayError.__init__": 1,
+      "magic-number@ContentFilteredError.__init__": 1,
+      "magic-number@ContextLengthExceededError.__init__": 1,
+      "magic-number@EmbeddingDimensionMismatchError.__init__": 1,
+      "magic-number@ModelCredentialError.__init__": 2,
+      "magic-number@ModelRateLimitedError.__init__": 2,
+      "magic-number@ModelUpstreamUnavailableError.__init__": 1,
+      "magic-number@SovereigntyViolationError.__init__": 1
+    },
+    "backend/app/model_hub/domain/snapshots.py": {
+      "magic-number@ModelPricingSpec.from_dict": 1
+    },
+    "backend/app/model_hub/execution.py": {
+      "C901@ResilientExecutionEngine.execute_guarded_stream": 1,
+      "C901@ResilientExecutionEngine.execute_unary": 1,
+      "PLR0912@ResilientExecutionEngine.execute_guarded_stream": 1,
+      "PLR0912@ResilientExecutionEngine.execute_unary": 1,
+      "PLR0913@ResilientExecutionEngine.__init__": 1,
+      "PLR0913@ResilientExecutionEngine.execute_unary": 1,
+      "PLR0913@ResilientExecutionEngine.record_usage_and_span": 1,
+      "PLR0915@ResilientExecutionEngine.execute_guarded_stream": 1,
+      "PLR0915@ResilientExecutionEngine.execute_unary": 1,
+      "PLR1702@ResilientExecutionEngine.execute_guarded_stream": 5,
+      "PLR1702@ResilientExecutionEngine.execute_unary": 6,
+      "file-lines@<file>": 1,
+      "func-lines@ResilientExecutionEngine.execute_guarded_stream": 1,
+      "func-lines@ResilientExecutionEngine.execute_unary": 1,
+      "func-lines@ResilientExecutionEngine.record_usage_and_span": 1,
+      "loop-depth@ResilientExecutionEngine.execute_guarded_stream": 1,
+      "loop-depth@ResilientExecutionEngine.execute_unary": 1,
+      "magic-number@ResilientExecutionEngine.check_rate_limit": 3,
+      "magic-number@ResilientExecutionEngine.execute_unary": 1
+    },
+    "backend/app/model_hub/gateway.py": {
+      "C901@ModelGateway.embed": 1,
+      "C901@ModelGateway.issue_realtime_ticket": 1,
+      "C901@ModelGateway.issue_realtime_ticket._issue_with_conn": 1,
+      "PLR0912@ModelGateway.embed": 1,
+      "PLR0912@ModelGateway.issue_realtime_ticket._issue_with_conn": 1,
+      "PLR0913@ModelGateway.__init__": 1,
+      "PLR0913@ModelGateway._run_category_unary": 1,
+      "PLR0915@ModelGateway.embed": 1,
+      "PLR0915@ModelGateway.issue_realtime_ticket": 1,
+      "PLR2004@ModelGateway.issue_realtime_ticket._issue_with_conn": 1,
+      "await-in-loop@ModelGateway.embed": 2,
+      "file-lines@<file>": 1,
+      "func-lines@ModelGateway.chat": 1,
+      "func-lines@ModelGateway.chat_stream": 1,
+      "func-lines@ModelGateway.embed": 1,
+      "func-lines@ModelGateway.issue_realtime_ticket": 1,
+      "func-lines@ModelGateway.issue_realtime_ticket._issue_with_conn": 1,
+      "func-lines@ModelGateway.poll_media_job": 1,
+      "func-lines@ModelGateway.synthesize_stream": 1,
+      "magic-number@ModelGateway.chat_stream": 1,
+      "magic-number@ModelGateway.embed": 6,
+      "magic-number@ModelGateway.issue_realtime_ticket": 1,
+      "magic-number@ModelGateway.issue_realtime_ticket._issue_with_conn": 9,
+      "magic-number@ModelGateway.moderate": 1,
+      "magic-number@ModelGateway.poll_media_job": 2,
+      "magic-number@ModelGateway.probe_embedding_model": 2,
+      "magic-number@ModelGateway.synthesize": 1,
+      "magic-number@ModelGateway.synthesize_stream": 1
+    },
+    "backend/app/model_hub/media/inliner.py": {
+      "magic-number@inline_internal_images": 2
+    },
+    "backend/app/model_hub/media/persister.py": {
+      "PLR0913@persist_from_base64_or_temp_url": 1,
+      "PLR2004@persist_from_base64_or_temp_url": 1,
+      "func-lines@persist_from_base64_or_temp_url": 1,
+      "magic-number@persist_from_base64_or_temp_url": 3,
+      "magic-number@persist_generated_media_bytes": 2
+    },
+    "backend/app/model_hub/repo.py": {
+      "file-lines@<file>": 1,
+      "magic-number@CatalogSnapshotCache.__init__": 1,
+      "magic-number@SqlAlchemyModelHubRepository.mark_credential_cooldown._write": 1
+    },
+    "backend/app/model_hub/router.py": {
+      "magic-number@get_model_hub_service": 1,
+      "query-writes@get_model_hub_service": 1
+    },
+    "backend/app/model_hub/routing/key_pool.py": {
+      "await-in-loop@CredentialPoolManager.select_ordered_credentials_async": 1,
+      "magic-number@CredentialPoolManager.mark_failure": 2,
+      "magic-number@CredentialPoolManager.mark_failure_async": 2,
+      "magic-number@CredentialPoolManager.select_ordered_credentials_async": 1
+    },
+    "backend/app/model_hub/routing/policy.py": {
+      "C901@ModelRoutingPlanner.build_category_plan": 1,
+      "C901@ModelRoutingPlanner.build_chat_plan": 1,
+      "PLR0912@ModelRoutingPlanner.build_category_plan": 1,
+      "PLR0912@ModelRoutingPlanner.build_chat_plan": 1,
+      "PLR0915@ModelRoutingPlanner.build_chat_plan": 1,
+      "func-lines@ModelRoutingPlanner.build_category_plan": 1,
+      "func-lines@ModelRoutingPlanner.build_chat_plan": 1,
+      "magic-number@ModelRoutingPlanner.build_category_plan": 2,
+      "magic-number@ModelRoutingPlanner.build_chat_plan": 3
+    },
+    "backend/app/model_hub/routing/self_hosted.py": {
+      "magic-number@SelfHostedClusterManager.__init__": 2,
+      "magic-number@SelfHostedClusterManager._acquire_distributed_slot": 3,
+      "magic-number@SelfHostedClusterManager.select_ordered_endpoints": 2,
+      "magic-number@_affinity_score": 4
+    },
+    "backend/app/model_hub/service.py": {
+      "PLR0913@build_db_model_hub_service": 1,
+      "magic-number@create_model_hub_runtime_state": 1
+    },
+    "backend/cli.py": {
+      "magic-number@_cmd_gen_key": 1
+    },
+    "backend/worker/celery_app.py": {
+      "func-lines@create_celery_app": 1,
+      "magic-number@create_celery_app": 4
+    },
+    "executor/app/errors.py": {
+      "magic-number@register_error_handlers._handle_unexpected": 2,
+      "magic-number@register_error_handlers._handle_validation": 2
+    },
+    "executor/app/middleware.py": {
+      "magic-number@RequestContextMiddleware.__call__": 2
+    },
+    "executor/app/transport.py": {
+      "magic-number@decode_proto_request": 3
+    },
+    "scripts/hooks/check_commit_msg.py": {
+      "PLR0911@main": 1,
+      "PLR2004@main": 1
+    },
+    "scripts/hooks/check_hygiene.py": {
+      "C901@check_file": 1,
+      "PLR0912@check_file": 1,
+      "magic-number@check_file": 1
+    },
+    "store/backend/app/config.py": {
+      "PLR2004@StoreSettings._validate_secret": 1
+    },
+    "store/backend/app/errors.py": {
+      "magic-number@register_error_handlers._handle_unexpected": 2,
+      "magic-number@register_error_handlers._handle_validation": 2
+    },
+    "store/backend/app/main.py": {
+      "func-lines@create_app": 1
+    },
+    "store/backend/app/middleware.py": {
+      "magic-number@RequestContextMiddleware.__call__": 2
+    }
+  }
+}

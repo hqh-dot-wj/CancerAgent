@@ -1,0 +1,32 @@
+{
+ "width": 1440,
+ "height": 900,
+ "dpr": 1,
+ "port": 9333,
+ "url": "https://v0.app/",
+ "steps": [
+  {
+   "wait": 7000,
+   "clickSel": "button[aria-label^=\"Select model\"]"
+  },
+  {
+   "wait": 900,
+   "eval": "(() => {\n  const menu = document.querySelector('[role=menu],[role=listbox],[data-radix-popper-content-wrapper]');\n  if (!menu) return 'no menu';\n  const root = menu.closest('[data-radix-popper-content-wrapper]') || menu;\n  const keys = ['fontSize','fontWeight','lineHeight','color','backgroundColor','borderTop','borderBottom','borderRadius','padding','gap','boxShadow','opacity','height','margin'];\n  const out = [];\n  const walk = (n, d) => {\n    if (n.nodeType !== 1 || d > 9) return;\n    const r = n.getBoundingClientRect(); if (!r.width && !r.height) return;\n    const cs = getComputedStyle(n);\n    const st = {}; for (const k of keys) { const v = cs[k]; if (v && v !== 'none' && v !== 'normal' && v !== '0px' && v !== 'rgba(0, 0, 0, 0)' && v !== 'auto') st[k] = v.slice(0, 140); }\n    const txt = [...n.childNodes].filter(c => c.nodeType === 3).map(c => c.textContent.trim()).join(' ');\n    out.push({ d, tag: n.tagName.toLowerCase(), role: n.getAttribute('role'), dis: n.getAttribute('aria-disabled') || n.getAttribute('data-disabled'), ph: n.getAttribute('placeholder'), text: txt.slice(0, 50), rect: [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)], st });\n    if (n.tagName.toLowerCase() !== 'svg') for (const c of n.children) walk(c, d + 1);\n  };\n  walk(root, 0);\n  return out;\n})()\n",
+   "save": "v0-menu.json"
+  },
+  {
+   "key": "Escape"
+  },
+  {
+   "hoverSel": "button[aria-label=\"Voice input\"]"
+  },
+  {
+   "wait": 1200,
+   "eval": "(() => { const t = document.querySelector(\"[role=tooltip]\"); if (!t) return null; const p = t.parentElement; const cs = getComputedStyle(p); const r = p.getBoundingClientRect(); return { text: t.textContent, rect: [r.x, r.y, r.width, r.height], bg: cs.backgroundColor, color: cs.color, fontSize: cs.fontSize, radius: cs.borderRadius, padding: cs.padding, shadow: cs.boxShadow, border: cs.borderTop }; })()",
+   "save": "v0-tooltip.json"
+  },
+  {
+   "eval": "(() => { const b = document.querySelector(\"button[aria-label=\\\"Voice input\\\"]\"); const cs = getComputedStyle(b); return { hoverBg: cs.backgroundColor, color: cs.color }; })()"
+  }
+ ]
+}

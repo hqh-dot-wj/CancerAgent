@@ -1,0 +1,29 @@
+@use './reset';
+@use './controls';
+
+:root {
+  --portal-bg: #fff;
+  --portal-surface: #fff;
+  --portal-text: #0f172a;
+  --portal-muted: #64748b;
+  --portal-border: #e2e8f0;
+  --portal-border-strong: #cbd5e1;
+  --portal-hover: #f1f5f9;
+  --portal-primary: #2563eb;
+  --portal-primary-hover: #1d4ed8;
+  --portal-focus-ring: rgb(37 99 235 / 20%);
+  --portal-danger: #dc2626;
+}
+
+body {
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+  color: var(--portal-text);
+  background-color: var(--portal-bg);
+}

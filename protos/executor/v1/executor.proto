@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package agentplatform.executor.v1;
+
+// 平台后端（platform）与独立沙箱执行服务（executor）之间的内部 RPC 契约。
+// 支持基于 HTTP Content Negotiation（application/protobuf | application/json）双协议传输，
+// 后续如需升级为 ConnectRPC 或跨语言 Go/Rust 执行器可直接复用本 .proto 契约。
+
+enum ToolKind {
+  TOOL_KIND_UNSPECIFIED = 0;
+  TOOL_KIND_FUNCTION = 1;
+  TOOL_KIND_SKILL = 2;
+}
+
+enum RiskLevel {
+  RISK_LEVEL_UNSPECIFIED = 0;
+  RISK_LEVEL_L0 = 1;
+  RISK_LEVEL_L1 = 2;
+  RISK_LEVEL_L2 = 3;
+  RISK_LEVEL_L3 = 4;
+}
+
+message ExecutionLimits {
+  uint32 timeout_seconds = 1;
+  uint32 memory_mb = 2;
+  uint32 max_pids = 3;
+}
+
+message ExecuteToolRequest {
+  string request_id = 1;
+  string run_id = 2;
+  ToolKind tool_kind = 3;
+  string package_id = 4;
+  string package_version = 5;
+  string entry = 6;
+  // JSON 编码的入参对象（与工具输入 JSON Schema 对应）
+  bytes arguments_json = 7;
+  ExecutionLimits limits = 8;
+  RiskLevel risk_level = 9;
+  repeated string allowed_domains = 10;
+  // 仅在进程启动时以环境变量注入容器，严禁写盘与打日志
+  map<string, string> env_secrets = 11;
+}
+
+message ExecuteToolResponse {
+  bool ok = 1;
+  bytes output_json = 2;
+  string stderr_summary = 3;
+  int32 exit_code = 4;
+  uint64 duration_ms = 5;
+  string error_code = 6;
+  string error_message = 7;
+}
+
+message HealthCheckResponse {
+  string status = 1;
+  string service = 2;
+  string version = 3;
+  string runtime = 4;
+}

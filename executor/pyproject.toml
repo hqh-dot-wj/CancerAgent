@@ -1,0 +1,51 @@
+[project]
+name = "agent-platform-executor"
+version = "0.1.0"
+description = "工具执行服务（独立主机部署：FastAPI + gVisor / microVM 沙箱）"
+requires-python = ">=3.13"
+dependencies = [
+  "fastapi>=0.115.0",
+  "uvicorn[standard]>=0.34.0",
+  "pydantic>=2.10.0",
+  "pydantic-settings>=2.8.0",
+  "httpx>=0.28.0",
+  "orjson>=3.10.0",
+  "protobuf>=7.35.0,<8.0.0",
+]
+
+[dependency-groups]
+dev = [
+  "httpx2>=2.18.0",
+  "pytest>=8.3.0",
+  "pytest-asyncio>=0.25.0",
+  "pytest-cov>=6.0.0",
+  "ruff>=0.11.0",
+  "mypy>=1.15.0",
+  "types-protobuf>=5.29.0",
+]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+exclude = ["**/*_pb2.py", "**/*_pb2.pyi"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = ["app.generated.*"]
+ignore_errors = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra"

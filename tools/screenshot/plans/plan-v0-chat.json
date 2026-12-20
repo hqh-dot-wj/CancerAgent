@@ -1,0 +1,1 @@
+{"width":1440,"height":900,"dpr":1,"port":9340,"url":"https://v0.app/8049hjns8178-3588s-projects/chat/l4rNNUs5rHh","steps":[{"wait":9000,"eval":"({ href: location.href, title: document.title, text: document.body.innerText.slice(0, 1500) })","save":"v0-chat-text.json","shot":"v0-chat-0"}]}

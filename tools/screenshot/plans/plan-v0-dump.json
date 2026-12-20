@@ -1,0 +1,14 @@
+{
+ "width": 1440,
+ "height": 900,
+ "dpr": 1,
+ "port": 9333,
+ "url": "https://v0.app/",
+ "steps": [
+  {
+   "wait": 7000,
+   "eval": "(() => {\n  const ed = document.querySelector('[contenteditable=true]');\n  const form = ed.closest('form');\n  const wrap = form.parentElement;\n  const keys = ['display','fontFamily','fontSize','fontWeight','lineHeight','color','backgroundColor','borderTop','borderRadius','padding','gap','boxShadow','opacity','cursor','transition'];\n  const out = [];\n  const walk = (n, depth) => {\n    if (n.nodeType !== 1) return;\n    const r = n.getBoundingClientRect();\n    const cs = getComputedStyle(n);\n    if (r.width === 0 && r.height === 0 && n.tagName !== 'INPUT') return;\n    const isSvg = n.tagName.toLowerCase() === 'svg';\n    const o = { d: depth, tag: n.tagName.toLowerCase(), cls: (typeof n.className === 'string' ? n.className : '').slice(0, 220), rect: [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] };\n    for (const a of ['aria-label','type','title','disabled','data-state','role','name','accept','placeholder','data-placeholder']) if (n.hasAttribute(a)) o[a] = n.getAttribute(a);\n    const txt = [...n.childNodes].filter(c => c.nodeType === 3).map(c => c.textContent.trim()).join(' ');\n    if (txt) o.text = txt.slice(0, 80);\n    const st = {}; for (const k of keys) { const v = cs[k]; if (v && v !== 'none' && v !== 'normal' && v !== '0px' && v !== 'rgba(0, 0, 0, 0)' && v !== 'auto') st[k] = v.slice(0, 160); }\n    o.st = st;\n    out.push(o);\n    if (!isSvg) for (const c of n.children) walk(c, depth + 1);\n  };\n  walk(wrap, 0);\n  return { bodyBg: getComputedStyle(document.body).backgroundColor, h1: (() => { const h = document.querySelector('h1'); if (!h) return null; const cs = getComputedStyle(h); return { text: h.textContent, fontSize: cs.fontSize, fontWeight: cs.fontWeight, family: cs.fontFamily, color: cs.color, letterSpacing: cs.letterSpacing, rect: h.getBoundingClientRect().toJSON() }; })(), nodes: out };\n})()\n",
+   "save": "v0-dump.json"
+  }
+ ]
+}

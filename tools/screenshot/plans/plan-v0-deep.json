@@ -1,0 +1,91 @@
+{
+ "width": 1440,
+ "height": 900,
+ "dpr": 2,
+ "port": 9333,
+ "url": "https://v0.app/",
+ "steps": [
+  {
+   "wait": 7000,
+   "eval": "(() => { const ed = document.querySelector(\"[role=textbox]\"); const f = ed.closest(\"form\"); const pick = (cs, ks) => Object.fromEntries(ks.map(k => [k, cs[k]])); const ks = [\"content\",\"position\",\"inset\",\"borderRadius\",\"boxShadow\",\"backgroundColor\",\"border\",\"opacity\",\"filter\",\"transition\"]; const p = ed.querySelector(\"p\"); const sub = f.querySelector(\"button[type=submit]\"); return { formClass: f.className, active: document.activeElement === ed, form: pick(getComputedStyle(f), [\"borderColor\",\"boxShadow\",\"filter\",\"outline\",\"transition\"]), before: pick(getComputedStyle(f, \"::before\"), ks), after: pick(getComputedStyle(f, \"::after\"), ks), placeholder: p && pick(getComputedStyle(p, \"::before\"), [\"content\",\"color\",\"float\",\"height\",\"pointerEvents\"]), edClass: ed.className, submitClass: sub.className, overlayClass: sub.children[1] && sub.children[1].className, overlayTransition: sub.children[1] && getComputedStyle(sub.children[1]).transition.slice(0,200) }; })()",
+   "save": "v0-deep-blur.json",
+   "shot": "v0-8-blur-2x",
+   "clip": {
+    "x": 360,
+    "y": 250,
+    "width": 720,
+    "height": 190
+   }
+  },
+  {
+   "eval": "(document.querySelector(\"[role=textbox]\").focus(), true)"
+  },
+  {
+   "wait": 400,
+   "eval": "(() => { const ed = document.querySelector(\"[role=textbox]\"); const f = ed.closest(\"form\"); const pick = (cs, ks) => Object.fromEntries(ks.map(k => [k, cs[k]])); const ks = [\"content\",\"position\",\"inset\",\"borderRadius\",\"boxShadow\",\"backgroundColor\",\"border\",\"opacity\",\"filter\",\"transition\"]; const p = ed.querySelector(\"p\"); const sub = f.querySelector(\"button[type=submit]\"); return { formClass: f.className, active: document.activeElement === ed, form: pick(getComputedStyle(f), [\"borderColor\",\"boxShadow\",\"filter\",\"outline\",\"transition\"]), before: pick(getComputedStyle(f, \"::before\"), ks), after: pick(getComputedStyle(f, \"::after\"), ks), placeholder: p && pick(getComputedStyle(p, \"::before\"), [\"content\",\"color\",\"float\",\"height\",\"pointerEvents\"]), edClass: ed.className, submitClass: sub.className, overlayClass: sub.children[1] && sub.children[1].className, overlayTransition: sub.children[1] && getComputedStyle(sub.children[1]).transition.slice(0,200) }; })()",
+   "save": "v0-deep-focus.json",
+   "shot": "v0-9-focus-2x",
+   "clip": {
+    "x": 360,
+    "y": 250,
+    "width": 720,
+    "height": 190
+   }
+  },
+  {
+   "type": "做一个记账小程序"
+  },
+  {
+   "wait": 400,
+   "shot": "v0-10-typed-2x",
+   "clip": {
+    "x": 360,
+    "y": 250,
+    "width": 720,
+    "height": 190
+   }
+  },
+  {
+   "clickSel": "button[aria-label=\"Refresh suggestions\"]"
+  },
+  {
+   "shot": "v0-r0",
+   "clip": {
+    "x": 360,
+    "y": 380,
+    "width": 720,
+    "height": 60
+   }
+  },
+  {
+   "wait": 60,
+   "shot": "v0-r1",
+   "clip": {
+    "x": 360,
+    "y": 380,
+    "width": 720,
+    "height": 60
+   }
+  },
+  {
+   "wait": 60,
+   "shot": "v0-r2",
+   "clip": {
+    "x": 360,
+    "y": 380,
+    "width": 720,
+    "height": 60
+   }
+  },
+  {
+   "wait": 150,
+   "shot": "v0-r3",
+   "clip": {
+    "x": 360,
+    "y": 380,
+    "width": 720,
+    "height": 60
+   }
+  }
+ ]
+}

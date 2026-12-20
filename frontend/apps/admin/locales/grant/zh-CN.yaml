@@ -1,0 +1,39 @@
+# 资源授权面板 ResourceGrantPanel 与 LevelSelect 的文案。
+# 顶层只放 grant 和 errors（错误码文案）；en.yaml 键要一一对应。
+# SUBJECT_NOT_FOUND、INVALID_TRANSFER_TARGET 在 locales/iam，RESOURCE_NOT_FOUND 在全局，这里不重复定义。
+grant:
+  levels:
+    '1': 查看
+    '2': 使用
+    '3': 编辑
+    '4': 管理
+    '5': 所有者
+  level: 级别
+  owner: 所有者
+  transfer: 转移
+  transferTitle: 转移所有者
+  transferTarget: 新所有者
+  transferConsequence: 转移后，{owner} 保留「{level}」权限；新所有者原有的授权会被删除。
+  add: 添加
+  changeLevel: 修改级别
+  change: 修改
+  remove: 移除
+  columns:
+    subject: 授权对象
+    level: 级别
+    grantedBy: 授权人
+    grantedAt: 授权时间
+    actions: 操作
+  empty: 暂无授权
+  denied: 无权查看授权
+  # 确认框里的风险提示，可能几句连在一起显示
+  risks:
+    everyoneGets: 组织内所有人都将获得「{level}」权限。
+    everyoneLoses: 组织内所有人将失去通过全员获得的「{level}」权限。
+    subjectLoses: 将移除 {name} 的「{level}」权限。
+    selfMayLose: 这会影响你自己，你可能失去对这个资源的访问。
+    groupMayLose: 如果你在这个部门或它的下级部门中，你可能失去对这个资源的访问。
+errors:
+  LEVEL_NOT_GRANTABLE: 不能授予这个级别
+  GRANT_TO_OWNER: 不能授权给所有者本人
+  GRANT_NOT_FOUND: 授权不存在

@@ -1,0 +1,56 @@
+{
+ "width": 1440,
+ "height": 900,
+ "dpr": 1,
+ "port": 9335,
+ "url": "file:///C:/VueProject/antigravity-particles/antigravity-particles.html",
+ "steps": [
+  {
+   "wait": 3000,
+   "eval": "(async () => { const c = document.createElement(\"canvas\"); c.width = 120; c.height = 120; const g = c.getContext(\"2d\"); const gr = g.createLinearGradient(0,0,120,120); gr.addColorStop(0,\"#2c64ed\"); gr.addColorStop(1,\"#f84242\"); g.fillStyle = gr; g.fillRect(0,0,120,120); const blob = await new Promise(r => c.toBlob(r, \"image/png\")); const dt = new DataTransfer(); dt.items.add(new File([blob], \"截图.png\", { type: \"image/png\" })); dt.items.add(new File([\"x\"], \"需求说明文档-第二版.pdf\", { type: \"application/pdf\" })); window.__dt = dt; const f = document.querySelector(\"[data-composer]\"); f.dispatchEvent(new DragEvent(\"dragenter\", { dataTransfer: dt, bubbles: true, cancelable: true })); f.dispatchEvent(new DragEvent(\"dragover\", { dataTransfer: dt, bubbles: true, cancelable: true })); return f.className; })()"
+  },
+  {
+   "wait": 300,
+   "shot": "c-9-drag",
+   "clip": {
+    "x": 360,
+    "y": 300,
+    "width": 720,
+    "height": 300
+   }
+  },
+  {
+   "eval": "(() => { const f = document.querySelector(\"[data-composer]\"); f.dispatchEvent(new DragEvent(\"drop\", { dataTransfer: window.__dt, bubbles: true, cancelable: true })); return { cls: f.className, files: f.querySelectorAll(\".file\").length, send: f.querySelector(\"[data-send]\").disabled }; })()"
+  },
+  {
+   "wait": 300,
+   "shot": "c-10-files",
+   "clip": {
+    "x": 360,
+    "y": 300,
+    "width": 720,
+    "height": 300
+   }
+  },
+  {
+   "hoverSel": ".file"
+  },
+  {
+   "wait": 250,
+   "shot": "c-11-file-hover",
+   "clip": {
+    "x": 360,
+    "y": 380,
+    "width": 360,
+    "height": 120
+   }
+  },
+  {
+   "clickSel": ".file [data-remove]"
+  },
+  {
+   "wait": 200,
+   "eval": "document.querySelectorAll(\".file\").length"
+  }
+ ]
+}

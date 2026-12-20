@@ -1,0 +1,86 @@
+{
+ "width": 1440,
+ "height": 900,
+ "dpr": 1,
+ "port": 9333,
+ "url": "https://v0.app/",
+ "steps": [
+  {
+   "wait": 7000,
+   "eval": "(() => { const ed = document.querySelector(\"[role=textbox]\"); const f = ed.closest(\"form\"); const sub = f.querySelector(\"button[type=submit]\"); const fcs = getComputedStyle(f); const chips = [...f.parentElement.querySelectorAll(\"button\")].filter(b => !f.contains(b)).map(b => b.textContent.trim() || b.getAttribute(\"aria-label\")); const menu = [...document.querySelectorAll(\"[role=menu] *,[role=listbox] *,[role=dialog] *,[role=tooltip]\")].filter(e => e.children.length === 0 && e.textContent.trim()).map(e => e.textContent.trim()).slice(0, 40); return { href: location.href, text: ed.innerText, edH: ed.getBoundingClientRect().height, formBorder: fcs.borderTopColor, formShadow: fcs.boxShadow.slice(0, 300), submitDisabled: sub.disabled, overlayOpacity: getComputedStyle(sub.children[1] || sub).opacity, chips, menu, dialogs: [...document.querySelectorAll(\"[role=dialog]\")].map(d => d.innerText.slice(0, 400)) }; })()",
+   "save": "v0-s0.json"
+  },
+  {
+   "hoverSel": "button[aria-label=\"Refresh suggestions\"]"
+  },
+  {
+   "mouse": [
+    478,
+    406
+   ],
+   "steps": 3
+  },
+  {
+   "wait": 400,
+   "eval": "(() => { const b = [...document.querySelectorAll(\"button\")].find(b => b.textContent.trim() === \"Contact Form\"); const cs = getComputedStyle(b); return { bg: cs.backgroundColor, color: cs.color, border: cs.borderTopColor, transition: cs.transition }; })()",
+   "save": "v0-hover.json"
+  },
+  {
+   "clickSel": "[role=textbox]"
+  },
+  {
+   "wait": 500,
+   "eval": "(() => { const ed = document.querySelector(\"[role=textbox]\"); const f = ed.closest(\"form\"); const sub = f.querySelector(\"button[type=submit]\"); const fcs = getComputedStyle(f); const chips = [...f.parentElement.querySelectorAll(\"button\")].filter(b => !f.contains(b)).map(b => b.textContent.trim() || b.getAttribute(\"aria-label\")); const menu = [...document.querySelectorAll(\"[role=menu] *,[role=listbox] *,[role=dialog] *,[role=tooltip]\")].filter(e => e.children.length === 0 && e.textContent.trim()).map(e => e.textContent.trim()).slice(0, 40); return { href: location.href, text: ed.innerText, edH: ed.getBoundingClientRect().height, formBorder: fcs.borderTopColor, formShadow: fcs.boxShadow.slice(0, 300), submitDisabled: sub.disabled, overlayOpacity: getComputedStyle(sub.children[1] || sub).opacity, chips, menu, dialogs: [...document.querySelectorAll(\"[role=dialog]\")].map(d => d.innerText.slice(0, 400)) }; })()",
+   "save": "v0-s1-focus.json",
+   "shot": "v0-2-focus"
+  },
+  {
+   "clickText": "Contact Form"
+  },
+  {
+   "wait": 2500,
+   "eval": "(() => { const ed = document.querySelector(\"[role=textbox]\"); const f = ed.closest(\"form\"); const sub = f.querySelector(\"button[type=submit]\"); const fcs = getComputedStyle(f); const chips = [...f.parentElement.querySelectorAll(\"button\")].filter(b => !f.contains(b)).map(b => b.textContent.trim() || b.getAttribute(\"aria-label\")); const menu = [...document.querySelectorAll(\"[role=menu] *,[role=listbox] *,[role=dialog] *,[role=tooltip]\")].filter(e => e.children.length === 0 && e.textContent.trim()).map(e => e.textContent.trim()).slice(0, 40); return { href: location.href, text: ed.innerText, edH: ed.getBoundingClientRect().height, formBorder: fcs.borderTopColor, formShadow: fcs.boxShadow.slice(0, 300), submitDisabled: sub.disabled, overlayOpacity: getComputedStyle(sub.children[1] || sub).opacity, chips, menu, dialogs: [...document.querySelectorAll(\"[role=dialog]\")].map(d => d.innerText.slice(0, 400)) }; })()",
+   "save": "v0-s2-chip.json",
+   "shot": "v0-3-chip"
+  },
+  {
+   "clickSel": "button[aria-label=\"Refresh suggestions\"]"
+  },
+  {
+   "wait": 1500,
+   "eval": "(() => { const ed = document.querySelector(\"[role=textbox]\"); const f = ed.closest(\"form\"); const sub = f.querySelector(\"button[type=submit]\"); const fcs = getComputedStyle(f); const chips = [...f.parentElement.querySelectorAll(\"button\")].filter(b => !f.contains(b)).map(b => b.textContent.trim() || b.getAttribute(\"aria-label\")); const menu = [...document.querySelectorAll(\"[role=menu] *,[role=listbox] *,[role=dialog] *,[role=tooltip]\")].filter(e => e.children.length === 0 && e.textContent.trim()).map(e => e.textContent.trim()).slice(0, 40); return { href: location.href, text: ed.innerText, edH: ed.getBoundingClientRect().height, formBorder: fcs.borderTopColor, formShadow: fcs.boxShadow.slice(0, 300), submitDisabled: sub.disabled, overlayOpacity: getComputedStyle(sub.children[1] || sub).opacity, chips, menu, dialogs: [...document.querySelectorAll(\"[role=dialog]\")].map(d => d.innerText.slice(0, 400)) }; })()",
+   "save": "v0-s3-refresh.json",
+   "shot": "v0-4-refresh"
+  },
+  {
+   "clickSel": "button[aria-label^=\"Select model\"]"
+  },
+  {
+   "wait": 800,
+   "eval": "(() => { const ed = document.querySelector(\"[role=textbox]\"); const f = ed.closest(\"form\"); const sub = f.querySelector(\"button[type=submit]\"); const fcs = getComputedStyle(f); const chips = [...f.parentElement.querySelectorAll(\"button\")].filter(b => !f.contains(b)).map(b => b.textContent.trim() || b.getAttribute(\"aria-label\")); const menu = [...document.querySelectorAll(\"[role=menu] *,[role=listbox] *,[role=dialog] *,[role=tooltip]\")].filter(e => e.children.length === 0 && e.textContent.trim()).map(e => e.textContent.trim()).slice(0, 40); return { href: location.href, text: ed.innerText, edH: ed.getBoundingClientRect().height, formBorder: fcs.borderTopColor, formShadow: fcs.boxShadow.slice(0, 300), submitDisabled: sub.disabled, overlayOpacity: getComputedStyle(sub.children[1] || sub).opacity, chips, menu, dialogs: [...document.querySelectorAll(\"[role=dialog]\")].map(d => d.innerText.slice(0, 400)) }; })()",
+   "save": "v0-s4-model.json",
+   "shot": "v0-5-model"
+  },
+  {
+   "key": "Escape"
+  },
+  {
+   "hoverSel": "button[aria-label=\"Voice input\"]"
+  },
+  {
+   "wait": 1200,
+   "eval": "(() => { const ed = document.querySelector(\"[role=textbox]\"); const f = ed.closest(\"form\"); const sub = f.querySelector(\"button[type=submit]\"); const fcs = getComputedStyle(f); const chips = [...f.parentElement.querySelectorAll(\"button\")].filter(b => !f.contains(b)).map(b => b.textContent.trim() || b.getAttribute(\"aria-label\")); const menu = [...document.querySelectorAll(\"[role=menu] *,[role=listbox] *,[role=dialog] *,[role=tooltip]\")].filter(e => e.children.length === 0 && e.textContent.trim()).map(e => e.textContent.trim()).slice(0, 40); return { href: location.href, text: ed.innerText, edH: ed.getBoundingClientRect().height, formBorder: fcs.borderTopColor, formShadow: fcs.boxShadow.slice(0, 300), submitDisabled: sub.disabled, overlayOpacity: getComputedStyle(sub.children[1] || sub).opacity, chips, menu, dialogs: [...document.querySelectorAll(\"[role=dialog]\")].map(d => d.innerText.slice(0, 400)) }; })()",
+   "save": "v0-s5-voice.json",
+   "shot": "v0-6-voice"
+  },
+  {
+   "clickSel": "button[type=submit]"
+  },
+  {
+   "wait": 3500,
+   "eval": "(() => { const ed = document.querySelector(\"[role=textbox]\"); const f = ed.closest(\"form\"); const sub = f.querySelector(\"button[type=submit]\"); const fcs = getComputedStyle(f); const chips = [...f.parentElement.querySelectorAll(\"button\")].filter(b => !f.contains(b)).map(b => b.textContent.trim() || b.getAttribute(\"aria-label\")); const menu = [...document.querySelectorAll(\"[role=menu] *,[role=listbox] *,[role=dialog] *,[role=tooltip]\")].filter(e => e.children.length === 0 && e.textContent.trim()).map(e => e.textContent.trim()).slice(0, 40); return { href: location.href, text: ed.innerText, edH: ed.getBoundingClientRect().height, formBorder: fcs.borderTopColor, formShadow: fcs.boxShadow.slice(0, 300), submitDisabled: sub.disabled, overlayOpacity: getComputedStyle(sub.children[1] || sub).opacity, chips, menu, dialogs: [...document.querySelectorAll(\"[role=dialog]\")].map(d => d.innerText.slice(0, 400)) }; })()",
+   "save": "v0-s6-submit.json",
+   "shot": "v0-7-submit"
+  }
+ ]
+}

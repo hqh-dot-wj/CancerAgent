@@ -1,0 +1,221 @@
+[project]
+name = "agent-platform-backend"
+version = "0.1.0"
+description = "企业智能体平台后端服务（模块化单体：API + 运行时 + Celery Worker）"
+requires-python = ">=3.13"
+dependencies = [
+  "fastapi>=0.115.0",
+  "uvicorn[standard]>=0.34.0",
+  "pydantic>=2.10.0",
+  "pydantic-settings>=2.8.0",
+  "sqlalchemy[asyncio]>=2.0.38",
+  "alembic>=1.15.0",
+  "psycopg[binary]>=3.2.0",
+  "pgvector>=0.3.6",
+  "redis>=5.2.0",
+  "celery[redis]>=5.4.0",
+  "httpx>=0.28.0",
+  "orjson>=3.10.0",
+  "protobuf>=7.35.0,<8.0.0",
+  "cryptography>=44.0.0",
+  "boto3>=1.36.0",
+  "jieba>=0.42.1",
+  "mcp>=1.6.0",
+  "prometheus-client>=0.21.0",
+  "opentelemetry-api>=1.30.0",
+  "opentelemetry-sdk>=1.30.0",
+  "opentelemetry-exporter-otlp-proto-http>=1.30.0",
+  "argon2-cffi>=25.1.0",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3.0",
+  "pytest-asyncio>=0.25.0",
+  "pytest-cov>=6.0.0",
+  "ruff>=0.11.0",
+  "mypy>=1.15.0",
+  "import-linter>=2.3",
+  "grpcio-tools>=1.80.0",
+  "types-protobuf>=5.29.0",
+  "testcontainers>=4.9.0",
+]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+exclude = ["migrations/versions", "**/*_pb2.py", "**/*_pb2.pyi"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+disallow_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = ["jieba.*", "celery.*", "kombu.*", "pgvector.*", "boto3.*", "botocore.*", "grpc_tools.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["app.core.transport.generated.*"]
+ignore_errors = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
+markers = [
+  "unit: 纯单元测试（不依赖外部数据库与网络）",
+  "integration: 集成测试（PostgreSQL+pgvector / Redis / testcontainers）",
+  "contract: 模型供应商适配器契约回放测试",
+  "security: 跨库越权、SSRF、密钥脱敏与安全基线测试",
+  "eval: RAG 检索质量回归测试",
+]
+
+# 模块边界依赖检查（对齐 docs/architecture.md 第 7.1 & 12.3 节依赖方向与模块规则）
+[tool.importlinter]
+root_package = "app"
+
+[[tool.importlinter.contracts]]
+name = "基础层 core 不依赖任何业务模块"
+type = "forbidden"
+source_modules = ["app.core"]
+forbidden_modules = [
+  "app.iam",
+  "app.model_hub",
+  "app.knowledge",
+  "app.toolhub",
+  "app.agent",
+  "app.runtime",
+  "app.conversation",
+  "app.openapi",
+]
+
+[[tool.importlinter.contracts]]
+name = "iam 只依赖 core"
+type = "forbidden"
+source_modules = ["app.iam"]
+forbidden_modules = [
+  "app.model_hub",
+  "app.knowledge",
+  "app.toolhub",
+  "app.agent",
+  "app.runtime",
+  "app.conversation",
+  "app.openapi",
+]
+
+[[tool.importlinter.contracts]]
+name = "model_hub 与 toolhub 不反向依赖上层业务模块"
+type = "forbidden"
+source_modules = ["app.model_hub", "app.toolhub"]
+forbidden_modules = [
+  "app.knowledge",
+  "app.agent",
+  "app.runtime",
+  "app.conversation",
+  "app.openapi",
+]
+
+[[tool.importlinter.contracts]]
+name = "model_hub 与 toolhub 彼此独立"
+type = "independence"
+modules = ["app.model_hub", "app.toolhub"]
+
+[[tool.importlinter.contracts]]
+name = "knowledge 不依赖 agent、toolhub、runtime、conversation、openapi"
+type = "forbidden"
+source_modules = ["app.knowledge"]
+forbidden_modules = [
+  "app.toolhub",
+  "app.agent",
+  "app.runtime",
+  "app.conversation",
+  "app.openapi",
+]
+
+[[tool.importlinter.contracts]]
+name = "agent 不依赖 runtime、conversation、openapi，且不直接访问下层模块的 repo 或 tables"
+type = "forbidden"
+source_modules = ["app.agent"]
+forbidden_modules = [
+  "app.runtime",
+  "app.conversation",
+  "app.openapi",
+  "app.knowledge.repo",
+  "app.knowledge.tables",
+  "app.toolhub.repo",
+  "app.toolhub.tables",
+  "app.model_hub.repo",
+  "app.model_hub.tables",
+]
+
+[[tool.importlinter.contracts]]
+name = "runtime 不依赖 conversation 与 openapi，且知识库只经由 retrieval 调用"
+type = "forbidden"
+source_modules = ["app.runtime"]
+forbidden_modules = [
+  "app.conversation",
+  "app.openapi",
+  "app.knowledge.ingest",
+  "app.knowledge.repo",
+  "app.knowledge.tables",
+]
+
+[[tool.importlinter.contracts]]
+name = "conversation 与 openapi 只调用 runtime（及 iam/core），不绕过运行时直连资源模块"
+type = "forbidden"
+source_modules = ["app.conversation", "app.openapi"]
+forbidden_modules = [
+  "app.agent",
+  "app.knowledge",
+  "app.model_hub",
+  "app.toolhub",
+]
+
+[[tool.importlinter.contracts]]
+name = "其他业务模块严禁绕过 model_hub.service 直接访问内部表、仓储、驱动、路由状态机或编排器"
+type = "forbidden"
+source_modules = [
+  "app.iam",
+  "app.knowledge",
+  "app.toolhub",
+  "app.agent",
+  "app.runtime",
+  "app.conversation",
+  "app.openapi",
+]
+forbidden_modules = [
+  "app.model_hub.tables",
+  "app.model_hub.repo",
+  "app.model_hub.adapters",
+  "app.model_hub.routing",
+  "app.model_hub.media",
+  "app.model_hub.execution",
+  "app.model_hub.gateway",
+  "app.model_hub.admin_service",
+  "app.model_hub.router",
+]
+
+[[tool.importlinter.contracts]]
+name = "model_hub 内部六边形分层单向依赖契约（Ports & Adapters）"
+type = "layers"
+containers = ["app.model_hub"]
+layers = [
+  "router | tasks",
+  "service",
+  "admin_service",
+  "gateway | repo",
+  "execution",
+  "routing | adapters | media | tables",
+  "catalog | schemas",
+  "domain",
+]

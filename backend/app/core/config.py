@@ -1,0 +1,272 @@
+"""环境变量配置加载与启动必填项校验。
+
+对齐 docs/architecture.md 第 8.6、12.1、14.2 节与附录 A：
+- 所有配置来自环境变量；
+- 缺少加密主密钥、会话密钥、数据库或 Redis 地址等必填项时，拒绝启动，绝不随机生成兜底密钥；
+- 支持多版本主密钥（ENCRYPTION_PREVIOUS_KEYS_JSON），便于后台平滑轮换密文。
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_PLACEHOLDER_MARKERS: tuple[str, ...] = (
+    "dev-only",
+    "replace-with",
+    "changeme",
+    "change-me",
+    "placeholder",
+    "example-key",
+    "your-secret",
+)
+
+
+def _is_weak_or_placeholder_secret(raw: str) -> bool:
+    cleaned = raw.strip()
+    lowered = cleaned.lower()
+    if any(marker in lowered for marker in _PLACEHOLDER_MARKERS):
+        return True
+    # 拒绝全同字符或极低信息熵密钥（如 "aaaa...aaaa"）
+    return len(set(cleaned)) < 8
+
+
+class Settings(BaseSettings):
+    """平台服务运行时配置。"""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    # 基础运行配置
+    app_env: Literal["dev", "staging", "prod"] = "dev"
+    app_name: str = "agent-platform"
+    app_version: str = "0.1.0"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    log_json: bool = False
+    cors_allow_origins: str = "http://localhost:5173,http://localhost:5174"
+
+    # PostgreSQL + pgvector
+    database_url: str = Field(min_length=1, description="PostgreSQL 连接串（含 pgvector）")
+    db_pool_size: int = Field(default=20, ge=1, le=200)
+    db_max_overflow: int = Field(default=20, ge=0, le=200)
+    db_pool_recycle_seconds: int = Field(default=1800, ge=60)
+    db_connect_timeout_seconds: int = Field(default=5, ge=1, le=60)
+    db_statement_timeout_ms: int = Field(default=30000, ge=1000, le=600000)
+    db_echo: bool = False
+
+    # Redis（缓存 / 限流 / SSE 流 / 取消标记 / 分布式状态）
+    redis_url: str = Field(min_length=1, description="Redis 连接串")
+    redis_max_connections: int = Field(default=50, ge=5, le=500)
+    redis_connect_timeout_seconds: float = Field(default=5.0, ge=0.5, le=60.0)
+    redis_socket_timeout_seconds: float = Field(default=5.0, ge=0.5, le=60.0)
+    sse_stream_ttl_seconds: int = Field(default=3600, ge=60)
+    sse_stream_maxlen: int = Field(default=2000, ge=100)
+    idempotency_in_progress_ttl_seconds: int = Field(default=300, ge=30, le=3600)
+
+    # 信封加密主密钥与会话密钥
+    encryption_master_key: SecretStr = Field(
+        description="当前活跃主密钥（至少 32 字符，缺省拒绝启动）"
+    )
+    encryption_master_key_version: int = Field(default=1, ge=1)
+    encryption_previous_keys_json: SecretStr = Field(
+        default=SecretStr("{}"),
+        description="历史主密钥映射 JSON，例如 {'1': '<old-secret>'}，用于平滑轮换解密",
+    )
+    session_secret_key: SecretStr = Field(description="平台会话签名密钥（至少 32 字符）")
+    session_cookie_name: str = Field(default="ap_session", pattern=r"^[A-Za-z0-9_]{1,32}$")
+    session_ttl_seconds: int = Field(default=86400, ge=300, description="会话绝对有效期（秒）")
+    session_idle_seconds: int = Field(default=3600, ge=300, description="会话闲置超时（秒）")
+    session_cookie_secure: bool | None = Field(
+        default=None,
+        description="会话 Cookie 是否只走 HTTPS；留空时 dev 为 false，staging/prod 为 true",
+    )
+    forwarded_allow_ips: str | None = Field(
+        default=None,
+        description=(
+            "uvicorn 只信任这些反向代理转发来的 X-Forwarded-For（逗号分隔的地址或网段，"
+            "uvicorn 读同名环境变量）；staging/prod 必须显式配置且不能是 *"
+        ),
+    )
+    password_min_length: int = Field(default=15, ge=8, le=64)
+    login_max_failures: int = Field(default=10, ge=3, le=100)
+    login_lockout_seconds: int = Field(default=900, ge=60, le=86400)
+
+    # S3 兼容对象存储
+    s3_endpoint_url: str = Field(default="http://localhost:9000")
+    s3_region: str = Field(default="us-east-1")
+    s3_bucket: str = Field(default="agent-platform", min_length=1)
+    s3_access_key: str = Field(default="")
+    s3_secret_key: SecretStr = Field(default=SecretStr(""))
+    s3_presign_expires_seconds: int = Field(default=900, ge=60, le=86400)
+
+    # 出网安全与内部依赖地址
+    egress_proxy_url: str | None = None
+    allow_private_egress_in_dev: bool = False
+    self_hosted_allowed_cidrs: str = Field(
+        default="",
+        description="自建推理节点允许接入的内网 CIDR 白名单（逗号分隔）",
+    )
+    executor_base_url: str = Field(default="http://localhost:8001")
+    store_base_url: str = Field(default="http://localhost:8002")
+
+    # Celery 任务队列
+    celery_broker_url: str | None = None
+    celery_result_backend: str | None = None
+    celery_worker_max_tasks_per_child: int = Field(default=200, ge=10)
+    celery_task_soft_time_limit_seconds: int = Field(default=300, ge=10, le=7200)
+    celery_task_time_limit_seconds: int = Field(default=360, ge=20, le=7500)
+
+    # 可观测性
+    otel_enabled: bool = False
+    otel_service_name: str = "agent-platform-backend"
+    otel_exporter_otlp_endpoint: str | None = None
+    metrics_enabled: bool = True
+
+    @field_validator("encryption_master_key", "session_secret_key")
+    @classmethod
+    def _validate_secret_length(cls, value: SecretStr) -> SecretStr:
+        if len(value.get_secret_value().strip()) < 32:
+            raise ValueError("密钥长度不得少于 32 个字符")
+        return value
+
+    @field_validator(
+        "egress_proxy_url",
+        "otel_exporter_otlp_endpoint",
+        "session_cookie_secure",
+        "forwarded_allow_ips",
+        mode="before",
+    )
+    @classmethod
+    def _empty_str_to_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @model_validator(mode="after")
+    def _validate_production_safety(self) -> Settings:
+        # 解析并校验历史主密钥 JSON 与自建 CIDR 配置语法
+        ring = self.master_key_ring()
+        _ = self.self_hosted_cidr_list()
+        if self.celery_task_time_limit_seconds <= self.celery_task_soft_time_limit_seconds:
+            raise ValueError("CELERY_TASK_TIME_LIMIT_SECONDS 必须大于软超时时间")
+
+        if self.app_env == "prod":
+            if self.allow_private_egress_in_dev:
+                raise ValueError("生产环境禁止开启 allow_private_egress_in_dev")
+            if self.s3_access_key == "minioadmin" or (
+                self.s3_secret_key.get_secret_value() == "minioadmin"
+            ):
+                raise ValueError("生产环境禁止使用默认 MinIO 凭据")
+            if _is_weak_or_placeholder_secret(self.encryption_master_key.get_secret_value()):
+                raise ValueError("生产环境禁止使用示例占位或低熵 ENCRYPTION_MASTER_KEY")
+            if _is_weak_or_placeholder_secret(self.session_secret_key.get_secret_value()):
+                raise ValueError("生产环境禁止使用示例占位或低熵 SESSION_SECRET_KEY")
+            for ver, key_val in ring.items():
+                if _is_weak_or_placeholder_secret(key_val):
+                    raise ValueError(f"生产环境禁止使用示例占位或低熵历史主密钥 (version={ver})")
+        return self
+
+    @model_validator(mode="after")
+    def _validate_session_cookie(self) -> Settings:
+        if self.app_env != "dev" and self.session_cookie_secure is False:
+            raise ValueError("staging/prod 环境的会话 Cookie 必须开启 Secure")
+        if self.session_idle_seconds > self.session_ttl_seconds:
+            raise ValueError("SESSION_IDLE_SECONDS 不能大于 SESSION_TTL_SECONDS")
+        return self
+
+    @model_validator(mode="after")
+    def _validate_public_exposure(self) -> Settings:
+        """staging/prod 对外前的两道检查：信任哪个代理、允许哪些跨域来源，都必须显式且收紧。
+
+        代理没配对时，uvicorn 把所有请求的来源都记成代理自己的地址：审计 IP 失真，
+        按 IP 的登录限流也变成全站共用一个桶。允许 * 则任何人都能伪造 X-Forwarded-For。
+        """
+        if self.app_env == "dev":
+            return self
+        trusted = [ip.strip() for ip in (self.forwarded_allow_ips or "").split(",") if ip.strip()]
+        if not trusted or "*" in trusted:
+            raise ValueError(
+                "staging/prod 必须把 FORWARDED_ALLOW_IPS 设为反向代理的地址或网段，不能为空或 *"
+            )
+        insecure = [o for o in self.cors_origin_list() if not o.startswith("https://")]
+        if insecure:
+            raise ValueError(f"staging/prod 的 CORS_ALLOW_ORIGINS 只能是 https 来源：{insecure}")
+        return self
+
+    def session_cookie_is_secure(self) -> bool:
+        if self.session_cookie_secure is None:
+            return self.app_env != "dev"
+        return self.session_cookie_secure
+
+    def resolved_session_cookie_name(self) -> str:
+        """Secure Cookie 用 __Host- 前缀（浏览器强制 Secure、Path=/、不带 Domain）。
+
+        dev 环境走 http，不能用这个前缀，直接用原名。
+        """
+        if self.session_cookie_is_secure():
+            return f"__Host-{self.session_cookie_name}"
+        return self.session_cookie_name
+
+    def self_hosted_cidr_list(
+        self,
+    ) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+        """解析自建节点允许接入的 CIDR 网段列表，拒绝非法网段或危险网段。"""
+        networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
+        for raw in self.self_hosted_allowed_cidrs.split(","):
+            item = raw.strip()
+            if not item:
+                continue
+            try:
+                net = ipaddress.ip_network(item, strict=False)
+            except ValueError as exc:
+                raise ValueError(f"SELF_HOSTED_ALLOWED_CIDRS 包含非法网段: {item}") from exc
+            if net.is_loopback or net.is_link_local or net.is_multicast or net.is_unspecified:
+                raise ValueError(
+                    f"SELF_HOSTED_ALLOWED_CIDRS 严禁包含环回/链路本地/保留网段: {item}"
+                )
+            networks.append(net)
+        return networks
+
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_allow_origins.split(",") if o.strip()]
+
+    def resolved_celery_broker_url(self) -> str:
+        return self.celery_broker_url or self.redis_url
+
+    def resolved_celery_result_backend(self) -> str:
+        return self.celery_result_backend or self.redis_url
+
+    def master_key_ring(self) -> dict[int, str]:
+        """返回 {版本号: 主密钥} 字典，确保包含当前活跃版本且每个密钥 >= 32 字符。"""
+        raw = self.encryption_previous_keys_json.get_secret_value().strip() or "{}"
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"ENCRYPTION_PREVIOUS_KEYS_JSON 不是合法 JSON: {exc}") from exc
+        if not isinstance(parsed, dict):
+            raise ValueError("ENCRYPTION_PREVIOUS_KEYS_JSON 必须是 JSON 对象")
+
+        ring: dict[int, str] = {}
+        for k, v in parsed.items():
+            ver = int(k)
+            if not isinstance(v, str) or len(v.strip()) < 32:
+                raise ValueError(f"历史主密钥版本 {ver} 长度不得少于 32 个字符")
+            ring[ver] = v
+
+        ring[self.encryption_master_key_version] = self.encryption_master_key.get_secret_value()
+        return ring
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """加载并校验环境变量配置，缺失必填项直接抛出 ValidationError。"""
+    return Settings()  # type: ignore[call-arg]

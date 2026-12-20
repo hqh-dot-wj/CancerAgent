@@ -1,0 +1,79 @@
+# 用户页（views/iam/UsersView.vue 与 views/iam/users/）的文案（F2）。
+# 顶层只放 users 和 errors（用户领域的错误码）；en.yaml 键要一一对应。
+# TRANSFER_REQUIRED 故意不配文案：后端 detail 里有名下资源的数量，直接显示 detail。
+users:
+  create: 新建用户
+  search: 姓名、用户名或邮箱
+  empty: 暂无用户
+  detail: 详情
+  edit: 编辑
+  save: 保存
+  separator: 、
+  roleFilter: 角色
+  groupsEmpty: 暂无部门
+  rolesEmpty: 暂无角色
+  fields:
+    user: 用户
+    username: 用户名
+    displayName: 姓名
+    email: 邮箱
+    groups: 部门
+    roles: 角色
+    status: 状态
+    lastLogin: 最近登录
+    createdAt: 创建时间
+    actions: 操作
+  status:
+    active: 正常
+    disabled: 已停用
+    locked: 已锁定
+    mustChangePassword: 待改密
+  tabs:
+    profile: 资料
+    sessions: 会话
+  actions:
+    editProfile: 编辑资料
+    disable: 停用
+    enable: 启用
+    unlock: 解锁
+    resetPassword: 重置密码
+    delete: 删除
+    grantSuperAdmin: 授予超级管理员
+    revokeSuperAdmin: 撤销超级管理员
+  confirm:
+    disable: 停用后，{name} 会立即下线，且不能再登录。
+    resetPassword: 重置后，{name} 的原密码立即失效，所有会话都会下线。
+    revokeAll: '{name} 的所有会话将立即下线，需要重新登录。'
+    revokeAllSelf: 除当前会话外，你的其他会话将立即下线。
+    grantSuperAdmin: 授予后，{name} 将拥有全部权限，并能管理所有账号。
+    revokeSuperAdmin: 撤销后，{name} 将失去超级管理员的全部权限。
+  delete:
+    title: 删除用户
+    transferTo: 转移给
+    warning: 删除后不可恢复，{name} 名下的资源会转给所选用户。
+  sessions:
+    createdAt: 登录时间
+    lastSeenAt: 最近活动
+    ip: IP
+    device: 设备
+    current: 当前
+    revoke: 下线
+    revokeAll: 全部下线
+    empty: 暂无会话
+  secret:
+    initialPassword: 初始密码
+    newPassword: 新密码
+    context: '{name}（{username}）'
+  form:
+    tooShort: 至少 {min} 个字符
+    invalidEmail: 邮箱格式不正确
+  toast:
+    saved: 已保存
+    disabled: 已停用
+    enabled: 已启用
+    unlocked: 已解锁
+    deleted: 已删除
+    revoked: 已下线
+errors:
+  USERNAME_TAKEN: 用户名已被使用
+  SESSION_NOT_FOUND: 会话不存在或已失效

@@ -1,0 +1,63 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Node / Frontend
+node_modules/
+dist/
+.vite/
+*.local
+.pnpm-store/
+coverage/
+report.html
+.eslintcache
+.stylelintcache
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+!frontend/apps/admin/.env
+!frontend/apps/admin/.env.development
+!frontend/apps/admin/.env.production
+!frontend/apps/admin/.env.staging
+!frontend/apps/portal/.env
+!frontend/apps/portal/.env.development
+!frontend/apps/portal/.env.production
+!frontend/apps/portal/.env.staging
+!store/web/.env
+!store/web/.env.development
+!store/web/.env.production
+!store/web/.env.staging
+*.local
+*.pem
+*.key
+*.crt
+
+# IDE & OS
+.idea/
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# Build / SBOM / Logs
+*.log
+sbom/
+
+# 原有演示素材、参照源码与本地截图输出（保护大文件、第三方源码与临时产物不进入 Git）
+video/
+backups/
+out/
+reference/

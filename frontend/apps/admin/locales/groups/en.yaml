@@ -1,0 +1,49 @@
+# Departments page (views/iam/GroupsView.vue and views/iam/groups/, F3).
+# Top-level keys: groups and errors (by error code); keep keys in sync with zh-CN.yaml.
+groups:
+  create: New department
+  createChild: New sub-department
+  edit: Edit
+  delete: Delete
+  more: More actions
+  search: Department name
+  noMatch: No matching departments
+  empty: No departments
+  created: Created
+  saved: Saved
+  deleted: Deleted
+  deleteTitle: Delete department
+  deleteConfirm: 'Roles and resource access granted to "{name}" will be removed with it. This can''t be undone.'
+  notEmpty: Departments with sub-departments or members can't be deleted
+  form:
+    createTitle: New department
+    editTitle: Edit department
+    name: Name
+    parent: Parent department
+    topLevel: None
+    sortOrder: Sort order
+    submit: Save
+  members:
+    search: Name or username
+    descendants: Include sub-departments
+    columns:
+      name: Name
+      username: Username
+      status: Status
+      actions: Actions
+    status:
+      active: Active
+      disabled: Disabled
+    add: Add members
+    submit: Add
+    added: Added
+    remove: Remove
+    removeTitle: Remove member
+    removeConfirm: '{name} will lose the roles and resource access granted through "{group}".'
+    removed: Removed
+    empty: No members
+errors:
+  GROUP_NAME_TAKEN: A department with this name already exists under the same parent
+  GROUP_CYCLE: A department can't be moved under itself or its sub-departments
+  GROUP_NOT_EMPTY: Departments with sub-departments or members can't be deleted
+  MEMBER_NOT_FOUND: This user isn't a direct member of the department

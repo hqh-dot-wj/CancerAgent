@@ -1,0 +1,42 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(/scripts/hooks/check_code_shape.py)",
+      "Edit(/scripts/hooks/code_shape_rules.py)",
+      "Edit(/scripts/hooks/code_shape_baseline.json)",
+      "Edit(/scripts/hooks/eslint_code_shape.mjs)",
+      "Edit(/scripts/hooks/agent_guard.py)",
+      "Edit(/frontend/eslint.config.mjs)",
+      "Edit(/frontend/eslint-suppressions.json)",
+      "Edit(/store/web/eslint.config.mjs)",
+      "Edit(/store/web/eslint-suppressions.json)",
+      "Edit(/.pre-commit-config.yaml)",
+      "Edit(/.github/workflows/**)",
+      "Edit(/.claude/settings.json)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --python 3.13 python \"${CLAUDE_PROJECT_DIR}/scripts/hooks/agent_guard.py\" post-edit",
+            "timeout": 180
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+
+{
+  "matcher": "Bash|PowerShell",
+  "hooks": [
+    { "type": "command", "command": "uv run --python 3.13 python \"${CLAUDE_PROJECT_DIR}/scripts/hooks/agent_guard.py\" pre-shell", "timeout": 30 },
+    { "type": "command", "command": "uv run --python 3.13 python \"${CLAUDE_PROJECT_DIR}/scripts/hooks/full_check_guard.py\" pre-shell", "timeout": 30 }
+  ]
+}
+    ]
+  }
+}

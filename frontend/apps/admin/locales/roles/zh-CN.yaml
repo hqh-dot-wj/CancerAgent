@@ -1,0 +1,55 @@
+# 角色页（views/iam/RolesView.vue 与 views/iam/roles/，F3）。
+# 顶层只放 roles 和 errors（错误码文案）；en.yaml 键要一一对应。
+roles:
+  create: 新建角色
+  edit: 编辑
+  delete: 删除
+  system: 系统
+  empty: 暂无角色
+  created: 已新建
+  saved: 已保存
+  deleted: 已删除
+  usage:
+    users: '{n} 人'
+    groups: '{n} 个部门'
+  deleteTitle: 删除角色
+  deleteConfirm: 删除「{name}」后无法恢复。
+  deleteConfirmAssigned: 「{name}」已分配给 {usage}，删除后他们将失去这些权限。
+  tabs:
+    permissions: 权限
+    members: 成员
+  permissions:
+    all: 全部权限
+    save: 保存
+    reset: 还原
+    notOwned: 你没有这个权限
+    personalOnly: 角色已分配给部门，不能加入只能授予个人的权限
+  form:
+    createTitle: 新建角色
+    editTitle: 编辑角色
+    name: 名称
+    description: 描述
+    submit: 保存
+  members:
+    columns:
+      subject: 成员
+      grantedBy: 授权人
+      grantedAt: 授权时间
+      actions: 操作
+    add: 添加成员
+    submit: 添加
+    added: 已添加
+    grantSuperAdmin: '{name} 将拥有全部权限。'
+    remove: 移除
+    removeTitle: 移除成员
+    removeUser: 移除后，{name} 将失去「{role}」的权限。
+    removeGroup: 移除后，「{name}」及其下级部门的成员将失去「{role}」的权限。
+    revokeSuperAdmin: 移除后，{name} 将不再是超级管理员。
+    removed: 已移除
+    empty: 暂无成员
+errors:
+  ROLE_NAME_TAKEN: 角色名已被使用
+  SYSTEM_ROLE_IMMUTABLE: 超级管理员角色不能修改或删除
+  UNKNOWN_PERMISSION: 权限码不存在
+  GROUP_BINDING_NOT_ALLOWED: 这个角色只能分配给个人，不能分配给部门
+  GROUP_BINDING_CONFLICT: 角色已分配给部门，不能加入只能授予个人的权限

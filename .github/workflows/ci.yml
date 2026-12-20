@@ -1,0 +1,216 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# 供应链最小权限原则（对应 docs/architecture.md 第 12.1 节）
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (lint / type / import-linter / unit / openapi)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "backend/uv.lock"
+
+      - name: Install Python 3.13 & sync dependencies
+        run: uv sync --frozen
+
+      - name: Ruff lint
+        run: uv run ruff check .
+
+      - name: Ruff format check
+        run: uv run ruff format --check .
+
+      - name: Mypy strict type check
+        run: uv run mypy app worker scripts cli.py
+
+      - name: Import-linter architecture boundary check
+        run: uv run lint-imports
+
+      - name: Code shape check (loop nesting / query writes / size / magic numbers)
+        run: uv run python ../scripts/hooks/check_code_shape.py --all
+
+      - name: Code shape baselines may only shrink
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          uv run python ../scripts/hooks/check_code_shape.py --ratchet-against FETCH_HEAD
+
+      - name: Pytest unit, security & contract tests
+        run: uv run pytest -m "unit or security or contract" --cov=app --cov-report=term-missing
+
+      - name: OpenAPI contract drift check
+        run: uv run python scripts/export_openapi.py --check
+
+  executor:
+    name: Executor (lint / type / test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: executor
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "executor/uv.lock"
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Ruff lint & format check
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Mypy
+        run: uv run mypy app
+
+      - name: Pytest
+        run: uv run pytest
+
+  store-backend:
+    name: Store Backend (lint / type / test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: store/backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "store/backend/uv.lock"
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Ruff lint & format check
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Mypy
+        run: uv run mypy app
+
+      - name: Pytest
+        run: uv run pytest
+
+  frontend:
+    name: Frontend Monorepo (lint / format / typecheck / test / build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: ESLint & Stylelint
+        run: pnpm lint
+
+      - name: Prettier format check
+        run: pnpm format:check
+
+      - name: TypeScript & vue-tsc check
+        run: pnpm typecheck
+
+      - name: Vitest
+        run: pnpm test
+
+      - name: Verify api-client OpenAPI contract sync
+        run: |
+          pnpm gen:api
+          git diff --exit-code packages/api-client/src/generated
+
+      - name: Production build
+        run: pnpm build
+
+  store-web:
+    name: Store Web (lint / typecheck / build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: store/web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: store/web/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint (ESLint + Stylelint), format, typecheck & build
+        run: |
+          pnpm lint
+          pnpm format:check
+          pnpm typecheck
+          pnpm build
+
+  supply-chain:
+    name: Supply Chain Audit & SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Audit Python lockfiles & generate CycloneDX SBOM
+        run: |
+          mkdir -p sbom
+          uv export --directory backend --frozen --no-hashes -o sbom/backend-requirements.txt
+          uv export --directory executor --frozen --no-hashes -o sbom/executor-requirements.txt
+          uv export --directory store/backend --frozen --no-hashes -o sbom/store-backend-requirements.txt
+          uvx pip-audit -r sbom/backend-requirements.txt --progress-spinner off
+          uvx pip-audit -r sbom/executor-requirements.txt --progress-spinner off
+          uvx pip-audit -r sbom/store-backend-requirements.txt --progress-spinner off
+          uvx cyclonedx-py requirements sbom/backend-requirements.txt -o sbom/backend.cdx.json
+
+      - name: Upload SBOM artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: sbom/*.cdx.json
+          retention-days: 30

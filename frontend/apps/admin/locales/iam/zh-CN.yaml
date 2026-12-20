@@ -1,0 +1,27 @@
+# 用户 / 部门 / 角色页面与 components/iam/ 选人组件的文案（F2）。
+# 顶层只放 iam（如 iam.users.create）和 errors（错误码文案，如 errors.USERNAME_TAKEN）；en.yaml 键要一一对应。
+iam:
+  # 选人组件 SubjectPicker / SubjectLabel（主控维护，F2 在 iam 下追加其他键）
+  subject:
+    noMatch: 暂无匹配结果
+    types:
+      user: 用户
+      group: 部门
+      everyone: 全员
+  groupTree:
+    empty: 暂无部门
+  # 姓名、部门名、角色名与描述的前端检查（components/iam/names.ts，规则同后端 app/iam/schemas/names.py）
+  names:
+    invisible: 不能包含不可见字符或控制字符
+    slash: 部门名不能包含斜杠
+errors:
+  # 用户、角色、授权都会用到的账号与主体错误码（主控维护）
+  USER_NOT_FOUND: 用户不存在
+  GROUP_NOT_FOUND: 部门不存在
+  ROLE_NOT_FOUND: 角色不存在
+  SUBJECT_NOT_FOUND: 授权对象不存在
+  SELF_MODIFICATION_FORBIDDEN: 不能对自己执行此操作
+  TARGET_OUTRANKS_ACTOR: 不能管理权限比你高的账号
+  LAST_SUPER_ADMIN: 至少要保留一个启用中的超级管理员
+  PRIVILEGE_ESCALATION: 不能操作超出自己权限的角色
+  INVALID_TRANSFER_TARGET: 转移对象无效

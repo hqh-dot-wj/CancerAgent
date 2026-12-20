@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+.vite
+report.html
+.eslintcache
+.stylelintcache
+*.log
+*.local

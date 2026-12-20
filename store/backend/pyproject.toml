@@ -1,0 +1,48 @@
+[project]
+name = "agent-platform-store-api"
+version = "0.1.0"
+description = "工具与技能仓库后端服务（独立部署：上架审核、TUF 签名索引、吊销）"
+requires-python = ">=3.13"
+dependencies = [
+  "fastapi>=0.115.0",
+  "uvicorn[standard]>=0.34.0",
+  "pydantic>=2.10.0",
+  "pydantic-settings>=2.8.0",
+  "sqlalchemy[asyncio]>=2.0.38",
+  "alembic>=1.15.0",
+  "psycopg[binary]>=3.2.0",
+  "tuf>=6.0.0",
+]
+
+[dependency-groups]
+dev = [
+  "httpx>=0.28.0",
+  "httpx2>=2.18.0",
+  "pytest>=8.3.0",
+  "pytest-asyncio>=0.25.0",
+  "pytest-cov>=6.0.0",
+  "ruff>=0.11.0",
+  "mypy>=1.15.0",
+]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_unused_ignores = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra"

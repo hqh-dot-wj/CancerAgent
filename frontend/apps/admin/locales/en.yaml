@@ -1,0 +1,70 @@
+# Global and shared messages (F1). Domain messages live in locales/<domain>/en.yaml and are deep-merged per locale.
+app:
+  name: Enterprise Agent Platform
+  title: Enterprise Agent Platform · Admin
+menus:
+  models: Model Hub
+  knowledge: Knowledge Bases
+  tools: Tool Hub
+  agents: Agents
+  iam: Users & IAM
+  users: Users
+  groups: Departments
+  roles: Roles
+  audit: Audit Logs
+  usage: Usage & Cost
+common:
+  language: Language
+  theme: Theme
+  confirm: Confirm
+  cancel: Cancel
+  close: Close
+  copy: Copy
+  copied: Copied
+  copyFailed: Copy failed
+  backHome: Back to home
+  prevPage: Previous
+  nextPage: Next
+  total: '{n} in total'
+  totalCapped: '{n}+ in total'
+  empty: No data
+  loadFailed: Failed to load
+  retry: Retry
+  noFeature: No features available
+auth:
+  username: Username
+  password: Password
+  login: Sign in
+  logout: Sign out
+  changePassword: Change password
+  currentPassword: Current password
+  newPassword: New password
+  confirmPassword: Confirm new password
+  passwordTooShort: At least {min} characters
+  passwordMismatch: Passwords do not match
+  passwordUnchanged: The new password must differ from the current one
+  passwordChanged: Password changed
+errorPage:
+  forbidden: Access denied
+  notFound: Page not found
+secret:
+  onceHint: It can't be viewed again after closing
+# Messages by backend error code (problem.code); falls back to the backend detail or title
+errors:
+  unknown: Request failed
+  network: Network error
+  withRequestId: '{message} (request ID {id})'
+  INVALID_CREDENTIALS: Incorrect username or password
+  ACCOUNT_DISABLED: Account disabled
+  ACCOUNT_LOCKED: Account locked
+  TOO_MANY_ATTEMPTS: Too many attempts
+  INVALID_CURRENT_PASSWORD: Current password is incorrect
+  UNAUTHENTICATED: Please sign in
+  PASSWORD_CHANGE_REQUIRED: Change your initial password first
+  CSRF_REJECTED: This page is out of date. Refresh it
+  INVALID_CURSOR: The list has changed. Refresh it
+  VALIDATION_ERROR: Invalid input
+  SUPER_ADMIN_ONLY: Only a super admin can do this
+  RESOURCE_NOT_FOUND: Resource not found
+  IAM_UNINITIALIZED: The identity service is not ready yet
+  INTERNAL_SERVER_ERROR: Server error

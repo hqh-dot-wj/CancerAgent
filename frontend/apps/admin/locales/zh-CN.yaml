@@ -1,0 +1,70 @@
+# 全局与通用文案（F1）。领域文案放 locales/<领域>/zh-CN.yaml，构建时按语言深度合并。
+app:
+  name: 企业智能体平台
+  title: 企业智能体平台 · 管理后台
+menus:
+  models: 模型中心
+  knowledge: 知识库
+  tools: 工具中心
+  agents: 智能体管理
+  iam: 用户与权限
+  users: 用户
+  groups: 部门
+  roles: 角色
+  audit: 审计日志
+  usage: 用量统计
+common:
+  language: 语言
+  theme: 主题
+  confirm: 确认
+  cancel: 取消
+  close: 关闭
+  copy: 复制
+  copied: 已复制
+  copyFailed: 复制失败
+  backHome: 返回首页
+  prevPage: 上一页
+  nextPage: 下一页
+  total: 共 {n} 条
+  totalCapped: 共 {n}+ 条
+  empty: 暂无数据
+  loadFailed: 加载失败
+  retry: 重试
+  noFeature: 暂无可用功能
+auth:
+  username: 用户名
+  password: 密码
+  login: 登录
+  logout: 退出登录
+  changePassword: 修改密码
+  currentPassword: 当前密码
+  newPassword: 新密码
+  confirmPassword: 确认新密码
+  passwordTooShort: 至少 {min} 个字符
+  passwordMismatch: 两次输入的密码不一致
+  passwordUnchanged: 新密码不能与当前密码相同
+  passwordChanged: 密码已修改
+errorPage:
+  forbidden: 无权访问
+  notFound: 页面不存在
+secret:
+  onceHint: 关闭后无法再次查看
+# 按后端错误码（problem.code）取文案；没有对应键时显示后端的 detail 或 title
+errors:
+  unknown: 请求失败
+  network: 网络连接失败
+  withRequestId: '{message}（请求编号 {id}）'
+  INVALID_CREDENTIALS: 账号或密码错误
+  ACCOUNT_DISABLED: 账号已停用
+  ACCOUNT_LOCKED: 账号已锁定
+  TOO_MANY_ATTEMPTS: 尝试次数过多
+  INVALID_CURRENT_PASSWORD: 当前密码错误
+  UNAUTHENTICATED: 请先登录
+  PASSWORD_CHANGE_REQUIRED: 请先修改初始密码
+  CSRF_REJECTED: 页面已过期，请刷新
+  INVALID_CURSOR: 列表已变化，请刷新
+  VALIDATION_ERROR: 输入有误
+  SUPER_ADMIN_ONLY: 只有超级管理员可以执行此操作
+  RESOURCE_NOT_FOUND: 资源不存在
+  IAM_UNINITIALIZED: 身份服务尚未完成初始化
+  INTERNAL_SERVER_ERROR: 服务器出错

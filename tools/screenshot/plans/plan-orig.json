@@ -1,0 +1,36 @@
+{
+ "width": 1440,
+ "height": 900,
+ "dpr": 1,
+ "port": 9333,
+ "url": "https://antigravity.google/",
+ "steps": [
+  {
+   "eval": "(() => { const c = document.createElement(\"canvas\"); const gl = c.getContext(\"webgl2\"); if (!gl) return \"no webgl2\"; const dbg = gl.getExtension(\"WEBGL_debug_renderer_info\"); return { renderer: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER), cbf: !!gl.getExtension(\"EXT_color_buffer_float\"), fine: matchMedia(\"(hover: hover) and (pointer: fine)\").matches, dpr: devicePixelRatio, w: innerWidth, h: innerHeight }; })()"
+  },
+  {
+   "wait": 6000,
+   "shot": "orig-1-idle"
+  },
+  {
+   "eval": "new Promise(r => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 1000) requestAnimationFrame(f); else r(\"fps=\" + n); }; requestAnimationFrame(f); })"
+  },
+  {
+   "mouse": [
+    1060,
+    300
+   ]
+  },
+  {
+   "wait": 4000,
+   "shot": "orig-2-mouse"
+  },
+  {
+   "eval": "(() => { const el = document.querySelector(\"[data-main-particles-component][data-theme=dark]\"); const r = el.getBoundingClientRect(); window.scrollTo(0, r.top + scrollY - (innerHeight - r.height) / 2); return [r.top, r.height]; })()"
+  },
+  {
+   "wait": 6000,
+   "shot": "orig-3-dark"
+  }
+ ]
+}

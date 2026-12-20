@@ -1,0 +1,79 @@
+# Users page (views/iam/UsersView.vue and views/iam/users/) (F2).
+# Top-level keys: users and errors (user-domain error codes); keep keys in sync with zh-CN.yaml.
+# TRANSFER_REQUIRED has no message on purpose: the backend detail carries the resource counts and is shown as is.
+users:
+  create: New user
+  search: Name, username or email
+  empty: No users
+  detail: Details
+  edit: Edit
+  save: Save
+  separator: ', '
+  roleFilter: Role
+  groupsEmpty: No departments
+  rolesEmpty: No roles
+  fields:
+    user: User
+    username: Username
+    displayName: Name
+    email: Email
+    groups: Departments
+    roles: Roles
+    status: Status
+    lastLogin: Last sign-in
+    createdAt: Created
+    actions: Actions
+  status:
+    active: Active
+    disabled: Disabled
+    locked: Locked
+    mustChangePassword: Temp password
+  tabs:
+    profile: Profile
+    sessions: Sessions
+  actions:
+    editProfile: Edit profile
+    disable: Disable
+    enable: Enable
+    unlock: Unlock
+    resetPassword: Reset password
+    delete: Delete
+    grantSuperAdmin: Grant super admin
+    revokeSuperAdmin: Revoke super admin
+  confirm:
+    disable: '{name} will be signed out right away and can no longer sign in.'
+    resetPassword: "{name}'s current password stops working right away and all of their sessions are signed out."
+    revokeAll: "All of {name}'s sessions will be signed out right away. They'll need to sign in again."
+    revokeAllSelf: All your other sessions will be signed out right away. This one stays signed in.
+    grantSuperAdmin: '{name} will get every permission, including managing all accounts.'
+    revokeSuperAdmin: '{name} will lose all super admin permissions.'
+  delete:
+    title: Delete user
+    transferTo: Transfer to
+    warning: "This can't be undone. Resources owned by {name} will be transferred to the selected user."
+  sessions:
+    createdAt: Signed in
+    lastSeenAt: Last active
+    ip: IP
+    device: Device
+    current: Current
+    revoke: Sign out
+    revokeAll: Sign out all
+    empty: No sessions
+  secret:
+    initialPassword: Initial password
+    newPassword: New password
+    context: '{name} ({username})'
+  form:
+    tooShort: At least {min} characters
+    invalidEmail: Invalid email address
+  toast:
+    saved: Saved
+    disabled: Disabled
+    enabled: Enabled
+    unlocked: Unlocked
+    deleted: Deleted
+    revoked: Signed out
+errors:
+  USERNAME_TAKEN: This username is already taken
+  SESSION_NOT_FOUND: The session doesn't exist or has expired

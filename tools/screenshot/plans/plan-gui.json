@@ -1,0 +1,20 @@
+{
+ "width": 1440,
+ "height": 900,
+ "dpr": 1,
+ "port": 9333,
+ "url": "file:///C:/VueProject/antigravity-particles/antigravity-particles.html?gui=true",
+ "steps": [
+  {
+   "wait": 5000,
+   "shot": "gui-1"
+  },
+  {
+   "eval": "(() => { const inp = document.querySelector(\".pr-panel input[type=color]\"); inp.value = \"#16a34a\"; inp.dispatchEvent(new Event(\"input\")); const r = document.querySelector(\".pr-panel input[type=range]\"); return { panels: document.querySelectorAll(\".pr-panel\").length, firstRange: r.value, output: document.querySelector(\".pr-panel output\").textContent }; })()"
+  },
+  {
+   "wait": 1500,
+   "shot": "gui-2-green"
+  }
+ ]
+}

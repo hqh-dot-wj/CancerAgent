@@ -1,0 +1,38 @@
+portal:
+  title: Enterprise Agent Platform · Portal
+  account: Account
+  send: Send
+  stop: Stop
+  regenerate: Regenerate
+  confirmTool: Confirm external action
+common:
+  cancel: Cancel
+auth:
+  username: Username
+  password: Password
+  login: Sign in
+  logout: Sign out
+  changePassword: Change password
+  currentPassword: Current password
+  newPassword: New password
+  confirmPassword: Confirm new password
+  passwordTooShort: At least {min} characters
+  passwordMismatch: Passwords do not match
+  passwordUnchanged: The new password must differ from the current one
+  passwordChanged: Password changed
+# Messages by API error code (errors.<CODE>); other codes show the server's detail / title
+errors:
+  unknown: Request failed
+  network: Network error
+  withRequestId: '{message} (request ID {id})'
+  INVALID_CREDENTIALS: Incorrect username or password
+  ACCOUNT_DISABLED: Account disabled
+  ACCOUNT_LOCKED: Account locked
+  TOO_MANY_ATTEMPTS: Too many attempts
+  INVALID_CURRENT_PASSWORD: Current password is incorrect
+  UNAUTHENTICATED: Please sign in
+  PASSWORD_CHANGE_REQUIRED: Change your initial password first
+  CSRF_REJECTED: This page is out of date. Refresh it
+  VALIDATION_ERROR: Invalid input
+  IAM_UNINITIALIZED: The identity service is not ready yet
+  INTERNAL_SERVER_ERROR: Server error

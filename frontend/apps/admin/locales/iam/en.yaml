@@ -1,0 +1,27 @@
+# Users / departments / roles pages and the subject picker in components/iam/ (F2).
+# Top-level keys: iam (e.g. iam.users.create) and errors (by error code, e.g. errors.USERNAME_TAKEN); keep keys in sync with zh-CN.yaml.
+iam:
+  # SubjectPicker / SubjectLabel (maintained by the lead; F2 adds other keys under iam)
+  subject:
+    noMatch: No matches
+    types:
+      user: User
+      group: Department
+      everyone: Everyone
+  groupTree:
+    empty: No departments
+  # Front-end checks on display, department and role names and role descriptions (components/iam/names.ts, same rules as app/iam/schemas/names.py)
+  names:
+    invisible: Can't contain invisible or control characters
+    slash: Department names can't contain slashes
+errors:
+  # Account and subject errors shared by users, roles and grants (maintained by the lead)
+  USER_NOT_FOUND: User not found
+  GROUP_NOT_FOUND: Department not found
+  ROLE_NOT_FOUND: Role not found
+  SUBJECT_NOT_FOUND: User or department not found
+  SELF_MODIFICATION_FORBIDDEN: You can't do this to your own account
+  TARGET_OUTRANKS_ACTOR: You can't manage an account with more permissions than yours
+  LAST_SUPER_ADMIN: At least one active super admin must remain
+  PRIVILEGE_ESCALATION: You can't manage a role with permissions you don't have
+  INVALID_TRANSFER_TARGET: Invalid transfer target

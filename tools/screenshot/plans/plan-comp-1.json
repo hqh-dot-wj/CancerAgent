@@ -1,0 +1,164 @@
+{
+ "width": 1440,
+ "height": 900,
+ "dpr": 1,
+ "port": 9334,
+ "url": "file:///C:/VueProject/antigravity-particles/antigravity-particles.html",
+ "steps": [
+  {
+   "wait": 4500,
+   "eval": "(() => { const i = document.querySelector(\"[data-input]\"); const f = i.form; const m = document.querySelector(\"[data-model-menu]\"); const r = f.getBoundingClientRect(); return { active: document.activeElement && (document.activeElement.getAttribute(\"aria-label\") || document.activeElement.className || document.activeElement.tagName), value: i.value.slice(0, 40), lines: i.value.split(\"\\n\").length, inputH: i.getBoundingClientRect().height, overflowY: i.style.overflowY, sendDisabled: f.querySelector(\"[data-send]\").disabled, border: getComputedStyle(f).borderTopColor, form: [r.x, r.y, r.width, r.height].map(Math.round), title: Math.round(document.querySelector(\".hero-title\").getBoundingClientRect().y), menuOpen: !m.hidden, menuUp: m.classList.contains(\"is-up\"), menuItems: [...m.querySelectorAll(\".model-item,.model-empty\")].map(x => x.textContent + (x.getAttribute(\"aria-checked\") === \"true\" ? \"✓\" : \"\")), trigger: document.querySelector(\"[data-model-trigger]\").getAttribute(\"aria-label\"), chips: [...document.querySelectorAll(\"[data-chips] .chip\")].map(c => c.textContent), dialog: document.querySelector(\"[data-login]\").open, locked: document.documentElement.classList.contains(\"is-locked\"), voiceHidden: document.querySelector(\"[data-voice]\").hidden }; })()",
+   "save": "c-s0.json",
+   "shot": "c-0-load"
+  },
+  {
+   "hoverSel": "[data-chips] .chip"
+  },
+  {
+   "wait": 300,
+   "shot": "c-1-hover",
+   "clip": {
+    "x": 360,
+    "y": 300,
+    "width": 720,
+    "height": 300
+   }
+  },
+  {
+   "clickText": "联系表单"
+  },
+  {
+   "wait": 300,
+   "eval": "(() => { const i = document.querySelector(\"[data-input]\"); const f = i.form; const m = document.querySelector(\"[data-model-menu]\"); const r = f.getBoundingClientRect(); return { active: document.activeElement && (document.activeElement.getAttribute(\"aria-label\") || document.activeElement.className || document.activeElement.tagName), value: i.value.slice(0, 40), lines: i.value.split(\"\\n\").length, inputH: i.getBoundingClientRect().height, overflowY: i.style.overflowY, sendDisabled: f.querySelector(\"[data-send]\").disabled, border: getComputedStyle(f).borderTopColor, form: [r.x, r.y, r.width, r.height].map(Math.round), title: Math.round(document.querySelector(\".hero-title\").getBoundingClientRect().y), menuOpen: !m.hidden, menuUp: m.classList.contains(\"is-up\"), menuItems: [...m.querySelectorAll(\".model-item,.model-empty\")].map(x => x.textContent + (x.getAttribute(\"aria-checked\") === \"true\" ? \"✓\" : \"\")), trigger: document.querySelector(\"[data-model-trigger]\").getAttribute(\"aria-label\"), chips: [...document.querySelectorAll(\"[data-chips] .chip\")].map(c => c.textContent), dialog: document.querySelector(\"[data-login]\").open, locked: document.documentElement.classList.contains(\"is-locked\"), voiceHidden: document.querySelector(\"[data-voice]\").hidden }; })()",
+   "save": "c-s1.json",
+   "shot": "c-2-chip",
+   "clip": {
+    "x": 360,
+    "y": 300,
+    "width": 720,
+    "height": 300
+   }
+  },
+  {
+   "clickSel": "[data-refresh]"
+  },
+  {
+   "wait": 900,
+   "eval": "(() => { const i = document.querySelector(\"[data-input]\"); const f = i.form; const m = document.querySelector(\"[data-model-menu]\"); const r = f.getBoundingClientRect(); return { active: document.activeElement && (document.activeElement.getAttribute(\"aria-label\") || document.activeElement.className || document.activeElement.tagName), value: i.value.slice(0, 40), lines: i.value.split(\"\\n\").length, inputH: i.getBoundingClientRect().height, overflowY: i.style.overflowY, sendDisabled: f.querySelector(\"[data-send]\").disabled, border: getComputedStyle(f).borderTopColor, form: [r.x, r.y, r.width, r.height].map(Math.round), title: Math.round(document.querySelector(\".hero-title\").getBoundingClientRect().y), menuOpen: !m.hidden, menuUp: m.classList.contains(\"is-up\"), menuItems: [...m.querySelectorAll(\".model-item,.model-empty\")].map(x => x.textContent + (x.getAttribute(\"aria-checked\") === \"true\" ? \"✓\" : \"\")), trigger: document.querySelector(\"[data-model-trigger]\").getAttribute(\"aria-label\"), chips: [...document.querySelectorAll(\"[data-chips] .chip\")].map(c => c.textContent), dialog: document.querySelector(\"[data-login]\").open, locked: document.documentElement.classList.contains(\"is-locked\"), voiceHidden: document.querySelector(\"[data-voice]\").hidden }; })()",
+   "save": "c-s2.json",
+   "shot": "c-3-refresh",
+   "clip": {
+    "x": 360,
+    "y": 300,
+    "width": 720,
+    "height": 300
+   }
+  },
+  {
+   "clickSel": "[data-model-trigger]"
+  },
+  {
+   "wait": 300,
+   "eval": "(() => { const i = document.querySelector(\"[data-input]\"); const f = i.form; const m = document.querySelector(\"[data-model-menu]\"); const r = f.getBoundingClientRect(); return { active: document.activeElement && (document.activeElement.getAttribute(\"aria-label\") || document.activeElement.className || document.activeElement.tagName), value: i.value.slice(0, 40), lines: i.value.split(\"\\n\").length, inputH: i.getBoundingClientRect().height, overflowY: i.style.overflowY, sendDisabled: f.querySelector(\"[data-send]\").disabled, border: getComputedStyle(f).borderTopColor, form: [r.x, r.y, r.width, r.height].map(Math.round), title: Math.round(document.querySelector(\".hero-title\").getBoundingClientRect().y), menuOpen: !m.hidden, menuUp: m.classList.contains(\"is-up\"), menuItems: [...m.querySelectorAll(\".model-item,.model-empty\")].map(x => x.textContent + (x.getAttribute(\"aria-checked\") === \"true\" ? \"✓\" : \"\")), trigger: document.querySelector(\"[data-model-trigger]\").getAttribute(\"aria-label\"), chips: [...document.querySelectorAll(\"[data-chips] .chip\")].map(c => c.textContent), dialog: document.querySelector(\"[data-login]\").open, locked: document.documentElement.classList.contains(\"is-locked\"), voiceHidden: document.querySelector(\"[data-voice]\").hidden }; })()",
+   "save": "c-s3.json",
+   "shot": "c-4-menu",
+   "clip": {
+    "x": 360,
+    "y": 300,
+    "width": 720,
+    "height": 420
+   }
+  },
+  {
+   "type": "专"
+  },
+  {
+   "wait": 200,
+   "eval": "(() => { const i = document.querySelector(\"[data-input]\"); const f = i.form; const m = document.querySelector(\"[data-model-menu]\"); const r = f.getBoundingClientRect(); return { active: document.activeElement && (document.activeElement.getAttribute(\"aria-label\") || document.activeElement.className || document.activeElement.tagName), value: i.value.slice(0, 40), lines: i.value.split(\"\\n\").length, inputH: i.getBoundingClientRect().height, overflowY: i.style.overflowY, sendDisabled: f.querySelector(\"[data-send]\").disabled, border: getComputedStyle(f).borderTopColor, form: [r.x, r.y, r.width, r.height].map(Math.round), title: Math.round(document.querySelector(\".hero-title\").getBoundingClientRect().y), menuOpen: !m.hidden, menuUp: m.classList.contains(\"is-up\"), menuItems: [...m.querySelectorAll(\".model-item,.model-empty\")].map(x => x.textContent + (x.getAttribute(\"aria-checked\") === \"true\" ? \"✓\" : \"\")), trigger: document.querySelector(\"[data-model-trigger]\").getAttribute(\"aria-label\"), chips: [...document.querySelectorAll(\"[data-chips] .chip\")].map(c => c.textContent), dialog: document.querySelector(\"[data-login]\").open, locked: document.documentElement.classList.contains(\"is-locked\"), voiceHidden: document.querySelector(\"[data-voice]\").hidden }; })()",
+   "save": "c-s4.json",
+   "shot": "c-5-search",
+   "clip": {
+    "x": 360,
+    "y": 300,
+    "width": 720,
+    "height": 420
+   }
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "wait": 200,
+   "eval": "(() => { const i = document.querySelector(\"[data-input]\"); const f = i.form; const m = document.querySelector(\"[data-model-menu]\"); const r = f.getBoundingClientRect(); return { active: document.activeElement && (document.activeElement.getAttribute(\"aria-label\") || document.activeElement.className || document.activeElement.tagName), value: i.value.slice(0, 40), lines: i.value.split(\"\\n\").length, inputH: i.getBoundingClientRect().height, overflowY: i.style.overflowY, sendDisabled: f.querySelector(\"[data-send]\").disabled, border: getComputedStyle(f).borderTopColor, form: [r.x, r.y, r.width, r.height].map(Math.round), title: Math.round(document.querySelector(\".hero-title\").getBoundingClientRect().y), menuOpen: !m.hidden, menuUp: m.classList.contains(\"is-up\"), menuItems: [...m.querySelectorAll(\".model-item,.model-empty\")].map(x => x.textContent + (x.getAttribute(\"aria-checked\") === \"true\" ? \"✓\" : \"\")), trigger: document.querySelector(\"[data-model-trigger]\").getAttribute(\"aria-label\"), chips: [...document.querySelectorAll(\"[data-chips] .chip\")].map(c => c.textContent), dialog: document.querySelector(\"[data-login]\").open, locked: document.documentElement.classList.contains(\"is-locked\"), voiceHidden: document.querySelector(\"[data-voice]\").hidden }; })()",
+   "save": "c-s5.json"
+  },
+  {
+   "clickSel": "[data-model-trigger]"
+  },
+  {
+   "wait": 200,
+   "type": "zzz"
+  },
+  {
+   "wait": 200,
+   "shot": "c-6-empty",
+   "clip": {
+    "x": 360,
+    "y": 300,
+    "width": 720,
+    "height": 300
+   },
+   "key": "Escape"
+  },
+  {
+   "wait": 200,
+   "eval": "(document.querySelector(\"[data-input]\").value = \"\", document.querySelector(\"[data-input]\").dispatchEvent(new Event(\"input\")), document.querySelector(\"[data-input]\").focus(), true)"
+  },
+  {
+   "type": "第一行"
+  },
+  {
+   "key": "Enter",
+   "shift": true
+  },
+  {
+   "type": "第二行"
+  },
+  {
+   "key": "Enter",
+   "shift": true
+  },
+  {
+   "type": "第三行，继续写很长很长的一段需求描述，看看会不会自动换行和长高。"
+  },
+  {
+   "wait": 300,
+   "eval": "(() => { const i = document.querySelector(\"[data-input]\"); const f = i.form; const m = document.querySelector(\"[data-model-menu]\"); const r = f.getBoundingClientRect(); return { active: document.activeElement && (document.activeElement.getAttribute(\"aria-label\") || document.activeElement.className || document.activeElement.tagName), value: i.value.slice(0, 40), lines: i.value.split(\"\\n\").length, inputH: i.getBoundingClientRect().height, overflowY: i.style.overflowY, sendDisabled: f.querySelector(\"[data-send]\").disabled, border: getComputedStyle(f).borderTopColor, form: [r.x, r.y, r.width, r.height].map(Math.round), title: Math.round(document.querySelector(\".hero-title\").getBoundingClientRect().y), menuOpen: !m.hidden, menuUp: m.classList.contains(\"is-up\"), menuItems: [...m.querySelectorAll(\".model-item,.model-empty\")].map(x => x.textContent + (x.getAttribute(\"aria-checked\") === \"true\" ? \"✓\" : \"\")), trigger: document.querySelector(\"[data-model-trigger]\").getAttribute(\"aria-label\"), chips: [...document.querySelectorAll(\"[data-chips] .chip\")].map(c => c.textContent), dialog: document.querySelector(\"[data-login]\").open, locked: document.documentElement.classList.contains(\"is-locked\"), voiceHidden: document.querySelector(\"[data-voice]\").hidden }; })()",
+   "save": "c-s6.json",
+   "shot": "c-7-multiline",
+   "clip": {
+    "x": 360,
+    "y": 300,
+    "width": 720,
+    "height": 340
+   }
+  },
+  {
+   "key": "Enter"
+  },
+  {
+   "wait": 400,
+   "eval": "(() => { const i = document.querySelector(\"[data-input]\"); const f = i.form; const m = document.querySelector(\"[data-model-menu]\"); const r = f.getBoundingClientRect(); return { active: document.activeElement && (document.activeElement.getAttribute(\"aria-label\") || document.activeElement.className || document.activeElement.tagName), value: i.value.slice(0, 40), lines: i.value.split(\"\\n\").length, inputH: i.getBoundingClientRect().height, overflowY: i.style.overflowY, sendDisabled: f.querySelector(\"[data-send]\").disabled, border: getComputedStyle(f).borderTopColor, form: [r.x, r.y, r.width, r.height].map(Math.round), title: Math.round(document.querySelector(\".hero-title\").getBoundingClientRect().y), menuOpen: !m.hidden, menuUp: m.classList.contains(\"is-up\"), menuItems: [...m.querySelectorAll(\".model-item,.model-empty\")].map(x => x.textContent + (x.getAttribute(\"aria-checked\") === \"true\" ? \"✓\" : \"\")), trigger: document.querySelector(\"[data-model-trigger]\").getAttribute(\"aria-label\"), chips: [...document.querySelectorAll(\"[data-chips] .chip\")].map(c => c.textContent), dialog: document.querySelector(\"[data-login]\").open, locked: document.documentElement.classList.contains(\"is-locked\"), voiceHidden: document.querySelector(\"[data-voice]\").hidden }; })()",
+   "save": "c-s7.json",
+   "shot": "c-8-login"
+  },
+  {
+   "key": "Escape"
+  },
+  {
+   "wait": 300,
+   "eval": "(() => { const i = document.querySelector(\"[data-input]\"); const f = i.form; const m = document.querySelector(\"[data-model-menu]\"); const r = f.getBoundingClientRect(); return { active: document.activeElement && (document.activeElement.getAttribute(\"aria-label\") || document.activeElement.className || document.activeElement.tagName), value: i.value.slice(0, 40), lines: i.value.split(\"\\n\").length, inputH: i.getBoundingClientRect().height, overflowY: i.style.overflowY, sendDisabled: f.querySelector(\"[data-send]\").disabled, border: getComputedStyle(f).borderTopColor, form: [r.x, r.y, r.width, r.height].map(Math.round), title: Math.round(document.querySelector(\".hero-title\").getBoundingClientRect().y), menuOpen: !m.hidden, menuUp: m.classList.contains(\"is-up\"), menuItems: [...m.querySelectorAll(\".model-item,.model-empty\")].map(x => x.textContent + (x.getAttribute(\"aria-checked\") === \"true\" ? \"✓\" : \"\")), trigger: document.querySelector(\"[data-model-trigger]\").getAttribute(\"aria-label\"), chips: [...document.querySelectorAll(\"[data-chips] .chip\")].map(c => c.textContent), dialog: document.querySelector(\"[data-login]\").open, locked: document.documentElement.classList.contains(\"is-locked\"), voiceHidden: document.querySelector(\"[data-voice]\").hidden }; })()",
+   "save": "c-s8.json"
+  }
+ ]
+}

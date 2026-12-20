@@ -1,0 +1,55 @@
+# Roles page (views/iam/RolesView.vue and views/iam/roles/, F3).
+# Top-level keys: roles and errors (by error code); keep keys in sync with zh-CN.yaml.
+roles:
+  create: New role
+  edit: Edit
+  delete: Delete
+  system: System
+  empty: No roles
+  created: Created
+  saved: Saved
+  deleted: Deleted
+  usage:
+    users: '1 user | {n} users'
+    groups: '1 department | {n} departments'
+  deleteTitle: Delete role
+  deleteConfirm: '"{name}" will be deleted permanently.'
+  deleteConfirmAssigned: '"{name}" is assigned to {usage}. They will lose these permissions.'
+  tabs:
+    permissions: Permissions
+    members: Members
+  permissions:
+    all: All permissions
+    save: Save
+    reset: Revert
+    notOwned: You don't have this permission
+    personalOnly: This role is assigned to departments and can't include permissions for individuals only
+  form:
+    createTitle: New role
+    editTitle: Edit role
+    name: Name
+    description: Description
+    submit: Save
+  members:
+    columns:
+      subject: Member
+      grantedBy: Granted by
+      grantedAt: Granted at
+      actions: Actions
+    add: Add members
+    submit: Add
+    added: Added
+    grantSuperAdmin: '{name} will have all permissions.'
+    remove: Remove
+    removeTitle: Remove member
+    removeUser: '{name} will lose the permissions of "{role}".'
+    removeGroup: 'Members of "{name}" and its sub-departments will lose the permissions of "{role}".'
+    revokeSuperAdmin: '{name} will no longer be a super admin.'
+    removed: Removed
+    empty: No members
+errors:
+  ROLE_NAME_TAKEN: This role name is already in use
+  SYSTEM_ROLE_IMMUTABLE: The super admin role can't be changed or deleted
+  UNKNOWN_PERMISSION: Unknown permission
+  GROUP_BINDING_NOT_ALLOWED: This role can only be assigned to individuals, not departments
+  GROUP_BINDING_CONFLICT: This role is assigned to departments and can't include permissions for individuals only

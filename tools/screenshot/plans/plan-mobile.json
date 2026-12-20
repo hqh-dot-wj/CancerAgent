@@ -1,0 +1,27 @@
+{
+ "width": 390,
+ "height": 844,
+ "dpr": 2,
+ "mobile": true,
+ "port": 9333,
+ "url": "file:///C:/VueProject/antigravity-particles/antigravity-particles.html",
+ "steps": [
+  {
+   "wait": 5000,
+   "shot": "mobile-1"
+  },
+  {
+   "eval": "new Promise(r => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 1000) requestAnimationFrame(f); else r({ fps: n, coarse: matchMedia(\"(pointer: coarse)\").matches, w: innerWidth, dpr: devicePixelRatio, canvas: [...document.querySelectorAll(\"canvas\")].map(c => [c.width, c.height]) }); }; requestAnimationFrame(f); })"
+  },
+  {
+   "tap": [
+    330,
+    160
+   ]
+  },
+  {
+   "wait": 4000,
+   "shot": "mobile-2-tap"
+  }
+ ]
+}

@@ -1,0 +1,24 @@
+{
+ "width": 390,
+ "height": 844,
+ "dpr": 2,
+ "mobile": true,
+ "port": 9337,
+ "url": "file:///C:/VueProject/antigravity-particles/antigravity-particles.html",
+ "steps": [
+  {
+   "wait": 4500,
+   "shot": "c-13-mobile"
+  },
+  {
+   "tap": [
+    195,
+    200
+   ]
+  },
+  {
+   "eval": "(() => { const t = document.querySelector(\"[data-model-trigger]\").getBoundingClientRect(); return [t.x + t.width / 2, t.y + t.height / 2]; })()",
+   "save": "c-m-trig.json"
+  }
+ ]
+}

@@ -1,0 +1,1 @@
+{"width":1440,"height":900,"dpr":1,"port":9338,"url":"file:///C:/VueProject/antigravity-particles/antigravity-particles.html?gui=true","steps":[{"wait":2500,"eval":"[...document.querySelectorAll(\".pr-panel\")].map(p => { const r = p.getBoundingClientRect(); return [r.width, r.height].map(Math.round); })","shot":"c-14-gui","clip":{"x":1100,"y":0,"width":340,"height":360}}]}

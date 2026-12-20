@@ -1,0 +1,49 @@
+# 部门页（views/iam/GroupsView.vue 与 views/iam/groups/，F3）。
+# 顶层只放 groups 和 errors（错误码文案）；en.yaml 键要一一对应。
+groups:
+  create: 新建部门
+  createChild: 新建子部门
+  edit: 编辑
+  delete: 删除
+  more: 更多操作
+  search: 部门名称
+  noMatch: 暂无匹配部门
+  empty: 暂无部门
+  created: 已新建
+  saved: 已保存
+  deleted: 已删除
+  deleteTitle: 删除部门
+  deleteConfirm: 删除「{name}」后，授给它的角色和资源权限会一并清除，且无法恢复。
+  notEmpty: 有下级部门或成员时不能删除
+  form:
+    createTitle: 新建部门
+    editTitle: 编辑部门
+    name: 名称
+    parent: 上级部门
+    topLevel: 无
+    sortOrder: 排序值
+    submit: 保存
+  members:
+    search: 姓名或用户名
+    descendants: 含下级部门
+    columns:
+      name: 姓名
+      username: 用户名
+      status: 状态
+      actions: 操作
+    status:
+      active: 正常
+      disabled: 已停用
+    add: 添加成员
+    submit: 添加
+    added: 已添加
+    remove: 移除
+    removeTitle: 移除成员
+    removeConfirm: 移出后，{name} 将失去「{group}」授予的角色和资源权限。
+    removed: 已移除
+    empty: 暂无成员
+errors:
+  GROUP_NAME_TAKEN: 同一上级下已有同名部门
+  GROUP_CYCLE: 不能把部门移到它自己或它的下级部门下面
+  GROUP_NOT_EMPTY: 部门下还有下级部门或成员，不能删除
+  MEMBER_NOT_FOUND: 该用户不是这个部门的直属成员

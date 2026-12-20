@@ -1,0 +1,27 @@
+{
+  "name": "@agent-platform/admin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "企业智能体平台后台前端（Vue 3.5 + Vite 8 + Element Plus + i18n）",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "vue-tsc --noEmit",
+    "build": "vue-tsc --noEmit && vite build",
+    "build:staging": "vue-tsc --noEmit && vite build --mode staging",
+    "report": "vite build",
+    "preview": "vite preview --port 4173"
+  },
+  "dependencies": {
+    "@agent-platform/api-client": "workspace:*",
+    "@agent-platform/auth": "workspace:*",
+    "@agent-platform/chat-ui": "workspace:*",
+    "@agent-platform/shared": "workspace:*",
+    "@element-plus/icons-vue": "^2.3.0",
+    "element-plus": "^2.14.0",
+    "pinia": "^3.0.0",
+    "vue": ">=3.5.0 <3.6.0",
+    "vue-i18n": "^11.5.0",
+    "vue-router": "^4.5.0"
+  }
+}

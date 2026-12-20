@@ -1,0 +1,15 @@
+{
+  "build/config.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "packages/api-client/src/http.ts": {
+    "@typescript-eslint/no-magic-numbers": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    }
+  }
+}

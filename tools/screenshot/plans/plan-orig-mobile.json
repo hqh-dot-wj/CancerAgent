@@ -1,0 +1,27 @@
+{
+ "width": 390,
+ "height": 844,
+ "dpr": 2,
+ "mobile": true,
+ "port": 9333,
+ "url": "https://antigravity.google/",
+ "steps": [
+  {
+   "wait": 6000,
+   "shot": "orig-mobile-1"
+  },
+  {
+   "eval": "(() => [...document.querySelectorAll(\"[data-main-particles-component]\")].map(s => { const c = s.querySelector(\"canvas\"); const r = s.getBoundingClientRect(); return { theme: s.dataset.theme, section: [Math.round(r.width), Math.round(r.height)], canvas: c ? [c.width, c.height] : null }; }))()"
+  },
+  {
+   "tap": [
+    330,
+    160
+   ]
+  },
+  {
+   "wait": 4000,
+   "shot": "orig-mobile-2-tap"
+  }
+ ]
+}

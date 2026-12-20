@@ -1,0 +1,113 @@
+# 审计页与 components/audit/ 的文案（F4）。
+# 顶层只放 audit（如 audit.filters.action）和 errors（错误码文案）；en.yaml 键要一一对应。
+# 动作 code 含点，按点嵌套（audit.actions.iam.user.create）；清单在 components/audit/catalog.ts，
+# catalog.test.ts 检查两边一一对应。
+audit:
+  export: 导出
+  empty: 暂无日志
+  filters:
+    actor: 操作人
+    category: 类别
+    action: 动作
+    outcome: 结果
+    resourceType: 资源类型
+    start: 开始时间
+    end: 结束时间
+  columns:
+    at: 时间
+    actor: 操作人
+    action: 动作
+    resource: 资源
+    outcome: 结果
+    ip: IP
+  detail:
+    errorCode: 错误码
+    requestId: 请求编号
+    traceId: Trace ID
+    userAgent: User-Agent
+    resourceId: 资源 ID
+    summary: 摘要
+  actorTypes:
+    anonymous: 匿名
+    system: 系统
+  outcomes:
+    success: 成功
+    failure: 失败
+    denied: 拒绝
+  categories:
+    auth: 登录认证
+    iam: 用户与权限
+    authz: 访问控制
+    audit: 审计
+    model_hub: 模型中心
+  actions:
+    auth:
+      login: 登录
+      logout: 退出登录
+      password:
+        change: 修改密码
+    iam:
+      user:
+        create: 新建用户
+        update: 编辑用户
+        disable: 停用用户
+        enable: 启用用户
+        unlock: 解锁用户
+        reset_password: 重置密码
+        delete: 删除用户
+      session:
+        revoke: 强制下线
+      group:
+        create: 新建部门
+        update: 编辑部门
+        move: 移动部门
+        delete: 删除部门
+        member:
+          add: 添加部门成员
+          remove: 移出部门成员
+      role:
+        create: 新建角色
+        update: 编辑角色
+        delete: 删除角色
+        bind: 分配角色
+        unbind: 撤销角色
+      grant:
+        set: 设置授权
+        remove: 移除授权
+      resource:
+        transfer: 转移所有者
+      bootstrap:
+        super_admin: 创建初始超级管理员
+    authz:
+      denied: 权限拒绝
+    audit:
+      log:
+        export: 导出审计日志
+    model_hub:
+      provider:
+        create: 新建模型供应商
+      credential:
+        add: 添加供应商凭据
+      endpoint:
+        add: 添加供应商节点
+      model:
+        create: 新建模型
+      embedding_space:
+        create: 新建向量空间
+      route:
+        create: 新建模型路由
+  resourceTypes:
+    user: 用户
+    group: 部门
+    role: 角色
+    knowledge_base: 知识库
+    agent: 智能体
+    tool: 工具
+    model: 模型
+    provider: 模型供应商
+    provider_credential: 供应商凭据
+    provider_endpoint: 供应商节点
+    model_route: 模型路由
+    embedding_space: 向量空间
+errors:
+  INVALID_TIME_RANGE: 时间范围无效

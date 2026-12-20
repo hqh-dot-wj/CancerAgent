@@ -1,0 +1,8 @@
+node_modules/
+.venv/
+dist/
+video/
+backups/
+out/
+reference/
+README.md

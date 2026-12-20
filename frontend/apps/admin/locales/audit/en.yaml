@@ -1,0 +1,113 @@
+# Audit page and components/audit/ (F4).
+# Top-level keys: audit (e.g. audit.filters.action) and errors (by error code); keep keys in sync with zh-CN.yaml.
+# Action codes contain dots and are nested by dot (audit.actions.iam.user.create); the list lives in
+# components/audit/catalog.ts and catalog.test.ts checks that both sides match.
+audit:
+  export: Export
+  empty: No logs
+  filters:
+    actor: Actor
+    category: Category
+    action: Action
+    outcome: Result
+    resourceType: Resource type
+    start: Start time
+    end: End time
+  columns:
+    at: Time
+    actor: Actor
+    action: Action
+    resource: Resource
+    outcome: Result
+    ip: IP
+  detail:
+    errorCode: Error code
+    requestId: Request ID
+    traceId: Trace ID
+    userAgent: User-Agent
+    resourceId: Resource ID
+    summary: Summary
+  actorTypes:
+    anonymous: Anonymous
+    system: System
+  outcomes:
+    success: Success
+    failure: Failed
+    denied: Denied
+  categories:
+    auth: Sign-in
+    iam: Users & IAM
+    authz: Access control
+    audit: Audit
+    model_hub: Model Hub
+  actions:
+    auth:
+      login: Sign in
+      logout: Sign out
+      password:
+        change: Change password
+    iam:
+      user:
+        create: Create user
+        update: Edit user
+        disable: Disable user
+        enable: Enable user
+        unlock: Unlock user
+        reset_password: Reset password
+        delete: Delete user
+      session:
+        revoke: Sign out session
+      group:
+        create: Create department
+        update: Edit department
+        move: Move department
+        delete: Delete department
+        member:
+          add: Add department members
+          remove: Remove department member
+      role:
+        create: Create role
+        update: Edit role
+        delete: Delete role
+        bind: Assign role
+        unbind: Revoke role
+      grant:
+        set: Set grant
+        remove: Remove grant
+      resource:
+        transfer: Transfer ownership
+      bootstrap:
+        super_admin: Create initial super admin
+    authz:
+      denied: Permission denied
+    audit:
+      log:
+        export: Export audit logs
+    model_hub:
+      provider:
+        create: Create provider
+      credential:
+        add: Add provider credential
+      endpoint:
+        add: Add provider endpoint
+      model:
+        create: Create model
+      embedding_space:
+        create: Create embedding space
+      route:
+        create: Create model route
+  resourceTypes:
+    user: User
+    group: Department
+    role: Role
+    knowledge_base: Knowledge base
+    agent: Agent
+    tool: Tool
+    model: Model
+    provider: Provider
+    provider_credential: Provider credential
+    provider_endpoint: Provider endpoint
+    model_route: Model route
+    embedding_space: Embedding space
+errors:
+  INVALID_TIME_RANGE: Invalid time range

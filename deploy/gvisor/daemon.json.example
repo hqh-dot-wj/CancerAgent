@@ -1,0 +1,11 @@
+{
+  "runtimes": {
+    "runsc": {
+      "path": "/usr/bin/runsc",
+      "runtimeArgs": [
+        "--network=none",
+        "--platform=systrap"
+      ]
+    }
+  }
+}

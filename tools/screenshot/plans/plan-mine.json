@@ -1,0 +1,36 @@
+{
+ "width": 1440,
+ "height": 900,
+ "dpr": 1,
+ "port": 9333,
+ "url": "file:///C:/VueProject/antigravity-particles/antigravity-particles.html",
+ "steps": [
+  {
+   "eval": "(() => { const c = document.createElement(\"canvas\"); const gl = c.getContext(\"webgl2\"); if (!gl) return \"no webgl2\"; const dbg = gl.getExtension(\"WEBGL_debug_renderer_info\"); return { renderer: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER), cbf: !!gl.getExtension(\"EXT_color_buffer_float\"), fine: matchMedia(\"(hover: hover) and (pointer: fine)\").matches, dpr: devicePixelRatio, w: innerWidth, h: innerHeight }; })()"
+  },
+  {
+   "wait": 6000,
+   "shot": "mine-1-idle"
+  },
+  {
+   "eval": "new Promise(r => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 1000) requestAnimationFrame(f); else r(\"fps=\" + n); }; requestAnimationFrame(f); })"
+  },
+  {
+   "mouse": [
+    1060,
+    300
+   ]
+  },
+  {
+   "wait": 4000,
+   "shot": "mine-2-mouse"
+  },
+  {
+   "eval": "(() => { const el = document.querySelector(\".dark\"); window.scrollTo(0, el.offsetTop); return [el.offsetTop, el.offsetHeight]; })()"
+  },
+  {
+   "wait": 6000,
+   "shot": "mine-3-dark"
+  }
+ ]
+}

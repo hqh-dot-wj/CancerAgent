@@ -1,0 +1,38 @@
+portal:
+  title: 企业智能体平台 · 前台门户
+  account: 账号
+  send: 发送
+  stop: 停止生成
+  regenerate: 重新生成
+  confirmTool: 确认执行外部操作
+common:
+  cancel: 取消
+auth:
+  username: 用户名
+  password: 密码
+  login: 登录
+  logout: 退出登录
+  changePassword: 修改密码
+  currentPassword: 当前密码
+  newPassword: 新密码
+  confirmPassword: 确认新密码
+  passwordTooShort: 至少 {min} 个字符
+  passwordMismatch: 两次输入的密码不一致
+  passwordUnchanged: 新密码不能与当前密码相同
+  passwordChanged: 密码已修改
+# 接口错误码的文案（errors.<CODE>）；没有的码显示后端的 detail / title
+errors:
+  unknown: 请求失败
+  network: 网络连接失败
+  withRequestId: '{message}（请求编号 {id}）'
+  INVALID_CREDENTIALS: 账号或密码错误
+  ACCOUNT_DISABLED: 账号已停用
+  ACCOUNT_LOCKED: 账号已锁定
+  TOO_MANY_ATTEMPTS: 尝试次数过多
+  INVALID_CURRENT_PASSWORD: 当前密码错误
+  UNAUTHENTICATED: 请先登录
+  PASSWORD_CHANGE_REQUIRED: 请先修改初始密码
+  CSRF_REJECTED: 页面已过期，请刷新
+  VALIDATION_ERROR: 输入有误
+  IAM_UNINITIALIZED: 身份服务尚未完成初始化
+  INTERNAL_SERVER_ERROR: 服务器出错

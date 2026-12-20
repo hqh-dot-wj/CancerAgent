@@ -1,0 +1,5609 @@
+{
+  "components": {
+    "schemas": {
+      "ActorType": {
+        "enum": [
+          "user",
+          "anonymous",
+          "system"
+        ],
+        "title": "ActorType",
+        "type": "string"
+      },
+      "AuditLogOut": {
+        "description": "一条审计日志。actor_name、resource_name 是写入时的快照，之后改名或删除不影响。",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "actor_type": {
+            "$ref": "#/components/schemas/ActorType"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/AuditOutcome"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "resource_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Id"
+          },
+          "resource_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Name"
+          },
+          "resource_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Type"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "title": "Summary",
+            "type": "object"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Id"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "actor_id",
+          "actor_type",
+          "actor_name",
+          "action",
+          "category",
+          "outcome",
+          "error_code",
+          "resource_type",
+          "resource_id",
+          "resource_name",
+          "summary",
+          "ip",
+          "user_agent",
+          "request_id",
+          "trace_id"
+        ],
+        "title": "AuditLogOut",
+        "type": "object"
+      },
+      "AuditOutcome": {
+        "enum": [
+          "success",
+          "failure",
+          "denied"
+        ],
+        "title": "AuditOutcome",
+        "type": "string"
+      },
+      "AuthType": {
+        "description": "上游鉴权模式（覆盖静态 Key、动态 OAuth2 换 Token、AWS SigV4 请求签名与 mTLS）。",
+        "enum": [
+          "bearer",
+          "x_api_key",
+          "goog_api_key",
+          "azure_api_key",
+          "aws_sigv4",
+          "oauth2_client_credentials",
+          "custom_headers",
+          "mtls",
+          "none"
+        ],
+        "title": "AuthType",
+        "type": "string"
+      },
+      "BindingIn": {
+        "properties": {
+          "subject_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "subject_type": {
+            "$ref": "#/components/schemas/BindingSubjectType"
+          }
+        },
+        "required": [
+          "subject_type",
+          "subject_id"
+        ],
+        "title": "BindingIn",
+        "type": "object"
+      },
+      "BindingOut": {
+        "properties": {
+          "granted_at": {
+            "format": "date-time",
+            "title": "Granted At",
+            "type": "string"
+          },
+          "granted_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subject": {
+            "$ref": "#/components/schemas/SubjectOut"
+          }
+        },
+        "required": [
+          "subject",
+          "granted_at"
+        ],
+        "title": "BindingOut",
+        "type": "object"
+      },
+      "BindingSubjectType": {
+        "description": "角色只能绑定给用户或部门，不能绑定给全员。",
+        "enum": [
+          "user",
+          "group"
+        ],
+        "title": "BindingSubjectType",
+        "type": "string"
+      },
+      "ConnectivityTestOut": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/ModelCategory"
+          },
+          "credential_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Id"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "endpoint_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endpoint Url"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "number"
+          },
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "model_id",
+          "category",
+          "latency_ms",
+          "detail"
+        ],
+        "title": "ConnectivityTestOut",
+        "type": "object"
+      },
+      "CredentialCreateIn": {
+        "properties": {
+          "api_key": {
+            "format": "password",
+            "minLength": 1,
+            "title": "Api Key",
+            "type": "string",
+            "writeOnly": true
+          },
+          "label": {
+            "default": "primary",
+            "maxLength": 128,
+            "title": "Label",
+            "type": "string"
+          },
+          "priority": {
+            "default": 0,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Priority",
+            "type": "integer"
+          },
+          "weight": {
+            "default": 100,
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Weight",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "api_key"
+        ],
+        "title": "CredentialCreateIn",
+        "type": "object"
+      },
+      "CredentialOut": {
+        "properties": {
+          "cooldown_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cooldown Until"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          },
+          "provider_id": {
+            "title": "Provider Id",
+            "type": "string"
+          },
+          "secret_prefix": {
+            "title": "Secret Prefix",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CredentialStatus"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "provider_id",
+          "label",
+          "secret_prefix",
+          "weight",
+          "priority",
+          "status"
+        ],
+        "title": "CredentialOut",
+        "type": "object"
+      },
+      "CredentialStatus": {
+        "description": "API Key / 凭证健康状态。",
+        "enum": [
+          "enabled",
+          "cooldown",
+          "exhausted",
+          "invalid",
+          "disabled"
+        ],
+        "title": "CredentialStatus",
+        "type": "string"
+      },
+      "CursorPage_AuditLogOut_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuditLogOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[AuditLogOut]",
+        "type": "object"
+      },
+      "CursorPage_MemberOut_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MemberOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[MemberOut]",
+        "type": "object"
+      },
+      "CursorPage_UserOut_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UserOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[UserOut]",
+        "type": "object"
+      },
+      "DataResidency": {
+        "description": "数据驻留合规等级（数值顺序：internal 最严 -> domestic -> overseas 最宽）。",
+        "enum": [
+          "internal",
+          "domestic",
+          "overseas"
+        ],
+        "title": "DataResidency",
+        "type": "string"
+      },
+      "DialectKind": {
+        "description": "OpenAI 兼容协议下的细微厂商/推理引擎方言。",
+        "enum": [
+          "standard",
+          "qwen",
+          "deepseek",
+          "glm",
+          "openai_reasoning",
+          "vllm",
+          "sglang",
+          "ollama",
+          "tei"
+        ],
+        "title": "DialectKind",
+        "type": "string"
+      },
+      "DirectoryType": {
+        "description": "只搜一类主体。不含「全员」：它由前端在有权限时自己加。\n\n加部门成员、选删除用户的转移对象、转移资源所有者都只能选人：混合结果里部门可能占满名额。",
+        "enum": [
+          "user",
+          "group"
+        ],
+        "title": "DirectoryType",
+        "type": "string"
+      },
+      "EmbeddingSpaceCreateIn": {
+        "properties": {
+          "dims": {
+            "default": 1024,
+            "maximum": 4000.0,
+            "minimum": 32.0,
+            "title": "Dims",
+            "type": "integer"
+          },
+          "input_format": {
+            "default": "passage_query",
+            "maxLength": 64,
+            "title": "Input Format",
+            "type": "string"
+          },
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "model_version": {
+            "default": "v1",
+            "maxLength": 64,
+            "title": "Model Version",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "vector_type": {
+            "default": "vector",
+            "enum": [
+              "vector",
+              "halfvec"
+            ],
+            "title": "Vector Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "model_id"
+        ],
+        "title": "EmbeddingSpaceCreateIn",
+        "type": "object"
+      },
+      "EmbeddingSpaceOut": {
+        "properties": {
+          "dims": {
+            "title": "Dims",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "input_format": {
+            "title": "Input Format",
+            "type": "string"
+          },
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "vector_type": {
+            "title": "Vector Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "model_id",
+          "model_version",
+          "dims",
+          "input_format",
+          "vector_type"
+        ],
+        "title": "EmbeddingSpaceOut",
+        "type": "object"
+      },
+      "EndpointCreateIn": {
+        "properties": {
+          "base_url": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Base Url",
+            "type": "string"
+          },
+          "max_concurrency": {
+            "default": 16,
+            "maximum": 1024.0,
+            "minimum": 1.0,
+            "title": "Max Concurrency",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "weight": {
+            "default": 100,
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Weight",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "base_url"
+        ],
+        "title": "EndpointCreateIn",
+        "type": "object"
+      },
+      "EndpointOut": {
+        "properties": {
+          "base_url": {
+            "title": "Base Url",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "max_concurrency": {
+            "title": "Max Concurrency",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "provider_id": {
+            "title": "Provider Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ResourceStatus"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "provider_id",
+          "name",
+          "base_url",
+          "max_concurrency",
+          "weight",
+          "status"
+        ],
+        "title": "EndpointOut",
+        "type": "object"
+      },
+      "GrantIn": {
+        "description": "新增或修改一个主体的授权；全员的 subject_id 固定为 '*'。",
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/Level"
+          },
+          "subject_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "subject_type": {
+            "$ref": "#/components/schemas/SubjectType"
+          }
+        },
+        "required": [
+          "subject_type",
+          "subject_id",
+          "level"
+        ],
+        "title": "GrantIn",
+        "type": "object"
+      },
+      "GrantListOut": {
+        "description": "资源的授权列表。owner 对无所有者的资源（工具、模型）为 null。",
+        "properties": {
+          "can_grant_everyone": {
+            "title": "Can Grant Everyone",
+            "type": "boolean"
+          },
+          "grantable_levels": {
+            "items": {
+              "$ref": "#/components/schemas/Level"
+            },
+            "title": "Grantable Levels",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GrantOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "my_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "My Actions",
+            "type": "array"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resource": {
+            "$ref": "#/components/schemas/GrantResourceOut"
+          }
+        },
+        "required": [
+          "resource",
+          "my_actions",
+          "grantable_levels",
+          "can_grant_everyone",
+          "items"
+        ],
+        "title": "GrantListOut",
+        "type": "object"
+      },
+      "GrantOut": {
+        "description": "一行授权。editable、removable 按设计 2.4 对当前登录人计算。",
+        "properties": {
+          "editable": {
+            "title": "Editable",
+            "type": "boolean"
+          },
+          "granted_at": {
+            "format": "date-time",
+            "title": "Granted At",
+            "type": "string"
+          },
+          "granted_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "level": {
+            "$ref": "#/components/schemas/Level"
+          },
+          "removable": {
+            "title": "Removable",
+            "type": "boolean"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/SubjectOut"
+          }
+        },
+        "required": [
+          "subject",
+          "level",
+          "granted_at",
+          "editable",
+          "removable"
+        ],
+        "title": "GrantOut",
+        "type": "object"
+      },
+      "GrantResourceOut": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "resource_id": {
+            "title": "Resource Id",
+            "type": "string"
+          },
+          "resource_type": {
+            "$ref": "#/components/schemas/ResourceType"
+          }
+        },
+        "required": [
+          "resource_type",
+          "resource_id"
+        ],
+        "title": "GrantResourceOut",
+        "type": "object"
+      },
+      "GroupBrief": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "GroupBrief",
+        "type": "object"
+      },
+      "GroupCreateIn": {
+        "properties": {
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "sort_order": {
+            "default": 0,
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "Sort Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "GroupCreateIn",
+        "type": "object"
+      },
+      "GroupOut": {
+        "description": "member_count 为直属成员数（不含下级部门、不含已删除用户）。",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "member_count": {
+            "title": "Member Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "sort_order": {
+            "title": "Sort Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "parent_id",
+          "sort_order",
+          "member_count"
+        ],
+        "title": "GroupOut",
+        "type": "object"
+      },
+      "GroupUpdateIn": {
+        "description": "parent_id 显式传 null 表示移到顶层，不传表示不移动（服务层按 model_fields_set 区分）。",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": -1000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
+          }
+        },
+        "title": "GroupUpdateIn",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthResponse": {
+        "description": "基础存活/健康检查响应。",
+        "properties": {
+          "service": {
+            "title": "Service",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "service",
+          "version"
+        ],
+        "title": "HealthResponse",
+        "type": "object"
+      },
+      "HostingType": {
+        "description": "供应商部署归属（决定出网通道、代理与 SSRF 内网豁免策略）。",
+        "enum": [
+          "domestic_cloud",
+          "overseas_cloud",
+          "self_hosted"
+        ],
+        "title": "HostingType",
+        "type": "string"
+      },
+      "InitialPasswordOut": {
+        "properties": {
+          "initial_password": {
+            "title": "Initial Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "initial_password"
+        ],
+        "title": "InitialPasswordOut",
+        "type": "object"
+      },
+      "Level": {
+        "description": "资源授权级别，数值越大权限越高。",
+        "enum": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "title": "Level",
+        "type": "integer"
+      },
+      "LoginIn": {
+        "properties": {
+          "password": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "LoginIn",
+        "type": "object"
+      },
+      "MeOut": {
+        "description": "当前登录人：permissions 为有效权限码（排序），超级管理员为完整目录。",
+        "properties": {
+          "is_super_admin": {
+            "title": "Is Super Admin",
+            "type": "boolean"
+          },
+          "must_change_password": {
+            "title": "Must Change Password",
+            "type": "boolean"
+          },
+          "password_policy": {
+            "$ref": "#/components/schemas/PasswordPolicyOut"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
+          "user": {
+            "$ref": "#/components/schemas/MeUserOut"
+          }
+        },
+        "required": [
+          "user",
+          "permissions",
+          "is_super_admin",
+          "must_change_password",
+          "password_policy"
+        ],
+        "title": "MeOut",
+        "type": "object"
+      },
+      "MeUserOut": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "display_name",
+          "email"
+        ],
+        "title": "MeUserOut",
+        "type": "object"
+      },
+      "MemberOut": {
+        "description": "直接 model_validate(UserRecord)：字段都是用户记录的同名属性。",
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/UserStatus"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "display_name",
+          "status"
+        ],
+        "title": "MemberOut",
+        "type": "object"
+      },
+      "MembersAddIn": {
+        "properties": {
+          "user_ids": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "User Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "user_ids"
+        ],
+        "title": "MembersAddIn",
+        "type": "object"
+      },
+      "ModelCapability": {
+        "description": "维度二：细粒度能力标签（供智能体绑定筛选、跨模型参数净化与升降级校验）。",
+        "enum": [
+          "text",
+          "vision",
+          "audio_in",
+          "pdf_in",
+          "streaming",
+          "tool_call",
+          "parallel_tool_call",
+          "reasoning",
+          "json_object",
+          "json_schema",
+          "prompt_caching",
+          "fim_code"
+        ],
+        "title": "ModelCapability",
+        "type": "string"
+      },
+      "ModelCategory": {
+        "description": "维度一：主任务类别（决定网关调用原语，8 类全覆盖）。",
+        "enum": [
+          "llm",
+          "embedding",
+          "rerank",
+          "ocr_doc",
+          "moderation",
+          "speech_stt",
+          "speech_tts",
+          "image_gen"
+        ],
+        "title": "ModelCategory",
+        "type": "string"
+      },
+      "ModelCreateIn": {
+        "properties": {
+          "api_options": {
+            "additionalProperties": true,
+            "description": "可选：模型级路由选项（如 Azure api_version/deployment 或 endpoint_path）",
+            "title": "Api Options",
+            "type": "object"
+          },
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/ModelCapability"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ModelCategory"
+          },
+          "default_params": {
+            "additionalProperties": true,
+            "title": "Default Params",
+            "type": "object"
+          },
+          "display_name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "long_context_upgrade_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Long Context Upgrade Model Id"
+          },
+          "max_context_tokens": {
+            "default": 32768,
+            "minimum": 512.0,
+            "title": "Max Context Tokens",
+            "type": "integer"
+          },
+          "max_output_tokens": {
+            "default": 4096,
+            "minimum": 64.0,
+            "title": "Max Output Tokens",
+            "type": "integer"
+          },
+          "model_name": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Model Name",
+            "type": "string"
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/PricingConfigIn"
+          },
+          "protocol_override": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "可选：模型级协议覆盖（如同一 OpenAI 供应商下单独启用 openai_responses）"
+          },
+          "provider_id": {
+            "title": "Provider Id",
+            "type": "string"
+          },
+          "rate_limits": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Rate Limits",
+            "type": "object"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/ModelTier",
+            "default": "balanced"
+          },
+          "total_timeout_seconds": {
+            "default": 180.0,
+            "maximum": 1800.0,
+            "minimum": 5.0,
+            "title": "Total Timeout Seconds",
+            "type": "number"
+          },
+          "ttft_timeout_seconds": {
+            "default": 15.0,
+            "maximum": 300.0,
+            "minimum": 1.0,
+            "title": "Ttft Timeout Seconds",
+            "type": "number"
+          },
+          "vision_upgrade_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vision Upgrade Model Id"
+          }
+        },
+        "required": [
+          "provider_id",
+          "category",
+          "model_name",
+          "display_name"
+        ],
+        "title": "ModelCreateIn",
+        "type": "object"
+      },
+      "ModelOut": {
+        "properties": {
+          "api_options": {
+            "additionalProperties": true,
+            "title": "Api Options",
+            "type": "object"
+          },
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/ModelCapability"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ModelCategory"
+          },
+          "default_params": {
+            "additionalProperties": true,
+            "title": "Default Params",
+            "type": "object"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "long_context_upgrade_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Long Context Upgrade Model Id"
+          },
+          "max_context_tokens": {
+            "title": "Max Context Tokens",
+            "type": "integer"
+          },
+          "max_output_tokens": {
+            "title": "Max Output Tokens",
+            "type": "integer"
+          },
+          "model_name": {
+            "title": "Model Name",
+            "type": "string"
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/PricingConfigIn"
+          },
+          "protocol_override": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider_id": {
+            "title": "Provider Id",
+            "type": "string"
+          },
+          "rate_limits": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Rate Limits",
+            "type": "object"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ResourceStatus"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/ModelTier"
+          },
+          "total_timeout_seconds": {
+            "title": "Total Timeout Seconds",
+            "type": "number"
+          },
+          "ttft_timeout_seconds": {
+            "title": "Ttft Timeout Seconds",
+            "type": "number"
+          },
+          "vision_upgrade_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vision Upgrade Model Id"
+          }
+        },
+        "required": [
+          "id",
+          "provider_id",
+          "category",
+          "model_name",
+          "display_name",
+          "tier",
+          "capabilities",
+          "max_context_tokens",
+          "max_output_tokens",
+          "ttft_timeout_seconds",
+          "total_timeout_seconds",
+          "default_params",
+          "pricing",
+          "rate_limits",
+          "status"
+        ],
+        "title": "ModelOut",
+        "type": "object"
+      },
+      "ModelRouteCreateIn": {
+        "properties": {
+          "alias": {
+            "maxLength": 128,
+            "pattern": "^@[a-z0-9][a-z0-9._/-]*$",
+            "title": "Alias",
+            "type": "string"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ModelCategory"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "economy_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Economy Model Id"
+          },
+          "fallback_model_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fallback Model Ids",
+            "type": "array"
+          },
+          "max_data_residency": {
+            "$ref": "#/components/schemas/DataResidency",
+            "default": "domestic"
+          },
+          "primary_model_id": {
+            "title": "Primary Model Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "alias",
+          "category",
+          "primary_model_id"
+        ],
+        "title": "ModelRouteCreateIn",
+        "type": "object"
+      },
+      "ModelRouteOut": {
+        "properties": {
+          "alias": {
+            "title": "Alias",
+            "type": "string"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ModelCategory"
+          },
+          "economy_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Economy Model Id"
+          },
+          "fallback_model_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fallback Model Ids",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "max_data_residency": {
+            "$ref": "#/components/schemas/DataResidency"
+          },
+          "primary_model_id": {
+            "title": "Primary Model Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ResourceStatus"
+          }
+        },
+        "required": [
+          "id",
+          "alias",
+          "category",
+          "primary_model_id",
+          "fallback_model_ids",
+          "max_data_residency",
+          "status"
+        ],
+        "title": "ModelRouteOut",
+        "type": "object"
+      },
+      "ModelTemplateOut": {
+        "properties": {
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/ModelCapability"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ModelCategory"
+          },
+          "default_dims": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Dims"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "max_context_tokens": {
+            "title": "Max Context Tokens",
+            "type": "integer"
+          },
+          "model_name": {
+            "title": "Model Name",
+            "type": "string"
+          },
+          "protocol_override": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tier": {
+            "$ref": "#/components/schemas/ModelTier"
+          }
+        },
+        "required": [
+          "model_name",
+          "display_name",
+          "category",
+          "tier",
+          "max_context_tokens",
+          "capabilities"
+        ],
+        "title": "ModelTemplateOut",
+        "type": "object"
+      },
+      "ModelTier": {
+        "description": "维度三：规格与成本档位（用于任务分级路由与预算软上限平滑降级）。",
+        "enum": [
+          "flagship",
+          "balanced",
+          "economy"
+        ],
+        "title": "ModelTier",
+        "type": "string"
+      },
+      "PasswordChangeIn": {
+        "properties": {
+          "current_password": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Current Password",
+            "type": "string"
+          },
+          "new_password": {
+            "maxLength": 128,
+            "title": "New Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "PasswordChangeIn",
+        "type": "object"
+      },
+      "PasswordPolicyOut": {
+        "properties": {
+          "max_length": {
+            "title": "Max Length",
+            "type": "integer"
+          },
+          "min_length": {
+            "title": "Min Length",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "min_length",
+          "max_length"
+        ],
+        "title": "PasswordPolicyOut",
+        "type": "object"
+      },
+      "PermissionOut": {
+        "description": "group_bindable：含这个码的角色还能不能分配给部门（前端据此提示或禁用）。",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "group_bindable": {
+            "title": "Group Bindable",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "group",
+          "group_bindable"
+        ],
+        "title": "PermissionOut",
+        "type": "object"
+      },
+      "PricingConfigIn": {
+        "properties": {
+          "cached_input_per_1m_cny": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached Input Per 1M Cny"
+          },
+          "input_per_1m_cny": {
+            "default": 0.0,
+            "minimum": 0.0,
+            "title": "Input Per 1M Cny",
+            "type": "number"
+          },
+          "output_per_1m_cny": {
+            "default": 0.0,
+            "minimum": 0.0,
+            "title": "Output Per 1M Cny",
+            "type": "number"
+          },
+          "reasoning_per_1m_cny": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Per 1M Cny"
+          },
+          "unit_price_cny": {
+            "default": 0.0,
+            "description": "非 Token 计量单价（如每张图像、每页 OCR、每万字符 TTS、每秒音频）",
+            "minimum": 0.0,
+            "title": "Unit Price Cny",
+            "type": "number"
+          },
+          "unit_scale": {
+            "default": 1.0,
+            "description": "非 Token 计价步长（例如按每 10000 字符计价则填 10000）",
+            "exclusiveMinimum": 0.0,
+            "title": "Unit Scale",
+            "type": "number"
+          }
+        },
+        "title": "PricingConfigIn",
+        "type": "object"
+      },
+      "ProtocolKind": {
+        "description": "底层通信协议族（将多代际与多模态厂商接口收敛为标准协议驱动）。",
+        "enum": [
+          "openai_compat",
+          "openai_responses",
+          "azure_openai",
+          "anthropic_messages",
+          "gemini_native",
+          "cohere_rerank",
+          "mineru_ocr",
+          "dashscope_async"
+        ],
+        "title": "ProtocolKind",
+        "type": "string"
+      },
+      "ProviderCreateIn": {
+        "properties": {
+          "auth_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuthType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "base_url": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "chat_protocol": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "custom_headers": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Headers"
+          },
+          "data_residency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DataResidency"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dialect": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DialectKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "embed_batch_limit": {
+            "anyOf": [
+              {
+                "maximum": 512.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embed Batch Limit"
+          },
+          "embed_protocol": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hosting_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HostingType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "initial_api_key": {
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "可选：创建供应商时一并录入首个主 API Key",
+            "title": "Initial Api Key"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "preset_key": {
+            "default": "qwen",
+            "maxLength": 64,
+            "title": "Preset Key",
+            "type": "string"
+          },
+          "proxy_url": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Url"
+          },
+          "rate_limits": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Rate Limits",
+            "type": "object"
+          },
+          "rerank_protocol": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rerank_url": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank Url"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ProviderCreateIn",
+        "type": "object"
+      },
+      "ProviderOut": {
+        "properties": {
+          "auth_type": {
+            "$ref": "#/components/schemas/AuthType"
+          },
+          "base_url": {
+            "title": "Base Url",
+            "type": "string"
+          },
+          "chat_protocol": {
+            "$ref": "#/components/schemas/ProtocolKind"
+          },
+          "credentials": {
+            "items": {
+              "$ref": "#/components/schemas/CredentialOut"
+            },
+            "title": "Credentials",
+            "type": "array"
+          },
+          "data_residency": {
+            "$ref": "#/components/schemas/DataResidency"
+          },
+          "dialect": {
+            "$ref": "#/components/schemas/DialectKind"
+          },
+          "embed_batch_limit": {
+            "title": "Embed Batch Limit",
+            "type": "integer"
+          },
+          "embed_protocol": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endpoints": {
+            "items": {
+              "$ref": "#/components/schemas/EndpointOut"
+            },
+            "title": "Endpoints",
+            "type": "array"
+          },
+          "hosting_type": {
+            "$ref": "#/components/schemas/HostingType"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "preset_key": {
+            "title": "Preset Key",
+            "type": "string"
+          },
+          "proxy_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Url"
+          },
+          "rate_limits": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Rate Limits",
+            "type": "object"
+          },
+          "rerank_protocol": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rerank_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank Url"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ResourceStatus"
+          }
+        },
+        "required": [
+          "id",
+          "preset_key",
+          "name",
+          "hosting_type",
+          "data_residency",
+          "chat_protocol",
+          "dialect",
+          "auth_type",
+          "base_url",
+          "rate_limits",
+          "embed_batch_limit",
+          "status",
+          "credentials",
+          "endpoints"
+        ],
+        "title": "ProviderOut",
+        "type": "object"
+      },
+      "ProviderPresetOut": {
+        "properties": {
+          "auth_type": {
+            "$ref": "#/components/schemas/AuthType"
+          },
+          "chat_protocol": {
+            "$ref": "#/components/schemas/ProtocolKind"
+          },
+          "data_residency": {
+            "$ref": "#/components/schemas/DataResidency"
+          },
+          "default_base_url": {
+            "title": "Default Base Url",
+            "type": "string"
+          },
+          "default_rerank_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Rerank Url"
+          },
+          "dialect": {
+            "$ref": "#/components/schemas/DialectKind"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "embed_batch_limit": {
+            "title": "Embed Batch Limit",
+            "type": "integer"
+          },
+          "embed_protocol": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hosting_type": {
+            "$ref": "#/components/schemas/HostingType"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "recommended_models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelTemplateOut"
+            },
+            "title": "Recommended Models",
+            "type": "array"
+          },
+          "rerank_protocol": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "display_name",
+          "hosting_type",
+          "data_residency",
+          "chat_protocol",
+          "dialect",
+          "auth_type",
+          "default_base_url",
+          "embed_batch_limit",
+          "recommended_models"
+        ],
+        "title": "ProviderPresetOut",
+        "type": "object"
+      },
+      "ReadinessResponse": {
+        "description": "全依赖深度就绪检查响应。",
+        "properties": {
+          "checks": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Checks",
+            "type": "object"
+          },
+          "service": {
+            "title": "Service",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "service",
+          "checks"
+        ],
+        "title": "ReadinessResponse",
+        "type": "object"
+      },
+      "ResourceStatus": {
+        "description": "供应商、端点或模型启停状态。",
+        "enum": [
+          "enabled",
+          "disabled",
+          "unhealthy"
+        ],
+        "title": "ResourceStatus",
+        "type": "string"
+      },
+      "ResourceType": {
+        "enum": [
+          "knowledge_base",
+          "agent",
+          "tool",
+          "model"
+        ],
+        "title": "ResourceType",
+        "type": "string"
+      },
+      "RoleBrief": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_system": {
+            "title": "Is System",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "is_system"
+        ],
+        "title": "RoleBrief",
+        "type": "object"
+      },
+      "RoleCreateIn": {
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Permissions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "RoleCreateIn",
+        "type": "object"
+      },
+      "RoleOut": {
+        "description": "permissions 已排序；超级管理员为空数组（前端按 is_system 显示「全部权限」）。\n\ngroup_bindable：能否分配给部门（超级管理员和含只能授予个人的码的角色不能）。",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "group_bindable": {
+            "title": "Group Bindable",
+            "type": "boolean"
+          },
+          "group_count": {
+            "title": "Group Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_system": {
+            "title": "Is System",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "user_count": {
+            "title": "User Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "is_system",
+          "permissions",
+          "group_bindable",
+          "user_count",
+          "group_count",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "RoleOut",
+        "type": "object"
+      },
+      "RoleUpdateIn": {
+        "description": "只改给出的字段；permissions 给出时整体替换。",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "permissions": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Permissions"
+          }
+        },
+        "title": "RoleUpdateIn",
+        "type": "object"
+      },
+      "SessionOut": {
+        "description": "current：是否就是发起本次请求的会话。",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "current": {
+            "title": "Current",
+            "type": "boolean"
+          },
+          "ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent"
+          }
+        },
+        "required": [
+          "session_id",
+          "created_at",
+          "last_seen_at",
+          "ip",
+          "user_agent",
+          "current"
+        ],
+        "title": "SessionOut",
+        "type": "object"
+      },
+      "SubjectOut": {
+        "description": "授权主体的展示信息：detail 对用户是用户名，对部门是上级路径（如「研发中心 / 平台部」）。",
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "subject_id": {
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "subject_type": {
+            "$ref": "#/components/schemas/SubjectType"
+          }
+        },
+        "required": [
+          "subject_type",
+          "subject_id",
+          "name"
+        ],
+        "title": "SubjectOut",
+        "type": "object"
+      },
+      "SubjectType": {
+        "enum": [
+          "user",
+          "group",
+          "everyone"
+        ],
+        "title": "SubjectType",
+        "type": "string"
+      },
+      "TransferIn": {
+        "properties": {
+          "new_owner_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "New Owner Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "new_owner_id"
+        ],
+        "title": "TransferIn",
+        "type": "object"
+      },
+      "UserBrief": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "display_name"
+        ],
+        "title": "UserBrief",
+        "type": "object"
+      },
+      "UserCreateIn": {
+        "properties": {
+          "display_name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "group_ids": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Group Ids",
+            "type": "array"
+          },
+          "username": {
+            "maxLength": 128,
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "display_name"
+        ],
+        "title": "UserCreateIn",
+        "type": "object"
+      },
+      "UserCreatedOut": {
+        "description": "initial_password 只在这个响应里出现一次，不进审计、不进日志。",
+        "properties": {
+          "initial_password": {
+            "title": "Initial Password",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserOut"
+          }
+        },
+        "required": [
+          "user",
+          "initial_password"
+        ],
+        "title": "UserCreatedOut",
+        "type": "object"
+      },
+      "UserOut": {
+        "description": "locked 按 locked_until 与当前时间算；groups 为直属部门，roles 为直接绑定的角色。",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupBrief"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_super_admin": {
+            "title": "Is Super Admin",
+            "type": "boolean"
+          },
+          "last_login_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login At"
+          },
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
+          },
+          "must_change_password": {
+            "title": "Must Change Password",
+            "type": "boolean"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleBrief"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/UserStatus"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "display_name",
+          "email",
+          "status",
+          "locked",
+          "must_change_password",
+          "is_super_admin",
+          "last_login_at",
+          "created_at",
+          "groups",
+          "roles"
+        ],
+        "title": "UserOut",
+        "type": "object"
+      },
+      "UserRolesIn": {
+        "description": "用户直接绑定的全部角色，整体替换；空数组表示撤销全部直接绑定的角色。",
+        "properties": {
+          "role_ids": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Role Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "role_ids"
+        ],
+        "title": "UserRolesIn",
+        "type": "object"
+      },
+      "UserRolesOut": {
+        "properties": {
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleBrief"
+            },
+            "title": "Roles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "roles"
+        ],
+        "title": "UserRolesOut",
+        "type": "object"
+      },
+      "UserStatus": {
+        "enum": [
+          "active",
+          "disabled"
+        ],
+        "title": "UserStatus",
+        "type": "string"
+      },
+      "UserUpdateIn": {
+        "description": "只改传了的字段：email 传 null 或空串为清空；group_ids 为整体替换直属部门。",
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "group_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Ids"
+          }
+        },
+        "title": "UserUpdateIn",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "企业智能体平台后端服务（后台 / 前台 / 开放接口）",
+    "title": "Enterprise Agent Platform API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/admin/v1/audit/logs": {
+      "get": {
+        "description": "按时间倒序翻页查看审计日志。",
+        "operationId": "list_audit_logs_endpoint_api_admin_v1_audit_logs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "操作人姓名（模糊）或操作人 ID（精确）",
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "操作人姓名（模糊）或操作人 ID（精确）",
+              "title": "Actor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AuditOutcome"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Outcome"
+            }
+          },
+          {
+            "in": "query",
+            "name": "resource_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Resource Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "resource_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Resource Id"
+            }
+          },
+          {
+            "description": "起始时间（含），ISO 8601，不带时区按 UTC",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "起始时间（含），ISO 8601，不带时区按 UTC",
+              "title": "Since"
+            }
+          },
+          {
+            "description": "截止时间（不含），ISO 8601，不带时区按 UTC",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "截止时间（不含），ISO 8601，不带时区按 UTC",
+              "title": "Until"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_AuditLogOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Audit Logs Endpoint",
+        "tags": [
+          "admin-audit"
+        ]
+      }
+    },
+    "/api/admin/v1/audit/logs/export": {
+      "get": {
+        "description": "导出审计日志为 CSV，最多 EXPORT_MAX_ROWS 行；导出本身在请求事务里记一条审计。",
+        "operationId": "export_audit_logs_api_admin_v1_audit_logs_export_get",
+        "parameters": [
+          {
+            "description": "操作人姓名（模糊）或操作人 ID（精确）",
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "操作人姓名（模糊）或操作人 ID（精确）",
+              "title": "Actor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AuditOutcome"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Outcome"
+            }
+          },
+          {
+            "in": "query",
+            "name": "resource_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Resource Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "resource_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Resource Id"
+            }
+          },
+          {
+            "description": "起始时间（含），ISO 8601，不带时区按 UTC",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "起始时间（含），ISO 8601，不带时区按 UTC",
+              "title": "Since"
+            }
+          },
+          {
+            "description": "截止时间（不含），ISO 8601，不带时区按 UTC",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "截止时间（不含），ISO 8601，不带时区按 UTC",
+              "title": "Until"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "UTF-8 带 BOM 的 CSV"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Audit Logs",
+        "tags": [
+          "admin-audit"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/directory/search": {
+      "get": {
+        "description": "不指定 type 时两类分摊 limit，指定时 limit 全给这一类。",
+        "operationId": "search_directory_endpoint_api_admin_v1_iam_directory_search_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "description": "只搜用户或只搜部门",
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DirectoryType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "只搜用户或只搜部门",
+              "title": "Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SubjectOut"
+                  },
+                  "title": "Response Search Directory Endpoint Api Admin V1 Iam Directory Search Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Directory Endpoint",
+        "tags": [
+          "admin-iam-directory"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/groups": {
+      "get": {
+        "description": "全量返回，前端建树。",
+        "operationId": "list_groups_endpoint_api_admin_v1_iam_groups_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GroupOut"
+                  },
+                  "title": "Response List Groups Endpoint Api Admin V1 Iam Groups Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Groups Endpoint",
+        "tags": [
+          "admin-iam-groups"
+        ]
+      },
+      "post": {
+        "operationId": "create_group_endpoint_api_admin_v1_iam_groups_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Group Endpoint",
+        "tags": [
+          "admin-iam-groups"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/groups/{group_id}": {
+      "delete": {
+        "operationId": "delete_group_endpoint_api_admin_v1_iam_groups__group_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Group Endpoint",
+        "tags": [
+          "admin-iam-groups"
+        ]
+      },
+      "patch": {
+        "description": "parent_id 显式传 null 移到顶层，不传不移动。",
+        "operationId": "update_group_endpoint_api_admin_v1_iam_groups__group_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Group Endpoint",
+        "tags": [
+          "admin-iam-groups"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/groups/{group_id}/members": {
+      "get": {
+        "operationId": "list_group_members_endpoint_api_admin_v1_iam_groups__group_id__members_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Group Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "含下级部门的成员",
+            "in": "query",
+            "name": "include_descendants",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "含下级部门的成员",
+              "title": "Include Descendants",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_MemberOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Group Members Endpoint",
+        "tags": [
+          "admin-iam-groups"
+        ]
+      },
+      "post": {
+        "operationId": "add_group_members_endpoint_api_admin_v1_iam_groups__group_id__members_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MembersAddIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Group Members Endpoint",
+        "tags": [
+          "admin-iam-groups"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/groups/{group_id}/members/{user_id}": {
+      "delete": {
+        "operationId": "remove_group_member_endpoint_api_admin_v1_iam_groups__group_id__members__user_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Group Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Group Member Endpoint",
+        "tags": [
+          "admin-iam-groups"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/permissions": {
+      "get": {
+        "description": "权限码目录，按目录顺序。",
+        "operationId": "list_permissions_api_admin_v1_iam_permissions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PermissionOut"
+                  },
+                  "title": "Response List Permissions Api Admin V1 Iam Permissions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Permissions",
+        "tags": [
+          "admin-iam-roles"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/resources/{resource_type}/{resource_id}/grants": {
+      "get": {
+        "description": "资源的授权列表，以及当前登录人在它上面能做什么、能授哪些级别。",
+        "operationId": "list_resource_grants_api_admin_v1_iam_resources__resource_type___resource_id__grants_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource_type",
+            "required": true,
+            "schema": {
+              "title": "Resource Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "title": "Resource Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Resource Grants",
+        "tags": [
+          "admin-iam-grants"
+        ]
+      },
+      "put": {
+        "description": "新增或修改一个主体的授权级别。",
+        "operationId": "set_resource_grant_api_admin_v1_iam_resources__resource_type___resource_id__grants_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource_type",
+            "required": true,
+            "schema": {
+              "title": "Resource Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "title": "Resource Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Resource Grant",
+        "tags": [
+          "admin-iam-grants"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/resources/{resource_type}/{resource_id}/grants/{subject_type}/{subject_id}": {
+      "delete": {
+        "description": "删除一个主体的授权。全员的 subject_id 是 '*'。",
+        "operationId": "remove_resource_grant_api_admin_v1_iam_resources__resource_type___resource_id__grants__subject_type___subject_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource_type",
+            "required": true,
+            "schema": {
+              "title": "Resource Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "title": "Resource Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "subject_type",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SubjectType"
+            }
+          },
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "title": "Subject Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Resource Grant",
+        "tags": [
+          "admin-iam-grants"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/resources/{resource_type}/{resource_id}/transfer": {
+      "post": {
+        "description": "把资源转给另一个启用中的用户；原所有者保留「管理」级授权。",
+        "operationId": "transfer_resource_owner_api_admin_v1_iam_resources__resource_type___resource_id__transfer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource_type",
+            "required": true,
+            "schema": {
+              "title": "Resource Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "title": "Resource Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Transfer Resource Owner",
+        "tags": [
+          "admin-iam-grants"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/roles": {
+      "get": {
+        "operationId": "list_roles_api_admin_v1_iam_roles_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RoleOut"
+                  },
+                  "title": "Response List Roles Api Admin V1 Iam Roles Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Roles",
+        "tags": [
+          "admin-iam-roles"
+        ]
+      },
+      "post": {
+        "operationId": "create_role_api_admin_v1_iam_roles_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Role",
+        "tags": [
+          "admin-iam-roles"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/roles/{role_id}": {
+      "delete": {
+        "operationId": "delete_role_api_admin_v1_iam_roles__role_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Role Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Role",
+        "tags": [
+          "admin-iam-roles"
+        ]
+      },
+      "patch": {
+        "operationId": "update_role_api_admin_v1_iam_roles__role_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Role Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Role",
+        "tags": [
+          "admin-iam-roles"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/roles/{role_id}/bindings": {
+      "get": {
+        "operationId": "list_role_bindings_api_admin_v1_iam_roles__role_id__bindings_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Role Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BindingOut"
+                  },
+                  "title": "Response List Role Bindings Api Admin V1 Iam Roles  Role Id  Bindings Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Role Bindings",
+        "tags": [
+          "admin-iam-roles"
+        ]
+      },
+      "post": {
+        "operationId": "add_role_binding_api_admin_v1_iam_roles__role_id__bindings_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Role Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BindingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Role Binding",
+        "tags": [
+          "admin-iam-roles"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/roles/{role_id}/bindings/{subject_type}/{subject_id}": {
+      "delete": {
+        "operationId": "remove_role_binding_api_admin_v1_iam_roles__role_id__bindings__subject_type___subject_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Role Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "subject_type",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/BindingSubjectType"
+            }
+          },
+          {
+            "in": "path",
+            "name": "subject_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Subject Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Role Binding",
+        "tags": [
+          "admin-iam-roles"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/users": {
+      "get": {
+        "description": "按创建时间倒序翻页。",
+        "operationId": "list_users_endpoint_api_admin_v1_iam_users_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "用户名、姓名或邮箱，模糊匹配",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "用户名、姓名或邮箱，模糊匹配",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/UserStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group Id"
+            }
+          },
+          {
+            "description": "按部门筛选时含下级部门成员",
+            "in": "query",
+            "name": "include_descendants",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "按部门筛选时含下级部门成员",
+              "title": "Include Descendants",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "直接绑定了该角色",
+            "in": "query",
+            "name": "role_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "直接绑定了该角色",
+              "title": "Role Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_UserOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Users Endpoint",
+        "tags": [
+          "admin-iam-users"
+        ]
+      },
+      "post": {
+        "operationId": "create_user_endpoint_api_admin_v1_iam_users_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserCreatedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create User Endpoint",
+        "tags": [
+          "admin-iam-users"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/users/{user_id}": {
+      "delete": {
+        "operationId": "delete_user_endpoint_api_admin_v1_iam_users__user_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "名下资源的接收人（用户 id）",
+            "in": "query",
+            "name": "transfer_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "名下资源的接收人（用户 id）",
+              "title": "Transfer To"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete User Endpoint",
+        "tags": [
+          "admin-iam-users"
+        ]
+      },
+      "get": {
+        "operationId": "get_user_endpoint_api_admin_v1_iam_users__user_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get User Endpoint",
+        "tags": [
+          "admin-iam-users"
+        ]
+      },
+      "patch": {
+        "operationId": "update_user_endpoint_api_admin_v1_iam_users__user_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update User Endpoint",
+        "tags": [
+          "admin-iam-users"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/users/{user_id}/disable": {
+      "post": {
+        "operationId": "disable_user_endpoint_api_admin_v1_iam_users__user_id__disable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disable User Endpoint",
+        "tags": [
+          "admin-iam-users"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/users/{user_id}/enable": {
+      "post": {
+        "operationId": "enable_user_endpoint_api_admin_v1_iam_users__user_id__enable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enable User Endpoint",
+        "tags": [
+          "admin-iam-users"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/users/{user_id}/reset-password": {
+      "post": {
+        "operationId": "reset_password_endpoint_api_admin_v1_iam_users__user_id__reset_password_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InitialPasswordOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reset Password Endpoint",
+        "tags": [
+          "admin-iam-users"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/users/{user_id}/roles": {
+      "put": {
+        "description": "以 role_ids 为准整体替换用户直接绑定的角色。",
+        "operationId": "set_user_roles_api_admin_v1_iam_users__user_id__roles_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserRolesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRolesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set User Roles",
+        "tags": [
+          "admin-iam-roles"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/users/{user_id}/sessions": {
+      "delete": {
+        "operationId": "revoke_all_sessions_endpoint_api_admin_v1_iam_users__user_id__sessions_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke All Sessions Endpoint",
+        "tags": [
+          "admin-iam-users"
+        ]
+      },
+      "get": {
+        "operationId": "list_user_sessions_endpoint_api_admin_v1_iam_users__user_id__sessions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SessionOut"
+                  },
+                  "title": "Response List User Sessions Endpoint Api Admin V1 Iam Users  User Id  Sessions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List User Sessions Endpoint",
+        "tags": [
+          "admin-iam-users"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/users/{user_id}/sessions/{session_id}": {
+      "delete": {
+        "operationId": "revoke_session_endpoint_api_admin_v1_iam_users__user_id__sessions__session_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Session Endpoint",
+        "tags": [
+          "admin-iam-users"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/users/{user_id}/unlock": {
+      "post": {
+        "operationId": "unlock_user_endpoint_api_admin_v1_iam_users__user_id__unlock_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unlock User Endpoint",
+        "tags": [
+          "admin-iam-users"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/embedding-spaces": {
+      "get": {
+        "description": "查询全部向量空间配置。",
+        "operationId": "list_embedding_spaces_endpoint_api_admin_v1_model_hub_embedding_spaces_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EmbeddingSpaceOut"
+                  },
+                  "title": "Response List Embedding Spaces Endpoint Api Admin V1 Model Hub Embedding Spaces Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Embedding Spaces Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      },
+      "post": {
+        "description": "创建不可变向量空间（锁定知识库向量模型与维度）。",
+        "operationId": "create_embedding_space_endpoint_api_admin_v1_model_hub_embedding_spaces_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmbeddingSpaceCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbeddingSpaceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Embedding Space Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/models": {
+      "get": {
+        "description": "查询已注册的模型列表，支持按模型类别过滤。",
+        "operationId": "list_models_endpoint_api_admin_v1_model_hub_models_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ModelCategory"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ModelOut"
+                  },
+                  "title": "Response List Models Endpoint Api Admin V1 Model Hub Models Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Models Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      },
+      "post": {
+        "description": "注册物理模型（三维分类：category + capabilities + tier）。",
+        "operationId": "create_model_endpoint_api_admin_v1_model_hub_models_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Model Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/models/{model_id}/test": {
+      "post": {
+        "description": "向指定模型发送真实最小探针请求，检验密钥、网络代理与协议连通性。",
+        "operationId": "test_model_connectivity_endpoint_api_admin_v1_model_hub_models__model_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectivityTestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Model Connectivity Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/presets": {
+      "get": {
+        "description": "查询平台内置的 6 大主流云厂商与 4 类自建集群快速接入预设。",
+        "operationId": "list_presets_endpoint_api_admin_v1_model_hub_presets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderPresetOut"
+                  },
+                  "title": "Response List Presets Endpoint Api Admin V1 Model Hub Presets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Presets Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/providers": {
+      "get": {
+        "description": "查询全部已配置的模型供应商、多 Key 池状态与自建推理节点。",
+        "operationId": "list_providers_endpoint_api_admin_v1_model_hub_providers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderOut"
+                  },
+                  "title": "Response List Providers Endpoint Api Admin V1 Model Hub Providers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Providers Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      },
+      "post": {
+        "description": "新增模型供应商或自建推理集群入口（密钥自动信封加密，响应仅返回脱敏前缀）。",
+        "operationId": "create_provider_endpoint_api_admin_v1_model_hub_providers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Provider Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/providers/{provider_id}/credentials": {
+      "post": {
+        "description": "为供应商追加备用/轮询 API Key 凭证。",
+        "operationId": "add_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Credential Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/providers/{provider_id}/endpoints": {
+      "post": {
+        "description": "为自建推理集群追加多实例负载均衡与并发控制节点。",
+        "operationId": "add_provider_endpoint_api_admin_v1_model_hub_providers__provider_id__endpoints_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Provider Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/routes": {
+      "get": {
+        "description": "查询全部逻辑模型路由别名组。",
+        "operationId": "list_routes_endpoint_api_admin_v1_model_hub_routes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ModelRouteOut"
+                  },
+                  "title": "Response List Routes Endpoint Api Admin V1 Model Hub Routes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Routes Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      },
+      "post": {
+        "description": "创建逻辑模型路由组（如 @default/chat），绑定主模型、经济模型、容灾降级链与数据驻留边界。",
+        "operationId": "create_route_endpoint_api_admin_v1_model_hub_routes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelRouteCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRouteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Route Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/auth/v1/login": {
+      "post": {
+        "description": "账号密码登录：成功时作废请求里带来的旧会话，下发新会话 Cookie，返回当前用户信息。",
+        "operationId": "login_endpoint_api_auth_v1_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Login Endpoint",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/v1/logout": {
+      "post": {
+        "description": "退出登录：会话有效就吊销；没有或已失效也返回 204。总是清除 Cookie。",
+        "operationId": "logout_endpoint_api_auth_v1_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Logout Endpoint",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/v1/me": {
+      "get": {
+        "description": "当前登录人与有效权限；待改密状态也能访问（前端据此跳改密页）。",
+        "operationId": "me_endpoint_api_auth_v1_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Me Endpoint",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/v1/password": {
+      "post": {
+        "description": "修改自己的密码：成功后该用户其他会话全部下线，当前浏览器换发新 Cookie。",
+        "operationId": "change_password_endpoint_api_auth_v1_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Password Endpoint",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/healthz": {
+      "get": {
+        "operationId": "healthz_healthz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Healthz",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/livez": {
+      "get": {
+        "operationId": "livez_livez_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Livez",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operationId": "readyz_readyz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Readyz",
+        "tags": [
+          "system"
+        ]
+      }
+    }
+  }
+}

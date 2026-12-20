@@ -1,0 +1,30 @@
+# 部署与隔离配置（deploy）
+
+本目录存放平台各可部署单元与隔离边界的基础设施配置（对应 `docs/architecture.md` 第 6、11、14 章）：
+
+- `compose/`：Docker Compose 编排（PostgreSQL + pgvector、Redis、对象存储、platform、executor、store）
+- `nginx/`：静态资源（admin-web / portal-web）托管与 API / SSE 反向代理配置
+- `gvisor/`：gVisor（runsc）沙箱运行时配置
+- `egress/`：出口代理（Squid / Envoy）及域名白名单与内网禁止策略配置
+
+## 身份认证与审计的部署要点
+
+- **初始化**：
+  1. 先执行 `alembic upgrade head`，迁移会建表并播种内置角色；
+  2. 再执行 `python cli.py create-superadmin --username <用户名>` 建第一个超级管理员；
+  3. 初始密码只打印一次，首次登录必须修改。
+- **反向代理信任**：
+  - `FORWARDED_ALLOW_IPS` 填 nginx 所在的地址或网段。compose 部署时给网络固定一个网段，这里填该网段。
+  - 不要对外发布 api 的 8000 端口。
+  - staging/prod 留空或填 `*` 时后端拒绝启动。
+  - 配错时后端日志会提醒一次「X-Forwarded-For 没被采信」。这时审计 IP 会失真，按 IP 的登录限流也会退化成全站共用一个桶。
+- **跨域与 Cookie**：
+  - staging/prod 的 `CORS_ALLOW_ORIGINS` 只能是 https 来源。
+  - 会话 Cookie 在 staging/prod 自动带 Secure，并使用 `__Host-` 前缀。
+- **数据库账号**：迁移账号和运行账号建议分开。
+  - 原因：`audit_log` 的「只追加」由触发器保证，表的所有者可以关掉触发器再删改记录。
+  - 做法：运行账号不做表的所有者，对 `audit_log` 只授予 `SELECT`、`INSERT`。
+  - 需要防篡改证据时，再把审计同步到外部只追加的存储。
+- **请求体上限**：
+  - nginx 默认 1m，登录类接口 16k。
+  - 以后加文件上传，走预签名直传对象存储，或给上传路径单独放宽。

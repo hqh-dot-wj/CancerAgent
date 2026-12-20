@@ -1,0 +1,84 @@
+# 企业智能体平台 pre-commit 配置
+# 全部钩子使用 repo: local 绑定本仓库锁定的 uv / pnpm 工具链，避免版本漂移与离线拉取失败。
+# 安装命令: uvx pre-commit install --hook-type pre-commit --hook-type commit-msg
+
+default_install_hook_types: [pre-commit, commit-msg]
+exclude: '^(video/|backups/|out/|reference/|antigravity-particles\.html|mintday/|tools/)'
+
+repos:
+  - repo: local
+    hooks:
+      - id: repo-hygiene
+        name: 仓库卫生检查（冲突标记 / 大文件 / 私钥 / JSON & TOML）
+        entry: uv run --python 3.13 python scripts/hooks/check_hygiene.py
+        language: system
+        pass_filenames: true
+
+      - id: backend-ruff-check
+        name: backend ruff lint
+        entry: uv run --directory backend ruff check --fix
+        language: system
+        pass_filenames: false
+        files: '^backend/.*\.py$'
+
+      - id: backend-ruff-format
+        name: backend ruff format
+        entry: uv run --directory backend ruff format --check
+        language: system
+        pass_filenames: false
+        files: '^backend/.*\.py$'
+
+      - id: backend-import-linter
+        name: backend 模块边界检查（import-linter）
+        entry: uv run --directory backend lint-imports
+        language: system
+        pass_filenames: false
+        files: '^backend/(app/.*\.py|pyproject\.toml)$'
+
+      - id: code-shape
+        name: 代码形状检查（循环嵌套 / 查询函数写副作用 / 体量 / 魔法值）
+        entry: uv run --python 3.13 python scripts/hooks/check_code_shape.py
+        language: system
+        files: '^(backend|executor|store/backend|scripts)/.*\.py$'
+
+      - id: code-shape-baseline
+        name: 代码形状基线与 ESLint 抑制只减不加
+        entry: uv run --python 3.13 python scripts/hooks/check_code_shape.py --ratchet-against HEAD
+        language: system
+        pass_filenames: false
+        files: '^(scripts/hooks/code_shape_baseline\.json|frontend/eslint-suppressions\.json|store/web/eslint-suppressions\.json)$'
+
+      - id: executor-ruff-check
+        name: executor ruff lint
+        entry: uv run --directory executor ruff check
+        language: system
+        pass_filenames: false
+        files: '^executor/.*\.py$'
+
+      - id: store-backend-ruff-check
+        name: store-backend ruff lint
+        entry: uv run --directory store/backend ruff check
+        language: system
+        pass_filenames: false
+        files: '^store/backend/.*\.py$'
+
+      - id: frontend-lint
+        name: frontend ESLint + Stylelint 校验
+        entry: pnpm --dir frontend lint
+        language: system
+        pass_filenames: false
+        files: '^(frontend/.*\.(ts|tsx|js|mjs|cjs|vue|css|scss|json)|scripts/hooks/eslint_code_shape\.mjs)$'
+
+      - id: store-web-lint
+        name: store-web ESLint + Stylelint 校验
+        entry: pnpm --dir store/web lint
+        language: system
+        pass_filenames: false
+        files: '^(store/web/.*\.(ts|tsx|js|mjs|cjs|vue|css|scss|json)|scripts/hooks/eslint_code_shape\.mjs)$'
+
+      - id: conventional-commit
+        name: Conventional Commits 提交规范检查
+        entry: uv run --python 3.13 python scripts/hooks/check_commit_msg.py
+        language: system
+        stages: [commit-msg]
+        always_run: true

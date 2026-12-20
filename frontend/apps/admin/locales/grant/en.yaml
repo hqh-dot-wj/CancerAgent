@@ -1,0 +1,39 @@
+# ResourceGrantPanel and LevelSelect.
+# Top-level keys: grant and errors (by error code); keep keys in sync with zh-CN.yaml.
+# SUBJECT_NOT_FOUND and INVALID_TRANSFER_TARGET live in locales/iam, RESOURCE_NOT_FOUND is global; do not repeat them here.
+grant:
+  levels:
+    '1': View
+    '2': Use
+    '3': Edit
+    '4': Manage
+    '5': Owner
+  level: Level
+  owner: Owner
+  transfer: Transfer
+  transferTitle: Transfer ownership
+  transferTarget: New owner
+  transferConsequence: After the transfer, {owner} keeps {level} access, and any existing grant of the new owner is removed.
+  add: Add
+  changeLevel: Change level
+  change: Change
+  remove: Remove
+  columns:
+    subject: Grantee
+    level: Level
+    grantedBy: Granted by
+    grantedAt: Granted at
+    actions: Actions
+  empty: No grants
+  denied: You cannot view the grants
+  # Risk notes in confirm dialogs; several may be shown together
+  risks:
+    everyoneGets: Everyone in the organization will get {level} access.
+    everyoneLoses: Everyone in the organization will lose the {level} access granted to everyone.
+    subjectLoses: The {level} access of {name} will be removed.
+    selfMayLose: This affects you, and you may lose access to this resource.
+    groupMayLose: If you belong to this department or one below it, you may lose access to this resource.
+errors:
+  LEVEL_NOT_GRANTABLE: This level cannot be granted
+  GRANT_TO_OWNER: The owner cannot be granted access
+  GRANT_NOT_FOUND: The grant no longer exists

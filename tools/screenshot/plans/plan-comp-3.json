@@ -1,0 +1,18 @@
+{
+ "width": 1280,
+ "height": 560,
+ "dpr": 1,
+ "port": 9336,
+ "url": "file:///C:/VueProject/antigravity-particles/antigravity-particles.html",
+ "steps": [
+  {
+   "wait": 3000,
+   "clickSel": "[data-model-trigger]"
+  },
+  {
+   "wait": 300,
+   "eval": "(() => { const m = document.querySelector(\"[data-model-menu]\"); const r = m.getBoundingClientRect(); return { open: !m.hidden, up: m.classList.contains(\"is-up\"), menu: [r.y, r.bottom].map(Math.round), vh: innerHeight }; })()",
+   "shot": "c-12-flip"
+  }
+ ]
+}

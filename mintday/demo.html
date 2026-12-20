@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>mintday</title></head>
+<body>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #eeeee9; }
+  #md-wrap { position: fixed; inset: 0; overflow: hidden; background: #eeeee9; }
+  #md-stage {
+    position: absolute; left: 50%; top: 50%; width: 1440px; height: 1440px; transform-origin: 0 0; touch-action: none;
+    font-family: "Inter", "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: #13201b; -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none;
+  }
+  #md-stage *, #md-stage *::before, #md-stage *::after { box-sizing: border-box; }
+  #md-stage svg { overflow: visible; }
+  .phone { position: absolute; width: 630px; height: 1316px; border-radius: 92px; background: #fff;
+    box-shadow: 0 0 0 2px #e4e4e1, 0 30px 60px -30px rgba(40, 50, 40, .18); }
+  .scr { position: absolute; inset: 0; border-radius: 92px; overflow: hidden; transform: translateZ(0); }
+  .a { position: absolute; }
+  .t { position: absolute; white-space: nowrap; line-height: 1.2; }
+  .lay { position: absolute; left: 0; top: 0; width: 630px; height: 1316px; }
+  .g { display: grid; place-items: center; }
+  .tb { transform-box: fill-box; transform-origin: center; }
+  .ic { display: block; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+  .tch, .rip { position: absolute; left: 0; top: 0; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; opacity: 0; pointer-events: none; }
+  .tch { background: rgba(255, 255, 255, .55); border: 2.5px solid rgba(255, 255, 255, .95); box-shadow: 0 2px 10px rgba(0, 0, 0, .22); }
+  .rip { border: 2px solid rgba(255, 255, 255, .95); }
+  .coin { position: absolute; left: 0; top: 0; width: 80px; height: 80px; border-radius: 50%; opacity: 0;
+    background: #f7c94a; box-shadow: inset 0 0 0 6px #efae30, 0 5px 0 #dc8f1d, 0 10px 16px rgba(60, 40, 0, .18);
+    color: #d9861f; font: 800 44px/80px "Segoe UI", system-ui, sans-serif; text-align: center; }
+  .cf { position: absolute; left: 0; top: 0; width: 6px; height: 15px; border-radius: 3px; opacity: 0; }
+  .btn { border-radius: 41px; background: #10231e; color: #fff; font-size: 23px; font-weight: 700; }
+  .cbtn { border-radius: 50%; background: #f3f5f5; display: grid; place-items: center; }
+  [data-act] { cursor: pointer; }
+  .hv { transition: filter .15s ease; }
+  .hv:hover { filter: brightness(.97); }
+  .hv:active { filter: brightness(.92); }
+  .hvd { transition: filter .15s ease; }
+  .hvd:hover { filter: brightness(1.5); }
+  .hvd:active { filter: brightness(1.9); }
+  .row { transition: background-color .15s ease; }
+  .row:hover { background-color: #f5f7f4; }
+  .row:active { background-color: #eef1ec; }
+  .dhit { border-radius: 31px; transition: box-shadow .15s ease; }
+  .dhit:hover { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .95); }
+</style>
+<div id="md-wrap"><div id="md-stage"></div></div>
+<script>
+(() => {
+  /*
+    复刻 @heyyashd 的 mintday 动效：两台手机，可以直接点。
+    所有尺寸用 1440×1440 画布上的像素（与原视频一致），整体按窗口等比缩放。
+
+    画面只由状态 S 决定：数值都是带起止时刻的补间（tw），一次性效果记开始时刻。
+    点击和自动演示走同一套动作（ACT）：自动演示就是按原视频的 14 秒脚本（SCRIPT）定时派发这些动作，
+    手指圆点按 GEST 画。中途有人点，未执行的脚本动作作废，已经开始的动画照常走完；
+    IDLE 秒没人点，先把两台手机收回初始状态，再从头演示。
+    window.__mintday.seek(秒) 按脚本重放到该时刻并定格（对照原视频用），play() 继续。
+  */
+  const LOOP = 14, EPS = 0.0005, IDLE = 7;
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const seg = (t, a, b) => clamp((t - a) / (b - a));
+  const bump = (t, a, b) => (t <= a || t >= b) ? 0 : Math.sin(Math.PI * (t - a) / (b - a));
+  const Ez = {
+    sine: t => -(Math.cos(Math.PI * t) - 1) / 2,
+    cubic: t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2,
+    out: t => 1 - Math.pow(1 - t, 3),
+    in: t => t * t * t,
+    lin: t => t,
+    back: t => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); },
+  };
+  const fmt = n => {
+    const s = String(Math.round(n));
+    if (s.length <= 3) return s;
+    return s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + s.slice(-3);
+  };
+  const inr = n => '₹' + fmt(n);
+  const INK = '#13201b', GRAY = '#6b7470';
+
+  /* ---------- 生成 HTML 的小工具 ---------- */
+  const h = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const A = id => id ? ` id="${id}"` : '';
+  const r1 = v => Math.round(v * 10) / 10;
+  const T = (id, s, x, cy, fs, fw = 400, ex = '') =>
+    `<div${A(id)} class="t" style="left:${x}px;top:${r1(cy - fs * .6)}px;font-size:${fs}px;font-weight:${fw};${ex}">${s}</div>`;
+  const TR = (id, s, r, cy, fs, fw = 400, ex = '') =>
+    `<div${A(id)} class="t" style="right:${r}px;top:${r1(cy - fs * .6)}px;font-size:${fs}px;font-weight:${fw};${ex}">${s}</div>`;
+  const TC = (id, s, cx, cy, fs, fw = 400, ex = '') =>
+    `<div${A(id)} class="t" style="left:${cx - 200}px;width:400px;text-align:center;top:${r1(cy - fs * .6)}px;font-size:${fs}px;font-weight:${fw};${ex}">${s}</div>`;
+  const B = (id, x, y, w, h, st = '', inner = '') =>
+    `<div${A(id)} class="a" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;${st}">${inner}</div>`;
+  // 可点的块：attrs 里写 id / data-act，cls 加悬停样式
+  const D = (attrs, cls, x, y, w, h, st = '', inner = '') =>
+    `<div ${attrs} class="a ${cls}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;${st}">${inner}</div>`;
+  const I = (n, sz, c, sw = 2) =>
+    `<svg class="ic" width="${sz}" height="${sz}" viewBox="0 0 24 24" style="color:${c};stroke-width:${sw}"><use href="#md-${n}"/></svg>`;
+  const IA = (id, n, cx, cy, sz, c, sw) => B(id, cx - sz / 2, cy - sz / 2, sz, sz, '', I(n, sz, c, sw));
+  const gid = (p, n) => p ? ` id="${p}${n}"` : '';
+
+  /* ---------- 图标 ---------- */
+  const ICONS = {
+    bell: '<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
+    eye: '<path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+    'arrow-ur': '<path d="M7 17L17 7M8.5 7H17v8.5"/>',
+    'arrow-dl': '<path d="M17 7L7 17M15.5 17H7V8.5"/>',
+    'chev-down': '<path d="M6.5 9.5l5.5 5.5 5.5-5.5"/>',
+    'chev-left': '<path d="M14.5 5.5L8 12l6.5 6.5"/>',
+    'chev-right': '<path d="M9.5 5.5L16 12l-6.5 6.5"/>',
+    pencil: '<path d="M14.5 5.5l4 4L8 20H4v-4z"/><path d="M12.5 7.5l4 4"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    briefcase: '<rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5V5.5h6v2M3.5 12.5h17"/><path d="M10.5 12.5v2h3v-2"/>',
+    bars: '<rect x="4" y="11" width="4" height="8.5" rx="1.2"/><rect x="10" y="4.5" width="4" height="15" rx="1.2"/><rect x="16" y="8.5" width="4" height="11" rx="1.2"/>',
+    home: '<path d="M4.5 10.5L12 4l7.5 6.5V20h-5v-5.5h-5V20h-5z"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    receipt: '<path d="M6.5 3.5h11v17l-2.75-1.6-2.75 1.6-2.75-1.6-2.75 1.6z"/><path d="M9.5 8h5M9.5 11.5h5M9.5 15h3"/>',
+    target: '<circle cx="11" cy="13" r="7.5"/><circle cx="11" cy="13" r="3"/><path d="M13.5 10.5L19 5M16 4.5h3.5V8"/>',
+    dots: '<circle cx="6" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.7" fill="currentColor" stroke="none"/>',
+  };
+  const SPRITE = '<svg width="0" height="0" style="position:absolute"><defs>' +
+    Object.entries(ICONS).map(([k, v]) => `<symbol id="md-${k}" viewBox="0 0 24 24">${v}</symbol>`).join('') + '</defs></svg>';
+
+  /* ---------- 插画（自绘） ---------- */
+  const HEART = 'M0 7C-11-1-10-11-2.4-9.6Q0-9 0-6Q0-9 2.4-9.6C10-11 11-1 0 7Z';
+  const SPARK = 'M0-10C1.2-2.5 2.5-1.2 10 0C2.5 1.2 1.2 2.5 0 10C-1.2 2.5-2.5 1.2-10 0C-2.5-1.2-1.2-2.5 0-10Z';
+  const SH = '#b6cbe2';
+  const coinG = (cx, cy, r, rot) =>
+    `<g transform="rotate(${rot} ${cx} ${cy})"><circle cx="${cx}" cy="${cy + r * .1}" r="${r}" fill="#e2961f"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#f8c94a"/><circle cx="${cx}" cy="${cy}" r="${r * .74}" fill="none" stroke="#eba52a" stroke-width="${r * .09}"/>` +
+    `<text x="${cx}" y="${cy + r * .37}" font-size="${r * 1.05}" font-weight="800" fill="#d9821b" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif">₹</text></g>`;
+  const LOGO = '<svg viewBox="0 0 56 56" width="56" height="56"><path d="M27 44C19 41 12 33 13 19C22 20 28 28 27 44Z" fill="#83b97c"/><path d="M29 44C29 30 35 20 45 16C47 30 40 41 29 44Z" fill="#acdc95"/></svg>';
+  const AVATAR = '<svg viewBox="0 0 64 64" width="64" height="64"><rect width="64" height="64" fill="#e6c7a3"/>' +
+    '<path d="M8 64Q10 46 32 44Q54 46 56 64Z" fill="#c55f2c"/><rect x="27" y="36" width="10" height="10" fill="#a4663c"/>' +
+    '<path d="M13 35Q10 9 32 8Q54 9 51 35Q51 47 43 45L21 45Q13 47 13 35Z" fill="#2a1a14"/>' +
+    '<ellipse cx="32" cy="30" rx="11" ry="13" fill="#b9794f"/><path d="M20 25Q23 13 34 14Q43 15 45 26Q38 19 30 21Q24 22 20 25Z" fill="#2a1a14"/>' +
+    '<circle cx="27.5" cy="29.5" r="1.4" fill="#2a1a14"/><circle cx="36.5" cy="29.5" r="1.4" fill="#2a1a14"/>' +
+    '<path d="M28 35.5Q32 38.5 36 35.5" fill="none" stroke="#7a3b25" stroke-width="1.4" stroke-linecap="round"/></svg>';
+
+  function mugSVG(p, sh = SH) {
+    return `<svg viewBox="0 0 240 210" width="100%" height="100%">
+      <ellipse cx="128" cy="197" rx="74" ry="9" fill="${sh}"/>
+      <g${gid(p, 'body')} class="tb">
+        <path d="M168 92C206 84 224 112 211 142C200 168 172 172 150 160" fill="none" stroke="#7d3a1e" stroke-width="30" stroke-linecap="round"/>
+        <path d="M168 92C206 84 224 112 211 142C200 168 172 172 150 160" fill="none" stroke="#ffe6c4" stroke-width="19" stroke-linecap="round"/>
+        <path d="M42 70H190L180 166Q177 189 155 190H78Q56 189 53 166Z" fill="#ff823a"/>
+        <path d="M150 70H190L180 166Q177 189 155 190H138Z" fill="#e8612a" opacity=".5"/>
+        <path d="M57 84L71 84L77 168L67 168Z" fill="#ffb47e" opacity=".55"/>
+        <ellipse cx="116" cy="70" rx="74" ry="20" fill="#e45f22"/>
+        <ellipse cx="116" cy="70" rx="66" ry="15" fill="#ffe2c0"/>
+        <ellipse cx="116" cy="73" rx="58" ry="11" fill="#5a2c19"/>
+        <path d="${HEART}" transform="translate(114 74) scale(1.3 .55)" fill="#f1c597"/>
+        <path d="${HEART}" transform="translate(113 132) scale(2.3)" fill="#ffe8cc"/>
+      </g>
+      <g${gid(p, 'steam')} class="tb" opacity="0"><path d="${HEART}" transform="translate(126 50) scale(1.7)" fill="#ff7a40"/></g>
+      <g${gid(p, 'wisp')} class="tb" opacity="0"><path d="M112 54q-12-13 0-26q11-12 0-25" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/></g>
+      <g${gid(p, 's1')} class="tb"><path d="${SPARK}" transform="translate(18 96) scale(1.3)" fill="#fff"/></g>
+      <g${gid(p, 's2')} class="tb"><path d="${SPARK}" transform="translate(200 52) scale(.8)" fill="#fff"/></g>
+    </svg>`;
+  }
+  function cameraSVG(p) {
+    return `<svg viewBox="0 0 240 180" width="100%" height="100%">
+      <g${gid(p, 'cam')} class="tb">
+        <path d="M84 52L98 27H152L166 52Z" fill="#fbf0dc"/>
+        <rect x="104" y="18" width="42" height="13" rx="4" fill="#2f3d39"/>
+        <rect x="34" y="40" width="32" height="15" rx="5" fill="#2f3d39"/>
+        <rect x="16" y="48" width="210" height="120" rx="20" fill="#2f3d39"/>
+        <path d="M16 70a22 22 0 0 1 22-22h166a22 22 0 0 1 22 22v20H16z" fill="#fbf0dc"/>
+        <rect x="25" y="98" width="38" height="60" rx="10" fill="#25322e"/>
+        <circle cx="201" cy="69" r="9" fill="#f47b3a"/>
+        <circle cx="126" cy="108" r="57" fill="#d9ddd9"/>
+        <circle cx="126" cy="108" r="48" fill="#24312e"/>
+        <circle cx="126" cy="108" r="41" fill="none" stroke="#7fb3e6" stroke-width="3" stroke-dasharray="15 11" opacity=".75"/>
+        <circle cx="126" cy="108" r="34" fill="#2d5b86"/>
+        <circle cx="114" cy="96" r="11" fill="#86b8ea"/>
+        <circle cx="141" cy="122" r="4" fill="#fff"/>
+        <g${gid(p, 'iris')} class="tb" opacity="0">
+          <circle cx="126" cy="108" r="34" fill="#1d2826"/>
+          <path d="M126 76L154 92V124L126 140L98 124V92Z" fill="#2e3b38" stroke="#46534f" stroke-width="2"/>
+          <path d="M126 76L132 108M154 92L126 112M154 124L120 108M126 140L120 108M98 124L126 104M98 92L132 108" stroke="#46534f" stroke-width="2"/>
+        </g>
+      </g>
+      <g${gid(p, 'spk')} class="tb" opacity="0"><path d="${SPARK}" transform="translate(198 32) scale(2.3)" fill="#fffbe0" stroke="#f2c443" stroke-width=".7"/></g>
+    </svg>`;
+  }
+  function walletSVG(p) {
+    return `<svg viewBox="0 0 230 220" width="100%" height="100%">
+      <ellipse cx="136" cy="207" rx="80" ry="9" fill="#9fcb7c" opacity=".6"/>
+      <g${gid(p, 'w')} class="tb">
+        <g transform="rotate(-24 140 80)"><rect x="70" y="30" width="140" height="86" rx="10" fill="#4d82e6"/><rect x="70" y="48" width="140" height="15" fill="#22408f"/></g>
+        <g transform="rotate(-12 140 96)"><rect x="72" y="56" width="140" height="86" rx="10" fill="#fff3d3"/><circle cx="186" cy="82" r="8" fill="#ff8a3d"/><circle cx="197" cy="82" r="8" fill="#ffc53d" opacity=".9"/></g>
+        <g transform="rotate(-8 130 150)">
+          <rect x="40" y="92" width="182" height="112" rx="20" fill="#1e6b4f"/>
+          <rect x="50" y="102" width="162" height="92" rx="14" fill="none" stroke="#4f9c77" stroke-width="2.5" stroke-dasharray="7 6"/>
+          <rect x="166" y="124" width="74" height="44" rx="22" fill="#6cc29a"/>
+          <circle cx="186" cy="146" r="7.5" fill="#fff" stroke="#1e6b4f" stroke-width="3"/>
+        </g>
+      </g>
+      <g${gid(p, 'coin')} class="tb">${coinG(54, 66, 34, -16)}</g>
+      <g${gid(p, 's1')} class="tb"><path d="${SPARK}" transform="translate(100 18) scale(1.1)" fill="#fff"/></g>
+      <g${gid(p, 's2')} class="tb"><path d="${SPARK}" transform="translate(214 44) scale(.8)" fill="#fff"/></g>
+    </svg>`;
+  }
+  function coinsSVG(p, sh = SH) {
+    let c = '';
+    for (let j = 0; j < 4; j++) {
+      const y = 150 - j * 20;
+      c += `<g${gid(p, 'c' + j)} class="tb"><ellipse cx="80" cy="${y + 14}" rx="52" ry="14" fill="#df861d"/><rect x="28" y="${y}" width="104" height="14" fill="#df861d"/>` +
+        `<ellipse cx="80" cy="${y}" rx="52" ry="14" fill="#f8c24a"/><ellipse cx="80" cy="${y}" rx="39" ry="9" fill="none" stroke="#efa62e" stroke-width="2.5"/></g>`;
+    }
+    return `<svg viewBox="0 0 210 184" width="100%" height="100%">
+      <ellipse cx="84" cy="176" rx="72" ry="8" fill="${sh}"/>${c}
+      <g${gid(p, 'big')} class="tb">${coinG(133, 76, 40, -20)}</g>
+      <g${gid(p, 'sp')} class="tb"><path d="${SPARK}" transform="translate(78 40) scale(.9)" fill="#fff"/></g>
+    </svg>`;
+  }
+  function vinylSVG(p, sh = SH) {
+    return `<svg viewBox="0 0 210 184" width="100%" height="100%">
+      <ellipse cx="104" cy="174" rx="64" ry="8" fill="${sh}"/>
+      <g${gid(p, 'disc')} class="tb">
+        <circle cx="100" cy="94" r="66" fill="#1f2b29"/>
+        <circle cx="100" cy="94" r="56" fill="none" stroke="#2f3d3a" stroke-width="2"/>
+        <circle cx="100" cy="94" r="46" fill="none" stroke="#2f3d3a" stroke-width="2"/>
+        <path d="M52 64A56 56 0 0 1 76 42" fill="none" stroke="#6b7a76" stroke-width="5" stroke-linecap="round"/>
+        <path d="M150 122A56 56 0 0 1 128 144" fill="none" stroke="#4a5854" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="100" cy="94" r="24" fill="#b5e36b"/>
+        <circle cx="100" cy="94" r="6" fill="#1f2b29"/>
+      </g>
+      <g${gid(p, 'note')} class="tb"><g transform="translate(-22 0)">
+        <path d="M152 128V74L199 61V118" fill="none" stroke="#ff8a3d" stroke-width="8" stroke-linejoin="round"/>
+        <path d="M152 74L199 61" stroke="#ff8a3d" stroke-width="15"/>
+        <ellipse cx="142" cy="130" rx="13" ry="10" fill="#ff8a3d" transform="rotate(-20 142 130)"/>
+        <ellipse cx="189" cy="120" rx="13" ry="10" fill="#ff8a3d" transform="rotate(-20 189 120)"/>
+        <ellipse cx="139" cy="127" rx="5" ry="3" fill="#ffb27a" transform="rotate(-20 139 127)"/>
+      </g></g>
+    </svg>`;
+  }
+  function bagSVG(p, sh = SH) {
+    return `<svg viewBox="0 0 210 184" width="100%" height="100%">
+      <ellipse cx="104" cy="174" rx="66" ry="8" fill="${sh}"/>
+      <g${gid(p, 'bag')} class="tb">
+        <path d="M150 58L180 72L170 160L142 166Z" fill="#f2784a"/>
+        <path d="M40 60L150 58L142 166L48 163Z" fill="#f9b8c6"/>
+        <path d="M68 64C64 20 114 18 114 62" fill="none" stroke="#2b2f3a" stroke-width="7" stroke-linecap="round"/>
+        <path d="M100 62C102 28 146 28 142 62" fill="none" stroke="#2b2f3a" stroke-width="7" stroke-linecap="round" opacity=".85"/>
+        <path d="M74 106q7-7 14 0M106 106q7-7 14 0" fill="none" stroke="#8a2f45" stroke-width="4" stroke-linecap="round"/>
+        <path d="M80 122q17 16 34 0" fill="none" stroke="#8a2f45" stroke-width="4" stroke-linecap="round"/>
+      </g>
+    </svg>`;
+  }
+  // 原视频没出现的 11 / 12 / 14 号：外卖披萨、快递箱、一篮蔬菜
+  function pizzaSVG(p, sh = SH) {
+    return `<svg viewBox="0 0 210 184" width="100%" height="100%">
+      <ellipse cx="106" cy="174" rx="62" ry="8" fill="${sh}"/>
+      <g${gid(p, 'main')} class="tb">
+        <path d="M36 52Q106 22 176 52L110 166Q106 172 102 166Z" fill="#ffcf55"/>
+        <path d="M46 66Q106 42 166 66L160 78Q106 56 52 78Z" fill="#ffe08a" opacity=".7"/>
+        <path d="M30 50Q106 14 182 50" fill="none" stroke="#e08a35" stroke-width="20" stroke-linecap="round"/>
+        <path d="M36 45Q106 13 176 45" fill="none" stroke="#f3a653" stroke-width="6" stroke-linecap="round" opacity=".85"/>
+        <circle cx="80" cy="84" r="13" fill="#e4513f"/><circle cx="132" cy="82" r="12" fill="#e4513f"/>
+        <circle cx="106" cy="116" r="11" fill="#e4513f"/><circle cx="105" cy="146" r="7" fill="#e4513f"/>
+        <circle cx="76" cy="80" r="3.5" fill="#f38a7c"/><circle cx="128" cy="78" r="3.5" fill="#f38a7c"/>
+        <path d="M120 102l8 4M88 106l-6 5M118 130l7 2" stroke="#4f9a52" stroke-width="5" stroke-linecap="round"/>
+      </g>
+      <g${gid(p, 'sp')} class="tb"><path d="${SPARK}" transform="translate(184 96) scale(.9)" fill="#fff"/></g>
+    </svg>`;
+  }
+  function boxSVG(p, sh = SH) {
+    return `<svg viewBox="0 0 210 184" width="100%" height="100%">
+      <ellipse cx="106" cy="172" rx="72" ry="9" fill="${sh}"/>
+      <g${gid(p, 'main')} class="tb">
+        <path d="M36 74L104 100V166L36 140Z" fill="#e3a865"/>
+        <path d="M104 100L174 74V140L104 166Z" fill="#c98b4c"/>
+        <path d="M36 74L106 48L174 74L104 100Z" fill="#f2c58e"/>
+        <path d="M71 61L139 87" stroke="#fff4de" stroke-width="13"/>
+        <path d="M70 87V153" stroke="#f9e3c0" stroke-width="13"/>
+        <path d="M46 112l16 6M46 124l16 6" stroke="#b77b40" stroke-width="3.5" stroke-linecap="round"/>
+        <path d="${HEART}" transform="translate(140 114) scale(1.3)" fill="#ff7d5c"/>
+      </g>
+      <g${gid(p, 'sp')} class="tb"><path d="${SPARK}" transform="translate(188 44) scale(.9)" fill="#fff"/></g>
+    </svg>`;
+  }
+  function basketSVG(p, sh = SH) {
+    return `<svg viewBox="0 0 210 184" width="100%" height="100%">
+      <ellipse cx="105" cy="174" rx="70" ry="8" fill="${sh}"/>
+      <g${gid(p, 'main')} class="tb">
+        <path d="M64 88Q50 44 74 30Q86 58 76 90Z" fill="#4e9f5b"/>
+        <path d="M78 88Q84 40 112 34Q104 64 90 92Z" fill="#6fc06d"/>
+        <path d="M118 94L160 38" stroke="#ff8a3d" stroke-width="20" stroke-linecap="round"/>
+        <path d="M160 38l6-18M162 40l18-8M158 36l-2-18" stroke="#4e9f5b" stroke-width="5" stroke-linecap="round"/>
+        <path d="M128 72l8 5M140 57l8 5" stroke="#e5702a" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="98" cy="90" r="22" fill="#ef5a4a"/>
+        <circle cx="91" cy="83" r="6" fill="#f78b7f"/>
+        <path d="M92 68l6 5l6-5" stroke="#4e9f5b" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M38 100H172L160 160Q158 168 150 168H60Q52 168 50 160Z" fill="#d79a55"/>
+        <path d="M46 120H164M50 142H160" stroke="#b97d3c" stroke-width="4"/>
+        <path d="M78 104V166M105 104V168M132 104V166" stroke="#b97d3c" stroke-width="4"/>
+        <rect x="30" y="90" width="150" height="18" rx="9" fill="#e6b06d"/>
+      </g>
+      <g${gid(p, 'sp')} class="tb"><path d="${SPARK}" transform="translate(30 48) scale(.9)" fill="#fff"/></g>
+    </svg>`;
+  }
+  const CAR = '<svg viewBox="0 0 64 44" width="100%" height="100%"><path d="M7 31L9 21Q11 14 18 13L40 12Q46 12 50 17L56 24Q60 25 60 30L60 35Q60 37 58 37L9 37Q7 37 7 35Z" fill="#3f7fe0"/>' +
+    '<path d="M17 16L38 15Q42 15 45 19L48 23L14 24Z" fill="#d8e9ff"/><rect x="29" y="15" width="3" height="9" fill="#3f7fe0"/>' +
+    '<circle cx="18" cy="37" r="6.5" fill="#23314a"/><circle cx="18" cy="37" r="2.5" fill="#cfd8e3"/><circle cx="47" cy="37" r="6.5" fill="#23314a"/><circle cx="47" cy="37" r="2.5" fill="#cfd8e3"/>' +
+    '<rect x="55" y="27" width="5" height="3" rx="1.5" fill="#ffd54a"/></svg>';
+  const BRIEF = '<svg viewBox="0 0 64 50" width="100%" height="100%"><g transform="rotate(-6 32 26)"><rect x="19" y="5" width="26" height="13" rx="5" fill="none" stroke="#3b8a58" stroke-width="5"/>' +
+    '<rect x="4" y="14" width="56" height="32" rx="7" fill="#64bd80"/><rect x="4" y="24" width="56" height="6" fill="#4ea36a"/><rect x="27" y="22" width="10" height="10" rx="2" fill="#f4c64a"/></g></svg>';
+
+  const TILE = {
+    coffee: ['#ffe7c9', B('', -5, -1, 76, 66, '', mugSVG('', '#f3cfa0'))],
+    car: ['#d9eafd', B('', 6, 14, 58, 40, '', CAR)],
+    brief: ['#dff2cc', B('', 8, 12, 54, 44, '', BRIEF)],
+    bag: ['#ffdbe0', B('', -6, -4, 82, 72, '', bagSVG(''))],
+    vinyl: ['#fff1b8', B('', -6, -2, 82, 72, '', vinylSVG(''))],
+    pizza: ['#ffe4d1', B('', -6, -3, 82, 72, '', pizzaSVG(''))],
+    box: ['#f6e6d2', B('', -6, -4, 82, 72, '', boxSVG(''))],
+    basket: ['#e3f3d6', B('', -6, -4, 82, 72, '', basketSVG(''))],
+  };
+  const tile = (x, y, k) => B('', x, y, 70, 70, `border-radius:20px;background:${TILE[k][0]};overflow:hidden`, TILE[k][1]);
+
+  /* ---------- 数据 ---------- */
+  // 左边首页「Recent activity」；fly 是点开后小图标飞去右边哪一天的第几行（收入不飞）
+  const ROWS = [
+    { k: 'coffee', title: 'Blue Tokai Coffee', sub: 'Food & dining · Today', amt: '−₹340', chip: 'Food & dining', date: '17 Dec 2026', method: 'UPI', status: 'Paid', card: '#ffe3b6', chipBg: '#fff3df', hi: '#ffe7c4', fly: { day: 17, row: 0 } },
+    { k: 'car', title: 'Uber', sub: 'Transport · Today', amt: '−₹265', chip: 'Transport', date: '17 Dec 2026', method: 'UPI', status: 'Paid', card: '#d6e8fd', chipBg: '#eef5ff', hi: '#dcebfd', fly: { day: 17, row: 1 } },
+    { k: 'brief', title: 'Studio payment', sub: 'Income · 16 Dec', amt: '+₹18,000', green: true, chip: 'Income', date: '16 Dec 2026', method: 'Bank transfer', status: 'Received', card: '#dbf0c6', chipBg: '#f1f9e8', fly: null },
+    { k: 'bag', title: 'Myntra', sub: 'Shopping · 16 Dec', amt: '−₹1,650', chip: 'Shopping', date: '16 Dec 2026', method: 'Card', status: 'Paid', card: '#ffd9df', chipBg: '#fff0f2', hi: '#ffe0e5', fly: { day: 16, row: 0 } },
+  ];
+  const BARX = [54, 126, 199, 272, 345, 418, 491];
+  const BARH = [109, 61, 70, 117, 9, 148, 54];
+  const BARC = ['#1a58b1', '#6caaf4', '#3c86e0', '#1a58b1', '#b7d7fb', '#6caaf4', '#3c86de'];
+  const DAYS = {
+    11: { amt: 1215, label: 'Friday, 11 Dec', sub: '1 purchase · 5% of this month', list: '11 Dec purchases', rows: [['pizza', 'Swiggy', 'Food & dining · 11 Dec', '−₹1,215']] },
+    12: { amt: 680, label: 'Saturday, 12 Dec', sub: '1 purchase · 3% of this month', list: '12 Dec purchases', rows: [['box', 'Amazon', 'Shopping · 12 Dec', '−₹680']] },
+    13: { amt: 800, label: 'Sunday, 13 Dec', sub: '1 purchase · 3% of this month', list: '13 Dec purchases', rows: [['car', 'Metro card', 'Transport · 13 Dec', '−₹800']] },
+    14: { amt: 1304, label: 'Monday, 14 Dec', sub: '1 purchase · 5% of this month', list: '14 Dec purchases', rows: [['basket', 'BigBasket', 'Food & dining · 14 Dec', '−₹1,304']] },
+    15: { amt: 119, label: 'Tuesday, 15 Dec', sub: '1 purchase · 0% of this month', list: '15 Dec purchases', rows: [['vinyl', 'Spotify', 'Entertainment · 15 Dec', '−₹119']] },
+    16: { amt: 1650, label: 'Wednesday, 16 Dec', sub: '1 purchase · 7% of this month', list: '16 Dec purchases', rows: [['bag', 'Myntra', 'Shopping · 16 Dec', '−₹1,650']] },
+    17: { amt: 605, label: 'Today', sub: '2 purchases · 3% of this month', list: 'Today’s purchases', rows: [['coffee', 'Blue Tokai Coffee', 'Food & dining · Today', '−₹340'], ['car', 'Uber', 'Transport · Today', '−₹265']] },
+  };
+  const DAY_KEYS = [11, 12, 13, 14, 15, 16, 17];
+  const DAY_ILL = { 11: ['pz', pizzaSVG], 12: ['bx', boxSVG], 13: ['k1', coinsSVG], 14: ['bk', basketSVG], 15: ['v1', vinylSVG], 16: ['b1', bagSVG], 17: ['m1', mugSVG] };
+  const maxScroll = d => DAYS[d].rows.length > 1 ? 429 : 323;
+  const CHIPS = [1000, 3000, 6000], GOAL = 60000;
+
+  /* ---------- 公共部件 ---------- */
+  const statusBar = () =>
+    B('', 0, 0, 630, 63, 'background:rgba(255,255,255,.92)') +
+    T('', '9:41', 51, 37, 19, 600, 'color:#000;letter-spacing:-.01em') +
+    B('', 250, 23, 130, 31, 'border-radius:16px;background:#0d0d0d') +
+    `<svg class="a" style="left:482px;top:27px" width="98" height="20" viewBox="0 0 98 20">
+      <rect x="0" y="11" width="5" height="6" rx="1.2"/><rect x="7" y="8" width="5" height="9" rx="1.2"/><rect x="14" y="5" width="5" height="12" rx="1.2"/><rect x="21" y="2" width="5" height="15" rx="1.2"/>
+      <path d="M45 17.5l-3.2-3.6a4.8 4.8 0 0 1 6.4 0z"/>
+      <path d="M38.6 10.8a9.6 9.6 0 0 1 12.8 0M35.2 7.2a14.6 14.6 0 0 1 19.6 0" fill="none" stroke="#000" stroke-width="2.6" stroke-linecap="round"/>
+      <rect x="64" y="4.5" width="27" height="13" rx="4" fill="none" stroke="#000" stroke-opacity=".4" stroke-width="1.6"/>
+      <rect x="66.4" y="6.9" width="22.2" height="8.2" rx="2.2"/><path d="M93 9v4.5a2.2 2.2 0 0 0 0-4.5z" fill-opacity=".45"/>
+    </svg>`;
+  const homeBar = id => B(id, 225, 1288, 180, 6, 'border-radius:3px;background:#111');
+  const header = id => B(id, 0, 0, 630, 160, '',
+    B('', 42, 85, 56, 56, 'border-radius:15px;background:#173931', LOGO) +
+    T('', 'mintday', 108, 113, 40, 700, 'letter-spacing:-.045em') +
+    B('', 446, 82, 64, 64, 'border-radius:50%;background:#f3f5f5;display:grid;place-items:center', I('bell', 28, INK, 2.1)) +
+    B('', 524, 82, 64, 64, 'border-radius:50%;overflow:hidden', AVATAR));
+  const navHdr = (id, title, act) => B(id, 0, 0, 630, 160, '',
+    D(`data-act="${act}"`, 'cbtn hv', 42, 88, 60, 60, '', I('chev-left', 26, INK, 2.4)) +
+    TC('', title, 315, 118, 26, 700, 'letter-spacing:-.02em') +
+    B('', 528, 88, 60, 60, '', '<div class="cbtn" style="width:60px;height:60px">' + I('dots', 26, INK, 2) + '</div>'));
+  function tabBar(id, act) {
+    const items = [['home', 'Home', 70], ['bars', 'Insights', 182], null, ['receipt', 'Activity', 376], ['target', 'Savings', 489]];
+    let s = B('', act === 0 ? 18 : 130, 14, 105, 79, 'border-radius:40px;background:#e5f2db');
+    items.forEach((it, i) => {
+      if (!it) return;
+      const on = i === act, c = on ? '#173931' : '#5d6661';
+      s += IA('', it[0], it[2], 38, 30, c, on ? 2.3 : 1.9) + TC('', it[1], it[2], 72, 17, on ? 700 : 500, `color:${c}`);
+    });
+    s += B('', 248, 21, 64, 64, 'border-radius:50%;background:#11221e;display:grid;place-items:center', I('plus', 30, '#fff', 2.6));
+    return B(id, 35, 1168, 560, 107, 'border-radius:54px;background:#fff;box-shadow:0 12px 32px rgba(20,40,30,.10),0 0 0 1px rgba(0,0,0,.035)', s);
+  }
+  const touch = p => `<div id="${p}Rip" class="rip"></div><div id="${p}Tch" class="tch"></div>`;
+  const coinsLayer = p => `<div class="lay" style="pointer-events:none">${Array.from({ length: 6 }, (_, k) => `<div id="${p}Coin${k}" class="coin">₹</div>`).join('')}` +
+    B(p + 'Fly', 0, 0, 92, 92, 'border-radius:26px;background:#fff0dc;overflow:hidden;opacity:0;visibility:hidden;box-shadow:0 0 0 5px rgba(255,255,255,.7),0 10px 24px rgba(120,70,20,.2)', '') + '</div>';
+
+  /* ---------- 左手机：首页 ---------- */
+  const SPARK_PTS = [[32, 195], [68, 210], [98, 208], [130, 195], [163, 225], [196, 187], [226, 214]];
+  function leftHome() {
+    const green = B('LgCard', 42, 164, 546, 336, 'border-radius:40px;background:#c2e5a1;overflow:hidden',
+      T('', 'Available now', 28, 49, 22, 600, 'color:#1b2a20;letter-spacing:-.01em') + IA('', 'eye', 196, 50, 26, '#1b2a20', 2.1) +
+      T('LgAmt', '₹1,33,236', 25, 106, 54, 700, 'letter-spacing:-.04em') +
+      B('', 26, 151, 236, 56, 'border-radius:28px;background:#e2f2d1', T('', 'December 2026', 22, 28, 21, 600, 'color:#1b2a20;letter-spacing:-.01em') + IA('', 'chev-down', 207, 29, 22, '#1b2a20', 2.4)) +
+      B('', 26, 233, 493, 2, 'background:#a7ce85') +
+      B('', 27, 263, 46, 46, 'border-radius:50%;background:#e8f5da;display:grid;place-items:center', I('arrow-dl', 22, '#1b2a20', 2.2)) +
+      T('', 'Income', 88, 269, 20, 400, 'color:#3b4a40') + T('', '₹82,500', 88, 300, 27, 700, 'letter-spacing:-.02em') +
+      B('', 267, 257, 2, 58, 'background:#a7ce85') +
+      B('', 293, 263, 46, 46, 'border-radius:50%;background:#e8f5da;display:grid;place-items:center', I('arrow-ur', 22, '#1b2a20', 2.2)) +
+      T('', 'Expenses', 353, 269, 20, 400, 'color:#3b4a40') + T('', '₹24,124', 353, 300, 27, 700, 'letter-spacing:-.02em') +
+      B('', 326, -6, 224, 214, '', walletSVG('wl')));
+    const pts = SPARK_PTS.map(p => p.join(',')).join(' ');
+    const spark = `<svg class="a" style="left:0;top:0" width="263" height="266" viewBox="0 0 263 266">
+      <path d="M${pts.replace(/ /g, ' L')} L226,243 L32,243 Z" fill="#b1d7fe"/>
+      <polyline points="${pts}" fill="none" stroke="#2c5987" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+      ${SPARK_PTS.map((p, i) => `<circle id="Lsv${i}" cx="${p[0]}" cy="${p[1]}" r="${i === 6 ? 7 : 4}" fill="#2c5987"/>`).join('')}
+    </svg>`;
+    const spray = Array.from({ length: 14 }, (_, n) => {
+      const s = n & 1 ? 14 : 17;
+      return B('Lsp' + n, 0, 0, s, s, `border-radius:50%;border:2.5px solid #fff;background:${n & 1 ? '#9ccbfb' : '#2c5987'};opacity:0;visibility:hidden;pointer-events:none`);
+    }).join('');
+    const spend = D('data-act="spark"', 'hv', 42, 521, 263, 266, 'border-radius:36px;background:#c6e2ff;overflow:hidden',
+      T('', 'Spending', 24, 39, 22, 700, 'letter-spacing:-.01em') + IA('', 'arrow-ur', 226, 39, 26, INK, 2.2) +
+      T('', '₹24,124', 23, 94, 38, 700, 'letter-spacing:-.035em') + T('', '60% of budget', 24, 133, 19, 400, 'color:#33485c') + spark);
+    const savings = D('id="LsvCard" data-act="open-sav"', 'hv', 325, 521, 263, 266, 'border-radius:36px;background:#ffceaf;overflow:hidden',
+      T('', 'Savings', 24, 39, 22, 700, 'letter-spacing:-.01em') + IA('', 'arrow-ur', 226, 39, 26, INK, 2.2) +
+      T('LsvAmt', '₹36,000', 23, 94, 38, 700, 'letter-spacing:-.035em') + T('', 'Camera fund', 24, 133, 19, 400, 'color:#5a463a') +
+      B('', 23, 204, 215, 36, 'border-radius:18px;background:rgba(255,255,255,.55)') +
+      B('', 23, 204, 92, 36, 'border-radius:18px;background:#ffefe4;display:grid;place-items:center;font-size:18px;font-weight:700', '<span id="LsvPct">60%</span>') +
+      B('', 104, 148, 178, 134, 'transform:rotate(-8deg)', cameraSVG('c1')));
+    const rows = ROWS.map((R, i) => {
+      const top = 903 + i * 104;
+      return D(`id="Lrow${i}" data-act="row:${i}"`, 'row', 30, top - 11, 570, 92, 'border-radius:22px',
+        tile(12, 11, R.k) + T('', h(R.title), 101, 29, 24, 700, 'letter-spacing:-.02em') + T('', h(R.sub), 101, 63, 20, 400, 'color:' + GRAY) +
+        TR('', h(R.amt), 12, 44, 24, 700, 'letter-spacing:-.02em;' + (R.green ? 'color:#2e7d5b' : ''))) +
+        B('', 42, top + 87, 546, 2, 'background:#f1f1f0');
+    }).join('');
+    return `<div id="Lhome" class="lay">${header('Lhdr')}${green}${spend}${savings}` +
+      T('', 'Recent activity', 42, 843, 32, 700, 'letter-spacing:-.04em') + TR('', 'See all', 42, 845, 21, 600, 'color:#24584a') + rows + spray + '</div>';
+  }
+
+  /* ---------- 左手机：交易详情（行展开） ---------- */
+  function leftDetail() {
+    const sc = 'background:radial-gradient(circle at 14.5px 14px,#fff 11.5px,transparent 12.5px) 0 0/29px 28px repeat-x';
+    const ills = [
+      mugSVG('m2', '#f3cb94'),
+      `<div class="a" style="left:16px;top:44px;width:235px;height:162px">${CAR}</div>`,
+      `<div class="a" style="left:26px;top:34px;width:215px;height:168px">${BRIEF}</div>`,
+      bagSVG('x3', '#f0b9c4'),
+    ].map((s, k) => B('LxIll' + k, 181, 212, 267, 233, 'transform-origin:50% 50%;opacity:0;visibility:hidden', s)).join('');
+    const line = y => B('', 42, y, 546, 2, 'background:#efefef');
+    return `<div id="Ldet" class="lay" style="visibility:hidden">` +
+      B('LxSheet', 0, 0, 0, 0, 'background:#fff') +
+      B('LxCard', 0, 0, 0, 0, 'background:#ffe3b6;overflow:hidden', `<div id="LxScal" class="a" style="left:0;right:0;bottom:-14px;height:28px;${sc}"></div>`) +
+      ills +
+      T('LxTitle', '', 0, 19.2, 32, 700, 'transform-origin:0 50%;letter-spacing:-.03em') +
+      T('LxAmt', '', 0, 38.4, 64, 700, 'transform-origin:0 50%;letter-spacing:-.045em') +
+      T('LxSub', '', 131, 955, 20, 400, 'color:' + GRAY) +
+      B('LxChipW', 0, 604, 630, 56, 'transform-origin:50% 50%;text-align:center',
+        '<span id="LxChip" style="display:inline-block;height:56px;line-height:56px;padding:0 24px;border-radius:28px;background:#fff3df;font-size:20px;font-weight:600"></span>') +
+      navHdr('LdetHdr', 'Transaction', 'close-detail') +
+      `<div id="LdetRows" class="lay">` +
+      T('', 'Date', 42, 767, 23, 400, 'color:#25322c') + TR('LxDate', '', 42, 767, 23, 700) + line(810) +
+      T('', 'Payment method', 42, 851, 23, 400, 'color:#25322c') + TR('LxMethod', '', 42, 851, 23, 700) + line(892) +
+      T('', 'Status', 42, 944, 23, 400, 'color:#25322c') +
+      `<div class="a" style="right:42px;top:917px;height:54px;padding:0 21px;border-radius:27px;background:#d2eebc;display:flex;align-items:center;gap:6px;color:#1f5a3e;font-weight:600;font-size:22px">${I('check', 22, '#1f5a3e', 2.4)}<span id="LxStatus"></span></div>` +
+      line(995) +
+      '<div data-act="close-detail" class="a btn g hvd" style="left:42px;top:1030px;width:546px;height:82px">Done</div>' +
+      '</div></div>';
+  }
+
+  /* ---------- 左手机：存钱页（卡片展开） ---------- */
+  function leftSavings() {
+    const chip = (i, x) => D(`id="LsChip${i}" data-act="chip:${i}"`, 'hv', x, 138, 155, 59, 'border-radius:30px;background:#fff;overflow:hidden',
+      B('LsChipOn' + i, 0, 0, 155, 59, 'background:#bfe59d;opacity:0;visibility:hidden') +
+      `<div class="a g" style="inset:0;font-size:20px;font-weight:700;letter-spacing:-.01em">${inr(CHIPS[i])}</div>`);
+    const tt = (id, s, fs, fw, ex = '') => T(id, s, 0, fs * .6, fs, fw, 'transform-origin:0 50%;' + ex);
+    return `<div id="Lsav" class="lay" style="visibility:hidden">` +
+      B('LsSheet', 0, 0, 0, 0, 'background:#fff') +
+      `<div id="LsavBody" class="lay">` +
+      T('', 'Move money', 42, 583, 32, 700, 'letter-spacing:-.04em') +
+      B('', 42, 625, 546, 130, 'border-radius:36px;background:#f2f5f2',
+        B('', 28, 28, 73, 73, 'border-radius:20px;background:#ceecab;display:grid;place-items:center', I('briefcase', 30, '#173931', 2.1)) +
+        T('', 'Available balance', 121, 52, 22, 700, 'letter-spacing:-.02em') + T('', 'Mintday wallet', 121, 80, 19, 400, 'color:' + GRAY) +
+        TR('LsAvail', '₹1,33,236', 28, 67, 22, 700, 'letter-spacing:-.02em')) +
+      B('', 42, 791, 546, 227, 'border-radius:36px;background:#f2f5f2',
+        T('', 'Transfer amount', 29, 41, 19, 400, 'color:' + GRAY) + T('LsXfer', '₹0', 27, 87, 48, 700, 'letter-spacing:-.04em') +
+        chip(0, 28) + chip(1, 195) + chip(2, 362)) +
+      D('data-act="confirm"', 'hvd', 42, 1050, 546, 83, 'overflow:hidden', '<div class="a btn" style="inset:0"></div>' +
+        '<div id="LsBtnA" class="a g" style="inset:0;color:#fff;font-size:23px;font-weight:700">Confirm transfer</div>' +
+        `<div id="LsBtnB" class="a" style="inset:0;display:flex;align-items:center;justify-content:center;gap:6px;color:#fff;font-size:23px;font-weight:700;opacity:0;visibility:hidden">${I('check', 22, '#fff', 3)}Transfer complete</div>`) +
+      '</div>' +
+      B('LsCard', 0, 0, 0, 0, 'background:#ffceaf;overflow:hidden',
+        tt('LsLbl', 'Savings', 22, 700, 'letter-spacing:-.01em') +
+        B('LsArr', 0, 0, 26, 26, '', I('arrow-ur', 26, INK, 2.2)) +
+        tt('LsGoal', 'YOUR GOAL', 18, 400, 'color:#86644f;letter-spacing:.02em') +
+        tt('LsCfB', 'Camera fund', 31, 700, 'letter-spacing:-.035em') +
+        tt('LsAmt', '₹36,000', 50, 700, 'letter-spacing:-.045em') +
+        tt('LsCfS', 'Camera fund', 19, 400, 'color:#5a463a') +
+        tt('LsOf', 'of ₹60,000', 21, 400, 'color:#4a3a30') +
+        B('LsCam', 0, 0, 250, 188, 'transform-origin:50% 50%', '<div class="a" style="inset:0;transform:rotate(-8deg)">' + cameraSVG('c2') + '</div>') +
+        B('LsPill', 0, 0, 215, 36, 'transform-origin:0 0', B('', 0, 0, 215, 36, 'border-radius:18px;background:rgba(255,255,255,.55)') +
+          B('', 0, 0, 92, 36, 'border-radius:18px;background:#ffefe4;display:grid;place-items:center;font-size:18px;font-weight:700', '<span id="LsPillT">60%</span>')) +
+        B('LsProg', 0, 0, 480, 60, '', B('', 0, 0, 480, 13, 'border-radius:7px;background:#fff', B('LsFill', 0, 0, 288, 13, 'border-radius:7px;background:#161f1e')) +
+          T('LsPctT', '60% saved', 0, 38, 21, 700) + TR('LsTogo', '₹24,000 to go', 0, 38, 21, 400, 'color:#2b2622'))) +
+      navHdr('LsavHdr', 'Savings', 'close-sav') + '</div>';
+  }
+
+  /* ---------- 右手机：消费页 ---------- */
+  function rightSpending() {
+    let ci = T('', 'YOUR DAILY RHYTHM', 23, 47, 16, 700, 'color:#1e3b54;letter-spacing:.2em') +
+      B('', 475, 25, 46, 46, 'border-radius:50%;background:#e2f1ff;display:grid;place-items:center', I('bars', 22, '#2b5d9e', 2));
+    for (const d of DAY_KEYS) {
+      ci += T('RdL' + d, DAYS[d].label, 23, 87, 22, 400, 'color:#3a5570;opacity:0;visibility:hidden') +
+        T('RdS' + d, DAYS[d].sub, 23, 187, 20, 400, 'color:#3a5570;opacity:0;visibility:hidden');
+    }
+    ci += T('RdAmt', '₹605', 21, 138, 56, 700, 'color:#13202d;letter-spacing:-.045em');
+    for (const d of DAY_KEYS) ci += B('RdI' + d, 336, 20, 210, 184, 'opacity:0;visibility:hidden', DAY_ILL[d][1](DAY_ILL[d][0]));
+    BARX.forEach((cx, i) => { ci += B('RdTr' + i, cx - 31, 227, 62, 252, 'border-radius:31px;background:#e6f3ff;opacity:0'); });
+    BARX.forEach((cx, i) => {
+      ci += B('RdBar' + i, cx - 22, 388 - BARH[i], 44, BARH[i], `border-radius:22px;overflow:hidden;background:${BARC[i]}`,
+        i === 6 ? '<div class="a" style="left:0;right:0;bottom:0;height:56%;background:#1a58b1;border-top:3px solid #e9f3ff"></div>' : '');
+    });
+    'FSSMTWT'.split('').forEach((l, i) => {
+      ci += TC('', l, BARX[i], 412, 17, 400, 'color:#56708a') + TC('', String(11 + i), BARX[i], 443, 21, 700, 'color:#1e3b54') +
+        B('RdSel' + i, BARX[i] - 20, 423, 40, 40, 'border-radius:50%;background:#1e3b54;color:#fff;display:grid;place-items:center;font-size:19px;font-weight:700;opacity:0', String(11 + i));
+    });
+    ci += B('RdDotB', 0, 0, 14, 14, 'border-radius:50%;background:#cfe5ff;border:2px solid #fff;opacity:0') +
+      B('RdDotA', 0, 0, 16, 16, 'border-radius:50%;background:#1a58b1;border:2.5px solid #fff;opacity:0') +
+      B('', 23, 481, 58, 58, 'border-radius:50%;background:#ddedff;display:grid;place-items:center', I('chev-left', 22, '#1e3b54', 2.4)) +
+      B('', 464, 481, 58, 58, 'border-radius:50%;background:#cee6ff;display:grid;place-items:center', I('chev-right', 22, '#93b4d4', 2.4)) +
+      TC('', '11 Dec — 17 Dec', 272, 510, 18, 700, 'color:#1e3b54;letter-spacing:-.02em');
+    BARX.forEach((cx, i) => { ci += D(`data-act="day:${11 + i}"`, 'dhit', cx - 31, 227, 62, 252); });
+    const card = B('Rcard', 43, 256, 545, 552, 'border-radius:44px;background:#c8e0fe;overflow:hidden',
+      B('RcardCam', 102, 21, 345, 258, 'opacity:0;transform-origin:50% 50%', '<div class="a" style="inset:0;transform:rotate(-8deg)">' + cameraSVG('c3') + '</div>') +
+      `<div id="RcardIn" class="a" style="left:0;top:0;width:545px;height:552px;background:#c8e0fe;border-radius:0 0 44px 44px">${ci}</div>`);
+    let lists = '';
+    for (const d of DAY_KEYS) {
+      let s = T('', h(DAYS[d].list), 43, 1013, 32, 700, 'letter-spacing:-.04em');
+      DAYS[d].rows.forEach(([k, t1, t2, amt], i) => {
+        const top = 1058 + i * 106;
+        s += tile(43, top, k) + T('', h(t1), 132, top + 19, 24, 700, 'letter-spacing:-.02em') + T('', h(t2), 132, top + 54, 20, 400, 'color:' + GRAY) +
+          TR('', h(amt), 42, top + 34, 24, 700, 'letter-spacing:-.02em');
+        if (i === 0 && DAYS[d].rows.length > 1) s += B('', 43, top + 86, 545, 2, 'background:#f1f1f0');
+      });
+      lists += `<div id="RL${d}" class="lay" style="visibility:hidden">${s}</div>`;
+    }
+    const pill = (x, y, w, label, amt, c) => B('', x, y, w, 69, 'border-radius:24px;background:#f2f5f2',
+      B('', 22, 29.5, 10, 10, 'border-radius:50%;background:' + c) + T('', label, 40, 34.5, 18, 400, 'color:#25322c') + TR('', amt, 18, 34.5, 18, 700));
+    const big = `<div id="RBig" class="lay">` + T('', 'The bigger picture', 43, 1291, 32, 700, 'letter-spacing:-.04em') + TR('', 'This month', 42, 1293, 19, 400, 'color:' + GRAY) +
+      pill(43, 1333, 283, 'Food &amp; dining', '₹3,350', '#e6872e') + pill(340, 1333, 248, 'Transport', '₹1,065', '#3e95f2') +
+      pill(43, 1416, 267, 'Shopping', '₹2,340', '#f78e9e') + pill(324, 1416, 264, 'Housing', '₹16,500', '#3e9b75') +
+      pill(43, 1499, 545, 'Entertainment', '₹869', '#ecb330') + '</div>';
+    const below =
+      `<div id="RspB1" class="lay">` +
+      T('', 'MONTHLY SPENDING', 43, 836, 15, 600, 'color:#6b7570;letter-spacing:.14em') + T('', '₹24,124', 42, 880, 38, 700, 'letter-spacing:-.035em') +
+      B('', 401, 836, 185, 62, 'border-radius:31px;background:#f0f3ee;display:flex;align-items:center;justify-content:center;gap:8px;font-size:18px;color:#2a3a33', 'Budget ₹40,000' + I('pencil', 20, '#2a3a33', 2)) +
+      '</div><div id="RspB2" class="lay">' +
+      B('', 43, 926, 545, 9, 'border-radius:5px;background:#ececec', B('', 0, 0, 327, 9, 'border-radius:5px;background:#357163')) +
+      T('', '₹15,876 left in your budget', 43, 955, 19, 400, 'color:#5f6864') +
+      '</div><div id="RspB3" class="lay">' +
+      B('RhiRow', 37, 1040, 558, 104, 'border-radius:26px;background:#ffe7c4;opacity:0;visibility:hidden') +
+      lists + '<div id="RcfRow" class="lay"></div></div>' + big;
+    return `<div id="Rsp" class="lay">` + `<div id="RspHdr" class="lay">${header('')}</div>` +
+      `<div id="RspTitle" class="lay">` + T('', 'Spending', 42, 198, 56, 700, 'letter-spacing:-.05em') +
+      TR('', 'December 2026', 75, 198, 22, 700, 'letter-spacing:-.01em') + IA('', 'chev-down', 575, 199, 22, INK, 2.4) + '</div>' +
+      below + card + '</div>';
+  }
+
+  /* ---------- 右手机：月度计划 ---------- */
+  function rightPlan() {
+    let segs = '';
+    for (let i = 0; i < 10; i++) {
+      segs += B('', r1(28 + i * 49.8), 146, 40.8, 80, 'border-radius:11px;background:#dde4e0;overflow:hidden',
+        `<div id="RpSeg${i}" class="a" style="left:0;right:0;bottom:0;height:0;background:#3d7d5f"></div>`);
+    }
+    return `<div id="Rplan" class="lay" style="visibility:hidden">` +
+      `<div id="RplIn" class="lay">` +
+      T('', 'Camera fund', 43, 579, 32, 700, 'letter-spacing:-.04em') +
+      B('', 434, 555, 154, 52, 'border-radius:26px;background:#d0eebc;display:flex;align-items:center;justify-content:center;gap:8px;font-size:20px;font-weight:600;color:#1f5a3e', I('check', 20, '#1f5a3e', 2.4) + 'On track') +
+      B('', 43, 628, 545, 308, 'border-radius:36px;background:#f3f5f3',
+        T('', 'Saved so far', 28, 41, 19, 400, 'color:' + GRAY) + T('RpAmt', '₹36,000', 26, 90, 50, 700, 'letter-spacing:-.045em') + segs +
+        T('RpPct', '60% saved', 28, 267, 21, 700) + TR('', 'Target ₹60,000', 28, 267, 19, 400, 'color:' + GRAY) +
+        '<div id="RcfSeg" class="lay"></div>') +
+      T('', 'Monthly spending', 43, 997, 23, 400, 'color:#25322c') + TR('', '₹24,124', 42, 997, 23, 700) + B('', 43, 1038, 545, 2, 'background:#efefef') +
+      T('', 'Budget remaining', 43, 1080, 23, 400, 'color:#25322c') + TR('', '₹15,876', 42, 1080, 23, 700) + B('', 43, 1121, 545, 2, 'background:#efefef') +
+      '</div>' + navHdr('RplHdr', 'Monthly plan', 'plan-back') + '</div>' +
+      D('id="RplBtn" data-act="plan-back"', 'hvd', 43, 1155, 545, 82, 'opacity:0;visibility:hidden;overflow:hidden', '<div class="a btn" style="inset:0"></div>' +
+        '<div id="RpBtnA" class="a g" style="inset:0;color:#fff;font-size:23px;font-weight:700">Back to insights</div>' +
+        `<div id="RpBtnB" class="a" style="inset:0;display:flex;align-items:center;justify-content:center;gap:6px;color:#fff;font-size:23px;font-weight:700;opacity:0;visibility:hidden">${I('check', 22, '#fff', 3)}Savings updated</div>`);
+  }
+
+  /* ---------- 组装 ---------- */
+  const stage = document.getElementById('md-stage');
+  stage.innerHTML = SPRITE +
+    `<div class="phone" data-side="L" style="left:50px;top:62px"><div class="scr">${leftHome()}${leftDetail()}${leftSavings()}${tabBar('Ltab', 0)}${coinsLayer('L')}${statusBar()}${touch('L')}${homeBar('Lhb')}</div></div>` +
+    `<div class="phone" data-side="R" style="left:760px;top:62px"><div class="scr">${rightSpending()}${rightPlan()}${tabBar('Rtab', 1)}${coinsLayer('R')}${statusBar()}${touch('R')}${homeBar('Rhb')}</div></div>`;
+  const $ = id => document.getElementById(id);
+  const W = { title: 0, amt: 0 };
+
+  /* ---------- 写样式（只在变化时写） ---------- */
+  // 隐藏时连同子元素一起不接收点击：子元素可能单独写过 visible，父级透明度为 0 时看不见却仍会挡住点击
+  function vis(el, o) {
+    o = o < .002 ? 0 : o > .998 ? 1 : +o.toFixed(3);
+    if (el._o !== o) {
+      el.style.opacity = o; el.style.visibility = o === 0 ? 'hidden' : 'visible';
+      el.style.pointerEvents = o === 0 ? 'none' : '';
+      el._o = o;
+    }
+  }
+  function tf(el, x, y, s = 1, rot = 0) {
+    const v = `translate(${x.toFixed(2)}px,${y.toFixed(2)}px)` + (s !== 1 ? ` scale(${s.toFixed(4)})` : '') + (rot ? ` rotate(${rot.toFixed(2)}deg)` : '');
+    if (el._tf !== v) { el.style.transform = v; el._tf = v; }
+  }
+  const tfT = (el, x, cy, s, fs) => tf(el, x, cy - fs * .6, s);
+  function setRect(el, r) {
+    el.style.left = r.x + 'px'; el.style.top = r.y + 'px'; el.style.width = r.w + 'px'; el.style.height = r.h + 'px';
+  }
+  function css(el, k, v) { const key = '_' + k; if (el[key] !== v) { el.style[k] = v; el[key] = v; } }
+  function txt(el, s) { if (el._t !== s) { el.textContent = s; el._t = s; } }
+  const lrect = (a, b, t) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), w: lerp(a.w, b.w, t), h: lerp(a.h, b.h, t) });
+  const mix = (a, b, t) => {
+    const pa = [1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.slice(i, i + 2), 16));
+    return `rgb(${pa.map((v, i) => Math.round(lerp(v, pb[i], t))).join(',')})`;
+  };
+  function spline(K, t) {
+    if (t <= K[0][0]) return [K[0][1], K[0][2]];
+    const n = K.length - 1;
+    if (t >= K[n][0]) return [K[n][1], K[n][2]];
+    let i = 0; while (t >= K[i + 1][0]) i++;
+    const p0 = K[Math.max(0, i - 1)], p1 = K[i], p2 = K[i + 1], p3 = K[Math.min(n, i + 2)];
+    const u = (t - p1[0]) / (p2[0] - p1[0]), u2 = u * u, u3 = u2 * u;
+    return [1, 2].map(k => .5 * (2 * p1[k] + (-p0[k] + p2[k]) * u + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * u2 + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * u3));
+  }
+
+  /* ---------- 状态 ---------- */
+  // 补间：t0 起 d 秒内从 a 到 b；新目标从当时的值接着走
+  const tw = v => ({ a: v, b: v, t0: 0, d: 0, e: 'sine' });
+  const val = (w, t) => w.d <= 0 ? (t >= w.t0 ? w.b : w.a) : lerp(w.a, w.b, Ez[w.e](seg(t, w.t0, w.t0 + w.d)));
+  function go(w, b, t, d, e = 'sine') { w.a = val(w, t); w.b = b; w.t0 = t; w.d = d; w.e = e; }
+  const fin = w => w.t0 + w.d;
+  const fresh = () => ({
+    p: tw(0), q: tw(0), ps: tw(0), scroll: tw(0), sv: tw(36000), xfer: tw(0),
+    row: 0,                                         // 详情页是左边哪一行
+    day: { cur: 17, prev: null, t0: -99, from: 605 },
+    chip: { i: -1, prev: -1, t0: -99 },
+    done: { on: false, t0: -99 },
+    hi: { row: 0, on: false, t0: -99, from: 0, color: '#ffe7c4' },   // 右边列表那一行的高亮
+    cfRow: { t0: -99, row: 0 }, cfSeg: { t0: -99, i: 6 },
+    fly: null, coins: null,
+    intro: -99,                                     // 折线波 + 右边柱子重长 的起点
+    spk: { c1: [], c2: [], c3: [] }, iris: { c2: null, c3: null },   // iris：[合上, 张开完]
+    shake: -99, autoScroll: false, tap: null,
+  });
+  let S = fresh(), queue = [];
+  // 事件队列：脚本动作（auto）和动作里的延时收尾都按时刻排队
+  function at(t, fn, auto = false) {
+    let i = queue.length; while (i > 0 && queue[i - 1].t > t) i--;
+    queue.splice(i, 0, { t, fn, auto });
+  }
+  function flush(now) { while (queue.length && queue[0].t <= now) { const e = queue.shift(); e.fn(e.t); } }
+
+  const dayAmt = t => { const D = S.day; return D.prev == null ? DAYS[D.cur].amt : lerp(D.from, DAYS[D.cur].amt, Ez.sine(seg(t - D.t0, .07, .5))); };
+  const dayShown = t => { const D = S.day; return D.prev == null || t - D.t0 >= .07 ? D.cur : D.prev; };
+  const hiVal = t => { const H = S.hi; return H.on ? seg(t, H.t0, H.t0 + .1) : H.from * (1 - seg(t, H.t0, H.t0 + .3)); };
+  const hiOff = t => { S.hi = { ...S.hi, on: false, t0: t, from: hiVal(t) }; };
+  const pushSpark = (cam, t) => { const a = S.spk[cam]; a.push(t); if (a.length > 4) a.shift(); };
+  const segIdx = v => clamp(Math.ceil(v / 6000) - 1, 0, 9);
+
+  let rowShown = -1;
+  function setRowContent(k) {
+    if (k === rowShown) return;
+    rowShown = k;
+    const R = ROWS[k];
+    txt($('LxTitle'), R.title); txt($('LxAmt'), R.amt); $('LxAmt').style.color = R.green ? '#2e7d5b' : '';
+    txt($('LxSub'), R.sub); txt($('LxChip'), R.chip); $('LxChip').style.background = R.chipBg;
+    $('LxCard').style.background = R.card;
+    txt($('LxDate'), R.date); txt($('LxMethod'), R.method); txt($('LxStatus'), R.status);
+    W.title = $('LxTitle').offsetWidth; W.amt = $('LxAmt').offsetWidth;
+    for (const side of 'LR') {
+      const f = $(side + 'Fly');
+      f.style.background = mix(TILE[R.k][0], '#ffffff', .35);
+      f.innerHTML = `<div class="a" style="left:0;top:0;width:70px;height:70px;transform:scale(${92 / 70});transform-origin:0 0">${TILE[R.k][1]}</div>`;
+    }
+  }
+
+  /* ---------- 动作：点击和自动演示共用 ---------- */
+  const ACT = {
+    intro(t) { if (t - S.intro > 1.4) S.intro = t; },
+    sparkle(t, cam) { pushSpark(cam, t); },
+    scrollR(t, y) { go(S.scroll, y, t, .73); },
+    resetSaved(t) { go(S.sv, 36000, t, .63); },
+    day(t, d) {
+      const D = S.day; if (d === D.cur) return;
+      S.day = { cur: d, prev: dayShown(t), t0: t, from: dayAmt(t) };
+      if (S.hi.on) hiOff(t);
+      const m = maxScroll(d); if (S.scroll.b > m) go(S.scroll, m, t, .35);
+    },
+    openRow(t, k) {
+      if (S.p.b !== 0 || S.q.b !== 0 || val(S.p, t) > EPS) return;
+      S.row = k; setRowContent(k);
+      go(S.p, 1, t + .03, .54);
+      S.fly = null;
+      const f = ROWS[k].fly;
+      if (!f) return;
+      // 右边跟着切到那一天、滚到列表，迷你图标飞过去落在那一行上
+      if (S.ps.b > 0) ACT.planBack(t);
+      if (S.day.cur !== f.day) ACT.day(t, f.day);
+      const y = Math.min(429, maxScroll(f.day));
+      if (S.scroll.b !== y) go(S.scroll, y, t, .73);
+      S.autoScroll = true;
+      const dy = 62 + 1093 + 106 * f.row - y;
+      S.fly = { t0: t, keys: [[.55, 365, 395], [.7, 430, 345], [.85, 554, 315], [.95, 650, 378], [1.05, 760, 532 + (dy - 726) * .45], [1.15, 802, 648 + (dy - 726) * .8], [1.25, 838, dy]] };
+      S.hi = { row: f.row, on: true, t0: t + 1.17, from: 0, color: ROWS[k].hi };
+      S.cfRow = { t0: t + 1.22, row: f.row };
+    },
+    closeDetail(t) {
+      if (S.p.b !== 1) return;
+      go(S.p, 0, t + .02, .53);
+      if (S.hi.on) hiOff(t);
+      if (S.autoScroll && S.scroll.b !== 0) go(S.scroll, 0, t, .73);
+      S.autoScroll = false;
+    },
+    openSav(t) {
+      if (S.q.b !== 0 || S.p.b !== 0) return;
+      if (!S.spk.c1.some(s => t - s < .3)) pushSpark('c1', t);
+      go(S.q, 1, t + .05, .51);
+    },
+    chip(t, i) {
+      if (S.q.b !== 1 || S.done.on || i === S.chip.i) return;
+      S.chip = { i, prev: S.chip.i, t0: t };
+      go(S.xfer, Math.max(0, Math.min(CHIPS[i], GOAL - S.sv.b)), t + .06, .36);
+    },
+    confirm(t) {
+      if (S.q.b !== 1) return;
+      if (S.done.on) { ACT.back(t); return; }
+      const amt = S.xfer.b;
+      if (amt <= 0) { S.shake = t; return; }
+      if (S.ps.b === 0) {
+        go(S.ps, 1.25, t, .5, 'lin');
+        if (S.scroll.b !== 0) go(S.scroll, 0, t, .35);
+        S.autoScroll = false;
+        if (S.hi.on) hiOff(t);
+      }
+      S.iris.c2 = [t + .41, t + .71]; S.iris.c3 = [t + .43, t + .71]; pushSpark('c2', t + .41); pushSpark('c3', t + .45);
+      const to = S.sv.b + amt, i = segIdx(to);
+      S.coins = { t0: t + .467, n: clamp(Math.round(amt / 1000), 2, 6), i };
+      go(S.sv, to, t + .6, 1.05);
+      S.cfSeg = { t0: t + 1.73, i };
+      S.done = { on: true, t0: t + 1.77 };
+    },
+    back(t) {
+      if (S.q.b !== 1 || (S.done.on && t < S.done.t0)) return;
+      go(S.q, 0, t + .02, .46);
+      if (S.done.on && S.ps.b > 0) at(t + .14, ACT.planBack);
+      at(t + .52, t2 => { S.chip = { i: -1, prev: -1, t0: t2 }; S.xfer = tw(0); S.done = { on: false, t0: t2 }; });
+    },
+    // 月度计划退回消费页：进度超过 1 的部分（按钮升起的余量）直接略过，从 1 线性退到 0
+    planBack(t) {
+      if (S.ps.b <= 0) return;
+      const cur = Math.min(1, val(S.ps, t));
+      S.ps = { a: cur, b: 0, t0: t, d: cur * .42, e: 'lin' };
+    },
+  };
+
+  /* ---------- 自动演示：原视频 14 秒脚本 ---------- */
+  const SCRIPT = [
+    [0, 'intro'], [.2, 'sparkle', 'c1'],
+    [1.23, 'day', 13], [1.97, 'day', 15], [2.4, 'sparkle', 'c1'], [2.75, 'day', 16], [3.55, 'day', 17],
+    [4.07, 'scrollR', 429], [4.25, 'openRow', 0],
+    [6.42, 'scrollR', 0], [6.5, 'closeDetail'],
+    [7.15, 'sparkle', 'c1'], [7.24, 'openSav'], [8.22, 'chip', 2], [8.95, 'confirm'],
+    [11.68, 'sparkle', 'c3'], [11.72, 'sparkle', 'c2'], [11.82, 'back'],
+    [12.7, 'resetSaved'],
+  ];
+  /* 手指圆点：path 是 [时刻, x, y]，press 是按下区间 */
+  const GEST = {
+    L: [
+      { wrap: true, path: [[13.85, 262, 736], [14.0, 227, 679], [14.1, 216, 668]], press: [[14.12, 14.26]], ripple: 14.15, fade: [14.24, 14.34] },
+      { path: [[4.0, 235, 1045], [4.2, 192, 968]], press: [[4.22, 4.34]], fade: [4.32, 4.42] },
+      { path: [[6.22, 395, 985], [6.5, 315, 1071]], press: [[6.5, 6.62]], fade: [6.62, 6.72] },
+      { path: [[7.06, 470, 800], [7.24, 520, 724]], press: [[7.24, 7.34]], fade: [7.33, 7.43] },
+      { path: [[7.9, 330, 1080], [8.18, 481, 958], [8.62, 481, 958], [8.86, 315, 1091]], press: [[8.18, 8.3], [8.9, 9.12]], fade: [9.15, 9.25] },
+      { path: [[11.55, 370, 1010], [11.8, 315, 1091]], press: [[11.82, 11.95]], fade: [11.95, 12.05] },
+    ],
+    R: [
+      { path: [[0.84, 110, 430], [1.0, 288, 612], [1.2, 243, 666]], press: [[1.21, 1.4]], fade: [1.45, 1.58] },
+      { path: [[1.68, 432, 616], [1.94, 388, 668]], press: [[1.95, 2.12]], fade: [2.15, 2.28] },
+      { path: [[2.48, 505, 616], [2.74, 461, 668]], press: [[2.75, 2.92]], fade: [2.95, 3.08] },
+      { path: [[3.28, 578, 616], [3.54, 534, 668]], press: [[3.55, 3.72]], fade: [3.75, 3.88] },
+    ],
+  };
+  let mode = 'auto', c0 = 0, loopsQueued = -1, lastInput = -1e9;
+  // 从第 -1 轮的 13.5 秒起（0.5 秒后开始第 0 轮），手指先滑进来点开场那一下
+  function startAuto(t) { mode = 'auto'; c0 = t + .5; loopsQueued = -1; }
+  function queueLoops(now) {
+    const L = Math.floor((now - c0) / LOOP) + 1;
+    while (loopsQueued < L) {
+      loopsQueued++;
+      if (loopsQueued < 0) continue;
+      const base = c0 + loopsQueued * LOOP;
+      for (const [t, name, arg] of SCRIPT) at(base + t, tt => ACT[name](tt, arg), true);
+    }
+  }
+  function goLive(now) {
+    if (mode !== 'live') { mode = 'live'; queue = queue.filter(e => !e.auto); }
+    lastInput = now;
+  }
+  // 没人点了：两台手机收回初始状态，返回收完需要的秒数
+  function resetAll(t) {
+    let d = .3;
+    if (S.p.b > 0) { ACT.closeDetail(t); d = Math.max(d, .7); }
+    if (S.q.b > 0) { ACT.back(t); d = Math.max(d, .8); }
+    if (S.ps.b > 0) { ACT.planBack(t); d = Math.max(d, .6); }
+    if (S.scroll.b !== 0) { go(S.scroll, 0, t, .6); d = Math.max(d, .7); }
+    if (S.day.cur !== 17) { ACT.day(t, 17); d = Math.max(d, .7); }
+    if (S.sv.b !== 36000) { go(S.sv, 36000, t + .4, .63); d = Math.max(d, 1.1); }
+    S.autoScroll = false;
+    return d + .4;
+  }
+  const busyUntil = () => Math.max(fin(S.p), fin(S.q), fin(S.ps), fin(S.scroll), fin(S.sv), fin(S.xfer),
+    S.fly ? S.fly.t0 + 1.3 : 0, S.coins ? S.coins.t0 + 1.4 : 0, S.cfSeg.t0 + 1, S.cfRow.t0 + 1);
+
+  /* ---------- 手指圆点 ---------- */
+  function touchAt(side, T) {
+    const tch = $(side + 'Tch'), rip = $(side + 'Rip');
+    for (const g of GEST[side]) {
+      const t = g.wrap && T < 1 ? T + LOOP : T;
+      const P = g.path;
+      if (t < P[0][0] || t > g.fade[1]) continue;
+      let x = P[0][1], y = P[0][2];
+      for (let i = 0; i < P.length - 1; i++) {
+        const [t0, x0, y0] = P[i], [t1, x1, y1] = P[i + 1];
+        if (t >= t1) { x = x1; y = y1; continue; }
+        if (t >= t0) { const u = Ez.sine(seg(t, t0, t1)); x = lerp(x0, x1, u); y = lerp(y0, y1, u); }
+        break;
+      }
+      let s = 1;
+      for (const [a, b] of g.press) s -= .25 * bump(t, a, b);
+      tf(tch, x, y, s); vis(tch, seg(t, P[0][0], P[0][0] + .1) * (1 - seg(t, g.fade[0], g.fade[1])));
+      if (g.ripple != null) {
+        const k = seg(t, g.ripple, g.ripple + .25);
+        tf(rip, x, y, 1 + 1.6 * k); vis(rip, k > 0 && k < 1 ? 1 - k : 0);
+      } else vis(rip, 0);
+      return;
+    }
+    vis(tch, 0); vis(rip, 0);
+  }
+  // 真人点的位置也给同样的按下反馈
+  function tapAt(side, now) {
+    const tch = $(side + 'Tch'), rip = $(side + 'Rip'), tp = S.tap;
+    const u = tp && tp.side === side ? now - tp.t : 9;
+    if (u > .4) { vis(tch, 0); vis(rip, 0); return; }
+    tf(tch, tp.x, tp.y, 1 - .25 * bump(u, 0, .2)); vis(tch, .85 * (1 - seg(u, .14, .3)));
+    const k = seg(u, 0, .35); tf(rip, tp.x, tp.y, 1 + 1.6 * k); vis(rip, k < 1 ? 1 - k : 0);
+  }
+
+  /* 礼花：确定的随机数，每次都一样 */
+  const PAL = ['#e6872e', '#3e95f2', '#3e9b75', '#ecb330', '#f78e9e'];
+  function mkBurst(box, n, seed) {
+    let s = seed;
+    const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const el = document.createElement('div');
+      el.className = 'cf'; el.style.background = PAL[i % PAL.length];
+      box.appendChild(el);
+      const ang = rnd() * Math.PI * 2, sp = 170 + rnd() * 240;
+      out.push({ el, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 150, rot: rnd() * 360, vr: (rnd() - .5) * 900, d: .45 + rnd() * .25 });
+    }
+    return out;
+  }
+  function burst(arr, now, t0, cx, cy) {
+    const tau = now - t0;
+    for (const c of arr) {
+      if (tau < 0 || tau > c.d) { vis(c.el, 0); continue; }
+      tf(c.el, cx - 3 + c.vx * tau, cy - 7.5 + c.vy * tau + 420 * tau * tau, 1, c.rot + c.vr * tau);
+      vis(c.el, 1 - seg(tau, c.d * .6, c.d));
+    }
+  }
+  const cfRow = mkBurst($('RcfRow'), 18, 7), cfSeg = mkBurst($('RcfSeg'), 18, 11);
+
+  /* ---------- 插画的待机动作 ---------- */
+  const wave = (t, per, ph = 0) => Math.sin(2 * Math.PI * t / per + ph);
+  function twinkle(el, t, per, ph) { const k = .5 + .5 * wave(t, per, ph); tf(el, 0, 0, .55 + .55 * k); vis(el, .35 + .65 * k); }
+  // 冒热气的时刻：自动演示照原视频的节奏，有人操作时每 1.5 秒一次
+  const PUFF_R = [-0.1, 3.75, 5.25, 7.15, 8.65, 10.15, 12.4, 13.9], PUFF_D = [4.95, 6.45];
+  function puffs(now, list) {
+    if (mode === 'auto') { const b = c0 + Math.floor((now - c0) / LOOP) * LOOP; return list.map(e => e + b); }
+    const e = Math.floor((now + .1) / 1.5) * 1.5 - .1;
+    return [e - 1.5, e];
+  }
+  /* 杯子：左右轻摇；心形热气在杯口冒出、上升缩小，之后一缕白汽 */
+  function mugIdle(p, now, list, ph = 0) {
+    tf($(p + 'body'), 0, 0, 1, 6 * wave(now, 2.4, ph));
+    let k = -1, w = -1;
+    for (const e of puffs(now, list)) { if (now >= e && now < e + .6) k = (now - e) / .6; if (now >= e + .62 && now < e + 1.25) w = (now - e - .62) / .63; }
+    const st = $(p + 'steam'), ws = $(p + 'wisp');
+    if (k >= 0) {
+      tf(st, 0, -24 * Ez.out(seg(k, .3, 1)), Math.max(.01, Ez.back(clamp(k / .25)) * (1 - .65 * seg(k, .3, 1))));
+      vis(st, 1 - seg(k, .7, 1));
+    } else vis(st, 0);
+    if (w >= 0) { tf(ws, 0, -16 * w, .7 + .3 * w); vis(ws, Math.sin(Math.PI * w) * .9); } else vis(ws, 0);
+    twinkle($(p + 's1'), now, 1.4, ph); twinkle($(p + 's2'), now, 1.4, ph + 2);
+  }
+  function camAt(p, now, sparks, iris) {
+    tf($(p + 'cam'), 0, 0, 1, 1.2 * wave(now, 3.5, 2));
+    let k = 0, kk = 0;
+    for (const t0 of sparks) { const u = seg(now, t0, t0 + .3); if (u > 0 && u < 1) { k = Math.sin(Math.PI * u); kk = u; } }
+    tf($(p + 'spk'), 0, 0, Math.max(.01, 1.1 * k), 90 * kk); vis($(p + 'spk'), k);
+    if (iris) {   // 快门：合上一会儿再张开
+      const c = Math.min(seg(now, iris[0], iris[0] + .06), 1 - seg(now, iris[1] - .08, iris[1]));
+      tf($(p + 'iris'), 0, 0, Math.max(.01, Ez.out(c))); vis($(p + 'iris'), c > 0 ? 1 : 0);
+    }
+  }
+
+  /* ---------- 每帧：只看状态 S 和当前时刻 ---------- */
+  const RFULL = { x: 0, y: 0, w: 630, h: 1316 }, RDC = { x: 42, y: 186, w: 546, h: 522 };
+  const RSV = { x: 325, y: 521, w: 263, h: 266 }, RGOAL = { x: 42, y: 186, w: 546, h: 353 };
+  const RBLUE = { x: 43, y: 256, w: 545, h: 552 }, RPEACH = { x: 43, y: 186, w: 545, h: 330 };
+
+  function render(now) {
+    const p = val(S.p, now), q = val(S.q, now), ps = val(S.ps, now), r = Ez.sine(clamp(ps));
+    const sv = val(S.sv, now), avail = 133236 - (sv - 36000), pct = Math.round(sv / 600);
+    const tI = now - S.intro;
+
+    /* ===== 左：首页 ===== */
+    vis($('Lhdr'), 1 - Math.max(seg(p, .85, .97), seg(q, .8, .95)));
+    txt($('LgAmt'), inr(avail)); txt($('LsvAmt'), inr(sv)); txt($('LsvPct'), pct + '%');
+    tf($('wlw'), 0, 3 * wave(now, 3.5, 1), 1, 2 * wave(now, 3.5));
+    tf($('wlcoin'), 0, 5 * wave(now, 1.75), 1, 8 * wave(now, 1.75, .6));
+    twinkle($('wls1'), now, 1.4, 0); twinkle($('wls2'), now, 1.4, 2.2);
+    camAt('c1', now, S.spk.c1);
+    // 迷你折线：一道波从左扫到右，每个折点鼓一下并弹出两颗小点往右上飞走，最后一个点放大
+    const land = j => .15 + j * .075;
+    SPARK_PTS.forEach(([x, y], j) => {
+      const base = j === 6 ? 7 : 4;
+      const rr = base * (1 + .9 * bump(tI, land(j) - .03, land(j) + .13)) + (j === 6 ? 5 * bump(tI, .57, .8) : 0);
+      const el = $('Lsv' + j), v = rr.toFixed(2);
+      if (el._r !== v) { el.setAttribute('r', v); el._r = v; }
+    });
+    for (let n = 0; n < 14; n++) {
+      const j = n >> 1, el = $('Lsp' + n), sz = n & 1 ? 14 : 17, tau = tI - land(j) - (n & 1) * .045;
+      if (tau < 0 || tau > .36) { vis(el, 0); continue; }
+      const vx = 820 + 90 * ((n * 7) % 4), vy = -(620 + 70 * ((n * 5) % 3));
+      tf(el, 42 + SPARK_PTS[j][0] + vx * tau - sz / 2, 513 + SPARK_PTS[j][1] + vy * tau + 1500 * tau * tau - sz / 2);
+      vis(el, clamp(tau / .03) * (1 - seg(tau, .26, .36)));
+    }
+
+    /* ===== 左：行 → 交易详情 ===== */
+    for (let k = 0; k < ROWS.length; k++) vis($('Lrow' + k), p > EPS && S.row === k ? 0 : 1);
+    vis($('Ldet'), p > EPS ? 1 : 0);
+    if (p > EPS) {
+      const k = S.row, dy = 104 * k, rr = { x: 42, y: 893 + dy, w: 546, h: 92 };
+      setRect($('LxSheet'), lrect(rr, RFULL, p)); $('LxSheet').style.borderRadius = lerp(22, 0, p) + 'px';
+      const c = lrect(rr, RDC, p), rt = lerp(22, 40, p), rb = lerp(22, 0, p);
+      setRect($('LxCard'), c); $('LxCard').style.borderRadius = `${rt}px ${rt}px ${rb}px ${rb}px`;
+      vis($('LxScal'), seg(p, .55, 1));
+      for (let j = 0; j < ROWS.length; j++) vis($('LxIll' + j), j === k ? 1 : 0);
+      tf($('LxIll' + k), lerp(77, 314.5, p) - 314.5, lerp(938 + dy, 328.5, p) - 328.5, lerp(.28, 1, p));
+      tfT($('LxTitle'), lerp(131, 315 - W.title / 2, p), lerp(921 + dy, 482, p), lerp(.75, 1, p), 32);
+      tfT($('LxAmt'), lerp(588 - W.amt * .375, 315 - W.amt / 2, p), lerp(935 + dy, 555, p), lerp(.375, 1, p), 64);
+      tf($('LxSub'), 40 * p, -60 * p + dy); vis($('LxSub'), 1 - seg(p, 0, .3));
+      tf($('LxChipW'), lerp(190, 315, p) - 315, lerp(955 + dy, 632, p) - 632, lerp(.55, 1, p)); vis($('LxChipW'), seg(p, .3, .75));
+      vis($('LdetHdr'), seg(p, .85, .97));
+      const kk = seg(p, .4, 1); vis($('LdetRows'), seg(p, .5, 1)); tf($('LdetRows'), 0, 40 * (1 - Ez.out(kk)));
+      if (k === 0) mugIdle('m2', now, PUFF_D, .7);
+    }
+
+    /* ===== 左：存钱卡片 → 存钱页 ===== */
+    vis($('LsvCard'), q > EPS ? 0 : 1);
+    vis($('Lsav'), q > EPS ? 1 : 0);
+    if (q > EPS) {
+      setRect($('LsSheet'), lrect(RSV, RFULL, q)); $('LsSheet').style.borderRadius = lerp(36, 0, q) + 'px';
+      const c = lrect(RSV, RGOAL, q);
+      setRect($('LsCard'), c); $('LsCard').style.borderRadius = lerp(36, 40, q) + 'px';
+      const at2 = (el, x, cy, s, fs) => tfT(el, x - c.x, cy - c.y, s, fs);
+      at2($('LsLbl'), c.x + 24, c.y + 39, 1, 22); vis($('LsLbl'), 1 - seg(q, 0, .22));
+      tf($('LsArr'), c.w - 50, 26); vis($('LsArr'), 1 - seg(q, 0, .22));
+      at2($('LsGoal'), c.x + 33, c.y + 46, 1, 18); vis($('LsGoal'), seg(q, .6, 1));
+      at2($('LsCfB'), lerp(349, 75, q), lerp(654, 273, q), lerp(.62, 1, q), 31); vis($('LsCfB'), seg(q, .15, .5));
+      at2($('LsCfS'), lerp(349, 75, q), lerp(654, 385, q), 1, 19); vis($('LsCfS'), 1 - seg(q, 0, .3));
+      at2($('LsAmt'), lerp(348, 74, q), lerp(615, 341, q), lerp(.76, 1, q), 50);
+      at2($('LsOf'), lerp(349, 75, q), lerp(650, 386, q), 1, 21); vis($('LsOf'), seg(q, .55, 1));
+      tf($('LsCam'), lerp(518, 462, q) - c.x - 125, lerp(736, 330, q) - c.y - 94, lerp(.712, 1, q));
+      tf($('LsPill'), lerp(348, 75, q) - c.x, lerp(725, 452, q) - c.y); vis($('LsPill'), 1 - seg(q, 0, .3));
+      tf($('LsProg'), lerp(348, 75, q) - c.x, lerp(730, 452, q) - c.y); vis($('LsProg'), seg(q, .25, .6));
+      txt($('LsAmt'), inr(sv)); txt($('LsPillT'), pct + '%'); txt($('LsPctT'), pct + '% saved'); txt($('LsTogo'), inr(GOAL - sv) + ' to go');
+      css($('LsFill'), 'width', (480 * sv / GOAL).toFixed(1) + 'px');
+      txt($('LsAvail'), inr(avail));
+      txt($('LsXfer'), inr(val(S.xfer, now)));
+      const sh = now - S.shake; tf($('LsXfer'), sh >= 0 && sh < .36 ? 10 * Math.sin(sh * 70) * (1 - sh / .36) : 0, 0);
+      for (let i = 0; i < 3; i++) {
+        const C = S.chip, u = seg(now, C.t0, C.t0 + .08);
+        vis($('LsChipOn' + i), i === C.i ? u : i === C.prev ? 1 - u : 0);
+      }
+      const done = S.done.on ? seg(now, S.done.t0, S.done.t0 + .08) : 0;
+      vis($('LsBtnA'), 1 - done); vis($('LsBtnB'), done);
+      const kk = seg(q, .3, 1); vis($('LsavBody'), seg(q, .45, 1)); tf($('LsavBody'), 0, 50 * (1 - Ez.out(kk)));
+      vis($('LsavHdr'), seg(q, .82, .97));
+      camAt('c2', now, S.spk.c2, S.iris.c2);
+    }
+    const th = Math.max(seg(p, .65, .85), seg(q, .85, .95));
+    vis($('Ltab'), 1 - th); vis($('Lhb'), 1 - th);
+
+    /* ===== 右：消费页 ===== */
+    const D = S.day, tau = now - D.t0, cur = D.cur, prev = D.prev, shown = dayShown(now);
+    txt($('RdAmt'), inr(dayAmt(now)));
+    // 点下去先把旧的文字、插画淡掉，约 0.07 秒后选中态和列表换过去，数字开始滚动
+    for (const d of DAY_KEYS) {
+      const o = d === cur ? (prev == null ? 1 : seg(tau, .08, .16)) : d === prev ? 1 - seg(tau, 0, .05) : 0;
+      vis($('RdL' + d), o); vis($('RdS' + d), o);
+      vis($('RL' + d), d === shown ? 1 : 0);
+      vis($('RdI' + d), d === cur ? (prev == null ? 1 : seg(tau, .07, .1)) : d === prev ? 1 - seg(tau, 0, .07) : 0);
+    }
+    const ti = prev == null ? 9 : tau;   // 插画入场的本地时间
+    const live = d => d === cur || (d === prev && tau < .1);
+    if (live(17)) {
+      mugIdle('m1', now, PUFF_R);
+      tf($('RdI17'), 0, 0, cur === 17 && prev != null ? .5 + .5 * Ez.back(seg(ti, .07, .42)) : 1);
+    }
+    if (live(13)) {
+      for (let j = 0; j < 4; j++) {
+        const u = seg(ti, .07 + .06 * j, .2 + .06 * j);
+        tf($('k1c' + j), 0, cur === 13 ? -40 * (1 - Ez.out(u)) : 0); vis($('k1c' + j), cur === 13 ? seg(ti, .07 + .06 * j, .1 + .06 * j) : 1);
+      }
+      const u = seg(ti, .3, .5);
+      tf($('k1big'), 0, cur === 13 ? 4 * wave(now, 1.75) : 0, cur === 13 ? Math.max(.01, Ez.back(u)) : 1); vis($('k1big'), cur === 13 ? seg(ti, .3, .34) : 1);
+      twinkle($('k1sp'), now, 1.4, 1);
+    }
+    if (live(15)) {
+      const u = seg(ti, .06, .28);
+      tf($('v1disc'), 0, 0, cur === 15 ? .3 + .7 * Ez.back(u) : 1, now * 180 - 90 * (1 - Ez.out(u)));
+      tf($('v1note'), 0, 0, cur === 15 ? Math.max(.01, Ez.back(seg(ti, .24, .42))) : 1, 4 * wave(now, 1.75));
+    }
+    if (live(16)) {
+      const u = seg(ti, .07, .36);
+      tf($('b1bag'), 0, 0, cur === 16 ? .4 + .6 * Ez.back(u) : 1, cur === 16 ? -12 * (1 - Ez.out(u)) + 3 * wave(now, 3.5) : 0);
+    }
+    for (const [d, pre] of [[11, 'pz'], [12, 'bx'], [14, 'bk']]) {
+      if (!live(d)) continue;
+      const u = seg(ti, .07, .36);
+      tf($(pre + 'main'), 0, cur === d ? -14 * (1 - Ez.out(u)) : 0, cur === d ? .4 + .6 * Ez.back(u) : 1, (cur === d ? -10 * (1 - Ez.out(u)) : 0) + 2.5 * wave(now, 3));
+      twinkle($(pre + 'sp'), now, 1.4, d);
+    }
+    const stub = i => Math.max(3, BARH[i] * .17);
+    const barH = (i, t) => {
+      const g0 = .62 + i * .075;
+      return t < g0 ? lerp(BARH[i], stub(i), Ez.sine(seg(t, .05 + i * .025, .17 + i * .025)))
+        : lerp(stub(i), BARH[i], Ez.back(seg(t, g0, g0 + .22)));
+    };
+    for (let i = 0; i < 7; i++) {
+      const o = i === shown - 11 ? 1 : 0;
+      vis($('RdTr' + i), o); vis($('RdSel' + i), o);
+      // 柱子：先依次缩下去，再依次长回来
+      const hh = barH(i, tI), el = $('RdBar' + i);
+      css(el, 'height', hh.toFixed(1) + 'px'); css(el, 'top', (388 - hh).toFixed(1) + 'px');
+    }
+    const barTop = (i, t) => 388 - barH(i, t);
+    const bland = i => .68 + i * .075;
+    const bhop = (dot, t, sz) => {
+      if (t < .6 || t > bland(6) + .12) { vis(dot, 0); return; }
+      let x, y;
+      if (t < bland(0)) { const u = seg(t, .6, bland(0)); x = BARX[0]; y = barTop(0, t) - 9 - 40 * (1 - u * u); }
+      else if (t >= bland(6)) { x = BARX[6]; y = barTop(6, t) - 9; }
+      else {
+        const j = Math.floor((t - bland(0)) / .075), u = (t - bland(j)) / .075;
+        x = lerp(BARX[j], BARX[j + 1], u); y = lerp(barTop(j, t), barTop(j + 1, t), u) - 9 - 34 * 4 * u * (1 - u);
+      }
+      tf(dot, x - sz / 2, y - sz / 2); vis(dot, seg(t, .6, .64) * (1 - seg(t, bland(6) + .04, bland(6) + .12)));
+    };
+    bhop($('RdDotA'), tI, 16); bhop($('RdDotB'), tI - .05, 14);
+    css($('RBig'), 'transform', DAYS[cur].rows.length > 1 ? 'none' : 'translateY(-106px)');
+
+    /* 滚动 + 高亮 + 礼花 */
+    tf($('Rsp'), 0, -val(S.scroll, now));
+    const H = S.hi, hi = hiVal(now);
+    css($('RhiRow'), 'top', (1040 + 106 * H.row) + 'px'); css($('RhiRow'), 'background', H.color);
+    vis($('RhiRow'), hi); tf($('RhiRow'), 0, 0, H.on ? 1 + .03 * bump(now, H.t0 + .03, H.t0 + .33) : 1);
+    burst(cfRow, now, S.cfRow.t0, 78, 1093 + 106 * S.cfRow.row);
+
+    /* ===== 右：消费页 ↔ 月度计划 ===== */
+    // 卡片收成桃色卡：蓝色内容整块往上滑出，底下露出桃色，相机从下面升上来；页面其余部分自上而下依次淡出
+    const rc = lrect(RBLUE, RPEACH, r);
+    setRect($('Rcard'), rc); css($('Rcard'), 'background', mix('#c8e0fe', '#ffceaf', seg(ps, .3, .7)));
+    css($('Rcard'), 'borderRadius', lerp(44, 40, r).toFixed(1) + 'px');
+    tf($('RcardIn'), 0, -570 * clamp((ps - .17) / .55)); vis($('RcardIn'), ps < .8 ? 1 : 0);
+    tf($('RcardCam'), 0, 1000 * Math.max(0, .775 - ps)); vis($('RcardCam'), ps > .3 ? 1 : 0);
+    tf($('RspTitle'), 0, -70 * r); vis($('RspTitle'), 1 - seg(ps, .1, .35));
+    vis($('RspHdr'), 1 - seg(ps, .4, .65));
+    vis($('RspB1'), 1 - seg(ps, .05, .2)); vis($('RspB2'), 1 - seg(ps, .25, .4)); vis($('RspB3'), 1 - seg(ps, .4, .6)); vis($('RBig'), 1 - seg(ps, .7, .9));
+    vis($('Rplan'), ps > EPS ? 1 : 0);
+    if (ps > EPS) {
+      vis($('RplHdr'), seg(ps, .45, .7)); tf($('RplHdr'), 0, 24 * (1 - Ez.out(seg(ps, .45, .75))));
+      vis($('RplIn'), seg(ps, .45, .9)); tf($('RplIn'), 0, 62 * (1 - seg(ps, .4, 1.05)));
+      txt($('RpAmt'), inr(sv)); txt($('RpPct'), pct + '% saved');
+      for (let i = 0; i < 10; i++) css($('RpSeg' + i), 'height', (80 * clamp(sv / 6000 - i)).toFixed(1) + 'px');
+      const done = S.done.on ? seg(now, S.done.t0, S.done.t0 + .08) : 0;
+      vis($('RpBtnA'), 1 - done); vis($('RpBtnB'), done);
+      camAt('c3', now, S.spk.c3, S.iris.c3);
+    }
+    burst(cfSeg, now, S.cfSeg.t0, 48.4 + 49.8 * S.cfSeg.i, 186);
+    const tb = seg(ps, .75, .9);
+    tf($('Rtab'), 0, 160 * tb); vis($('Rtab'), 1 - tb); vis($('Rhb'), 1 - tb);
+    const bu = seg(ps, .82, 1.1);
+    tf($('RplBtn'), 0, 150 * (1 - Ez.out(bu))); vis($('RplBtn'), seg(bu, 0, .5));
+
+    /* ===== 手指 ===== */
+    if (mode === 'auto') { const T = ((now - c0) % LOOP + LOOP) % LOOP; touchAt('L', T); touchAt('R', T); }
+    else { tapAt('L', now); tapAt('R', now); }
+
+    /* ===== 跨手机：迷你图标（详情页飞到右边那一行）、硬币 ===== */
+    const F = S.fly, lt = F ? now - F.t0 : 9;
+    const [fx, fy] = F ? spline(F.keys, lt) : [0, 0];
+    const fo = seg(lt, .53, .61) * (1 - seg(lt, 1.24, 1.3));
+    const fs = lerp(.3, 1, Ez.out(seg(lt, .53, .67))) * lerp(1, 70 / 92, seg(lt, 1.13, 1.25));
+    const C = S.coins;
+    for (const [side, ox] of [['L', 50], ['R', 760]]) {
+      const el = $(side + 'Fly');
+      if (fo > 0) tf(el, fx - ox - 46, fy - 62 - 46, fs);
+      vis(el, fo);
+      for (let k = 0; k < 6; k++) {
+        const cn = $(side + 'Coin' + k), u = C && k < C.n ? seg(now, C.t0 + k * .133, C.t0 + .55 + k * .133) : 0;
+        if (u <= 0 || u >= 1) { vis(cn, 0); continue; }
+        const s = Ez.sine(u), x = lerp(215, 851.4 + 49.8 * C.i, s), y = lerp(936, 876, s) - 800 * s * (1 - s), size = 34 + 42 * Math.sin(Math.PI * s);
+        tf(cn, x - ox - 40, y - 62 - 40, size / 80); vis(cn, clamp(u / .08) * clamp((1 - u) / .08));
+      }
+    }
+  }
+
+  /* ---------- 输入：点按、右边列表拖动 / 滚轮 ---------- */
+  let K = 1, base = performance.now(), frozen = null;
+  const clock = () => frozen != null ? frozen : (performance.now() - base) / 1000;
+  function fit() {
+    K = Math.min(innerWidth / 1440, innerHeight / 1440);
+    stage.style.transform = `scale(${K}) translate(-50%,-50%)`;
+  }
+  addEventListener('resize', fit); fit();
+  const canScrollR = now => S.ps.b === 0 && val(S.ps, now) < EPS;
+  function dispatch(act, t) {
+    const [n, a] = act.split(':');
+    const fn = { row: ACT.openRow, day: ACT.day, chip: ACT.chip, spark: ACT.intro, 'open-sav': ACT.openSav, confirm: ACT.confirm,
+      'close-detail': ACT.closeDetail, 'close-sav': ACT.back, 'plan-back': ACT.planBack }[n];
+    if (fn) fn(t, a == null ? undefined : +a);
+  }
+  let down = null;
+  stage.addEventListener('pointerdown', e => {
+    const ph = e.target.closest('.phone'); if (!ph) return;
+    if (frozen != null) { base = performance.now() - frozen * 1000; frozen = null; }
+    const now = clock(), side = ph.dataset.side, rc = ph.getBoundingClientRect();
+    goLive(now);
+    S.tap = { side, x: (e.clientX - rc.left) / K, y: (e.clientY - rc.top) / K, t: now };
+    const el = e.target.closest('[data-act]');
+    down = { side, act: el && el.dataset.act, y0: e.clientY, s0: val(S.scroll, now), drag: false };
+    try { ph.setPointerCapture(e.pointerId); } catch { /* 拿不到捕获也不影响点按 */ }
+  });
+  stage.addEventListener('pointermove', e => {
+    if (!down || down.side !== 'R') return;
+    const now = clock();
+    if (!canScrollR(now)) return;
+    const dy = e.clientY - down.y0;
+    if (!down.drag && Math.abs(dy) > 8) down.drag = true;
+    if (down.drag) {
+      const v = clamp(down.s0 - dy / K, 0, maxScroll(S.day.cur));
+      S.scroll = { a: v, b: v, t0: now, d: 0, e: 'lin' }; S.autoScroll = false; lastInput = now;
+    }
+  });
+  const up = () => { if (!down) return; const d = down; down = null; if (!d.drag && d.act) dispatch(d.act, clock()); };
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', () => { down = null; });
+  stage.addEventListener('wheel', e => {
+    const ph = e.target.closest('.phone'), now = clock();
+    if (!ph || ph.dataset.side !== 'R' || !canScrollR(now)) return;
+    e.preventDefault();
+    goLive(now);
+    const dy = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1);
+    go(S.scroll, clamp(S.scroll.b + dy / K, 0, maxScroll(S.day.cur)), now, .3);
+    S.autoScroll = false;
+  }, { passive: false });
+
+  /* ---------- 播放 ---------- */
+  function step(now) {
+    if (mode === 'auto') queueLoops(now);
+    flush(now);
+    if (mode === 'live' && now - lastInput > IDLE && !queue.length && now > busyUntil()) {
+      mode = 'reset';
+      at(now + resetAll(now), t => startAuto(t), true);
+    }
+    render(now);
+  }
+  setRowContent(0); startAuto(0);
+  window.__mintday = {
+    // 按脚本从头重放到第 t 秒并定格（对照原视频用）
+    seek(t) {
+      S = fresh(); queue = [];
+      mode = 'auto'; c0 = 0; loopsQueued = -1; frozen = t;
+      queueLoops(t); flush(t); render(t);
+    },
+    play() { if (frozen != null) { base = performance.now() - frozen * 1000; frozen = null; } },
+  };
+  const qs = new URLSearchParams(location.search);
+  if (qs.has('t')) window.__mintday.seek(+qs.get('t'));
+  (function frame() { step(clock()); requestAnimationFrame(frame); })();
+})();
+</script>
+</body></html>
