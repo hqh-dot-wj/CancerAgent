@@ -124,3 +124,52 @@ def test_table_rows_repeated_on_every_page_are_kept() -> None:
         Block(BlockKind.TABLE, "| 表头 |\n| --- |\n| 值 |", page=page) for page in range(1, 6)
     ]
     assert len(clean(blocks)) == 5
+
+
+def chart_pages(pages: int, *, mark: str = "www.example.com.cn") -> list[Block]:
+    """仿 OCR 的幻灯片：图表页上水印只在部分页认出来，夹在图注中间。"""
+    blocks: list[Block] = []
+    for page in range(1, pages + 1):
+        blocks += [
+            Block(BlockKind.HEADING, f"第{page}张图的结论", level=2, page=page),
+            Block(BlockKind.CAPTION, f"图{page}：季度数据", page=page),
+            Block(BlockKind.CAPTION, mark, page=page),
+            Block(BlockKind.CAPTION, "数据来源：公开资料整理", page=page),
+            Block(BlockKind.PARAGRAPH, f"第{page}页的分析正文。", page=page),
+        ]
+    return blocks
+
+
+def test_url_watermark_on_three_pages_is_removed_anywhere() -> None:
+    blocks = chart_pages(3)
+    # 再加 7 页没有水印的正文，水印只占 3/10，达不到页眉页脚「一半的页」
+    blocks += [Block(BlockKind.PARAGRAPH, f"第{page}页正文。", page=page) for page in range(4, 11)]
+    remaining = texts(clean(blocks))
+    assert "www.example.com.cn" not in remaining
+    # 每页重复但有内容的说明保留
+    # 清洗做过 NFKC：全角冒号变成半角
+    assert remaining.count("数据来源:公开资料整理") == 3
+    assert "图1:季度数据" in remaining
+
+
+def test_url_watermark_matches_case_and_scheme_insensitively() -> None:
+    blocks = chart_pages(3, mark="https://Example.com/r")
+    # 第 3 页的水印（每页 5 块，下标 2 是水印）换成全大写
+    blocks[12] = Block(BlockKind.CAPTION, "HTTPS://EXAMPLE.COM/R", page=3)
+    assert not any("example" in text.casefold() for text in texts(clean(blocks)))
+
+
+def test_url_on_two_pages_and_dotted_words_are_kept() -> None:
+    remaining = texts(clean(chart_pages(2)))
+    assert remaining.count("www.example.com.cn") == 2
+    # 不带协议和 www. 的带点词（Node.js、版本号）在多页上重复也不算水印
+    dotted = [Block(BlockKind.PARAGRAPH, "Node.js", page=page) for page in range(1, 4)]
+    assert texts(clean(dotted)) == ["Node.js"] * 3
+
+
+def test_url_inside_a_sentence_is_kept() -> None:
+    blocks = [
+        Block(BlockKind.PARAGRAPH, "详见 www.example.com 的公告。", page=page)
+        for page in range(1, 4)
+    ]
+    assert len(clean(blocks)) == 3

@@ -15,6 +15,8 @@ __all__ = [
     "BLOCKS_FORMAT_VERSION",
     "Block",
     "BlockKind",
+    "FigureNote",
+    "FigureSkip",
     "ParsedDocument",
     "dump_blocks",
     "load_blocks",
@@ -43,12 +45,40 @@ class Block:
     page: int | None = None  # 从 1 开始；没有页概念的格式为 None
 
 
+class FigureSkip(StrEnum):
+    """图片不用识别的原因（knowledge-figures-v1.md 第 4 节）。"""
+
+    # 过滤掉的：装饰、重复一类，不算丢了信息
+    SMALL = "small"  # 图标、圆点
+    THIN = "thin"  # 分隔线、横幅
+    BLANK = "blank"  # 纯色、空白
+    REPEATED = "repeated"  # 同一张图出现在 3 处及以上：logo、页眉图
+    # 没取到的：原处本该有一张图，但文件里拿不到图本身
+    PLACEHOLDER = "placeholder"  # 网页懒加载留下的占位图，原图没保存下来
+    LINKED = "linked"  # 远程链接、相对路径
+    UNSUPPORTED = "unsupported"  # SVG、EMF 这类不是位图的格式
+    BROKEN = "broken"  # 解不开
+    TOO_LARGE = "too_large"  # 超过字节数或像素数上限
+    OVER_LIMIT = "over_limit"  # 一份文档里的图太多，后面的不再检查
+
+
+@dataclass(frozen=True, slots=True)
+class FigureNote:
+    """文档里出现的一处图片。同一张图出现几次就有几条。"""
+
+    position: int  # 图片在第几个块之前（从 0 开始）：图片理解按它把描述插回原文
+    page: int | None
+    digest: str | None  # 图片原始字节的 sha256；没取到图时为 None
+    skip: FigureSkip | None  # None 表示图里有内容，需要识别
+
+
 @dataclass(frozen=True, slots=True)
 class ParsedDocument:
     blocks: tuple[Block, ...]
     page_count: int | None
     ocr_pages: tuple[int, ...] = ()  # 本地提取不出文字、需要 OCR 的页（从 1 开始）
     warnings: tuple[str, ...] = ()  # 机器可读的短码，如 "ocr_skipped_pages:3,7"
+    figures: tuple[FigureNote, ...] | None = None  # None：这种格式不取图（如 xlsx、图片文件）
 
 
 def _dump_block(block: Block) -> dict[str, Any]:

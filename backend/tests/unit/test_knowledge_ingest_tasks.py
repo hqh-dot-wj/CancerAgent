@@ -13,8 +13,9 @@ from app.knowledge import task_names
 from app.knowledge.enums import DocumentStage
 from app.knowledge.errors import DocumentErrorCode
 from app.knowledge.ingest import tasks as ingest_tasks
-from app.knowledge.ingest.parse_stage import build_parse_report
+from app.knowledge.ingest.parse_stage import build_parse_report, with_figure_warnings
 from app.knowledge.ingest.parsing import Block, BlockKind, ParsedDocument, ParseDecision
+from app.knowledge.ingest.parsing.ir import FigureNote, FigureSkip
 from app.knowledge.ingest.reconcile import ReconcileReport, stage_task_for
 from app.knowledge.ingest.stages import (
     MAX_STAGE_RETRIES,
@@ -189,6 +190,40 @@ def test_parse_report_without_ocr() -> None:
         "warnings": [],
         "analyzer_version": ANALYZER_VERSION,
     }
+
+
+FIGURES = (
+    FigureNote(1, 1, "a", None),
+    FigureNote(1, 1, None, FigureSkip.SMALL),
+    FigureNote(1, 2, None, FigureSkip.PLACEHOLDER),
+)
+
+
+def test_parse_report_counts_figures_when_plugin_does() -> None:
+    decision = ParseDecision((), False, None, ())
+    plain = build_parse_report("xlsx", ParsedDocument(BLOCKS, page_count=1), decision)
+    assert "figures" not in plain
+    parsed = ParsedDocument(BLOCKS, page_count=2, figures=FIGURES)
+    assert build_parse_report("pdf", parsed, decision)["figures"] == {
+        "found": 3,
+        "content": 1,
+        "filtered": {"small": 1},
+        "unreadable": {"placeholder": 1},
+    }
+
+
+def test_figure_warnings_join_parsed_warnings() -> None:
+    parsed = ParsedDocument(
+        BLOCKS, page_count=2, warnings=("ocr_skipped_pages:2",), figures=FIGURES
+    )
+    assert with_figure_warnings(parsed).warnings == (
+        "ocr_skipped_pages:2",
+        "figures_not_described:1",
+        "figures_unreadable:1",
+    )
+    quiet = ParsedDocument(BLOCKS, page_count=1, figures=(FIGURES[1],))
+    assert with_figure_warnings(quiet) is quiet
+    assert with_figure_warnings(ParsedDocument(BLOCKS, page_count=1)).warnings == ()
 
 
 def test_parse_report_page_counts() -> None:

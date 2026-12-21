@@ -5,7 +5,10 @@ from __future__ import annotations
 import io
 import zipfile
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
+
+from PIL import Image, ImageDraw
 
 CFB_MAGIC = bytes.fromhex("d0cf11e0a1b11ae1")
 _CFB_SECTOR = 512
@@ -27,6 +30,34 @@ ROOT_RELS = (
     b'<Relationship Id="rId1" Target="word/document.xml" Type="http://schemas.openxmlformats.org'
     b'/officeDocument/2006/relationships/officeDocument"/></Relationships>'
 )
+
+
+def figure_image(
+    width: int = 300, height: int = 200, *, color: str = "steelblue", fmt: str = "PNG"
+) -> bytes:
+    """一张有内容的图：白底上一个色块、一个橙色圆。color 不同，字节（摘要）就不同。"""
+    image = Image.new("RGB", (width, height), "white")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((width // 10, height // 10, width // 2, height * 9 // 10), fill=color)
+    draw.ellipse((width // 2, height // 4, width * 9 // 10, height * 3 // 4), fill="orange")
+    buffer = io.BytesIO()
+    image.save(buffer, format=fmt)
+    return buffer.getvalue()
+
+
+@dataclass(frozen=True, slots=True)
+class PdfPicture:
+    """画在 PDF 页上的一张图。
+
+    jpeg 为 True 时 data 是 JPEG 文件，按 DCTDecode 原样存；否则是未压缩的 RGB 像素，
+    长度可以故意给短，造一张取不出来的图。in_form 为 True 时先包进 Form XObject 再画。
+    """
+
+    data: bytes
+    width: int
+    height: int
+    jpeg: bool = True
+    in_form: bool = False
 
 
 def saved(document: Any) -> bytes:
@@ -82,23 +113,34 @@ def cfb_bytes(*streams: str) -> bytes:
     return header + entries.ljust(_CFB_SECTOR, b"\x00")
 
 
-def pdf_bytes(pages: Sequence[str | None], *, encrypted: bool = False) -> bytes:
+def pdf_bytes(
+    pages: Sequence[str | None],
+    *,
+    encrypted: bool = False,
+    pictures: Mapping[int, Sequence[PdfPicture]] | None = None,
+) -> bytes:
     """每个元素是一页：字符串是这页的文本层（换行原样保留），None 是没有文本层的扫描页。
 
     encrypted=True 时加一个口令校验值对不上的 /Encrypt 字典，PDFium 会报「密码错误」。
+    pictures 按页序号（从 0 开始）给出画在这一页上的图。
     """
     objects: dict[int, bytes] = {
         1: b"<< /Type /Catalog /Pages 2 0 R >>",
         3: b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     }
     kids: list[int] = []
+    next_id = 4 + len(pages) * 2  # 页和内容流之后的对象号留给图片
     for index, text in enumerate(pages):
         content_id, page_id = 4 + index * 2, 5 + index * 2
         stream = b"" if text is None else b"BT /F1 12 Tf 72 720 Td (%s) Tj ET" % _pdf_string(text)
+        on_page = (pictures or {}).get(index, ())
+        xobjects, draws, next_id = _page_pictures(objects, on_page, next_id)
+        if draws:
+            stream += b"\n" + draws
         objects[content_id] = b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream)
         objects[page_id] = (
             b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-            b"/Resources << /Font << /F1 3 0 R >> >> /Contents %d 0 R >>" % content_id
+            b"/Resources << /Font << /F1 3 0 R >>%s >> /Contents %d 0 R >>" % (xobjects, content_id)
         )
         kids.append(page_id)
     refs = b" ".join(b"%d 0 R" % kid for kid in kids)
@@ -113,6 +155,37 @@ def pdf_bytes(pages: Sequence[str | None], *, encrypted: bool = False) -> bytes:
         )
         trailer = b" /Encrypt %d 0 R /ID [<%s> <%s>]" % (encrypt_id, b"01" * 16, b"01" * 16)
     return _assemble_pdf(objects, trailer)
+
+
+def _pdf_stream(entries: bytes, data: bytes) -> bytes:
+    return b"<< %s /Length %d >>\nstream\n%s\nendstream" % (entries, len(data), data)
+
+
+def _page_pictures(
+    objects: dict[int, bytes], pictures: Sequence[PdfPicture], next_id: int
+) -> tuple[bytes, bytes, int]:
+    """把图片写成 XObject；返回 (页资源里的 /XObject 项, 画图的内容流, 下一个空闲对象号)。"""
+    refs: list[bytes] = []
+    draws: list[bytes] = []
+    for number, picture in enumerate(pictures):
+        image = b"/Type /XObject /Subtype /Image /Width %d /Height %d " % (
+            picture.width,
+            picture.height,
+        )
+        image += b"/ColorSpace /DeviceRGB /BitsPerComponent 8"
+        if picture.jpeg:
+            image += b" /Filter /DCTDecode"
+        objects[next_id] = _pdf_stream(image, picture.data)
+        target, next_id = next_id, next_id + 1
+        if picture.in_form:
+            form = b"/Type /XObject /Subtype /Form /BBox [0 0 1 1] "
+            form += b"/Resources << /XObject << /Im0 %d 0 R >> >>" % target
+            objects[next_id] = _pdf_stream(form, b"/Im0 Do")
+            target, next_id = next_id, next_id + 1
+        refs.append(b"/X%d %d 0 R" % (number, target))
+        draws.append(b"q 200 0 0 150 72 %d cm /X%d Do Q" % (100 + number * 160, number))
+    xobjects = b" /XObject << %s >>" % b" ".join(refs) if refs else b""
+    return xobjects, b"\n".join(draws), next_id
 
 
 def _pdf_string(text: str) -> bytes:

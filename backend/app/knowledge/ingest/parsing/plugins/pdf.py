@@ -3,6 +3,8 @@
 另外给 OCR 阶段提供按页切出子 PDF（build_sub_pdf）和取页数（page_count）。
 PDFium 不是线程安全的，本模块对它的调用都放在同一把锁里；文档、页对象用完立即 close，
 不等垃圾回收，几千页的文件也不会把内存攒满。
+有文字层的页登记页上的图片对象（含 Form XObject 里的），排在这一页的文字块之后；
+扫描页本身就是一张图，交给 OCR，不在这里取图。
 """
 
 from __future__ import annotations
@@ -19,7 +21,8 @@ import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
 
 from app.knowledge.errors import DocumentErrorCode
-from app.knowledge.ingest.parsing.ir import Block, BlockKind, ParsedDocument
+from app.knowledge.ingest.parsing.figures import FigureCollector, classify_size
+from app.knowledge.ingest.parsing.ir import Block, BlockKind, FigureSkip, ParsedDocument
 from app.knowledge.ingest.parsing.limits import ParseError, ParseLimits, TextBudget
 
 __all__ = ["MIN_TEXT_CHARS", "PdfPlugin", "build_sub_pdf", "page_count"]
@@ -34,6 +37,7 @@ _ENCRYPTED_ERRORS = frozenset({pdfium_c.FPDF_ERR_PASSWORD, pdfium_c.FPDF_ERR_SEC
 _PDFIUM_LOCK = threading.Lock()
 _BLANK_LINES = re.compile(r"\n[ \t\f\v]*\n+")
 _WHITESPACE = re.compile(r"\s+")
+_IMAGE_OBJECTS = (pdfium_c.FPDF_PAGEOBJ_IMAGE,)
 
 
 class PdfPlugin:
@@ -103,20 +107,58 @@ def _extract(pdf: Any, limits: ParseLimits) -> ParsedDocument:
     budget = TextBudget(limits)
     blocks: list[Block] = []
     ocr_pages: list[int] = []
+    figures = FigureCollector()
     for number in range(1, count + 1):
-        text = _page_text(pdf, number - 1)
-        if len(_WHITESPACE.sub("", text)) < MIN_TEXT_CHARS:
-            ocr_pages.append(number)
-            continue
-        for part in _paragraphs(text):
-            blocks.append(Block(BlockKind.PARAGRAPH, budget.take(part), page=number))
-    return ParsedDocument(blocks=tuple(blocks), page_count=count, ocr_pages=tuple(ocr_pages))
+        with closing(pdf[number - 1]) as page:  # 每页只加载一次：文字和图片都从这一页对象取
+            text = _page_text(page)
+            if len(_WHITESPACE.sub("", text)) < MIN_TEXT_CHARS:
+                ocr_pages.append(number)
+                continue
+            for part in _paragraphs(text):
+                blocks.append(Block(BlockKind.PARAGRAPH, budget.take(part), page=number))
+            _page_figures(page, number, figures, position=len(blocks))
+    return ParsedDocument(
+        blocks=tuple(blocks),
+        page_count=count,
+        ocr_pages=tuple(ocr_pages),
+        figures=figures.finish(),
+    )
 
 
-def _page_text(pdf: Any, index: int) -> str:
-    with closing(pdf[index]) as page, closing(page.get_textpage()) as textpage:
+def _page_text(page: Any) -> str:
+    with closing(page.get_textpage()) as textpage:
         text = str(textpage.get_text_bounded())  # 比 get_text_range 多支持 BMP 以外的字
     return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _page_figures(page: Any, number: int, figures: FigureCollector, *, position: int) -> None:
+    """登记一页上的图片对象。取图出错的记 broken，每页只记一条日志，不让整份 PDF 失败。"""
+    error: Exception | None = None
+    for image in page.get_objects(filter=_IMAGE_OBJECTS):
+        try:
+            found = _image_bytes(image, figures)
+        except Exception as exc:  # 图片和原文件一样不可信，PDFium、Pillow 报什么错都有可能
+            error, found = exc, FigureSkip.BROKEN
+        finally:
+            image.close()
+        if isinstance(found, FigureSkip):
+            figures.add_skipped(found, position=position, page=number)
+        else:
+            figures.add_image(found, position=position, page=number)
+    if error is not None:
+        logger.warning("PDF 第 %d 页有图片取不出来", number, exc_info=error)
+
+
+def _image_bytes(image: Any, figures: FigureCollector) -> bytes | FigureSkip:
+    """先看像素尺寸（不解码），能下结论的、检查满额后的都不取字节。"""
+    skip = classify_size(*image.get_px_size())
+    if skip is not None:
+        return skip
+    if figures.saturated:
+        return FigureSkip.OVER_LIMIT
+    buffer = io.BytesIO()
+    image.extract(buffer)  # JPEG 原样取出，其余解码后重新编码成 PNG
+    return buffer.getvalue()
 
 
 def _paragraphs(text: str) -> list[str]:

@@ -2,6 +2,7 @@
 
 - 段落是检索返回的单位：同一标题路径下的连续正文用换行拼接，不超过 paragraph_max_chars；
   表格、代码各自成段，超长的表格按行切开、每段都重复表头。
+- 标题路径去冗余，只有序号的标题忽略；短于 chunk_min_chars 的正文段并进同一节的相邻段。
 - 分块是向量化和关键词匹配的单位：在句末断开，相邻块重叠 overlap_sentences 句。
 """
 
@@ -14,12 +15,15 @@ from enum import StrEnum
 
 from app.knowledge.ingest.parsing.ir import Block, BlockKind
 from app.knowledge.schemas.common import ChunkPolicy
+from app.knowledge.text.normalize import fold
 
 __all__ = [
     "ParagraphDraft",
     "ParagraphKind",
     "build_chunks",
     "build_paragraphs",
+    "compact_titles",
+    "merge_short_paragraphs",
     "pack",
     "split_sentences",
     "split_table",
@@ -33,6 +37,9 @@ _SENTENCE_END = re.compile(
     rf"(?:[。！？；]+[{_CLOSERS}]*|[.!?;]+[{_CLOSERS}]*(?=\s|$|[^\x00-\x7f]))\s*|\n\s*"
 )
 _TABLE_SEPARATOR = re.compile(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$")
+# 只有序号的标题：不含汉字和字母、最多两位数字，如「01」「3.」「(2)」；年份这类 4 位数字的不算
+_ORDINAL_HEADING = re.compile(r"[\W_]*\d{1,2}[\W_]*")
+_SPACES = re.compile(r"\s+")
 
 
 class ParagraphKind(StrEnum):
@@ -206,7 +213,7 @@ class _ParagraphBuilder:
             return
         for heading in self._stack:
             heading.used = True
-        path = tuple(heading.text for heading in self._stack)
+        path = compact_titles([heading.text for heading in self._stack])
         start, end = (min(pages), max(pages)) if pages else (None, None)
         self.paragraphs.append(ParagraphDraft(path, text, start, end, kind))
 
@@ -224,10 +231,13 @@ class _ParagraphBuilder:
                 self._emit(heading.text, pages, ParagraphKind.TEXT)
 
     def _heading(self, block: Block) -> None:
+        text = block.text.strip()
+        if _ORDINAL_HEADING.fullmatch(text):
+            return
         self._flush()
         level = max(block.level, 1)
         self._pop_to(level)
-        self._stack.append(_Heading(level, block.text.strip(), block.page))
+        self._stack.append(_Heading(level, text, block.page))
 
     def _body(self, block: Block) -> None:
         text = block.text.strip()
@@ -255,12 +265,100 @@ class _ParagraphBuilder:
             self._emit(piece, _pages_of(block), ParagraphKind.CODE)
 
 
+def _title_key(title: str) -> str:
+    return _SPACES.sub("", fold(title))
+
+
+def _covers(longer: str, shorter: str) -> bool:
+    """shorter 是 longer 里的一段，且不短于它的一半：同一句话的重复，不是子节名。
+
+    「软镜」之于「内窥镜：6月软镜5亿元，硬镜5.5亿元」是子节名，不算重复。
+    """
+    return shorter in longer and len(shorter) * 2 >= len(longer)
+
+
+def compact_titles(titles: Sequence[str]) -> tuple[str, ...]:
+    """标题路径去冗余：一个标题重复了另一个（见 _covers）时只留长的，完全相同的只留第一次出现的。
+
+    OCR 常把同一句话认成相邻两级标题，或在下层重复上层的标题。
+    """
+    kept: list[tuple[str, str]] = []
+    for title in titles:
+        key = _title_key(title)
+        if not key or any(_covers(other, key) for other, _ in kept):
+            continue
+        kept = [(other, text) for other, text in kept if not _covers(key, other)]
+        kept.append((key, title))
+    return tuple(text for _, text in kept)
+
+
+def _is_short(paragraph: ParagraphDraft, min_chars: int) -> bool:
+    return paragraph.kind is ParagraphKind.TEXT and len(paragraph.content) < min_chars
+
+
+def _absorbs(host: ParagraphDraft, short: ParagraphDraft, max_chars: int) -> bool:
+    """host 是同一节或其子节里的正文段，并进来之后不超长。"""
+    return (
+        host.kind is ParagraphKind.TEXT
+        and host.title_path[: len(short.title_path)] == short.title_path
+        and len(host.content) + 1 + len(short.content) <= max_chars
+    )
+
+
+def _joined(
+    first: ParagraphDraft, second: ParagraphDraft, title_path: tuple[str, ...]
+) -> ParagraphDraft:
+    bounds = (first.page_start, first.page_end, second.page_start, second.page_end)
+    pages = [page for page in bounds if page is not None]
+    start, end = (min(pages), max(pages)) if pages else (None, None)
+    return ParagraphDraft(title_path, f"{first.content}\n{second.content}", start, end)
+
+
+def _settle(merged: list[ParagraphDraft], short: ParagraphDraft, max_chars: int) -> None:
+    """并不进后一段的短段：能并进前一段就并，否则原样保留。"""
+    if merged and _absorbs(merged[-1], short, max_chars):
+        merged[-1] = _joined(merged[-1], short, merged[-1].title_path)
+    else:
+        merged.append(short)
+
+
+def merge_short_paragraphs(
+    paragraphs: Sequence[ParagraphDraft], *, min_chars: int, max_chars: int
+) -> list[ParagraphDraft]:
+    """短于 min_chars 的正文段并进相邻正文段：先看后一段，再看前一段。
+
+    对方的标题路径要以短段的路径开头（同一节或它的子节），合并后用对方的路径。
+    不同小节之间不合并：幻灯片里只有图表标题的页各自保留。
+    """
+    merged: list[ParagraphDraft] = []
+    carry: ParagraphDraft | None = None
+    for paragraph in paragraphs:
+        current = paragraph
+        if carry is not None:
+            if _absorbs(current, carry, max_chars):
+                current = _joined(carry, current, current.title_path)
+            else:
+                _settle(merged, carry, max_chars)
+            carry = None
+        if _is_short(current, min_chars):
+            carry = current
+        else:
+            merged.append(current)
+    if carry is not None:
+        _settle(merged, carry, max_chars)
+    return merged
+
+
 def build_paragraphs(blocks: Sequence[Block], policy: ChunkPolicy) -> list[ParagraphDraft]:
     """按文档顺序输出段落；标题本身不进正文，记在 title_path 里。"""
     builder = _ParagraphBuilder(policy)
     for block in blocks:
         builder.add(block)
-    return builder.finish()
+    return merge_short_paragraphs(
+        builder.finish(),
+        min_chars=policy.chunk_min_chars,
+        max_chars=policy.paragraph_max_chars,
+    )
 
 
 def build_chunks(paragraph: ParagraphDraft, policy: ChunkPolicy) -> list[str]:

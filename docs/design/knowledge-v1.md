@@ -2,6 +2,8 @@
 
 原理与选型见 [docs/architecture.md](../architecture.md)：第 8.3–8.5 节、第 9.1、9.2、9.7 节，以及 ADR-03 到 ADR-06。
 
+图片理解与解析质量（待实施）见 [knowledge-figures-v1.md](knowledge-figures-v1.md)。
+
 本文是实现的唯一依据。多个 agent 并行开发时，接口、规则、文件归属都以本文为准；和架构文档不一致的地方也以本文为准，差异列在第 15 节。
 
 ## 0 已定决策
@@ -358,8 +360,10 @@ class ParsedDocument:
     page_count: int | None
     ocr_pages: tuple[int, ...] = ()   # 本地提取不出文字、需要 OCR 的页（从 1 开始）
     warnings: tuple[str, ...] = ()    # 机器可读的短码，如 "ocr_skipped_pages:3,7"
+    figures: tuple[FigureNote, ...] | None = None   # 图片计数，见 knowledge-figures-v1.md 第 2 节
 ```
 
+- `figures` 不写进 `blocks.json`：解析阶段把它汇总进 `parse_report.figures`，图片告警并进 `warnings`。
 - `dump_blocks(doc, report)` 和 `load_blocks(raw)` 负责 `blocks.json` 的读写。
 - JSON 格式：`{"version":1,"page_count":12,"ocr_pages":[3,7],"warnings":["…"],"blocks":[{"k":"heading","t":"…","l":1,"p":3},…],"report":{…}}`；`l`、`p` 为默认值时省略。
 - `load_blocks` 返回 `(ParsedDocument, report)`，格式不对时抛 `ValueError`。`local.json` 用同一格式。
@@ -388,7 +392,7 @@ class ParserPlugin(Protocol):
 | 扩展名 | 插件 | 要点 |
 | --- | --- | --- |
 | `.txt` | text（骨架） | 用 charset-normalizer 判断编码，按空行分段 |
-| `.md`、`.markdown` | markdown（K1） | 用 markdown-it-py 的 token 流：标题、段落、列表项、代码块、表格 |
+| `.md`、`.markdown` | markdown（K1） | 用 markdown-it-py 的 token 流：标题、段落、列表项、代码块、表格。图片只留有意义的替代文字：「图片」「image」、文件名这类自动填的丢掉。内嵌 data URI 的图片在解析前整段换成替代文字（URI 里常有空格和成对括号，如公众号的懒加载占位图，解析器认不出，几百字会当成正文） |
 | `.html`、`.htm` | html（K1） | BeautifulSoup 的 `html.parser`。丢掉 script、style、noscript、template；h1–h6、p、li、table、pre 分别映射成对应的块 |
 | `.docx` | docx（K1） | 按正文顺序遍历段落和表格。样式 `Heading N`、`标题 N` 或大纲级别映射为标题；`List` 样式映射为列表项；表格转成 Markdown |
 | `.xlsx` | xlsx（K1） | openpyxl，`read_only=True, data_only=True`。每个工作表出一个标题块，再按 50 行一组出表格块，每组都重复表头 |
@@ -530,6 +534,7 @@ async def poll_document_parse_job(self, handle: DocumentParseJobHandle) -> Docum
   - 令牌放在查询参数 `access_token` 里。凡是带这个参数的 URL，都不能写进日志、异常文本或执行详情。
 - **接口**：
   - 提交：`POST {base}/rest/2.0/brain/online/v2/{model.name}/task`，`application/x-www-form-urlencoded`。参数有 `file_data`（base64）、`file_name`，以及白名单内的选项。选项来自模型的 `api_options["parse_options"]`，按模型白名单过滤（`pdf_password`、`need_pdffile_*` 等不放行）。paddle 默认 `merge_tables=true`、`relevel_titles=true`；Unlimited-OCR 的接口没有这两个参数（跨页表格自动合并，标题层级写在 `sub_type`），不发。
+  - `parse_image_text`（图内文字识别）不默认发：2026-12-21 实测，对两个模型都没有可见效果，见 knowledge-figures-v1.md 第 0.2 节。
   - 查询：`POST …/task/query`，参数 `task_id`。
   - `model.name` 取 `paddle-vl-parser` 或 `unlimited-ocr-parser`。
 - **状态与错误**：
@@ -635,6 +640,7 @@ async def poll_document_parse_job(self, handle: DocumentParseJobHandle) -> Docum
 
 - `ocr_model` 是实际用到的模型；主备都用上时，按页序用逗号连起来。`ocr_cost_cny` 累加各作业的费用（含作废作业已产生的）。
 - `ocr_whole_file`：整份送 OCR 时为 true（由解析阶段写）。
+- `figures`：插件统计了图片时才有，由解析阶段写，结构见 knowledge-figures-v1.md 第 8.1 节。
 
 ## 5 清洗与分块（K2）
 
@@ -643,13 +649,18 @@ async def poll_document_parse_job(self, handle: DocumentParseJobHandle) -> Docum
 - 统一全角、半角（NFKC），去掉控制字符，把连续空白合成一个。
 - 合并断行：行尾不是句末标点、下一行以汉字或小写字母开头时，两行接起来。
 - 去页眉页脚：只对有页码的格式做。一页前两行或后两行里的某段文字，如果在至少一半的页上重复出现（页数 ≥ 4 时才判断），就删掉。
+- 去水印：以 `http://`、`https://` 或 `www.` 开头、单独成行的网址，在至少 3 个不同的页上出现，就删掉，不管它在页里的位置。OCR 只在部分页上认得出水印（图表盖住的页认不出），达不到页眉页脚「一半的页」的门槛。只认网址：「数据来源：…」这类每页重复、但有内容的说明不删。
 
 **分段** `build_paragraphs(blocks, policy) -> list[ParagraphDraft]`：
 
 - 用标题块维护标题路径栈：遇到 level 为 n 的标题，弹出所有 level ≥ n 的项再压入。
+- 只有序号的标题直接忽略，不进标题路径，也不单独成段：不含汉字和字母、最多两位数字，如「01」「02」「3.」，多见于幻灯片的章节过渡页。年份这类 4 位数字的标题保留。
 - 同一标题路径下的连续正文块，用换行拼接，长度不超过 `paragraph_max_chars`；超过时在句末切开。
+- 没有正文的标题（如只有标题的幻灯片）自己成一段，文字不丢。
 - 表格、代码各自单独成段。表格超长时按行切开，每段都重复表头。
 - 每段记下起止页码。
+- 标题路径去冗余：路径里一个标题的文字被另一个完整包含、且长度不短于对方的一半时（按 `fold` 比较，忽略空白），只留长的那个；完全相同的只留第一次出现的。OCR 常把同一句话认成相邻两级标题，或在下层重复上层的标题。不到一半长的是子节名，保留：「软镜」之于「内窥镜：6月软镜5亿元，硬镜5.5亿元」。
+- 合并短段：正文段短于 `chunk_min_chars` 时，并进相邻的正文段。先看后一段，再看前一段；对方的标题路径必须以它的路径开头（同一节或它的子节），合并后不超过 `paragraph_max_chars`。合并后的段用对方的标题路径，页码取两段的并集。不同小节之间不合并：幻灯片里只有图表标题的页各自保留，页标题里的关键数字靠标题路径参与检索。
 
 **分块** `build_chunks(paragraph, policy) -> list[str]`：
 

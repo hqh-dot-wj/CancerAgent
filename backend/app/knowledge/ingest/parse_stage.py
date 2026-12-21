@@ -11,7 +11,7 @@ import asyncio
 import logging
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from sqlalchemy import select
@@ -34,6 +34,7 @@ from app.knowledge.ingest.parsing import (
     render_markdown,
     resolve_plugin,
 )
+from app.knowledge.ingest.parsing.figures import figure_report, figure_warnings
 from app.knowledge.ingest.stages import (
     StageClaim,
     StageFailure,
@@ -47,7 +48,7 @@ from app.knowledge.runtime import KnowledgeWorkerContext
 from app.knowledge.tables import DocumentTable, KnowledgeBaseTable
 from app.knowledge.text import ANALYZER_VERSION
 
-__all__ = ["build_parse_report", "run_parse_stage"]
+__all__ = ["build_parse_report", "run_parse_stage", "with_figure_warnings"]
 
 logger = logging.getLogger(__name__)
 
@@ -157,9 +158,12 @@ def _page_numbers(parsed: ParsedDocument, decision: ParseDecision) -> tuple[int 
 def build_parse_report(
     plugin_name: str, parsed: ParsedDocument, decision: ParseDecision
 ) -> dict[str, Any]:
-    """第 4.6 节的 parse_report。ocr_model、ocr_cost_cny 由 OCR 阶段（K5）填写。"""
+    """第 4.6 节的 parse_report。ocr_model、ocr_cost_cny 由 OCR 阶段（K5）填写。
+
+    插件统计了图片时多一项 figures（knowledge-figures-v1.md 第 8.1 节）。
+    """
     total, local, ocr = _page_numbers(parsed, decision)
-    return {
+    report: dict[str, Any] = {
         "plugin": plugin_name,
         "pages_total": total,
         "pages_local": local if total is not None else None,
@@ -170,6 +174,15 @@ def build_parse_report(
         "warnings": list(decision.warnings),
         "analyzer_version": ANALYZER_VERSION,
     }
+    if parsed.figures is not None:
+        report["figures"] = figure_report(parsed.figures)
+    return report
+
+
+def with_figure_warnings(parsed: ParsedDocument) -> ParsedDocument:
+    """图片告警并进 parsed.warnings：解析计划、OCR 合并、OCR 退回本地都沿用它，不会丢。"""
+    warnings = figure_warnings(parsed.figures or ())
+    return replace(parsed, warnings=(*parsed.warnings, *warnings)) if warnings else parsed
 
 
 async def _parse(ctx: KnowledgeWorkerContext, claim: StageClaim) -> None:
@@ -180,7 +193,9 @@ async def _parse(ctx: KnowledgeWorkerContext, claim: StageClaim) -> None:
     _verify(data, source)
     plugin = _resolve(source.name, data)
     limits = ParseLimits.from_settings(ctx.settings)
-    parsed = await asyncio.to_thread(_run_plugin, plugin, data, source.name, limits)
+    parsed = with_figure_warnings(
+        await asyncio.to_thread(_run_plugin, plugin, data, source.name, limits)
+    )
     decision = decide(
         mode=source.parse_mode,
         parsed=parsed,

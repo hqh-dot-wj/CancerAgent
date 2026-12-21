@@ -1,7 +1,8 @@
 """HTML 插件：BeautifulSoup 的 html.parser；丢掉 script、style、noscript、template，按标签出块。
 
 h1–h6 出标题，p 出段落，li 出列表项，table 出表格（caption 出图注），pre 出代码，figcaption 出图注；
-div 这类容器里散落的文字按段落收集。遍历用显式栈，层层嵌套的页面也不会把递归撑爆。
+div 这类容器里散落的文字按段落收集；img 只登记计数（figures.py），不出块。
+遍历用显式栈，层层嵌套的页面也不会把递归撑爆。
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from bs4.dammit import EncodingDetector
 from bs4.element import NavigableString, PageElement, Tag
 
 from app.knowledge.errors import DocumentErrorCode
+from app.knowledge.ingest.parsing.figures import FigureCollector, image_source
 from app.knowledge.ingest.parsing.ir import Block, BlockKind, ParsedDocument
 from app.knowledge.ingest.parsing.limits import ParseError, ParseLimits, TextBudget
 from app.knowledge.ingest.parsing.plugins.markdown import markdown_table
@@ -105,7 +107,8 @@ def _parse(data: bytes, limits: ParseLimits) -> ParsedDocument:
             tag.decompose()
     body = soup.find("body")
     walker = _Walker(TextBudget(limits))
-    return ParsedDocument(blocks=tuple(walker.run(body or soup)), page_count=None)
+    blocks = tuple(walker.run(body or soup))
+    return ParsedDocument(blocks=blocks, page_count=None, figures=walker.figures.finish())
 
 
 def _decode_html(data: bytes) -> str:
@@ -139,6 +142,7 @@ class _Walker:
         self._blocks: list[Block] = []
         self._pending: list[str] = []
         self._kind = BlockKind.PARAGRAPH
+        self.figures = FigureCollector(web=True)
 
     def run(self, root: Tag) -> list[Block]:
         stack: list[_Node] = list(reversed(root.contents))
@@ -155,16 +159,20 @@ class _Walker:
         return self._blocks
 
     def _enter(self, tag: Tag) -> list[_Node]:
-        """返回要压栈的子节点；整块输出的标签不再往下走。"""
+        """返回要压栈的子节点；整块输出的标签不再往下走，里面的图片在出块之后登记。"""
         level = _HEADINGS.get(tag.name)
         if level is not None:
             self._add(BlockKind.HEADING, _squash(tag.get_text()), level)
+            self._images_within(tag)
         elif tag.name == "table":
             self._table(tag)
+            self._images_within(tag)
         elif tag.name == "pre":
             self._add(BlockKind.CODE, tag.get_text().strip("\n"))
         elif tag.name == "br":
             self._pending.append("\n")
+        elif tag.name == "img":
+            self._image(tag)
         else:
             return self._descend(tag)
         return []
@@ -177,6 +185,15 @@ class _Walker:
         restore = _Restore(self._kind)
         self._kind = _CONTAINER_KINDS.get(tag.name, self._kind)
         return [restore, *children]  # 栈底放结束标记：子节点都处理完才轮到它
+
+    def _image(self, tag: Tag) -> None:
+        """图片排在它所在的块之后：前面攒着的文字稍后会出成一块，位置要算上它。"""
+        waiting = 1 if "".join(self._pending).strip() else 0
+        self.figures.add_source(image_source(tag.attrs), position=len(self._blocks) + waiting)
+
+    def _images_within(self, tag: Tag) -> None:
+        for image in tag.find_all("img"):
+            self.figures.add_source(image_source(image.attrs), position=len(self._blocks))
 
     def _table(self, table: Tag) -> None:
         caption = table.find("caption", recursive=False)

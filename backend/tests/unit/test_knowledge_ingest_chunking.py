@@ -1,4 +1,4 @@
-"""入库分段与分块：句子切分、装箱与重叠、末块下限、表格重复表头、标题路径栈。"""
+"""入库分段与分块：句子切分、装箱与重叠、末块下限、表格重复表头、标题路径栈、短段合并。"""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ from app.knowledge.ingest.chunking import (
     ParagraphKind,
     build_chunks,
     build_paragraphs,
+    compact_titles,
+    merge_short_paragraphs,
     pack,
     split_sentences,
     split_table,
@@ -84,24 +86,28 @@ def test_split_table_short_is_unchanged() -> None:
 
 def test_paragraphs_follow_heading_stack() -> None:
     table = "| a |\n| --- |\n| 1 |"
+    install = "先安装运行所需的全部依赖包。"
+    configure = "在配置文件里填写访问密钥、服务地址和端口。"
+    faq = "这里汇总了安装和使用过程中的常见问题与解答。"
     blocks = [
         Block(BlockKind.HEADING, "安装", level=1, page=1),
-        Block(BlockKind.PARAGRAPH, "先装依赖。", page=1),
-        Block(BlockKind.LIST_ITEM, "再配置环境。", page=2),
+        Block(BlockKind.PARAGRAPH, install, page=1),
+        Block(BlockKind.LIST_ITEM, "再配置好环境变量和网络代理。", page=2),
         Block(BlockKind.HEADING, "配置", level=2, page=2),
-        Block(BlockKind.PARAGRAPH, "填写密钥。", page=2),
+        Block(BlockKind.PARAGRAPH, configure, page=2),
         Block(BlockKind.HEADING, "附录", level=1),
         Block(BlockKind.HEADING, "空章节", level=2),
         Block(BlockKind.HEADING, "FAQ", level=1),
-        Block(BlockKind.PARAGRAPH, "常见问题。"),
+        Block(BlockKind.PARAGRAPH, faq),
         Block(BlockKind.TABLE, table, page=3),
         Block(BlockKind.CODE, "print(1)\n"),
     ]
-    assert build_paragraphs(blocks, policy()) == [
-        ParagraphDraft(("安装",), "先装依赖。\n再配置环境。", 1, 2),
-        ParagraphDraft(("安装", "配置"), "填写密钥。", 2, 2),
+    # 正文都不短于分块下限，不触发短段合并；「空章节」在别的小节，也不合并
+    assert build_paragraphs(blocks, policy(chunk_min_chars=20)) == [
+        ParagraphDraft(("安装",), f"{install}\n再配置好环境变量和网络代理。", 1, 2),
+        ParagraphDraft(("安装", "配置"), configure, 2, 2),
         ParagraphDraft(("附录",), "空章节"),
-        ParagraphDraft(("FAQ",), "常见问题。"),
+        ParagraphDraft(("FAQ",), faq),
         ParagraphDraft(("FAQ",), table, 3, 3, ParagraphKind.TABLE),
         ParagraphDraft(("FAQ",), "print(1)", kind=ParagraphKind.CODE),
     ]
@@ -114,8 +120,10 @@ def test_heading_level_zero_counts_as_level_one() -> None:
         Block(BlockKind.PARAGRAPH, "正文"),
     ]
     paragraphs = build_paragraphs(blocks, policy())
-    assert [p.title_path for p in paragraphs] == [(), ("乙",)]
-    assert [p.content for p in paragraphs] == ["甲", "正文"]
+    # 「甲」与「乙」同级：「甲」没有正文，自己成一段，又因为太短并进了「乙」那段。
+    # 要是 0 级被当成「乙」的上级，路径会是 ("甲", "乙")
+    assert [p.title_path for p in paragraphs] == [("乙",)]
+    assert [p.content for p in paragraphs] == ["甲\n正文"]
 
 
 def test_long_body_splits_at_sentence_ends() -> None:
@@ -184,3 +192,106 @@ def test_single_long_sentence_is_hard_cut() -> None:
     draft = ParagraphDraft((), "字" * 250)
     chunks = build_chunks(draft, policy(chunk_min_chars=20, chunk_max_chars=100))
     assert chunks == ["字" * 100, "字" * 100, "字" * 50]
+
+
+def test_ordinal_headings_are_ignored_but_years_kept() -> None:
+    body = "这一节的正文足够长，不会被当成短段合并到别处去。"
+    blocks = [
+        Block(BlockKind.HEADING, "01", level=1),
+        Block(BlockKind.HEADING, "市场数据", level=1),
+        Block(BlockKind.PARAGRAPH, body),
+        Block(BlockKind.HEADING, "（2）", level=2),
+        Block(BlockKind.HEADING, "3.", level=2),
+        Block(BlockKind.HEADING, "2023", level=2),
+        Block(BlockKind.PARAGRAPH, body),
+    ]
+    paragraphs = build_paragraphs(blocks, policy(chunk_min_chars=20))
+    assert [p.title_path for p in paragraphs] == [("市场数据",), ("市场数据", "2023")]
+    assert all("01" not in p.content for p in paragraphs)
+
+
+def test_compact_titles_keeps_longer_and_first_of_duplicates() -> None:
+    # 下层是「前缀 + 上层」：留下层
+    sub = "以旧换新：各地集中采购持续推进"
+    assert compact_titles(["总结", "各地集中采购持续推进", sub]) == ("总结", sub)
+    # 上层包含下层：留上层；比较时忽略全半角、大小写和空白
+    assert compact_titles(["内窥镜：6月软镜5亿", "6月 软镜 5亿"]) == ("内窥镜：6月软镜5亿",)
+    assert compact_titles(["Part A", "part a"]) == ("Part A",)
+    # 子节名虽然是上层标题里的一段，但不到它的一半长：是子节，保留
+    endoscope = "内窥镜：6月软镜5亿元，硬镜5.5亿元"
+    assert compact_titles([endoscope, "6月软镜5亿元，硬镜5.5亿元", "软镜"]) == (endoscope, "软镜")
+    # 完全相同、隔着别的层级：只留第一次
+    assert compact_titles(["6月同比+8%", "设备数据", "6月同比+8%", "医学影像"]) == (
+        "6月同比+8%",
+        "设备数据",
+        "医学影像",
+    )
+    assert compact_titles([]) == ()
+
+
+def test_duplicated_heading_levels_collapse_in_paragraphs() -> None:
+    blocks = [
+        Block(BlockKind.HEADING, "集中采购持续推进", level=2),
+        Block(BlockKind.HEADING, "以旧换新政策：集中采购持续推进", level=3),
+        Block(BlockKind.PARAGRAPH, "医保局连续出台一系列医疗服务价格项目立项指南。"),
+    ]
+    paragraphs = build_paragraphs(blocks, policy(chunk_min_chars=20))
+    assert [p.title_path for p in paragraphs] == [("以旧换新政策：集中采购持续推进",)]
+
+
+def draft(path: tuple[str, ...], content: str, page: int | None = None) -> ParagraphDraft:
+    return ParagraphDraft(path, content, page, page)
+
+
+LONG = "长" * 30
+
+
+def test_short_paragraph_merges_forward_into_its_subsection() -> None:
+    merged = merge_short_paragraphs(
+        [draft((), "专题系列七", 1), draft(("6月数据",), LONG, 2)], min_chars=20, max_chars=100
+    )
+    assert merged == [ParagraphDraft(("6月数据",), f"专题系列七\n{LONG}", 1, 2)]
+
+
+def test_short_paragraph_merges_backward_when_next_is_another_section() -> None:
+    funding = ("资金来源",)
+    merged = merge_short_paragraphs(
+        [
+            draft((*funding, "1）中央财政"), LONG, 5),
+            draft(funding, "3）院端自筹资金", 5),
+            draft(("采购数据",), LONG, 6),
+        ],
+        min_chars=20,
+        max_chars=100,
+    )
+    assert merged == [
+        ParagraphDraft((*funding, "1）中央财政"), f"{LONG}\n3）院端自筹资金", 5, 5),
+        draft(("采购数据",), LONG, 6),
+    ]
+
+
+def test_short_paragraphs_in_sibling_sections_stay_apart() -> None:
+    # 幻灯片里只有图表标题的页：各在自己的小节，关键数字在标题里
+    pages = [
+        draft(("超声：6月14亿",), "超声季度招投标数据", 10),
+        draft(("生命信息：6月12亿",), "生命信息季度招投标数据", 11),
+        draft(("内窥镜", "软镜"), "软镜需求旺盛", 12),
+        draft(("内窥镜", "硬镜"), "硬镜稳步开展", 12),
+    ]
+    assert merge_short_paragraphs(pages, min_chars=20, max_chars=100) == pages
+
+
+def test_short_paragraphs_cascade_and_respect_limits() -> None:
+    table = ParagraphDraft(("甲",), "| a |\n| --- |\n| 1 |", kind=ParagraphKind.TABLE)
+    merged = merge_short_paragraphs(
+        [draft(("甲",), "一"), draft(("甲",), "二"), draft(("甲", "乙"), "三"), table],
+        min_chars=20,
+        max_chars=100,
+    )
+    # 三个短段逐个往后并，最后一段并不进表格，也没有前一段可并，原样留下
+    assert merged == [ParagraphDraft(("甲", "乙"), "一\n二\n三"), table]
+    # 合并后会超过段落上限时不并
+    over = merge_short_paragraphs(
+        [draft(("甲",), "短"), draft(("甲",), LONG)], min_chars=20, max_chars=len(LONG) + 1
+    )
+    assert over == [draft(("甲",), "短"), draft(("甲",), LONG)]

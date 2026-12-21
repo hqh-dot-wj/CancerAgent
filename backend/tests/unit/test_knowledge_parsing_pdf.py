@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import hashlib
+from typing import Any
+
+import pypdfium2 as pdfium
 import pytest
 
 from app.knowledge.errors import DocumentErrorCode
 from app.knowledge.ingest.parsing import BlockKind, ParsedDocument, ParseError, ParseLimits
+from app.knowledge.ingest.parsing import figures as figures_module
+from app.knowledge.ingest.parsing.ir import FigureNote, FigureSkip
 from app.knowledge.ingest.parsing.plugins import pdf as pdf_module
 from app.knowledge.ingest.parsing.plugins.pdf import (
     MIN_TEXT_CHARS,
@@ -13,13 +19,15 @@ from app.knowledge.ingest.parsing.plugins.pdf import (
     build_sub_pdf,
     page_count,
 )
-from tests.helpers.knowledge_parsing_samples import pdf_bytes
+from tests.helpers.knowledge_parsing_samples import PdfPicture, figure_image, pdf_bytes
 
 pytestmark = pytest.mark.unit
 
 PAGE_ONE = "First page has a real text layer.\nIt keeps going on a second line."
 PAGE_FOUR = "Fourth page paragraph one is long enough.\n\nFourth page paragraph two."
 SHORT = "Page 3"  # 不足 MIN_TEXT_CHARS 个非空白字符，按扫描页算
+CHART = PdfPicture(figure_image(fmt="JPEG"), 300, 200)
+PHOTO = PdfPicture(figure_image(320, 240, color="seagreen", fmt="JPEG"), 320, 240)
 
 
 def _parse(data: bytes, limits: ParseLimits | None = None) -> ParsedDocument:
@@ -60,7 +68,7 @@ def test_pdf_errors() -> None:
 
 
 def test_pdf_library_error_becomes_parse_failed(monkeypatch: pytest.MonkeyPatch) -> None:
-    def broken(pdf: object, index: int) -> str:
+    def broken(page: object) -> str:
         raise RuntimeError("内部细节 /secret/path")
 
     monkeypatch.setattr(pdf_module, "_page_text", broken)
@@ -97,6 +105,62 @@ def test_build_sub_pdf_keeps_given_order() -> None:
 def test_build_sub_pdf_rejects_bad_page_numbers(pages: list[int]) -> None:
     with pytest.raises(ValueError, match="页"):
         build_sub_pdf(pdf_bytes([PAGE_ONE] * 4), pages)
+
+
+def _digest(picture: PdfPicture) -> str:
+    return hashlib.sha256(picture.data).hexdigest()
+
+
+def _raw(width: int, height: int) -> PdfPicture:
+    """未压缩的黑图；尺寸就能下结论的不会被取出来。"""
+    return PdfPicture(bytes(width * height * 3), width, height, jpeg=False)
+
+
+def test_pdf_registers_figures_after_page_text() -> None:
+    pages = [PAGE_ONE, None, PAGE_FOUR]
+    pictures = {
+        0: [CHART, _raw(20, 20), _raw(1200, 50)],
+        1: [CHART],  # 扫描页整页交给 OCR，不在本地取图
+        2: [PdfPicture(PHOTO.data, PHOTO.width, PHOTO.height, in_form=True)],
+    }
+    plain = _parse(pdf_bytes(pages))
+    doc = _parse(pdf_bytes(pages, pictures=pictures))
+    assert doc.blocks == plain.blocks
+    assert doc.ocr_pages == plain.ocr_pages == (2,)
+    assert plain.figures == ()
+    assert doc.figures == (
+        FigureNote(1, 1, _digest(CHART), None),  # JPEG 原样取出，摘要就是原文件的
+        FigureNote(1, 1, None, FigureSkip.SMALL),
+        FigureNote(1, 1, None, FigureSkip.THIN),
+        FigureNote(3, 3, _digest(PHOTO), None),  # Form XObject 里的
+    )
+
+
+def test_pdf_unreadable_figure_is_logged_not_fatal(caplog: pytest.LogCaptureFixture) -> None:
+    short = PdfPicture(b"\x01" * 10, 300, 200, jpeg=False)  # 像素数据不够 300×200
+    doc = _parse(pdf_bytes([PAGE_ONE], pictures={0: [short, CHART, _raw(300, 200)]}))
+    assert [block.text for block in doc.blocks] == [PAGE_ONE]
+    assert [note.skip for note in doc.figures] == [FigureSkip.BROKEN, None, FigureSkip.BLANK]
+    assert "第 1 页有图片取不出来" in caplog.text
+
+
+def test_pdf_stops_extracting_after_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(figures_module, "MAX_INSPECTED", 1)
+    extracted: list[object] = []
+    extract = pdfium.PdfImage.extract
+
+    def counting(self: Any, dest: Any, *args: Any, **kwargs: Any) -> None:
+        extracted.append(self)
+        extract(self, dest, *args, **kwargs)
+
+    monkeypatch.setattr(pdfium.PdfImage, "extract", counting)
+    doc = _parse(pdf_bytes([PAGE_ONE, PAGE_ONE], pictures={0: [CHART], 1: [PHOTO, _raw(9, 9)]}))
+    assert [note.skip for note in doc.figures] == [
+        None,
+        FigureSkip.OVER_LIMIT,
+        FigureSkip.SMALL,  # 尺寸能下结论的照常记原因
+    ]
+    assert len(extracted) == 1
 
 
 def test_page_count_reports_unreadable_files() -> None:

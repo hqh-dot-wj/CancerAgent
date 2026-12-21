@@ -2,6 +2,8 @@
 
 样式名 Heading N、标题 N，或大纲级别（段落自带的，或沿样式继承链找到的）映射为标题；
 List、列表开头的样式和带编号的段落映射为列表项；表格转成 Markdown。docx 没有页的概念。
+正文里的图片（DrawingML 的 a:blip、VML 的 v:imagedata）按关系找到包里的文件登记，
+排在所在段落或表格的块之后；Word 原生图表不是图片，不登记。
 """
 
 from __future__ import annotations
@@ -9,16 +11,26 @@ from __future__ import annotations
 import io
 import logging
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
 import docx
+from docx.oxml.ns import qn
 from docx.styles.style import ParagraphStyle
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 
 from app.knowledge.errors import DocumentErrorCode
-from app.knowledge.ingest.parsing.ir import MAX_HEADING_LEVEL, Block, BlockKind, ParsedDocument
+from app.knowledge.ingest.parsing.figures import FigureCollector
+from app.knowledge.ingest.parsing.ir import (
+    MAX_HEADING_LEVEL,
+    Block,
+    BlockKind,
+    FigureNote,
+    FigureSkip,
+    ParsedDocument,
+)
 from app.knowledge.ingest.parsing.limits import ParseError, ParseLimits, TextBudget
 from app.knowledge.ingest.parsing.ooxml import check_archive, check_main_part, looks_like_package
 from app.knowledge.ingest.parsing.plugins.markdown import markdown_table
@@ -36,6 +48,13 @@ _LIST_STYLE_PREFIXES = ("list", "列表")
 _OUTLINE_BODY = 9  # w:outlineLvl 取 0–8 时是标题 1–9，9 表示正文
 _NUMBERED = "./w:pPr/w:numPr/w:numId[@w:val!='0']"  # numId 为 0 表示去掉了编号
 _MAX_STYLE_DEPTH = 16  # 沿 basedOn 最多往上找这么多层，防样式互相继承成环
+# python-docx 的命名空间表里没有 v（VML）和 mc（标记兼容），这两个直接写全名
+_BLIP = qn("a:blip")
+_IMAGEDATA = "{urn:schemas-microsoft-com:vml}imagedata"
+_FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
+_EMBED, _LINK = qn("r:embed"), qn("r:link")
+# v:imagedata 一般写 r:id，也有生成器写 o:relid
+_VML_REL_ATTRS = (qn("r:id"), "{urn:schemas-microsoft-com:office:office}relid")
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,13 +87,52 @@ def _parse(data: bytes, limits: ParseLimits) -> ParsedDocument:
     document = docx.Document(io.BytesIO(data))
     budget = TextBudget(limits)
     styles = _Styles()
+    figures = _Figures(document.part.rels)
     blocks: list[Block] = []
     for item in document.iter_inner_content():
         block = _paragraph_block(item, styles) if isinstance(item, Paragraph) else _table(item)
         if block is not None:
             budget.take(block.text)
             blocks.append(block)
-    return ParsedDocument(blocks=tuple(blocks), page_count=None)
+        figures.scan(item._element, position=len(blocks))
+    return ParsedDocument(blocks=tuple(blocks), page_count=None, figures=figures.finish())
+
+
+class _Figures:
+    """正文里的图片引用：按关系 id 取到包里的图片文件，交给 FigureCollector。"""
+
+    def __init__(self, rels: Mapping[str, Any]) -> None:
+        self._rels = rels
+        self._collector = FigureCollector()
+
+    def scan(self, element: Any, *, position: int) -> None:
+        """element 是一个段落或一张表格（含单元格和嵌套表格）。"""
+        for node in element.iter(_BLIP, _IMAGEDATA):
+            # mc:Fallback 里是同一张图给旧版 Word 的另一种写法，只认 mc:Choice 那份
+            if next(node.iterancestors(_FALLBACK), None) is not None:
+                continue
+            found = self._resolve(node)
+            if isinstance(found, FigureSkip):
+                self._collector.add_skipped(found, position=position)
+            else:
+                self._collector.add_image(found, position=position)
+
+    def _resolve(self, node: Any) -> bytes | FigureSkip:
+        if node.tag == _BLIP:
+            rid = node.get(_EMBED)
+            if not rid:  # 只有 r:link：图片在文件外
+                return FigureSkip.LINKED if node.get(_LINK) else FigureSkip.BROKEN
+        else:
+            rid = next((node.get(name) for name in _VML_REL_ATTRS if node.get(name)), None)
+        rel = self._rels.get(rid) if rid else None
+        if rel is None:
+            return FigureSkip.BROKEN
+        if rel.is_external:
+            return FigureSkip.LINKED
+        return bytes(rel.target_part.blob)
+
+    def finish(self) -> tuple[FigureNote, ...]:
+        return self._collector.finish()
 
 
 class _Styles:

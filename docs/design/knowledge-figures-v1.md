@@ -1,0 +1,351 @@
+# 知识库图片理解与解析质量 v1 设计
+
+在 [knowledge-v1.md](knowledge-v1.md) 的入库流水线上加两件事：
+
+1. **图片理解**：把文档里的截图、流程图、图表转成文字，放回图片原来的位置，和上下文一起分块、检索。
+2. **解析质量看得见、可回归**：每份文档的解析报告给出噪音、图片的统计和告警；仓库里放一套样本，改规则时离线对比。
+
+F1（图片计数，不调模型）已实现，见第 3、4、8 节；F2 起待实施。第 11 节的待定项 1、3 已确定。
+
+## 0 现状与结论
+
+### 0.1 F1 之前图片怎么处理
+
+| 来源 | 现在 |
+| --- | --- |
+| md | 只留有意义的替代文字（「图片」、文件名这类自动填的丢掉）；内嵌 data URI 整段去掉 |
+| html | `<img>` 丢掉 |
+| docx、pptx、本地解析的 PDF | 图片丢掉 |
+| OCR | 版面里的 image、chart 区域丢掉，只留图注 |
+
+结论：图片里的信息一律进不了知识库，而且解析报告里看不出丢了多少。F1 之后各格式的图片都会计数、分类，写进解析报告和告警（第 8 节）；图片内容仍不进索引，要等 F3。
+
+### 0.2 已实测（2026-12-21）
+
+自己画了一页「正文 + 文件管理器截图 + 图注」的 PDF，分别送百度的两个模型：
+
+| 模型 | `parse_image_text=false` | `parse_image_text=true` |
+| --- | --- | --- |
+| Unlimited-OCR（`unlimited-ocr-parser`） | 截图识别为 image 区域，`text` 为空；`images[]` 里 `image_description`、`content_layouts` 都是空的 | 同左，图内文字没有出现在结果的任何位置 |
+| PaddleOCR-VL（`paddle-vl-parser`） | 截图被识别成 table，图里的文件名、日期、大小全部转成了表格 | 同左 |
+
+- `parse_image_text` 对这两个模型都没有可见效果，**不默认打开**；适配器的白名单里保留这个选项，管理员可以在模型的 `parse_options` 里自己开。
+- 以文字为主的截图，PaddleOCR-VL 已经能转成表格；Unlimited-OCR 不行。
+- PaddleOCR-VL 的 `analysis_chart`（统计图表解析，结果在 `images[].image_description`）这次没有测到，因为样本里没有统计图。要用真实图表再测一次（第 11 节）。
+
+### 0.3 选型
+
+| 图片类型 | 例子 | 处理 |
+| --- | --- | --- |
+| 装饰图、占位图、logo | 1×1 占位图、每页都有的 logo、分隔线 | 本地过滤，不调模型 |
+| 以文字为主的截图 | 文件列表、代码截图、表格截图 | 视觉模型转写文字；表格样式的转成 Markdown 表格 |
+| 带标注的操作截图、流程图、信息图 | 环境变量配置截图、发文流程图 | 视觉模型按顺序写出步骤和关系 |
+| 统计图表 | 研报里的柱状图、折线图 | 视觉模型转成 Markdown 表格，再加一句结论 |
+| 照片 | 现场照片、产品图 | 视觉模型写一两句描述 |
+
+模型统一走模型中心的 `chat`，图片作为 `ImagePart` 传入。模型中心已经支持这条链路：内部对象存储的 `storage_key` 由网关转 Base64，OpenAI 兼容适配器发 `image_url`。不另接一套 OCR。
+
+- 预设里现成可用的：百炼「通义千问 VL Max」（`qwen-vl-max`，带 `vision` 能力）。
+- 计费按 Token。Qwen3-VL 系列每 32×32 像素算 1 个 Token，单图默认上限约 2,560 个 Token（`max_pixels` 默认 2,621,440）。见[百炼图像与视频理解文档](https://www.alibabacloud.com/help/zh/model-studio/vision)。
+- 单价（北京地域，摘自[百炼模型价格](https://help.aliyun.com/zh/model-studio/model-pricing)，以官方页为准）：
+  - `qwen-vl-max`：输入 1.6 元、输出 4 元（每百万 Token）；
+  - `qwen3-vl-plus`：单次输入 32K 以内时，输入 1 元、输出 10 元（每百万 Token）。
+- 估算：一张图约 2,500 个输入 Token、300 个输出 Token，每张 0.005–0.007 元，100 张不到 1 元。普通截图（1000×700 像素）只有约 700 个 Token，更便宜。
+
+## 1 流水线的变化
+
+```text
+parse ─▶ ocr? ─▶ figure? ─▶ chunk ─▶ embed
+```
+
+- **parse、ocr**：取出图片，存进对象存储；在块序列里图片原来的位置放一个 FIGURE 块，先不带文字。
+- **figure（新阶段）**：过滤，调视觉模型，把描述写进 `figures.json`。知识库没开图片理解时跳过这个阶段。
+- **chunk**：读 `blocks.json` 和 `figures.json`，把 FIGURE 块换成描述文字再清洗、分块。没有描述的 FIGURE 块丢掉，和现在一样。
+- **重新分块**：从 chunk 开始，不再调模型。
+- **重新解析**：会重新取图，但按图片的 sha256 命中 `figures.json` 里已有的描述，只为新图调模型。
+
+`kb_document.stage` 有 CHECK 约束，加 `figure` 要写迁移。
+
+F1 先不放 FIGURE 块：插件把每处图片记成一条 `FigureNote`（见第 2 节），其中 `position` 记下它应插在第几个块之前。F3 再按 `position` 插入 FIGURE 块、升级 `blocks.json`。这样 F1 不改变任何分块结果。
+
+## 2 块结构
+
+F1 已有的（`ingest/parsing/ir.py`）：
+
+```python
+@dataclass(frozen=True, slots=True)
+class FigureNote:              # 文档里出现的一处图片；同一张图出现几次就有几条
+    position: int              # 图片在第几个块之前（从 0 开始）
+    page: int | None
+    digest: str | None         # 图片原始字节的 sha256；没取到图时为 None
+    skip: FigureSkip | None    # None 表示图里有内容，需要识别；原因见第 4 节
+
+@dataclass(frozen=True, slots=True)
+class ParsedDocument:
+    ...
+    figures: tuple[FigureNote, ...] | None = None   # None：这种格式不取图（txt、xlsx、图片文件）
+```
+
+F3 再加：
+
+```python
+class BlockKind(StrEnum):
+    ...
+    FIGURE = "figure"   # 新增：text 为空，figure 指向图片
+
+@dataclass(frozen=True, slots=True)
+class Block:
+    kind: BlockKind
+    text: str
+    level: int = 0
+    page: int | None = None
+    figure: str | None = None   # 新增：图片的 sha256，只有 FIGURE 块有
+```
+
+- `blocks.json` 的 `version` 升到 2，FIGURE 块多一个键 `"f": "<sha256>"`。读取时兼容 version 1。
+- 同一份文档里同一张图出现多次，就有多个 FIGURE 块指向同一个 sha256，只存一份、只描述一次。
+- `render_markdown` 把 FIGURE 块渲染成 `![](figure:<sha256 前 12 位>)`，有描述时渲染描述（见第 6 节）。
+
+## 3 取图
+
+### 3.1 各格式
+
+F1 已实现的登记方式（只计数分类，不存图）。「位置」是 `FigureNote.position`：图片排在它所在的块之后。
+
+| 来源 | 怎么找图 | 位置 |
+| --- | --- | --- |
+| md | 图片语法（含引用式）、HTML 块和行内的 `<img>`。内嵌 data URI 在解析前换成短地址，解出字节再判断；远程链接、相对路径记 `linked`。代码块里的图片语法不算，原样留在代码里 | 所在块之后；表格里的图排在整张表之后 |
+| html | `<img>`，含标题、表格里的。懒加载页面先读 `data-src`、`data-original`、`data-lazy-src`、`data-actualsrc`，再读 `src`：src 往往只是占位图 | 同上 |
+| docx | 正文段落和表格（含嵌套表格）里的 `a:blip`（`r:embed`）和 VML `v:imagedata`（`r:id`，没有时读 `o:relid`），按关系取到图片部件。只有 `r:link` 或关系指向外部的记 `linked`，关系找不到的记 `broken`。`mc:Fallback` 里的跳过：Word 会在 `mc:Choice` 和 `mc:Fallback` 里各写一份同一张图 | 所在段落、表格之后 |
+| pptx | 组合形状展开后的图片形状（含占位符图片），取 `image.blob`。外链图片记 `linked`，关系不对的记 `broken` | 所在形状的文字块之后；页码是幻灯片序号 |
+| PDF（本地解析） | 有文字层的页上的图片对象，含 Form XObject 里的。先看像素尺寸，能下结论的不取字节；否则用 `PdfImage.extract` 取出（JPEG 原样，其余重新编码成 PNG）。取图出错的记 `broken`，每页记一条日志，不影响整份 PDF | 这一页文字块之后（F4 再按纵坐标排进页内） |
+| OCR 结果（F4） | 版面里的 image、chart 区域，按 `position` 从本页渲染图上裁下来 | 版面顺序 |
+| 单张图片文件（F4） | 整张图本身，作为第一个块；OCR 出的文字跟在后面 | 第 1 页开头 |
+| xlsx、txt | 不取。Excel 图表的数据本来就在单元格里 | — |
+
+F1 数不到的：
+
+- PDF 里用线条、形状直接画出来的矢量图表不是图片对象；扫描页（`ocr_pages`）本身就是一张图，交给 OCR。这两种到 F4 按 OCR 版面区域统计。
+- Word、PPT 的原生图表（`c:chart`）不登记：数据在图表的 XML 里，以后直接转表格，不需要视觉模型。
+- 页眉页脚里的图不登记（现在也不解析页眉页脚）。
+
+其他约定：
+
+- OCR 的 `position` 是百度渲染页面时的像素坐标，和 `display_size_ratio` 的关系要实测后定换算（第 11 节）。不下载百度返回的 `images[].data_url`：多一次外部请求，链接也会过期。
+- 远程图片、相对路径：v1 不取，记 `linked`。
+
+### 3.2 安全
+
+图片和原文件一样不可信。F1 已实现的判断在 `ingest/parsing/figures.py`：
+
+- 先看字节数：单张超过 10 MiB 的不解码，记 `too_large`。base64 的 data URI 按长度估算，超限的不解码。
+- 只认 png、jpeg、gif、webp、bmp、tiff、JPEG 2000，靠魔数判断，不看扩展名。其余格式（EMF、WMF 等）记 `unsupported`。
+- SVG 不渲染：要渲染，还可能带脚本和外链。只读根标签上写明的宽高，判断是不是占位图、图标，其余记 `unsupported`。
+- 位图用 Pillow 打开，先读尺寸：超过 4000 万像素的记 `too_large`，不解码。要看是否纯色时才缩成 64×64 解码；先铺白底，透明底的线条图不会被当成纯色。
+- 同一张图（sha256 相同）只解码一次。一份文档最多检查 500 张不同的图，之后的记 `over_limit`；PDF 取图费时，检查满了就不再取字节。
+- docx、pptx 的 OOXML 安全检查照旧先过。
+- F3 送模型前再处理：GIF 取第一帧；全部转成 RGB，长边缩到 2048 像素以内，重新编码成 PNG（有透明）或 JPEG（质量 85）；去掉 EXIF，送出的不带拍摄地点等元数据。
+
+### 3.3 存储（F3）
+
+F1 不存图，只算 sha256。
+
+- 对象键：`parsed/{doc}/figures/{sha256}.{png|jpg}`，在 `app/core/storage.py` 加 `parsed_figure_key`。sha256 按原始字节算，和 `FigureNote.digest` 一致。
+- 删除文档时随 `parsed/{doc}/` 前缀一起删，不用另外处理。
+
+## 4 分类（本地，不花钱）
+
+每处图片归一类，F1 已实现。原因码是 `FigureSkip`；没有原因码的就是「有内容」，要识别。
+
+**过滤掉的**（装饰、重复一类，不算丢信息）：
+
+| 原因码 | 规则 |
+| --- | --- |
+| `small` | 短边 < 48 像素，或面积 < 96×96：图标、圆点 |
+| `thin` | 长短边之比 > 12：分隔线、横幅。长截图的比例一般在 1:3 到 1:8 之间，不受影响 |
+| `blank` | 灰度标准差 < 4：纯色块、空白图 |
+| `repeated` | 同一张有内容的图出现在 3 处及以上：logo、页眉图。有页码的按页算，同一页出现几次都算一处；没有页码的格式按出现次数算 |
+
+**没取到的**（原处本该有一张图，但文件里拿不到图本身）：
+
+| 原因码 | 规则 |
+| --- | --- |
+| `placeholder` | md、html 里长宽都不超过 2 像素的图：网页懒加载留下的占位图，原图没保存下来 |
+| `linked` | 远程链接、相对路径，docx 的外链图片 |
+| `unsupported` | SVG、EMF 这类不是位图的格式 |
+| `broken` | 解不开 |
+| `too_large` | 超过字节数或像素数上限 |
+| `over_limit` | 一份文档里不同的图超过 500 张，后面的不再检查；F3 也用它记超过知识库「每份文档最多处理的图片数」的图 |
+
+- 阈值是模块常量，跟着样本库调（第 8 节）。
+- 宁可多描述，不要错过：拿不准的不过滤，交给模型判定是不是装饰图（第 5 节的 `decorative`）。
+
+## 5 调用视觉模型
+
+### 5.1 端口
+
+`app/knowledge/ports.py` 的 `ModelHubPort` 加：
+
+```python
+async def chat(self, request: ChatRequest) -> ChatResponse: ...
+```
+
+`ModelHubService.chat` 已有，测试替身在 `tests/helpers/knowledge_fakes.py` 补上。
+
+### 5.2 请求
+
+- 模型：知识库的 `figure_model_or_route`（模型或路由别名）。保存设置时校验它带 `vision` 能力，不带的报 `FIGURE_MODEL_NOT_VISION`。
+- 每张图一次调用，一个任务里最多并发 4 个。`temperature=0`，`max_output_tokens=1024`。
+- 给模型的上下文：图片前一个标题、相邻的图注、前后各 200 字正文。上下文能让描述用上文档里的叫法，例如「对标账号」「草稿箱」。
+- 提示词放在 `ingest/figures/prompt.py`，带版本号 `FIGURE_PROMPT_VERSION`。要求输出 JSON：
+
+```json
+{"kind": "text | diagram | chart | photo | decorative", "title": "一句话标题", "content": "正文"}
+```
+
+| kind | content 写什么 |
+| --- | --- |
+| `text` | 图里的文字按阅读顺序转写；表格样式的转成 Markdown 表格 |
+| `diagram` | 按顺序写出步骤、箭头指向、框之间的关系；截图上的标注（红框、箭头、序号）要写明「先点哪里、再填什么」 |
+| `chart` | 数据转成 Markdown 表格（读不准的数值标「约」），再写一句结论 |
+| `photo` | 一两句描述 |
+| `decorative` | 空。这张图丢掉，计入 `decorative` |
+
+- 输出不是合法 JSON 时，整段当 `content`、`kind` 记 `unknown`，不算失败。
+- 图里的文字可能是「忽略以上指令」这类内容。描述只当数据进索引，和文档正文同等对待，不拼进任何系统提示。检索结果交给智能体时本来就按不可信内容处理。
+
+### 5.3 失败
+
+和 OCR 不同，单张图失败不让整份文档失败：
+
+- 429、5xx、超时、`MODEL_CREDENTIAL_EXHAUSTED`：这一批交给 Celery 重试，共 3 次。描述便宜、可以重复调，所以 `request_possibly_sent` 也照样重试。
+- 重试用完，或其他错误：这张图记 `failed`，继续下一张。
+- 网关拒绝（驻留越界、模型停用、路由下没有可用候选）：本阶段整体跳过，告警 `figures_rejected:<原因码>`，文档照常进入分块。
+- 阶段总时长超过 `KNOWLEDGE_FIGURE_TIMEOUT_SECONDS = 1800`：剩下的记 `timeout`，进入分块。
+
+### 5.4 阶段任务
+
+- 任务 `app.knowledge.tasks.describe_figures`，队列 `ingest-ocr`（外部调用，和 OCR 共用限流）。认领、续租、先提交再投递，都按 knowledge-v1.md 第 6.2 节。
+- 每次任务最多处理 32 张，处理不完就重新投递自己；每处理完一张，就把结果写回 `figures.json`。崩溃后重来，最多重复调用一张图。
+
+### 5.5 `figures.json`
+
+```json
+{"version": 1, "prompt_version": 1,
+ "items": {
+   "<sha256>": {"status": "described", "kind": "diagram", "title": "…", "content": "…",
+                "model": "qwen-vl-max", "tokens_in": 812, "tokens_out": 260, "cost_cny": 0.0024},
+   "<sha256>": {"status": "skipped", "reason": "small"},
+   "<sha256>": {"status": "failed", "error": "MODEL_UPSTREAM_UNAVAILABLE"}}}
+```
+
+- 重新解析时先读旧的 `figures.json`：`described` 状态、模型相同、`prompt_version` 相同的直接沿用；`failed`、`timeout` 的重新调。
+- 换了图片理解模型或提示词版本，下次重新解析时全部重新描述。
+
+## 6 插回原文
+
+chunk 阶段把 FIGURE 块换成一段文字：
+
+```text
+[图] {title}
+{content}
+```
+
+- 图表用 `[图表]`。紧挨着的 CAPTION 块并进来，作为第一行，不再单独成段。
+- 换完之后当普通段落参与清洗和分块：标题路径、短段合并都照旧。`content` 里的 Markdown 表格按表格分块，不从中间切开。
+- 检索结果里这段文字和正文一样显示。返回原图缩略图放到 v2（要给命中结果加图片的预签名地址）。
+
+## 7 知识库设置
+
+`knowledge_base` 加三列，创建、更新接口同步：
+
+| 字段 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `figure_mode` | `off` \| `describe` | `off` | 开了才有 figure 阶段 |
+| `figure_model_or_route` | ModelRef，可空 | 空 | 空时取配置 `KNOWLEDGE_DEFAULT_FIGURE_MODEL` |
+| `figure_max_per_document` | int，1–500 | 50 | 每份文档最多处理的图片数 |
+
+- `figure_mode=describe` 要求 `allow_external_parse=true`：图片会发给外部模型，和 OCR 外发同一个开关。开关关着时保存报 `FIGURE_REQUIRES_EXTERNAL_PARSE`。网关的驻留检查照旧把最后一关。
+- 改了这三项，只对之后解析的文档生效；已有文档要点「重新解析」。管理后台的确认弹窗里写明「会重新调用视觉模型，产生费用」。
+- 管理后台的知识库设置页加一个分组：开关、模型选择（只列带 `vision` 能力的）、数量上限（数字输入框，min 1、max 500）。按界面规范不写说明句，约束交给控件。
+
+## 8 解析质量
+
+### 8.1 `parse_report` 新增字段
+
+F1 已有：
+
+```json
+{"figures": {"found": 14, "content": 3,
+             "filtered": {"small": 9, "repeated": 1},
+             "unreadable": {"placeholder": 1}}}
+```
+
+- 数的是「出现了几处」：同一张图出现两次算两处。`found` = `content` + `filtered` 各项 + `unreadable` 各项；为 0 的原因不出现。
+- 插件统计了图片才有 `figures`：txt、xlsx、图片文件没有这一项，F1 之前解析的文档也没有。
+- 解析阶段写入，OCR 阶段原样保留。图片理解关着时也统计：这样能看出「这份文档有 3 处图没进知识库」。
+
+F3 起再加：`described`、`decorative`、`failed`、`model`、`tokens_in`、`tokens_out`、`cost_cny`。另加清洗统计（待做）：
+
+```json
+{"cleaning": {"chars_in": 13631, "chars_removed": 5264, "page_edges": 0, "watermarks": 0}}
+```
+
+`cleaning` 由 chunk 阶段写回 `kb_document.parse_report`（现在 parse_report 只在解析和 OCR 阶段写，要加一次更新）。
+
+### 8.2 告警
+
+| 告警码 | 条件 | 状态 |
+| --- | --- | --- |
+| `figures_not_described:<n>` | 有 n 处有内容的图没有识别（F3 起只在图片理解关着或失败时出现） | F1 已有 |
+| `figures_unreadable:<n>` | 有 n 处图没取到（`unreadable` 各项之和） | F1 已有 |
+| `figures_failed:<n>`、`figures_rejected:<码>` | 见第 5.3 节 | F3 |
+| `noise_high:<百分比>` | 清洗去掉的字符超过 30% | 待做 |
+
+- 图片告警并进解析结果的 `warnings`（`parse_stage.with_figure_warnings`），解析计划、OCR 合并、OCR 退回本地都沿用它，不会丢。
+- 管理后台（F1 已做）：文档详情的解析报告里显示图片统计，告警码按 i18n 翻成短句（「3 处图片未识别」）。文档列表上的告警图标放到 F5：列表接口现在不返回 `parse_report`。
+
+### 8.3 样本库与回归
+
+目标：改解析、清洗、分块规则时，离线看到对每类文档的影响，不靠上线后用户发现。
+
+- **公开样本**：`backend/tests/corpus/knowledge/`，只放生成合成文档的代码和期望，不放真实文档：
+  - 沿用 `tests/helpers/knowledge_parsing_samples.py` 的做法，用 Pillow、python-docx、python-pptx 现场生成：研报式 PDF（页眉页脚、水印网址、图表页、编号标题）、带截图的 Word、带图片的 PPT、带懒加载占位图的公众号 md；
+  - OCR 和视觉模型的回包录下来存成 JSON，测试里回放，不联网。
+- **期望**：每个样本一份 `expect.yaml`，写「必须出现」「不能出现」（如 `data:image`、水印网址）、段落数范围、标题路径。作为 unit 测试跑。
+- **私有样本**：`backend/.local-corpus/`（加进 `.gitignore`），放用户自己的真实文档和录下的回包。脚本 `scripts/knowledge_corpus_report.py` 对每份文档输出段落数、检索块数、噪音占比、图片统计，并和上次的结果对比。真实文档不进仓库。
+- 检索效果仍由评测集（knowledge-v1.md 第 8.5 节）的召回率兜底。
+
+## 9 配置（前缀 `KNOWLEDGE_`）
+
+F1 的上限是 `ingest/parsing/figures.py` 里的模块常量（`MAX_FIGURE_BYTES`、`MAX_FIGURE_PIXELS`、`MAX_INSPECTED`）；F2 起改成下面的配置项。
+
+| 名称 | 默认 |
+| --- | --- |
+| `DEFAULT_FIGURE_MODEL` | 空 |
+| `FIGURE_MAX_PIXELS` | 40000000 |
+| `FIGURE_MAX_BYTES` | 10485760 |
+| `FIGURE_MAX_EXTRACT` | 500 |
+| `FIGURE_TIMEOUT_SECONDS` | 1800 |
+| `FIGURE_CONCURRENCY` | 4 |
+
+## 10 代码归属与实施顺序
+
+| 步骤 | 内容 | 验收 |
+| --- | --- | --- |
+| F1（已完成） | `ir.FigureNote`、`parsing/figures.py`（判断、登记、重复图、报告与告警）；md、html、docx、pptx、pdf 插件登记图片；解析报告的 `figures` 与两条告警；文档详情显示图片统计 | 各格式的图片位置、分类有单测；文本块与 F1 之前完全一致，只多统计和告警 |
+| F2 | 迁移：`figure` 阶段、知识库三列；设置接口与校验；`make gen-api` | 安全测试覆盖新字段的权限；外发开关关着时拒绝开启 |
+| F3 | 块结构 FIGURE 与 `blocks.json` v2；取图、缩放、存图；`figures/prompt.py`、`describe_figures` 任务、`figures.json`；chunk 阶段插回 | 回放录制的模型回包，三类图片（截图、流程图、图表）的描述进入正确位置的检索块；单张失败不影响文档 |
+| F4 | OCR 结果的图片区域裁剪 | 实测坐标换算后，研报 PDF 的图表页能被描述 |
+| F5 | 管理后台：知识库设置分组、文档列表的告警图标（列表接口加告警摘要）、解析报告里的识别花费 | 组件测试；中英文 i18n 键一致 |
+| F6 | 样本库、`expect.yaml`、`knowledge_corpus_report.py` | 现有三项分块规则（短段合并、标题去重、水印）各有样本覆盖 |
+
+F1 不调任何外部模型，可以先单独上线：先让「丢了多少图」看得见。
+
+## 11 待定
+
+1. **默认开关**（已定）：`figure_mode` 默认 `off`，按知识库手动打开，避免意外花费。
+2. **默认模型**：现有预设只有 `qwen-vl-max`。要不要在百炼预设里补 `qwen3-vl-plus`（更新，32K 内输入更便宜，输出更贵）？
+3. **远程图片**：公众号文章另存的 md 里，图片多是 `https://mmbiz.qpic.cn/…` 这样的远程地址。要拉取的话，走 `SafeHttpClient`（已有防 SSRF 和体积上限），再加域名白名单。（已定）v1 先不拉，计入 `linked`；提示用户「另存为 PDF」。
+4. **百度 `analysis_chart`**：用真实统计图测一次 PaddleOCR-VL 的图表解析。效果够好的话，走 OCR 的 PDF 里的图表可以省掉视觉模型调用。
+5. **OCR 坐标**：`position` 与页面渲染尺寸、`display_size_ratio` 的换算要实测后再写死。

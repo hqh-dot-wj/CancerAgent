@@ -147,17 +147,39 @@ async def test_text_document_becomes_ready(harness: IngestHarness) -> None:
 
 
 async def test_markdown_headings_become_title_path(harness: IngestHarness) -> None:
-    data = "# 安装\n\n先装依赖。\n\n## 配置\n\n填写密钥。\n".encode()
+    # 正文不短于分块下限（默认 100 字），不触发短段合并
+    install, configure = "先装依赖。" * 20, "填写密钥。" * 20
+    data = f"# 安装\n\n{install}\n\n## 配置\n\n{configure}\n".encode()
     _, document_id = await seed_upload(harness, data, name="指南.md")
     await run_pipeline(harness, document_id)
     assert (await document(harness.factory, document_id)).status == DocumentStatus.READY.value
     paragraphs = await load_paragraphs(harness.factory, document_id)
     assert [(p.title_path, p.content) for p in paragraphs] == [
-        (["安装"], "先装依赖。"),
-        (["安装", "配置"], "填写密钥。"),
+        (["安装"], install),
+        (["安装", "配置"], configure),
     ]
     chunks = await load_chunks(harness.factory, document_id)
-    assert chunks[1].content_sha == sha256_hex(embed_text(["安装", "配置"], "填写密钥。"))
+    assert chunks[1].content_sha == sha256_hex(embed_text(["安装", "配置"], configure))
+
+
+async def test_figures_are_counted_without_changing_text(harness: IngestHarness) -> None:
+    # 公众号另存的 md：懒加载占位图 + 外链图；图片只计数告警，正文和没有图时一样
+    body = "正文内容。" * 30
+    placeholder = "data:image/svg+xml,%3Csvg width='1px' height='1px'%3E%3C/svg%3E"
+    data = f"# 文章\n\n{body}\n\n![图片]({placeholder})\n\n![](https://x.example/a.png)\n".encode()
+    _, document_id = await seed_upload(harness, data, name="文章.md")
+    await run_pipeline(harness, document_id)
+    row = await document(harness.factory, document_id)
+    assert row.status == DocumentStatus.READY.value
+    assert row.parse_report["figures"] == {
+        "found": 2,
+        "content": 0,
+        "filtered": {},
+        "unreadable": {"placeholder": 1, "linked": 1},
+    }
+    assert row.parse_report["warnings"] == ["figures_unreadable:2"]
+    paragraphs = await load_paragraphs(harness.factory, document_id)
+    assert [(p.title_path, p.content) for p in paragraphs] == [(["文章"], body)]
 
 
 @pytest.mark.parametrize("stored", [b"HELLO WORLD", b"short"])

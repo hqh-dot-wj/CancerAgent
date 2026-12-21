@@ -106,3 +106,38 @@ def test_html_enforces_char_limit() -> None:
     with pytest.raises(ParseError) as error:
         _parse(("<p>" + "字" * 100 + "</p>").encode(), ParseLimits(max_chars=50))
     assert error.value.code is DocumentErrorCode.TEXT_TOO_LONG
+
+
+def test_html_figures_are_noted_after_their_block() -> None:
+    import base64
+    import io
+
+    from PIL import Image, ImageDraw
+
+    from app.knowledge.ingest.parsing.ir import FigureSkip
+
+    image = Image.new("RGB", (300, 200), "white")
+    ImageDraw.Draw(image).ellipse((20, 20, 260, 180), outline="black", width=4)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    content = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+    # 1×1 透明 GIF：网页懒加载的占位图
+    placeholder = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+    page = (
+        f"<h1><img src='logo.png'>标题</h1><p>前文<img src='{content}'>后文</p>"
+        f"<img data-src='https://x.example/real.png' src='{placeholder}'>"
+        f"<table><tr><td><img src='{content}'></td><td>值</td></tr></table>"
+        f"<p><img src='{placeholder}'></p><p><img src='data:image/png;base64,iVBORw0KGgoAAAAA'></p>"
+    )
+    doc = _parse(page.encode())
+    assert [block.text for block in doc.blocks] == ["标题", "前文后文", "|  | 值 |\n| --- | --- |"]
+    assert doc.figures is not None
+    assert [(note.position, note.skip) for note in doc.figures] == [
+        (1, FigureSkip.LINKED),
+        (2, None),  # 段落里的图排在这个段落之后
+        (2, FigureSkip.LINKED),  # 懒加载：真图地址在 data-src
+        (3, None),  # 表格里的图排在整张表之后
+        (3, FigureSkip.PLACEHOLDER),
+        (3, FigureSkip.BROKEN),  # 截短的 PNG 解不开
+    ]
+    assert doc.figures[1].digest == doc.figures[3].digest

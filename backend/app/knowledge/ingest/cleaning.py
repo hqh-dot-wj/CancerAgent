@@ -1,4 +1,4 @@
-"""清洗（docs/design/knowledge-v1.md 第 5 节）：统一字符、去控制字符、合并断行、去页眉页脚。
+"""清洗（docs/design/knowledge-v1.md 第 5 节）：统一字符、去控制字符、合并断行、去页眉页脚和水印。
 
 纯计算：输入解析出的块，输出清洗后的块，分块前调用一次。
 表格和代码保留换行：表格要按行切，代码的缩进有意义，代码也不做 NFKC。
@@ -19,6 +19,7 @@ __all__ = ["clean", "join_lines"]
 
 EDGE_LINES = 2  # 页眉页脚只看每页前两行和后两行
 MIN_PAGES_FOR_EDGES = 4  # 页数不少于 4 才判断页眉页脚
+MIN_WATERMARK_PAGES = 3  # 单独成行的网址在这么多个不同的页上出现，当水印删掉
 
 # 统一成 \n 的换行写法；其余控制字符（C0、C1）和常见的不可见格式字符直接去掉，保留 \t 和 \n
 _LINE_BREAKS = re.compile(r"\r\n?|[\x0b\x0c\x1c-\x1e\x85\u2028\u2029]")
@@ -28,6 +29,8 @@ _INVISIBLE = re.compile(
 )
 _INLINE_SPACE = re.compile(r"[^\S\n]+")
 _DIGITS = re.compile(r"\d+")
+# 水印只认带协议或 www. 的网址：Node.js、3.14 这类带点的词不算
+_URL_LINE = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
 _HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f]")
 _SENTENCE_END_CHARS = frozenset("。！？；.!?;")
 _CLOSERS = "”’」』）)]】》\"'"
@@ -156,9 +159,35 @@ def _doomed_positions(
     return {position for page in edges for key, position in page if key in repeated}
 
 
+def _text_items(items: Sequence[_Item]) -> list[_Item]:
+    """有页码的正文类块：表格、代码不参与页眉页脚和水印判断。"""
+    return [
+        item for item in items if item.block.page is not None and item.block.kind in _EDGE_KINDS
+    ]
+
+
+def _drop_watermarks(items: list[_Item]) -> None:
+    """单独成行的网址在至少 MIN_WATERMARK_PAGES 个不同的页上出现，不管位置都当水印删掉。
+
+    OCR 只在部分页上认得出水印，达不到页眉页脚「一半的页」的门槛。
+    """
+    pages: defaultdict[str, set[int | None]] = defaultdict(set)
+    candidates = _text_items(items)
+    for item in candidates:
+        for line in item.lines:
+            if _URL_LINE.fullmatch(line):
+                pages[fold(line)].add(item.block.page)
+    marks = {key for key, seen in pages.items() if len(seen) >= MIN_WATERMARK_PAGES}
+    if not marks:
+        return
+    for item in candidates:
+        item.lines = [line for line in item.lines if fold(line) not in marks]
+
+
 def clean(blocks: Sequence[Block]) -> tuple[Block, ...]:
     """清洗后为空的块会被丢掉；块的类型、层级、页码不变。"""
     items = [_Item(block, _normalize_lines(block)) for block in blocks]
     _drop_page_edges(items)
+    _drop_watermarks(items)
     assembled = (_assemble(item) for item in items)
     return tuple(block for block in assembled if block is not None)

@@ -2,21 +2,39 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
+from typing import Any
+
 import docx
 import pytest
 from docx.enum.style import WD_STYLE_TYPE
-from docx.oxml import OxmlElement
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
+from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
 
 from app.knowledge.errors import DocumentErrorCode
 from app.knowledge.ingest.parsing import BlockKind, ParsedDocument, ParseError, ParseLimits
+from app.knowledge.ingest.parsing.ir import FigureNote, FigureSkip
 from app.knowledge.ingest.parsing.plugins.docx import DocxPlugin
-from tests.helpers.knowledge_parsing_samples import saved, with_entry
+from tests.helpers.knowledge_parsing_samples import figure_image, saved, with_entry
 
 pytestmark = pytest.mark.unit
 
 H, P, LI, TABLE = BlockKind.HEADING, BlockKind.PARAGRAPH, BlockKind.LIST_ITEM, BlockKind.TABLE
+CHART = figure_image()
+PHOTO = figure_image(320, 240, color="seagreen")
+ICON = figure_image(24, 24)
+_NS = (
+    'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+    'xmlns:v="urn:schemas-microsoft-com:vml" '
+    'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+    'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
+    'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+    'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"'
+)
 
 
 def _set_property(paragraph: Paragraph, tag: str, children: dict[str, str]) -> None:
@@ -114,3 +132,77 @@ def test_docx_enforces_char_limit() -> None:
     with pytest.raises(ParseError) as error:
         _parse(_sample(), ParseLimits(max_chars=20))
     assert error.value.code is DocumentErrorCode.TEXT_TOO_LONG
+
+
+def _digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _append_run(paragraph: Paragraph, inner: str) -> None:
+    """追加一个内容为给定 XML 的 run：python-docx 没有写 VML、mc:AlternateContent 的接口。"""
+    paragraph._p.append(parse_xml(f"<w:r {_NS}>{inner}</w:r>"))
+
+
+def _last_blip(document: Any) -> Any:
+    return next(document.paragraphs[-1]._p.iter(qn("a:blip")))
+
+
+def _figure_sample() -> bytes:
+    document = docx.Document()
+    document.add_paragraph("图前的段落")
+    document.add_picture(io.BytesIO(CHART))  # 只有图的段落不出块
+    document.add_paragraph("图文同段").add_run().add_picture(io.BytesIO(PHOTO))
+    table = document.add_table(rows=1, cols=2)
+    table.cell(0, 0).text = "表里有图"
+    table.cell(0, 1).paragraphs[0].add_run().add_picture(io.BytesIO(ICON))
+    document.add_picture(io.BytesIO(PHOTO))
+    linked = _last_blip(document)
+    del linked.attrib[qn("r:embed")]
+    link_rid = document.part.relate_to("https://example.com/a.png", RT.IMAGE, is_external=True)
+    linked.set(qn("r:link"), link_rid)
+    document.add_picture(io.BytesIO(PHOTO))
+    _last_blip(document).set(qn("r:embed"), "rId999")
+    chart_rid, _ = document.part.get_or_add_image(io.BytesIO(CHART))
+    photo_rid, _ = document.part.get_or_add_image(io.BytesIO(PHOTO))
+    _append_run(
+        document.add_paragraph(),
+        f'<w:pict><v:shape><v:imagedata r:id="{chart_rid}"/></v:shape></w:pict>',
+    )
+    _append_run(
+        document.add_paragraph(),
+        '<mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><a:graphic><a:graphicData>'
+        f'<a:blip r:embed="{photo_rid}"/></a:graphicData></a:graphic></w:drawing></mc:Choice>'
+        f'<mc:Fallback><w:pict><v:shape><v:imagedata r:id="{photo_rid}"/></v:shape></w:pict>'
+        "</mc:Fallback></mc:AlternateContent>",
+    )
+    _append_run(
+        document.add_paragraph(),
+        '<w:drawing><wp:inline><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org'
+        '/drawingml/2006/chart"><c:chart r:id="rId500"/></a:graphicData></a:graphic></wp:inline>'
+        "</w:drawing>",
+    )
+    document.add_paragraph("图后的段落")
+    return saved(document)
+
+
+def test_docx_registers_body_figures_after_their_block() -> None:
+    doc = _parse(_figure_sample())
+    assert [(block.kind, block.text) for block in doc.blocks if block.kind is P] == [
+        (P, "图前的段落"),
+        (P, "图文同段"),
+        (P, "图后的段落"),
+    ]
+    assert [block.kind for block in doc.blocks] == [P, P, TABLE, P]
+    assert doc.figures == (
+        FigureNote(1, None, _digest(CHART), None),
+        FigureNote(2, None, _digest(PHOTO), None),  # 和文字同段：排在这段之后
+        FigureNote(3, None, _digest(ICON), FigureSkip.SMALL),  # 单元格里的图排在表格之后
+        FigureNote(3, None, None, FigureSkip.LINKED),
+        FigureNote(3, None, None, FigureSkip.BROKEN),
+        FigureNote(3, None, _digest(CHART), None),  # VML
+        FigureNote(3, None, _digest(PHOTO), None),  # mc:Choice 与 mc:Fallback 只算一处
+    )  # 原生图表（c:chart）不登记
+
+
+def test_docx_without_figures_reports_none_found() -> None:
+    assert _parse(_sample()).figures == ()

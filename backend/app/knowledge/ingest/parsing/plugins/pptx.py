@@ -1,6 +1,7 @@
 """pptx 插件：每页幻灯片有标题就先出一个标题块，再按形状顺序出正文段落和表格。
 
 page 是幻灯片序号（从 1 开始）；组合形状逐层展开；备注页不收。
+图片形状（含占位符里的图片）按形状顺序登记，排在它之前已出的块之后；原生图表不登记。
 """
 
 from __future__ import annotations
@@ -14,11 +15,13 @@ from pptx.shapes.autoshape import Shape
 from pptx.shapes.base import BaseShape
 from pptx.shapes.graphfrm import GraphicFrame
 from pptx.shapes.group import GroupShape
+from pptx.shapes.picture import Picture
 from pptx.slide import Slide
 from pptx.table import Table
 
 from app.knowledge.errors import DocumentErrorCode
-from app.knowledge.ingest.parsing.ir import Block, BlockKind, ParsedDocument
+from app.knowledge.ingest.parsing.figures import FigureCollector
+from app.knowledge.ingest.parsing.ir import Block, BlockKind, FigureSkip, ParsedDocument
 from app.knowledge.ingest.parsing.limits import ParseError, ParseLimits, TextBudget
 from app.knowledge.ingest.parsing.ooxml import check_archive, check_main_part, looks_like_package
 from app.knowledge.ingest.parsing.plugins.markdown import markdown_table
@@ -61,24 +64,47 @@ def _parse(data: bytes, limits: ParseLimits) -> ParsedDocument:
     slides = Presentation(io.BytesIO(data)).slides
     count = len(slides)
     limits.check_pages(count)
-    budget = TextBudget(limits)
-    blocks: list[Block] = []
+    reader = _SlideReader(TextBudget(limits))
     for number, slide in enumerate(slides, start=1):
-        blocks.extend(_slide_blocks(slide, number, budget))
-    return ParsedDocument(blocks=tuple(blocks), page_count=count)
+        reader.read(slide, number)
+    return ParsedDocument(
+        blocks=tuple(reader.blocks), page_count=count, figures=reader.figures.finish()
+    )
 
 
-def _slide_blocks(slide: Slide, number: int, budget: TextBudget) -> Iterator[Block]:
-    title = slide.shapes.title
-    title_element = None
-    if title is not None:
-        title_element = title.element
-        text = " ".join(title.text_frame.text.split())
-        if text:
-            yield Block(BlockKind.HEADING, budget.take(text), level=1, page=number)
-    for shape in _flatten(slide.shapes):
-        if shape.element is not title_element:
-            yield from _shape_blocks(shape, number, budget)
+class _SlideReader:
+    """逐页收文字块，同时登记图片：position 是登记时已收的块数。"""
+
+    def __init__(self, budget: TextBudget) -> None:
+        self._budget = budget
+        self.blocks: list[Block] = []
+        self.figures = FigureCollector()
+
+    def read(self, slide: Slide, number: int) -> None:
+        title = slide.shapes.title
+        title_element = None
+        if title is not None:
+            title_element = title.element
+            text = " ".join(title.text_frame.text.split())
+            if text:
+                heading = Block(BlockKind.HEADING, self._budget.take(text), level=1, page=number)
+                self.blocks.append(heading)
+        for shape in _flatten(slide.shapes):
+            if shape.element is not title_element:
+                self.blocks.extend(_shape_blocks(shape, number, self._budget))
+                if isinstance(shape, Picture):
+                    self._add_picture(shape, number)
+
+    def _add_picture(self, shape: Picture, number: int) -> None:
+        position = len(self.blocks)
+        try:
+            blob = shape.image.blob
+        except ValueError:  # 只有 r:link，或关系指向文件外：外链图片
+            self.figures.add_skipped(FigureSkip.LINKED, position=position, page=number)
+        except (KeyError, AttributeError):  # 关系 id 找不到，或指向的不是图片部件
+            self.figures.add_skipped(FigureSkip.BROKEN, position=position, page=number)
+        else:
+            self.figures.add_image(bytes(blob), position=position, page=number)
 
 
 def _flatten(shapes: Iterable[BaseShape]) -> Iterator[BaseShape]:
