@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import Field, SecretStr
+from pydantic import AfterValidator, Field, SecretStr, model_validator
 
 from app.core.schemas import BaseSchema
 from app.model_hub.domain.enums import (
@@ -20,6 +20,20 @@ from app.model_hub.domain.enums import (
     ProtocolKind,
     ResourceStatus,
 )
+
+# 令牌桶突发量上限：需要更大的突发量时不配 burst，按 rpm 估算即可
+MAX_RATE_LIMIT_BURST = 1000
+
+
+def _check_rate_limits(value: dict[str, int]) -> dict[str, int]:
+    # burst 是本地令牌桶容量；0 或负数在执行时会被当成没配，与填写的本意不符，直接拒绝
+    burst = value.get("burst")
+    if burst is not None and not 1 <= burst <= MAX_RATE_LIMIT_BURST:
+        raise ValueError(f"burst 必须是 1 到 {MAX_RATE_LIMIT_BURST} 之间的整数")
+    return value
+
+
+RateLimits = Annotated[dict[str, int], AfterValidator(_check_rate_limits)]
 
 
 class ModelTemplateOut(BaseSchema):
@@ -98,7 +112,7 @@ class ProviderCreateIn(BaseSchema):
     rerank_url: str | None = Field(default=None, max_length=512)
     proxy_url: str | None = Field(default=None, max_length=512)
     custom_headers: dict[str, str] | None = None
-    rate_limits: dict[str, int] = Field(default_factory=dict)
+    rate_limits: RateLimits = Field(default_factory=dict)
     embed_batch_limit: int | None = Field(default=None, ge=1, le=512)
     initial_api_key: SecretStr | None = Field(
         default=None,
@@ -157,7 +171,7 @@ class ModelCreateIn(BaseSchema):
     total_timeout_seconds: float = Field(default=180.0, ge=5.0, le=1800.0)
     default_params: dict[str, Any] = Field(default_factory=dict)
     pricing: PricingConfigIn = Field(default_factory=PricingConfigIn)
-    rate_limits: dict[str, int] = Field(default_factory=dict)
+    rate_limits: RateLimits = Field(default_factory=dict)
     long_context_upgrade_model_id: str | None = None
     vision_upgrade_model_id: str | None = None
     protocol_override: ProtocolKind | None = Field(
@@ -192,6 +206,10 @@ class ModelOut(BaseSchema):
     status: ResourceStatus
 
 
+# pgvector 的 HNSW 索引维度上限：vector 2000，halfvec 4000
+MAX_INDEXABLE_DIMS: dict[str, int] = {"vector": 2000, "halfvec": 4000}
+
+
 class EmbeddingSpaceCreateIn(BaseSchema):
     name: str = Field(min_length=1, max_length=128)
     model_id: str
@@ -199,6 +217,16 @@ class EmbeddingSpaceCreateIn(BaseSchema):
     dims: int = Field(default=1024, ge=32, le=4000)
     input_format: str = Field(default="passage_query", max_length=64)
     vector_type: Literal["vector", "halfvec"] = "vector"
+
+    @model_validator(mode="after")
+    def _check_indexable_dims(self) -> EmbeddingSpaceCreateIn:
+        # 超过上限的空间建不了分区索引，知识库用它时才报错就晚了
+        limit = MAX_INDEXABLE_DIMS[self.vector_type]
+        if self.dims > limit:
+            raise ValueError(
+                f"{self.vector_type} 类型最多 {limit} 维才能建索引；更高维度请选 halfvec"
+            )
+        return self
 
 
 class EmbeddingSpaceOut(BaseSchema):

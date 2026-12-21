@@ -29,6 +29,7 @@ from tests.conftest import FakeAsyncRedis
 from worker.celery_app import (
     QUEUE_DEFAULT,
     QUEUE_INGEST_EMBED,
+    QUEUE_INGEST_OCR,
     QUEUE_INGEST_PARSE,
     create_celery_app,
 )
@@ -321,13 +322,13 @@ def test_logging_context_redaction_and_telemetry_genai_mapping(test_settings: Se
 
 
 @pytest.mark.unit
-def test_celery_three_queues_and_core_tables_registered(test_settings: Settings) -> None:
+def test_celery_queues_and_core_tables_registered(test_settings: Settings) -> None:
     from app.core.database import DatabaseManager
     from app.core.redis import RedisManager
 
     celery = create_celery_app(broker_url="redis://localhost:6379/1", max_tasks_per_child=150)
     queue_names = {q.name for q in celery.conf.task_queues}
-    assert queue_names == {QUEUE_DEFAULT, QUEUE_INGEST_PARSE, QUEUE_INGEST_EMBED}
+    assert queue_names == {QUEUE_DEFAULT, QUEUE_INGEST_PARSE, QUEUE_INGEST_EMBED, QUEUE_INGEST_OCR}
     assert celery.conf.accept_content == ["json"]
     assert celery.conf.task_serializer == "json"
     assert celery.conf.task_acks_late is True

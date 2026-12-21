@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import os
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 
@@ -26,7 +27,10 @@ from sqlalchemy.ext.asyncio import (
 import app.iam.tables  # noqa: F401  确保 IAM 表注册进元数据
 from app.core.database import Base
 
-PG_IMAGE = "pgvector/pgvector:pg17"
+# 钉住版本：HNSW 迭代扫描等行为随 pgvector 版本变化，和 deploy/compose 用同一个镜像
+PG_IMAGE = "pgvector/pgvector:1.0.0-pg17"
+# 导入即把表注册进 ORM 元数据，create_all 才会建这些表
+importlib.import_module("app.knowledge.tables")
 
 # Windows 版 Docker Desktop 上 Ryuk 清理容器拿不到 8080 端口映射；容器由夹具自己 stop。
 os.environ.setdefault("TESTCONTAINERS_RYUK_DISABLED", "true")
@@ -73,6 +77,7 @@ async def pg_engine(pg_url: str) -> AsyncIterator[AsyncEngine]:
     engine = create_async_engine(pg_url, echo=False)
     async with engine.begin() as conn:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS btree_gin"))
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
     try:

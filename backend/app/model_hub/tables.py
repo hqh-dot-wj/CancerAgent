@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -217,6 +218,13 @@ class ModelUsageLogTable(Base):
         Index("ix_model_usage_agent_created", "agent_id", "created_at"),
         Index("ix_model_usage_dept_created", "department_id", "created_at"),
         Index("ix_model_usage_model_created", "model_id", "created_at"),
+        # 部分唯一索引：只约束带幂等键的行，普通调用的空值不进索引
+        Index(
+            "uq_model_usage_log_idempotency_key",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid7)
@@ -245,6 +253,7 @@ class ModelUsageLogTable(Base):
     transition_reason: Mapped[str | None] = mapped_column(String(256), nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="ok")
     error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

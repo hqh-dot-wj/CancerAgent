@@ -110,7 +110,7 @@
 | 向量空间 | 向量模型、模型版本、维度、输入格式的组合。只有同一空间里的向量才能互相比较 |
 | 知识库 | 文档集合，绑定唯一一个向量空间 |
 | 段落 | 展示给用户、交给模型阅读的单位，按标题层级切出来 |
-| 分块 | 生成向量的单位，默认 300 到 500 字，可配置。一个段落包含一个或多个分块 |
+| 分块 | 生成向量的单位，在句末断开，默认 100 到 600 字，可按知识库配置。一个段落包含一个或多个分块 |
 | 包 | 仓库里可分发的工具或技能，带版本、权限声明和签名 |
 | 已安装工具 | 包的某个版本在平台里的实例，有自己的配置和密钥 |
 | 绑定 | 智能体对一个已安装工具的引用，可以覆盖部分配置 |
@@ -275,7 +275,7 @@ flowchart TB
   sandbox -- "仅白名单域名" --> egress
   egress --> outside
   api -- "模型调用、MCP（经出口策略）" --> outside
-  worker -- "向量 API" --> outside
+  worker -- "向量、OCR API" --> outside
   api -- "索引、下载、吊销列表" --> cdn
   storeweb --> storeapi
   storeapi --> storedb
@@ -291,7 +291,7 @@ flowchart TB
 | scheduler | 定时任务：同步、清理、吊销轮询、心跳检查 | Celery beat | 单实例 |
 | executor | 接收执行请求，创建和回收沙箱 | FastAPI，加上 containerd 或 Docker 和 gVisor runsc | 独立主机，按并发扩容 |
 | 出口代理 | 沙箱和 MCP 流量唯一的出网通道，按本次执行的令牌校验域名 | Squid、Envoy 等 | 和 executor 部署在同一区域 |
-| PostgreSQL | 业务数据、向量、全文索引 | PostgreSQL 17 或 18，pgvector 1.0 | 主备，后续加读副本 |
+| PostgreSQL | 业务数据、向量、全文索引 | PostgreSQL 17 或 18，pgvector 1.0，btree_gin | 主备，后续加读副本 |
 | Redis | 缓存、Celery broker、限流、SSE 事件流、取消信号 | Redis 7 及以上，或 Valkey | 主从加哨兵 |
 | 对象存储 | 原文件、解析中间结果、图片、包 | S3 兼容 | 云厂商 OSS 或自建 |
 | store-api、store-web | 仓库服务和发布者门户 | FastAPI、Vue | 独立部署 |
@@ -326,7 +326,7 @@ flowchart LR
 | core | 配置加载与启动校验、数据库会话、信封加密、对象存储、任务基类、审计写入、OpenTelemetry 初始化、outbox | — | `encrypt()`、`storage`、`BaseTask`、`audit()` |
 | iam | 用户、用户组、角色、资源授权、登录（本地账号加 OIDC）、会话、API Key、组织架构同步 | user、user_group、resource_grant、api_key | `authorize(subject, action, resource)`、`filter_visible(subject, type, ids)` |
 | model_hub | 供应商、模型、向量空间；模型网关；限流、重试、降级、计量；查询向量缓存 | provider、model、embedding_space | `chat()`、`embed()`、`rerank()` |
-| knowledge | 知识库、文档、段落、分块、关联问题、术语库；入库流水线；评测集 | knowledge_base、document、paragraph、chunk、chunk_vector | `ingest()`、`search(scope, query, options)`、`hit_test()` |
+| knowledge | 知识库、文档、段落、分块、关联问题、术语库；入库流水线；混合检索与命中测试；评测集；换向量模型 | knowledge_base、kb_document、kb_paragraph、kb_chunk、kb_chunk_vector、kb_space_migration | `RetrievalService.retrieve()`，runtime 只经由 `knowledge.retrieval` 调用 |
 | toolhub | 已安装工具、绑定、MCP 连接、仓库客户端、执行调度、生成工具规格 | installed_tool、tool_binding | `resolve_tools(binding_ids)`、`execute(call)` |
 | agent | 智能体草稿、版本快照、发布校验、调试会话 | agent、agent_version | `get_published(agent_id)`、`publish()` |
 | runtime | 一次运行的编排：加载快照、检索、组装上下文、工具调用循环、事件流、取消、超时、人工确认 | run | `start_run()`、`resume_run()`、`cancel_run()` |
@@ -349,8 +349,11 @@ agent-platform/
 │   │   ├── iam/
 │   │   ├── model_hub/
 │   │   ├── knowledge/
-│   │   │   ├── ingest/        # 解析器、清洗、分块、向量化任务
-│   │   │   └── retrieval/     # 混合检索、重排、命中测试、评测
+│   │   │   ├── ingest/        # 解析插件、OCR、清洗、分块、向量化、巡检
+│   │   │   ├── retrieval/     # 混合检索、重排、命中测试、评测
+│   │   │   ├── spaces/        # 换向量模型：迁移状态机、回填、切换
+│   │   │   ├── text/          # 规范化、分词、术语前缀树、tsvector 字面量
+│   │   │   └── vectors/       # 向量分区、写入与缺失查询
 │   │   ├── toolhub/
 │   │   │   └── store_client/  # 仓库索引同步、下载校验、吊销
 │   │   ├── agent/
@@ -414,10 +417,10 @@ erDiagram
   PROVIDER ||--o{ MODEL : "提供"
   MODEL ||--o{ EMBEDDING_SPACE : "定义"
   EMBEDDING_SPACE ||--o{ KNOWLEDGE_BASE : "绑定"
-  KNOWLEDGE_BASE ||--o{ DOCUMENT : "包含"
-  DOCUMENT ||--o{ PARAGRAPH : "切分为"
-  PARAGRAPH ||--o{ CHUNK : "切分为"
-  CHUNK ||--o{ CHUNK_VECTOR : "向量化为"
+  KNOWLEDGE_BASE ||--o{ KB_DOCUMENT : "包含"
+  KB_DOCUMENT ||--o{ KB_PARAGRAPH : "切分为"
+  KB_PARAGRAPH ||--o{ KB_CHUNK : "切分为"
+  KB_CHUNK ||--o{ KB_CHUNK_VECTOR : "向量化为"
   INSTALLED_TOOL ||--o{ TOOL_BINDING : "被引用"
   AGENT ||--o{ TOOL_BINDING : "绑定"
   AGENT ||--o{ AGENT_VERSION : "发布为"
@@ -439,13 +442,15 @@ erDiagram
 | provider | id, kind, base_url, api_key_enc, rate_limits | 密钥用信封加密 |
 | model | id, provider_id, kind, name, params, status | kind 取 chat、embedding、rerank |
 | embedding_space | id, model_id, model_version, dims, input_format, vector_type | 创建后不可修改 |
-| knowledge_base | id, name, space_id, access_controlled, chunk_policy, retrieval_defaults, allow_external_parse, owner_id | access_controlled 为真时，终端用户也要有授权才能检索 |
-| document | id, kb_id, file_id, sha256, status, stage, error, meta | 按 sha256 去重 |
-| paragraph | id, kb_id, document_id, title_path, content, position, enabled | — |
-| chunk | id, kb_id, document_id, paragraph_id, source_type, content, tsv, enabled | 文本层，和向量模型无关 |
-| chunk_vector | space_id, chunk_id, kb_id, enabled, embedding | 向量层，按 space_id 分区 |
-| term_dict | kb_id, term | 知识库自定义词典 |
-| eval_case | kb_id, question, expected_paragraph_ids | 评测集 |
+| knowledge_base | id, name, owner_id, status, space_id, pending_space_id, previous_space_id, parse_mode, allow_external_parse, ocr_model_or_route, rerank_model_or_route, chunk_policy, retrieval_defaults, access_controlled, term_version | 检索只读 space_id；pending_space_id、previous_space_id 是换模型时的目标空间和保留期空间（见 9.7）；parse_mode 取 auto、local、ocr；access_controlled 为真时，终端用户也要有授权才能检索 |
+| kb_document | id, kb_id, name, sha256, status, stage, enabled, active_version, build_version, ocr_jobs, error_code, lease_token, lease_until | 同库按 sha256 去重；status 取 uploading、processing、ready、failed、deleting，stage 记正在执行或失败的阶段；active_version 是正在提供检索的版本，build_version 是正在构建的版本；lease_token、lease_until 是阶段租约（见 9.1） |
+| kb_paragraph | id, kb_id, document_id, doc_version, position, title_path, content, content_sha, page_start, page_end, token_count | 检索返回的单位；content_sha 是正文规范化后的哈希，重建后不变 |
+| kb_chunk | id, kb_id, document_id, paragraph_id, doc_version, source_type, content, content_sha, tsv, analyzer_version, term_version, enabled | 文本层，和向量模型无关；enabled 默认 false，收尾时才置为 true |
+| kb_chunk_vector | chunk_id, space_id, kb_id, document_id, enabled, content_sha, embedding | 向量层，主键 (chunk_id, space_id)，按 space_id 分区 |
+| kb_space_migration | id, kb_id, from_space_id, to_space_id, status, auto_switch, cursor_chunk_id, eval_report, eval_passed, force_reason, retire_after | 换向量模型的迁移记录，一个库同时只有一个未结束的迁移 |
+| kb_term | kb_id, term | 知识库术语，存规范化后的值；增删时知识库的 term_version 加 1 |
+| kb_eval_case | kb_id, question, expected_paragraph_ids, expected_paragraph_shas | 评测集；按段落内容哈希匹配，重建、改分块策略后仍然有效；期望段落的正文改了或删了才失效，评测时跳过 |
+| kb_eval_run | id, kb_id, status, options, requested_by, attempts, lease_token, lease_until, report, error_code | 评测作业，在 worker 里执行；status 取 queued、running、succeeded、failed，一个库同时只有一个未结束的作业，每库保留最近 20 条已结束的 |
 | installed_tool | id, package_id, version, type, manifest, config_enc, status, sha256 | status 取 disabled、enabled、revoked |
 | tool_binding | id, agent_id, installed_tool_id, config_override_enc, require_confirmation | 密钥放在这里，不进版本快照 |
 | agent | id, name, draft, current_version_id, owner_id | draft 为 JSONB |
@@ -463,71 +468,93 @@ erDiagram
 
 ```sql
 -- 文本层：和向量模型无关
-CREATE TABLE chunk (
-  id            uuid PRIMARY KEY,
-  kb_id         uuid NOT NULL,
-  document_id   uuid NOT NULL,
-  paragraph_id  uuid NOT NULL,
-  source_type   smallint NOT NULL,          -- 0 正文，1 关联问题，2 图片描述
-  content       text NOT NULL,
-  tsv           tsvector NOT NULL,          -- 应用层 jieba 分词后用 simple 配置生成
-  enabled       boolean NOT NULL DEFAULT true,
-  created_at    timestamptz NOT NULL DEFAULT now()
+CREATE TABLE kb_chunk (
+  id                uuid PRIMARY KEY,
+  kb_id             uuid NOT NULL,
+  document_id       uuid NOT NULL REFERENCES kb_document (id) ON DELETE CASCADE,
+  paragraph_id      uuid NOT NULL REFERENCES kb_paragraph (id) ON DELETE CASCADE,
+  doc_version       integer NOT NULL,
+  position          integer NOT NULL,
+  source_type       smallint NOT NULL,       -- 0 正文；1 关联问题、2 图片描述先预留
+  content           text NOT NULL,
+  content_sha       varchar(64) NOT NULL,       -- sha256(embed_text(标题路径, 正文))，向量按它核对
+  tsv               tsvector NOT NULL,       -- 应用里拼好的字面量，见 8.4
+  analyzer_version  smallint NOT NULL,
+  term_version      integer NOT NULL,        -- 生成 tsv 时所用术语表的版本
+  enabled           boolean NOT NULL DEFAULT false  -- 收尾时才置为 true
 );
-CREATE INDEX chunk_kb_idx  ON chunk (kb_id) WHERE enabled;
-CREATE INDEX chunk_tsv_idx ON chunk USING gin (tsv);
+CREATE INDEX ix_kb_chunk_kb_tsv ON kb_chunk USING gin (kb_id, tsv) WHERE enabled;  -- 需要 btree_gin
+CREATE INDEX ix_kb_chunk_doc_version ON kb_chunk (document_id, doc_version);
+CREATE INDEX ix_kb_chunk_kb_id_id ON kb_chunk (kb_id, id);   -- 回填时按库、按 id 游标扫描
 
 -- 向量层：按向量空间分区，列不写死维度
-CREATE TABLE chunk_vector (
-  space_id   integer NOT NULL,
-  chunk_id   uuid    NOT NULL,
-  kb_id      uuid    NOT NULL,
-  enabled    boolean NOT NULL DEFAULT true,
-  embedding  vector  NOT NULL,
-  PRIMARY KEY (space_id, chunk_id)
+CREATE TABLE kb_chunk_vector (
+  chunk_id     uuid        NOT NULL REFERENCES kb_chunk (id) ON DELETE CASCADE,
+  space_id     integer     NOT NULL,
+  kb_id        uuid        NOT NULL,
+  document_id  uuid        NOT NULL,
+  enabled      boolean     NOT NULL,
+  content_sha  varchar(64) NOT NULL,       -- 写入时分块的 content_sha
+  embedding    vector      NOT NULL,       -- 维度由分区索引的表达式决定
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (chunk_id, space_id)         -- chunk_id 在前：级联删除和按分块写入都走主键
 ) PARTITION BY LIST (space_id);
 
--- 每新建一个向量空间，就建一个分区和对应维度的索引（示例：空间 1，1024 维）
-CREATE TABLE chunk_vector_s1 PARTITION OF chunk_vector FOR VALUES IN (1);
-CREATE INDEX ON chunk_vector_s1 USING hnsw ((embedding::vector(1024)) vector_cosine_ops);
-CREATE INDEX ON chunk_vector_s1 (kb_id);
+-- 每个向量空间一个分区和对应维度的索引，由应用在用到时创建，可以重复执行（示例：空间 1，1024 维）
+CREATE TABLE IF NOT EXISTS kb_chunk_vector_s1 PARTITION OF kb_chunk_vector FOR VALUES IN (1);
+CREATE INDEX IF NOT EXISTS kb_chunk_vector_s1_hnsw
+  ON kb_chunk_vector_s1 USING hnsw ((embedding::vector(1024)) vector_cosine_ops);
+CREATE INDEX IF NOT EXISTS kb_chunk_vector_s1_kb_doc ON kb_chunk_vector_s1 (kb_id, document_id);
 ```
 
 设计要点：
 
-- **维度上限**：pgvector 的 `vector` 类型索引最多支持 2,000 维，`halfvec` 最多 4,000 维。默认用 1024 维；百炼 text-embedding-v4、Qwen3-Embedding、Gemini Embedding 2 都能指定输出维度。
-- **查询条件**：查询必须同时带 `space_id`（用于分区裁剪）和 `kb_id`。pgvector 1.0 默认对 HNSW 开启迭代扫描，加了过滤条件也能凑够结果。
-- **相似度阈值的位置**：不要把距离阈值和 `ORDER BY … LIMIT` 写在同一层，要放到 `MATERIALIZED` CTE 外面。这是 pgvector 1.0 升级说明里点名的性能回归。
-- **维度如何进入 SQL**：查询 SQL 里的维度由检索模块按向量空间生成，只接受整数，不拼接任何用户输入。
-- **删除**：先把文档标记为删除，再由 worker 异步删除对应的向量。
+- **写集合**：当前服务空间 `space_id`、待切换空间 `pending_space_id`、上一个空间 `previous_space_id`（切换或回滚后处于保留期）中的非空值，就是这个库的写集合。凡写向量的地方（入库的向量化、换模型的回填）都要写满写集合里的每个空间。写入时先锁住知识库行（共享锁），重新读写集合，空间已经不在写集合里就不写；还在写集合里的空间也不允许批量删除向量。这条不变式保证换模型期间新旧两个空间都不缺向量（见 [9.7](#97-更换向量模型蓝绿重建)）。
+- **缺向量的判定**：分区里没有 `chunk_id`、`content_sha` 都和分块相同的行，就算缺向量。入库补向量、换模型回填、切换前的完整性检查都用这一个判定；写入时也只写 `content_sha` 仍然一致的分块。
+- **建分区**：新建知识库、发起迁移时，在业务写之前调用一次。先查系统目录，分区和两个索引都在就直接返回；否则在 advisory lock 下用 `IF NOT EXISTS` 建，`lock_timeout` 临时设为 5 秒（详见 `docs/design/knowledge-v1.md` 第 2.5 节）。
+- **维度上限**：pgvector 的 `vector` 类型索引最多支持 2,000 维，`halfvec` 最多 4,000 维，模型中心建向量空间时就校验。默认用 1024 维；百炼 text-embedding-v4、Qwen3-Embedding、Gemini Embedding 2 都能指定输出维度。
+- **表达式一致**：检索 SQL 里的向量表达式必须和索引表达式逐字一致，即 `CAST(embedding AS vector(D)) <=> CAST(:q AS vector(D))`，否则用不上 HNSW 索引。这个表达式由向量模块统一生成，集成测试用 EXPLAIN 验证过能走索引。
+- **查询条件**：向量路直接查该空间的分区，并且必须带 `kb_id` 过滤。检索在事务内把 `hnsw.iterative_scan` 设为 `relaxed_order`，并设好 `ef_search` 和 `max_scan_tuples`。某个空间涉及的库分块总数低于 `KNOWLEDGE_EXACT_SCAN_THRESHOLD`（默认 10,000）时，这条向量路改走精确扫描：小库在大分区里经 HNSW 过滤，可能凑不够候选数。
+- **相似度阈值的位置**：不要把距离阈值和 `ORDER BY … LIMIT` 写在同一层，要放到 `MATERIALIZED` CTE 外面。这是 pgvector 1.0 升级说明里点名的性能回归。迭代扫描的结果可能略有乱序，所以各路名次在应用里按距离或分数重新排出，不依赖 SQL 的输出顺序。
+- **维度如何进入 SQL**：分区名、维度和向量类型都按向量空间生成，只接受模型中心里的整数和 `vector`、`halfvec` 两种类型名，不拼接任何用户输入。
+- **加锁顺序**：写向量先锁知识库、再按 id 顺序锁文档，都是共享锁；知识库级的变更（迁移的开始、取消、切换、回滚、退役）只锁知识库，文档级的变更（收尾、启用、停用、删除）只锁文档，都是排他锁。顺序固定，所以不会死锁（详见 `docs/design/knowledge-v1.md` 第 7 节）。
+- **删除**：文档先标记为 `deleting`，再由 worker 分批删除分块，向量随外键级联删除。退役或取消迁移后，由后台任务分批删掉这个库在对应分区里的向量。
 
 ### 8.4 中文全文检索
 
-- **写入**：用 jieba 的搜索引擎模式 `lcut_for_search` 分词，用空格拼起来，再用 `to_tsvector('simple', …)` 存进 `tsv` 列，建 GIN 索引。
-- **查询**：同样先分词、去停用词，然后组成 OR 查询，按 `ts_rank_cd` 排序。查询字符串作为参数传入，不拼接进 SQL。
-- **术语库**：每个知识库维护自己的专有名词，加载为 jieba 的自定义词典，分词器按知识库缓存。
+分词全部在应用里做完，tsvector 和 tsquery 都由应用拼成字面量。PostgreSQL 只按字面量解析，不会再按自己的规则拆一次词，写入和查询用的是同一套分词（详见 `docs/design/knowledge-v1.md` 第 3 节）。
+
+- **分词**：先规范化（NFKC、`casefold`、合并空白），再用知识库的术语前缀树做最长匹配：命中的整段算一个词，同时补上 jieba 对这段切出的子词，问到术语的一部分也能命中。其余片段交给 jieba 的搜索引擎模式 `lcut_for_search`，最后去掉停用词和没有区分度的词。英文术语按单词边界匹配。
+- **写入**：标题词在前、权重 A，正文词在后；同一个词的所有位置合并成一项。字面量作为参数写进 `tsv` 列，SQL 里写 `CAST(:tsv AS tsvector)`，不用 `to_tsvector('simple', …)`。建 `GIN (kb_id, tsv) WHERE enabled` 索引（需要 `btree_gin`），按库过滤和全文匹配走同一个索引。
+- **查询**：同样分词，去重后最多取 32 个词，用 ` | ` 连成 OR 形式的 tsquery 字面量，作为参数传入，SQL 里写 `CAST(:tsq AS tsquery)`，按 `ts_rank_cd` 排序。没有词时跳过关键词路。多个库一起检索时，用这些库术语的并集。
+- **术语库**：每个知识库维护自己的专有名词，建成前缀树，按（知识库，术语版本）在进程内缓存。jieba 全进程只有一个实例，不往里加词，也不给每个库加载自定义词典。增删术语时知识库的 `term_version` 加 1，后台把落后的分块按批重算 `tsv`，不调模型。
+- **版本**：分块上记着生成 `tsv` 时的 `analyzer_version` 和 `term_version`。分词规则一改，分析器版本就加 1，后台按版本重算词位。
 
 ```python
-import jieba
+from app.knowledge.text.lexemes import build_tsquery, build_tsvector
 
-def build_tsquery(text: str, stopwords: set[str]) -> str:
-    """把用户问题转成 OR 形式的 tsquery 文本，作为参数传给 to_tsquery('simple', $1)。"""
-    terms = {t.strip() for t in jieba.lcut_for_search(text)}
-    terms = [t for t in terms if t and t not in stopwords]
-    quoted = ("'" + t.replace("\\", "\\\\").replace("'", "''") + "'" for t in terms)
-    return " | ".join(quoted)
+# 写入：SQL 里写 CAST(:tsv AS tsvector)
+tsv = build_tsvector(title_path, content, terms)   # 例："'安装':1A,3 '指南':2A '步骤':4"
+
+# 查询：SQL 里写 c.tsv @@ CAST(:tsq AS tsquery)，不经过 to_tsquery
+tsq = build_tsquery(question, terms)               # 例："'安装' | '步骤'"；没有词时为 None
 ```
 
-**为什么不用数据库扩展**：zhparser 和 pg_jieba 要装进数据库，托管数据库不一定支持。BM25 类扩展各有约束：ParadeDB pg_search 是 AGPL-3.0 协议；Timescale pg_textsearch 使用 PostgreSQL 的分词配置，处理中文仍要配合 zhparser、pg_gse 等分词扩展。v1 先用应用层分词。如果评测发现关键词召回是瓶颈，再评估 BM25 扩展（见 [ADR-04](#adr-04-中文全文检索应用层-jieba--tsvector)）。
+**为什么不用数据库扩展**：zhparser 和 pg_jieba 要装进数据库，托管数据库不一定支持。BM25 类扩展各有约束：ParadeDB pg_search 是 AGPL-3.0 协议；Timescale pg_textsearch 使用 PostgreSQL 的分词配置，处理中文仍要配合 zhparser、pg_gse 等分词扩展。v1 先用应用层分词。如果评测发现关键词召回是瓶颈，再评估 BM25 扩展（见 [ADR-04](#adr-04-中文全文检索应用层-jieba--tsvector)）。用到的 `btree_gin` 是 PostgreSQL 自带的 contrib 模块，只用来把 `kb_id` 和 `tsv` 放进同一个 GIN 索引，和分词无关。
 
 ### 8.5 对象存储布局
 
 ```
-raw/{kb_id}/{document_id}/{filename}         原文件
-parsed/{document_id}/content.md              解析后的 Markdown
+raw/{kb_id}/{document_id}/{filename}         原文件（预签名 POST 直传）
+parsed/{document_id}/blocks.json             解析出的块结构，分块的唯一输入
+parsed/{document_id}/content.md              由块结构渲染的 Markdown，给人看
+parsed/{document_id}/local.json              需要 OCR 时，先存本地解析出的页
+parsed/{document_id}/ocr/{n}.json            第 n 个 OCR 作业的结果，已归一化
 parsed/{document_id}/images/{n}.png          抽取出的图片
 packages/{package_id}/{version}.agentpkg     已下载的包（只读）
 ```
+
+块结构的格式见 `docs/design/knowledge-v1.md` 第 4.1 节。删除文档时按 `raw/{kb_id}/{document_id}/` 和 `parsed/{document_id}/` 两个前缀清理。
 
 ### 8.6 密钥与敏感数据
 
@@ -550,84 +577,96 @@ packages/{package_id}/{version}.agentpkg     已下载的包（只读）
 
 ```mermaid
 stateDiagram-v2
-  [*] --> uploaded
-  uploaded --> parsing
-  parsing --> chunking
-  chunking --> embedding
-  embedding --> ready
-  parsing --> failed
-  chunking --> failed
-  embedding --> failed
-  failed --> parsing : 重试
-  ready --> embedding : 换向量空间或改分块策略
-  ready --> disabled
-  disabled --> ready
-  ready --> deleting
-  deleting --> [*]
+  [*] --> uploading
+  uploading --> processing : 上传完成
+  uploading --> [*] : 链接过期后清理
+  state processing {
+    [*] --> parse
+    parse --> ocr : 有页要送 OCR
+    parse --> chunk : 不需要 OCR
+    ocr --> chunk
+    chunk --> embed
+    embed --> [*]
+  }
+  processing --> ready : 收尾
+  processing --> failed : 某个阶段失败
+  failed --> processing : 重试，从失败的阶段继续
+  ready --> processing : 重建，旧版本照常检索
+  ready --> deleting : 删除
+  deleting --> [*] : 清理完删行
+  note right of deleting : 任何状态都可以删除
 ```
 
 | 步骤 | 做法 | 失败处理 |
 |---|---|---|
-| 上传 | 前端用预签名 URL 直传对象存储，API 记录文档，按 sha256 去重 | — |
-| 解析 | 按类型选解析器。docx、xlsx、html、md、txt 用常规库。PDF 先检查有没有文本层：有就用 Docling；是扫描件或版面复杂时，用 OCR 类解析器，即 MinerU 精准解析 API 或 PaddleOCR-VL，前提是知识库允许外部解析。统一输出 Markdown 和图片 | 记录失败的阶段和错误信息，可以单独重试 |
-| 清洗 | 去掉页眉页脚，合并断行，统一全角半角 | — |
-| 分块 | 按标题层级切出段落，过长的段落在句末断开。每个段落再切成 300 到 500 字的分块，相邻分块重叠一句。每个分块带上标题路径 | — |
-| 关联问题（可选） | 用对话模型为段落生成可能的提问，作为额外的分块 | 失败不影响文档进入 ready |
-| 图片（可选） | 用视觉模型生成图片描述，作为额外的分块 | 同上 |
-| 向量化 | 分批调用向量 API，批大小取供应商上限。用 Redis 令牌桶限流，遇到 429 和 5xx 按指数退避重试 | 幂等键为 (chunk_id, space_id) |
-| 写入 | 分块和向量在同一个事务里写入，完成后文档状态变为 ready | — |
+| 上传 | 前端先声明文件名、大小和 sha256，拿到预签名 POST 直传对象存储，文档以 `uploading` 建行；同库已有相同 sha256 时直接拒绝。传完后调 complete 接口，核对对象存在、大小一致，进入 `processing` | 超过上传链接有效期仍未完成的，由巡检删掉 |
+| 解析（parse） | 按扩展名选本地插件，再用文件头的魔数核对类型：txt、md、html、docx、xlsx、pptx，以及有文本层的 PDF（用 pypdfium2 逐页取文字）；docx、xlsx、pptx 解析前先查压缩炸弹。然后由解析计划按知识库的 `parse_mode` 决定哪些页送 OCR：`auto` 只送取不出文字的页，`local` 从不送，`ocr` 把 PDF 整份送，图片总是整份送。不需要 OCR 时直接写出块结构 `blocks.json` 和给人看的 `content.md` | 类型不符、超出限制、加密、校验和不符等文件本身的问题直接失败，记下错误码 |
+| OCR（ocr，可选） | 首批接百度智能云文档解析：主用 PaddleOCR-VL 1.8，备用 Unlimited-OCR-2，两者配成一个路由别名。要送的页拆成若干异步作业，经模型中心网关提交和轮询，结果按页和本地解析结果合并成 `blocks.json`。是否外发由知识库开关 `allow_external_parse` 控制：关着时请求只允许内部驻留，网关拒绝云端供应商 | 任一作业失败或超时，文档就失败；重试时跳过已成功的作业 |
+| 分块（chunk） | 生成新版本：先清洗（统一全角半角、合并断行、去页眉页脚），再按标题层级切出段落，表格、代码单独成段，过长的段落在句末断开；段落再在句末切成分块，长度和相邻分块的重叠句数由知识库的分块策略决定。每个分块带上标题路径，算好 `content_sha` 和 `tsv`，以 `enabled=false` 分批写入 | 整份文档没有文字时失败 |
+| 关联问题（预留） | 用对话模型为段落生成可能的提问，作为额外的分块 | 失败不影响文档进入 ready |
+| 图片（预留） | 用视觉模型生成图片描述，作为额外的分块 | 同上 |
+| 向量化（embed） | 对写集合里的每个空间，取本版本缺向量的分块，分批调用向量 API，按 `(chunk_id, space_id)` 幂等写入；限流由模型网关负责。一次任务处理不完，就重新投递自己接着做 | 可重试的错误用完重试次数后失败 |
+| 收尾 | 在一个事务里锁住文档行，重新读写集合，还缺向量就回到向量化；否则删除旧版本的段落（分块和向量随之级联删除），按文档的 `enabled` 启用新版本，文档变为 `ready`。之后刷新知识库的文档数和分块数 | — |
+
+**文档操作**：启用、停用只改 `enabled`，分块和所有分区里的向量一起改，文档状态不变。重试只对 `failed` 有效，从失败的阶段继续。重建只对 `ready` 有效：改了分块策略从 chunk 阶段开始，要重新解析就从 parse 阶段开始；新版本收尾之前，旧版本照常提供检索。换向量模型不改文档状态，由迁移任务回填（见 [9.7](#97-更换向量模型蓝绿重建)）。删除时文档先变为 `deleting`，再由 worker 分批清理分块、段落和对象存储，最后删除文档行（详见 `docs/design/knowledge-v1.md` 第 6 节）。
 
 **任务编排**：
 
-- 用 Celery 的 `chain`、`group` 和 `chord` 串起「解析 → 分块 → 分批向量化 → 收尾」。
-- 分三个队列：`ingest-parse` 是 CPU 密集型，`ingest-embed` 是 IO 密集型且受限流约束，其余任务走 `default`。
-- 所有任务都必须幂等。配置 `acks_late=True` 和 `task_reject_on_worker_lost=True`：worker 崩溃时任务会重新投递，而幂等保证重复执行不会出错。
+- **租约阶段**：数据库是唯一的事实来源，不用 Celery 的 `chain`、`chord` 串流程。每个阶段一个任务，做法都一样：凭租约认领（阶段对得上、没有有效租约时才成功）→ 干活，长任务每处理一批就续租 → 凭令牌提交，推进到下一阶段 → 提交之后才投递下一阶段的任务。认领失败或提交影响 0 行，说明阶段已经变了或者别人在做，直接放弃，所以重复投递不会出错。
+- **巡检**：beat 每 60 秒巡检一次：租约过期、2 分钟没有进展的阶段任务和删除任务重新投递，过期未完成的上传直接清理。进程在提交和投递之间崩溃、投递失败，都由巡检补上。
+- **重试**：上游 429、5xx、超时和对象存储暂时不可用算可重试错误，按退避最多重试 3 次，用完才把文档置为 `failed`，阶段保持不变。
+- **队列**：分四个队列：`ingest-parse` 是 CPU 密集型（解析、分块、重算词位）；`ingest-embed` 是 IO 密集型且受限流约束；`ingest-ocr` 提交和轮询 OCR 作业，要长时间等上游，不占解析和向量化的槽位；其余任务走 `default`。
+- **幂等**：所有任务都必须幂等。配置 `acks_late=True` 和 `task_reject_on_worker_lost=True`：worker 崩溃时任务会重新投递，而租约和幂等写入保证重复执行不会出错。
 
 ### 9.2 检索
 
-1. **确定范围**：取快照里的知识库，和当前用户能检索的知识库求交集。受控知识库要求用户本人有授权。
+1. **确定范围**：取快照里的知识库，和当前用户能检索的知识库求交集。受控知识库要求用户本人有授权。只检索状态为 active 的库，删除中的库检索不到。
 2. **改写问题**（可选）：结合最近几轮对话，把「它多少钱」这类问题改写成完整的问题。
-3. **按向量空间分组**：每个空间只生成一次查询向量。Redis 缓存这个结果，键是空间加问题文本的哈希。
-4. **两路召回**：每组同时做向量召回和关键词召回，各取 50 条候选。
-5. **融合与重排**：用 RRF 合并（k=60），取前 30 到 50 条，交给重排 API 统一打分，按重排分数的阈值过滤，最后取 top_n。
-6. **按段落去重**：同一段落有多个分块命中时，只保留最高分。按段落返回正文，并附上引用信息。
-7. **控制长度**：按 token 预算截断，不按字符数。
+3. **按向量空间分组**：按各库的服务空间分组，每个空间只生成一次查询向量，各空间并发调用。查询向量由模型网关按（空间，文本哈希）缓存。
+4. **一条 SQL 取回各路候选**：每个空间一条向量路，加一条关键词路，每路默认取 50 条候选。某个空间涉及的库分块总数较少时，这条向量路改走精确扫描（见 [8.3](#83-向量存储)）。
+5. **融合**：在应用里算 RRF：`score(c) = Σ w_路 / (k + 名次_路(c))`，k 默认 60，名次从 1 开始。所有向量路共用一个权重，关键词路一个权重，默认都是 1。放在应用里算，是为了把每个候选在各路的名次记进执行详情。
+6. **重排**：取融合后的前 `rerank_candidates` 条（默认 40），交给重排 API 统一打分；设了阈值时，丢掉重排分低于阈值的候选。重排失败（包括超时）时退回 RRF 的顺序，执行详情里记下降级。
+7. **按段落去重**：同一段落有多个分块命中时，只保留最高分：有重排分时比重排分，没有就比 RRF 分。按段落返回正文，并附上引用信息。
+8. **控制长度**：取前 top_n 个段落，再按 token 预算从高分往下截断，不按字符数。
 
 ```sql
--- $1 查询向量，$2 向量空间，$3 知识库 ID 数组，$4 每路候选数，$5 OR 形式的 tsquery 文本，$6 返回条数
-WITH vec AS MATERIALIZED (
+-- 先在同一个事务里设 HNSW 参数，第三个参数 true 表示只在本事务内生效
+SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true),
+       set_config('hnsw.ef_search', :ef_search, true),
+       set_config('hnsw.max_scan_tuples', :max_scan_tuples, true);
+
+-- 每个向量空间一个向量 CTE（示例：空间 1，1024 维），再加一个关键词 CTE
+WITH v1 AS MATERIALIZED (
   SELECT chunk_id,
-         embedding::vector(1024) <=> $1::vector(1024) AS dist
-  FROM chunk_vector
-  WHERE space_id = $2 AND kb_id = ANY($3) AND enabled
-  ORDER BY embedding::vector(1024) <=> $1::vector(1024)
-  LIMIT $4
+         embedding::vector(1024) <=> CAST(:q1 AS vector(1024)) AS dist  -- 和索引表达式一致
+  FROM kb_chunk_vector_s1
+  WHERE kb_id = ANY(:kb_ids_1) AND enabled
+  ORDER BY dist          -- 精确扫描时改按距离表达式加 0 排序，不走 HNSW
+  LIMIT :n
 ),
 kw AS MATERIALIZED (
-  SELECT c.id AS chunk_id,
-         ts_rank_cd(c.tsv, q.query) AS score
-  FROM chunk c, to_tsquery('simple', $5) AS q(query)
-  WHERE c.kb_id = ANY($3) AND c.enabled AND c.tsv @@ q.query
+  SELECT c.id AS chunk_id, ts_rank_cd(c.tsv, q.q) AS score
+  FROM kb_chunk c, (SELECT CAST(:tsq AS tsquery) AS q) q
+  WHERE c.kb_id = ANY(:kb_ids_all) AND c.enabled AND c.tsv @@ q.q
   ORDER BY score DESC
-  LIMIT $4
-),
-ranked AS (
-  SELECT chunk_id, row_number() OVER (ORDER BY dist) AS r FROM vec
-  UNION ALL
-  SELECT chunk_id, row_number() OVER (ORDER BY score DESC) AS r FROM kw
+  LIMIT :n
 )
-SELECT chunk_id, sum(1.0 / (60 + r)) AS rrf
-FROM ranked
-GROUP BY chunk_id
-ORDER BY rrf DESC
-LIMIT $6;
+SELECT 'v:1' AS route, chunk_id, dist AS score
+FROM v1
+WHERE dist <= :max_dist    -- 设了距离阈值才有这一行，写在 CTE 外面
+UNION ALL
+SELECT 'kw', chunk_id, score FROM kw;
+-- 外层不排序，融合也不在 SQL 里做：应用按 route 分组，向量路按距离升序、关键词路按分数降序
+-- 排出各路名次（迭代扫描可能略有乱序，UNION ALL 的输出顺序也没有保证），再算 RRF
 ```
 
 补充说明：
 
-- 智能体绑定的知识库分属多个向量空间时，每个空间单独跑一次向量召回，所有结果一起做 RRF。RRF 只看名次，不受各模型分数量纲不同的影响。
-- 没有配置重排模型时，直接用 RRF 的排序，阈值改用向量相似度。
-- 候选数、阈值、top_n 都有知识库级默认值，智能体可以覆盖。实际用到的值会写进执行详情。
+- 智能体绑定的知识库分属多个向量空间时，每个空间一个向量 CTE，所有路一起做 RRF。RRF 只看名次，不受各模型分数量纲不同的影响。
+- 重排模型按「本次调用 > 所有库都相同的设置 > 平台默认路由」的顺序取，都为空就不重排，直接用 RRF 的排序。重排阈值不设默认值，要按所选的重排模型，在知识库默认值或单次调用里设置；向量路另有可选的距离阈值。
+- 候选数、阈值、top_n 都有知识库级默认值，智能体可以覆盖；多个库一起检索时，取第一个库的默认值。实际用到的值会写进执行详情。
+- **降级**：某个空间的查询向量失败时，跳过它的向量路；没有关键词时，跳过关键词路；所有路都没有结果时返回空结果，不报错。原因都记进执行详情。
+- 执行详情记录各路的候选数和耗时、参与重排的每个候选在各路的名次、RRF 分和重排分，不放分块正文和查询向量（详见 `docs/design/knowledge-v1.md` 第 8 节）。
 
 ### 9.3 对话请求
 
@@ -736,10 +775,57 @@ flowchart LR
 
 ### 9.7 更换向量模型（蓝绿重建）
 
-1. 新建一个向量空间（新模型或新维度），建好它的分区和索引。
-2. 后台任务用新模型把这个知识库的所有分块重新向量化，写入新分区。在此期间检索继续走旧空间。
-3. 完成后跑一遍评测集，对比 Recall@5。达标后在一个事务里把知识库的 `space_id` 切到新空间。
-4. 旧向量保留一段时间（比如 7 天）以便回滚，之后删除。
+换模型就是把知识库从旧向量空间迁到新空间（新模型或新维度）：新空间在后台补齐向量，校验通过后一次切换，旧空间保留一段时间以便回滚。每次迁移有一条 `kb_space_migration` 记录，一个库同时只有一个未结束的迁移（详见 `docs/design/knowledge-v1.md` 第 9 节）。
+
+```mermaid
+stateDiagram-v2
+  [*] --> preparing : 发起
+  preparing --> backfilling
+  backfilling --> verifying : 一轮补扫没有新写入
+  verifying --> backfilling : 有缺失
+  verifying --> ready : 完整，已评测
+  ready --> backfilling : 切换时发现缺失
+  backfilling --> failed : 向量化重试用完
+  failed --> backfilling : 重试
+  ready --> switched : 切换
+  switched --> rolled_back : 回滚
+  switched --> retired : 保留期到或提前退役
+  rolled_back --> retired : 保留期到或提前退役
+  ready --> canceled : 取消
+  retired --> [*]
+  canceled --> [*]
+  note left of canceled : 切换之前的各状态都可以取消
+```
+
+1. **发起**：库里没有未结束的迁移、也没有处于保留期的空间时才能发起。先建好新空间的分区和索引，插入迁移记录，再把新空间写进 `pending_space_id`。从这一刻起，新空间进入写集合，新入库的文档两个空间都写。
+2. **回填**：后台任务按分块 id 的游标分批向量化，写入新空间的分区；一轮扫完再从头补扫，直到某一轮没有新写入，才进入校验。在此期间检索继续走旧空间。
+3. **校验**：先查完整性：全库**在服务的分块**（文档不在删除中、分块属于文档当前版本，停用的也算）在新空间里都要有 `content_sha` 一致的向量，有缺失就回到回填。首次入库就失败的文档没有可服务的版本，不挡切换；入库中的新版本由写集合保证写进新空间。完整之后，有评测集就用同一组参数对新旧两个空间各跑一次评测，Recall@5 和 MRR 的下降都不超过 0.02 才算达标；没有评测集时不评测。设了自动切换且达标时，接着自动切换。
+4. **切换**：执行下面这条带完整性条件的 UPDATE。影响 0 行，说明新空间又缺了向量，迁移退回回填，不会带着缺口切过去。评测不达标时也能强制切换，但必须填理由，审计里记下理由和指标。切换后旧空间成为上一个空间，进入保留期（默认 7 天）。
+5. **回滚**：保留期内旧空间仍在写集合里，新入库的文档照样写它的向量。回滚用同样的完整性条件把服务空间切回旧空间，新空间变成上一个空间，保留期重新计时。
+6. **退役**：保留期到了，或者在后台提前退役，就清空 `previous_space_id`，把那个空间移出写集合，再分批删掉这个库在它分区里的向量。取消迁移时，同样把新空间移出写集合并删掉它的向量。
+
+```sql
+-- 切换：服务空间还是 :from、待切换空间还是 :to，并且新空间不缺任何向量时才生效
+UPDATE knowledge_base kb
+SET space_id = :to, previous_space_id = :from, pending_space_id = NULL, updated_at = now()
+WHERE kb.id = :kb AND kb.space_id = :from AND kb.pending_space_id = :to
+  AND NOT EXISTS (
+    SELECT 1 FROM kb_chunk c
+    JOIN kb_document d ON d.id = c.document_id
+    WHERE c.kb_id = :kb
+      AND d.status <> 'deleting' AND c.doc_version = d.active_version   -- 只看在服务的分块
+      AND NOT EXISTS (SELECT 1 FROM kb_chunk_vector v
+                      WHERE v.space_id = :to AND v.chunk_id = c.id
+                        AND v.content_sha = c.content_sha));
+```
+
+**为什么无损**：
+
+- 从发起到退役，新空间一直在写集合里：先是待切换空间，切换后成为服务空间。旧空间在退役之前也一直在写集合里。
+- 所以迁移期间新入库的文档两边都会写，迁移之前就有的分块由回填补齐；保留期内旧空间也照常写入。
+- 切换和回滚时还要在同一条语句里再查一次完整性，缺了什么就不切，不会带着缺口切过去。
+
+scheduler 每分钟巡检一次：补投卡住的回填和校验任务，执行到期的退役。
 
 ---
 
@@ -755,9 +841,9 @@ flowchart LR
   "knowledge": {
     "kb_ids": ["kb_product_manual"],
     "top_n": 5,
-    "candidates": 50,
-    "rerank_model_id": "mdl_qwen3_rerank",
-    "min_rerank_score": 0.3,
+    "candidates_per_route": 50,
+    "rerank_model_or_route": "mdl_qwen3_rerank",
+    "rerank_threshold": 0.3,
     "no_hit_policy": { "mode": "fixed_reply", "text": "知识库里没有找到相关内容，请换个问法。" }
   },
   "tool_binding_ids": ["bind_crm_lookup"],
@@ -982,7 +1068,7 @@ douyin-publisher-1.2.0.agentpkg        # zip 文件
 | 管理面 | 编辑智能体需要 edit 权限；绑定知识库、工具、模型需要对该资源有 use 权限。保存和发布时都要校验 |
 | 发布快照 | 运行时只能使用快照里的资源。前台请求里不接受任何资源 ID |
 | 运行时 | 每次运行重新校验快照里资源的状态和发布人的权限；受控知识库再按当前用户过滤一次 |
-| 数据访问 | 检索 SQL 必须带 `kb_id` 和 `space_id`，并且只能由检索模块统一生成，其他模块不能直接查询分块表。由 import-linter 和代码评审保证 |
+| 数据访问 | 检索 SQL 必须带 `kb_id` 过滤，向量路只查一个空间的分区；SQL 只能由检索模块统一生成，其他模块不能直接查询分块表。由 import-linter 和代码评审保证 |
 
 授权的实现：`resource_grant` 表加 Redis 缓存；列表类接口用 SQL 子查询过滤。对外只暴露 `authorize()` 和 `filter_visible()` 两个接口。以后如果出现文件夹继承、跨部门共享链这类关系型需求，可以把实现换成 OpenFGA，调用方不用改。也可以选嵌入式的 Casbin：Open edX 的授权方案就选了 PyCasbin，以免多运行一个服务。
 
@@ -990,7 +1076,7 @@ douyin-publisher-1.2.0.agentpkg        # zip 文件
 
 - **内部使用**：一般不需要备案。
 - **面向公众**：如果前台或开放 API 面向公司以外的人，平台就可能被认定为新的服务提供者，需要判断是否备案或登记，并标识生成的内容。
-- **数据外发**：使用外部解析 API（如 MinerU）或境外模型时，文档内容会离开企业。所以要在知识库级别设开关，默认关闭。
+- **数据外发**：使用外部解析 API（如百度智能云文档解析）或境外模型时，文档内容会离开企业。解析是否外发由知识库级别的开关控制，默认关闭；向量化和重排发到哪里，由所选模型的驻留级别决定。
 
 ---
 
@@ -1083,9 +1169,10 @@ flowchart LR
 | 任务队列 | Celery，用 Redis 作 broker | 5.7.x | — |
 | HTTP 客户端 | httpx | — | 异步 |
 | MCP 客户端 | 官方 Python SDK | 2.4.x | 已支持 2026-07-28 规范 |
-| 文档解析 | Docling；扫描件可选 MinerU API 或 PaddleOCR-VL | Docling 2.159.x | OmniDocBench 排行榜由各项目自报，而且这个基准的发布方 OpenDataLab 也是 MinerU 的开发方，选型时要用自己的文档实测 |
-| 中文分词 | jieba | — | 搭配各知识库的术语库 |
-| 数据库 | PostgreSQL、pgvector | PG 17 或 18；pgvector 1.0.0 | pgvector 1.0 已不支持 PG 13 和 14，HNSW 默认开启迭代扫描 |
+| 文档解析 | 本地插件：pypdfium2（有文本层的 PDF）、python-docx、openpyxl、python-pptx、BeautifulSoup、markdown-it-py | — | 插件按扩展名注册，只在 worker 里跑；OOXML 先查压缩炸弹，XML 不解析外部实体 |
+| OCR | 百度智能云文档解析：PaddleOCR-VL 1.8（主）、Unlimited-OCR-2（备） | — | 异步作业，经模型网关调用，按页计费；是否外发由知识库开关控制。本地 OCR 引擎走同一套作业接口，本期只留协议位。各项目自报的排行榜只作参考，以自己的文档实测为准 |
+| 中文分词 | jieba | — | 全进程一个实例；各知识库的术语用前缀树预处理，不加进 jieba 词典 |
+| 数据库 | PostgreSQL、pgvector，扩展 btree_gin | PG 17 或 18；pgvector 1.0.0 | pgvector 1.0 已不支持 PG 13 和 14，HNSW 默认开启迭代扫描。开发和集成测试的镜像钉在 `pgvector/pgvector:1.0.0-pg17`。btree_gin 让 `kb_id` 和 `tsv` 进同一个 GIN 索引 |
 | 缓存与队列 | Redis 7 及以上，或 Valkey | — | — |
 | 沙箱 | gVisor | release-20261214 | 高风险包用 Kata 或 Firecracker |
 | 身份中台 | Keycloak 或 Casdoor | — | — |
@@ -1118,28 +1205,28 @@ flowchart LR
 
 - **决策**：向量、全文、元数据都放在同一个 PostgreSQL 里。
 - **备选**：用 RAGFlow 作检索引擎；用 Elasticsearch 或专用向量库。
-- **理由**：一份数据、一套权限、事务一致。RAGFlow 本身是一个完整平台，需要额外运行 MySQL、Elasticsearch 或 Infinity、MinIO 等组件，官方建议 4 核、16 GB 内存起步。当前版本包含 Go 服务，从源码构建需要 Go 1.27、CGO 和原生依赖，和本项目的 Python 技术栈不一致。
-- **代价与重估条件**：复杂版面要自己接解析库。分块超过千万级，或者关键词检索质量成为瓶颈时，重新评估。
+- **理由**：一份数据、一套权限、事务一致。文档、分块和向量在同一个库里，入库和换模型可以靠行锁、外键级联和带条件的 UPDATE 保证一致，不用跨系统对账。RAGFlow 本身是一个完整平台，需要额外运行 MySQL、Elasticsearch 或 Infinity、MinIO 等组件，官方建议 4 核、16 GB 内存起步。当前版本包含 Go 服务，从源码构建需要 Go 1.27、CGO 和原生依赖，和本项目的 Python 技术栈不一致。
+- **代价与重估条件**：解析要自己做：本地插件只处理有文本层的格式，扫描件和复杂版面交给 OCR（首批接百度智能云文档解析）。关键词索引要用 `btree_gin`，它是 PostgreSQL 自带的 contrib 模块。分块超过千万级，或者关键词检索质量成为瓶颈时，重新评估。
 
 ### ADR-04 中文全文检索：应用层 jieba + tsvector
 
-- **决策**：在应用层用 jieba 分词，存成 `simple` 配置的 tsvector，查询用 OR 语义加 `ts_rank_cd` 排序。
-- **备选**：数据库扩展 zhparser 或 pg_jieba；BM25 类扩展 ParadeDB pg_search（AGPL-3.0）或 Timescale pg_textsearch（处理中文仍需中文分词扩展）。
-- **理由**：不依赖数据库扩展，托管数据库也能用；分词和术语库都在应用层，可控。
-- **代价**：没有 BM25 那样的长度归一化。评测证明关键词召回不够时，再换 BM25 扩展。
+- **决策**：在应用层分词：jieba 全进程一个实例，各知识库的术语用前缀树预处理。tsvector 和 tsquery 都由应用拼成字面量，SQL 里只做类型转换（如 `CAST(:tsq AS tsquery)`），不经过 `to_tsvector`、`to_tsquery`。查询用 OR 语义加 `ts_rank_cd` 排序。
+- **备选**：数据库扩展 zhparser 或 pg_jieba；BM25 类扩展 ParadeDB pg_search（AGPL-3.0）或 Timescale pg_textsearch（处理中文仍需中文分词扩展）；每个知识库一个 jieba 分词器，把术语加载成自定义词典。
+- **理由**：不依赖分词扩展，托管数据库也能用；分词和术语库都在应用层，可控。字面量由应用拼好，PostgreSQL 不会再按自己的规则拆一次词，写入和查询用的是同一套分词。jieba 的词典是全进程共享的，每个库各建一个分词器，就要各加载一次词典（约 1 秒）、各占一份内存；改用前缀树后，增删术语只让这个库的术语版本加 1，不影响别的库。
+- **代价**：没有 BM25 那样的长度归一化。分词规则或术语一改，就要在后台按版本号重算已有分块的词位。评测证明关键词召回不够时，再换 BM25 扩展。
 
 ### ADR-05 向量空间、分区与蓝绿重建
 
-- **决策**：知识库绑定一个向量空间；向量表按空间分区，每个分区一个 HNSW 表达式索引；换模型走蓝绿重建。
+- **决策**：知识库绑定一个服务空间；向量表按空间做 LIST 分区，主键为 `(chunk_id, space_id)`，每个分区一个 HNSW 表达式索引，用到时由应用创建。换模型走蓝绿重建：迁移期间新旧空间都在写集合里，切换是一条带完整性条件的 UPDATE，旧空间过了保留期才退役。
 - **备选**：全平台只用一个模型（简单，但不灵活）；每个知识库一个部分索引（MaxKB 的做法，知识库一多，索引数量就会膨胀）。
-- **理由**：允许不同知识库用不同模型，换模型不影响线上检索，各空间的索引互相独立。
-- **代价**：检索时如果涉及多个空间，就要查多次。
+- **理由**：允许不同知识库用不同模型，换模型不影响线上检索，各空间的索引互相独立。写集合不变式加上切换时的完整性检查，保证迁移期间持续上传、删除文档也不会丢向量；保留期内旧空间照常写入，可以回滚。
+- **代价**：检索涉及多个空间时，每个空间要各生成一次查询向量、各走一条向量路。迁移期间新入库的文档要为两个空间各向量化一次，保留期内旧向量继续占用存储。
 
 ### ADR-06 混合检索：RRF 加统一重排
 
-- **决策**：两路召回用 RRF 融合，再由重排模型统一打分，阈值定在重排分数上。
-- **备选**：把向量分数和全文分数直接相加（MaxKB 的做法）。
-- **理由**：两种分数量纲不同，直接相加没有意义，还会出现大于 1 的分数，阈值随之失效。RRF 只看名次，和模型无关，还能合并不同向量空间的结果。
+- **决策**：每个向量空间一条向量路，加一条关键词路，一条 SQL 取回候选；在应用里用 RRF 融合，两类路可以分别加权。融合后默认取前 40 条交给重排模型统一打分，阈值定在重排分数上，按所选的重排模型设置，不设默认值。重排失败时退回 RRF 的顺序。
+- **备选**：把向量分数和全文分数直接相加（MaxKB 的做法）；在 SQL 里算 RRF。
+- **理由**：两种分数量纲不同，直接相加没有意义，还会出现大于 1 的分数，阈值随之失效。RRF 只看名次，和模型无关，还能合并不同向量空间的结果。在应用里算 RRF，执行详情才能记下每个候选在各路的名次，便于排查和调权重。
 - **代价**：多一次重排 API 调用，增加延迟和费用。
 
 ### ADR-07 自建轻量模型网关，暂不引入 LiteLLM
@@ -1227,7 +1314,7 @@ flowchart LR
 | 里程碑 | 范围 | 验收标准 |
 |---|---|---|
 | M0 基础 | 代码仓库骨架；CI（lint、类型检查、import-linter、测试）；配置校验；本地账号登录；角色与资源授权的骨架；模型中心（OpenAI 兼容的对话、向量、重排适配器） | 后台能添加模型并测试连通；越权单元测试通过 |
-| M1 知识库 | 上传、解析、分块、向量化、混合检索、重排、命中测试、评测集 | 样例知识库有 Recall@5 的基线数字；入库失败可以重试 |
+| M1 知识库 | 上传、解析与 OCR、分块、向量化、混合检索、重排、命中测试、评测集、换向量模型 | 样例知识库有 Recall@5 和 MRR 的基线数字；入库失败可以按阶段重试；换向量模型期间检索不中断，切换后新空间不缺向量 |
 | M2 智能体与前台 | 智能体的编辑、调试、发布、回滚；前台对话（流式、续传、引用、停止）；开放 API | 两个智能体绑定不同的知识库，自动化测试证明互相检索不到；断线续传可用 |
 | M3 工具执行 | executor、函数工具、MCP、人工确认、执行详情 | 安全测试证明：沙箱访问不到内网和其他执行的文件；密钥不出现在日志和执行详情里 |
 | M4 仓库与技能 | 仓库服务、上架流水线、签名索引；安装、升级、回滚、吊销；技能执行 | 被吊销的包在一个轮询周期内自动停用；被篡改的包无法安装 |
@@ -1339,7 +1426,6 @@ MaxKB 是同类开源项目。下表列出本方案借鉴了它什么，以及�
 - [阿里云百炼 text-embedding-v4](https://help.aliyun.com/en/model-studio/text-embedding-v4)
 - [阿里云百炼文本排序 API](https://help.aliyun.com/zh/model-studio/text-rerank-api)
 - [Gemini API 可用地区](https://aistudio.google.com/docs/available-regions)
-- [MinerU API 说明（llms.txt）](https://mineru.net/llms.txt)
 - [PaddleOCR-VL-1.6 技术报告](https://arxiv.org/pdf/2606.03264)
 - [Docsumo：2026 OCR 模型对比](https://www.docsumo.com/blog/best-ocr-models)
 

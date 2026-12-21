@@ -1,0 +1,136 @@
+"""检索第 1 步：定范围（docs/design/knowledge-v1.md 第 8.2 节）。
+
+只读 status='active' 的知识库，按服务空间分组（评测时按 space_override 分组），合并检索参数。
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.knowledge.enums import KnowledgeBaseStatus
+from app.knowledge.schemas.common import RetrievalDefaults, RetrievalOptions
+from app.knowledge.tables import KnowledgeBaseTable
+
+__all__ = ["KbScope", "RetrievalScope", "SpaceGroup", "load_scope", "resolve_rerank_target"]
+
+logger = logging.getLogger(__name__)
+
+# 不传参数构造时 mypy 认不出位置参数写的默认值，统一用 model_validate 补齐
+_CODE_DEFAULTS = RetrievalDefaults.model_validate({})
+
+
+@dataclass(frozen=True, slots=True)
+class KbScope:
+    kb_id: uuid.UUID
+    space_id: int  # 这次检索用的空间：服务空间，或评测指定的空间
+    term_version: int
+    chunk_count: int
+    rerank_model_or_route: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class SpaceGroup:
+    """同一个空间里的库共用一条向量路；chunk_count 之和决定要不要精确扫描。"""
+
+    space_id: int
+    kb_ids: tuple[uuid.UUID, ...]
+    chunk_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class RetrievalScope:
+    kbs: tuple[KbScope, ...]
+    params: RetrievalDefaults
+
+    @property
+    def kb_ids(self) -> tuple[uuid.UUID, ...]:
+        return tuple(kb.kb_id for kb in self.kbs)
+
+    @property
+    def term_versions(self) -> dict[uuid.UUID, int]:
+        return {kb.kb_id: kb.term_version for kb in self.kbs}
+
+    @property
+    def groups(self) -> tuple[SpaceGroup, ...]:
+        members: dict[int, list[KbScope]] = {}
+        for kb in self.kbs:
+            members.setdefault(kb.space_id, []).append(kb)
+        return tuple(
+            SpaceGroup(
+                space_id=space_id,
+                kb_ids=tuple(kb.kb_id for kb in kbs),
+                chunk_count=sum(kb.chunk_count for kb in kbs),
+            )
+            for space_id, kbs in members.items()
+        )
+
+
+def _defaults_of(raw: Mapping[str, Any] | None, kb_id: uuid.UUID) -> RetrievalDefaults:
+    """库里存的 JSON 缺字段时补默认值；坏数据不该让整次检索失败，退回代码默认值并记日志。"""
+    try:
+        return RetrievalDefaults.model_validate(raw or {})
+    except ValidationError:
+        logger.warning("知识库 %s 的 retrieval_defaults 不合法，改用默认值", kb_id)
+        return _CODE_DEFAULTS
+
+
+async def load_scope(
+    session: AsyncSession,
+    kb_ids: Sequence[uuid.UUID],
+    options: RetrievalOptions | None,
+    space_override: Mapping[uuid.UUID, int] | None = None,
+) -> RetrievalScope:
+    """不存在或删除中的库直接不参与；参数合并顺序：本次覆盖值 > 第一个库的默认值 > 代码默认值。"""
+    wanted = list(dict.fromkeys(kb_ids))
+    if not wanted:
+        return RetrievalScope(kbs=(), params=_CODE_DEFAULTS.merged(options))
+    kb = KnowledgeBaseTable
+    stmt = select(
+        kb.id,
+        kb.space_id,
+        kb.term_version,
+        kb.chunk_count,
+        kb.retrieval_defaults,
+        kb.rerank_model_or_route,
+    ).where(kb.id.in_(wanted), kb.status == KnowledgeBaseStatus.ACTIVE.value)
+    result = await session.execute(stmt)
+    rows = {row.id: row for row in result.all()}
+    ordered = [rows[kb_id] for kb_id in wanted if kb_id in rows]
+    overrides = space_override or {}
+    scopes = tuple(
+        KbScope(
+            kb_id=row.id,
+            space_id=overrides.get(row.id, row.space_id),
+            term_version=row.term_version,
+            chunk_count=row.chunk_count,
+            rerank_model_or_route=row.rerank_model_or_route,
+        )
+        for row in ordered
+    )
+    first = _defaults_of(ordered[0].retrieval_defaults, ordered[0].id) if ordered else None
+    params = (first or _CODE_DEFAULTS).merged(options)
+    return RetrievalScope(kbs=scopes, params=params)
+
+
+def resolve_rerank_target(
+    options: RetrievalOptions | None, kbs: Sequence[KbScope], default_route: str
+) -> str | None:
+    """本次调用的参数 > 所有库都相同的设置 > 配置默认值；都为空、或本次关掉重排时返回 None。"""
+    if options is not None and not options.rerank:
+        return None
+    if options is not None and options.rerank_model_or_route:
+        return options.rerank_model_or_route
+    configured = {kb.rerank_model_or_route for kb in kbs}
+    if len(configured) == 1:
+        (shared,) = configured
+        if shared:
+            return shared
+    return default_route.strip() or None

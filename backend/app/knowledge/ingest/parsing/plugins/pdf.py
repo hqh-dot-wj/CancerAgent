@@ -1,0 +1,138 @@
+"""PDF 插件：pypdfium2 逐页取文本层；取不出文字的页记进 ocr_pages，送不送 OCR 由解析计划决定。
+
+另外给 OCR 阶段提供按页切出子 PDF（build_sub_pdf）和取页数（page_count）。
+PDFium 不是线程安全的，本模块对它的调用都放在同一把锁里；文档、页对象用完立即 close，
+不等垃圾回收，几千页的文件也不会把内存攒满。
+"""
+
+from __future__ import annotations
+
+import io
+import logging
+import re
+import threading
+from collections.abc import Iterator, Sequence
+from contextlib import closing, contextmanager
+from typing import Any
+
+import pypdfium2 as pdfium
+import pypdfium2.raw as pdfium_c
+
+from app.knowledge.errors import DocumentErrorCode
+from app.knowledge.ingest.parsing.ir import Block, BlockKind, ParsedDocument
+from app.knowledge.ingest.parsing.limits import ParseError, ParseLimits, TextBudget
+
+__all__ = ["MIN_TEXT_CHARS", "PdfPlugin", "build_sub_pdf", "page_count"]
+
+logger = logging.getLogger(__name__)
+
+MIN_TEXT_CHARS = 20  # 去掉空白后不足这么多字的页，按扫描页处理
+_MAGIC = b"%PDF-"
+_MAGIC_WINDOW = 1024  # 阅读器容忍文件头前有少量垃圾字节，在开头 1 KiB 里找 %PDF-
+# 有用户密码，或用了 PDFium 不支持的加密方式
+_ENCRYPTED_ERRORS = frozenset({pdfium_c.FPDF_ERR_PASSWORD, pdfium_c.FPDF_ERR_SECURITY})
+_PDFIUM_LOCK = threading.Lock()
+_BLANK_LINES = re.compile(r"\n[ \t\f\v]*\n+")
+_WHITESPACE = re.compile(r"\s+")
+
+
+class PdfPlugin:
+    name = "pdf"
+    extensions = frozenset({".pdf"})
+
+    def matches(self, head: bytes) -> bool:
+        return _MAGIC in head[:_MAGIC_WINDOW]
+
+    def parse(self, data: bytes, *, filename: str, limits: ParseLimits) -> ParsedDocument:
+        _ = filename
+        try:
+            with _PDFIUM_LOCK, _opened(data) as pdf:
+                return _extract(pdf, limits)
+        except ParseError:
+            raise
+        except Exception as exc:
+            logger.warning("PDF 解析失败", exc_info=True)
+            raise ParseError(DocumentErrorCode.PARSE_FAILED, "无法解析这个 PDF 文件") from exc
+
+
+def page_count(data: bytes) -> int:
+    """PDF 的页数。打不开时抛 ParseError：有打开密码为 ENCRYPTED_FILE，其余为 PARSE_FAILED。"""
+    with _PDFIUM_LOCK, _opened(data) as pdf:
+        return len(pdf)
+
+
+def build_sub_pdf(data: bytes, pages: Sequence[int]) -> bytes:
+    """按 pages 给出的顺序（页码从 1 开始）抽页另存成新 PDF，供 OCR 拆分作业。
+
+    调用方传升序页码，子 PDF 就保持原文顺序；子 PDF 第 i 页（从 0 开始）对应原文 pages[i]。
+    pages 为空或页码越界是调用方的错，抛 ValueError；PDF 打不开或另存失败抛 ParseError。
+    """
+    if not pages:
+        raise ValueError("页码列表不能为空")
+    with _PDFIUM_LOCK, _opened(data) as source:
+        _check_page_numbers(pages, len(source))
+        try:
+            return _copy_pages(source, [page - 1 for page in pages])
+        except pdfium.PdfiumError as exc:
+            logger.warning("PDF 拆页失败", exc_info=True)
+            raise ParseError(DocumentErrorCode.PARSE_FAILED, "无法拆分这个 PDF 文件") from exc
+
+
+@contextmanager
+def _opened(data: bytes) -> Iterator[Any]:
+    try:
+        pdf = pdfium.PdfDocument(data)
+    except pdfium.PdfiumError as exc:
+        raise _open_error(exc) from exc
+    try:
+        yield pdf
+    finally:
+        pdf.close()
+
+
+def _open_error(exc: Any) -> ParseError:
+    if getattr(exc, "err_code", None) in _ENCRYPTED_ERRORS:
+        return ParseError(DocumentErrorCode.ENCRYPTED_FILE, "PDF 设置了打开密码")
+    logger.warning("PDF 打不开", exc_info=exc)
+    return ParseError(DocumentErrorCode.PARSE_FAILED, "PDF 文件已损坏，无法打开")
+
+
+def _extract(pdf: Any, limits: ParseLimits) -> ParsedDocument:
+    count = len(pdf)
+    limits.check_pages(count)
+    budget = TextBudget(limits)
+    blocks: list[Block] = []
+    ocr_pages: list[int] = []
+    for number in range(1, count + 1):
+        text = _page_text(pdf, number - 1)
+        if len(_WHITESPACE.sub("", text)) < MIN_TEXT_CHARS:
+            ocr_pages.append(number)
+            continue
+        for part in _paragraphs(text):
+            blocks.append(Block(BlockKind.PARAGRAPH, budget.take(part), page=number))
+    return ParsedDocument(blocks=tuple(blocks), page_count=count, ocr_pages=tuple(ocr_pages))
+
+
+def _page_text(pdf: Any, index: int) -> str:
+    with closing(pdf[index]) as page, closing(page.get_textpage()) as textpage:
+        text = str(textpage.get_text_bounded())  # 比 get_text_range 多支持 BMP 以外的字
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _paragraphs(text: str) -> list[str]:
+    parts = (part.strip() for part in _BLANK_LINES.split(text))
+    return [part for part in parts if part]
+
+
+def _check_page_numbers(pages: Sequence[int], count: int) -> None:
+    invalid = [page for page in pages if not 1 <= page <= count]
+    if invalid:
+        raise ValueError(f"页码超出范围 1–{count}: {invalid}")
+
+
+def _copy_pages(source: Any, indexes: list[int]) -> bytes:
+    with closing(pdfium.PdfDocument.new()) as target:
+        target.import_pages(source, pages=indexes)
+        buffer = io.BytesIO()
+        target.save(buffer)
+    return buffer.getvalue()

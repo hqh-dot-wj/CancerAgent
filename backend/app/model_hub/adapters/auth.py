@@ -7,7 +7,7 @@ import hashlib
 import hmac
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import parse_qsl, quote, urlencode, urlparse
@@ -185,6 +185,50 @@ class OAuth2TokenCache:
             )
         except Exception as exc:
             logger.warning("Failed to write OAuth2 token to Redis cache: %s", exc)
+
+    async def _lookup(self, cache_key: str) -> str | None:
+        local = self._tokens.get(cache_key)
+        if local is not None and local[1] > time.monotonic():
+            return local[0]
+        shared = await self._read_distributed_token(cache_key)
+        if shared is None:
+            return None
+        self._tokens[cache_key] = shared
+        return shared[0]
+
+    async def resolve_cached(
+        self,
+        cache_key: str,
+        exchange: Callable[[], Awaitable[tuple[str, float]]],
+    ) -> str:
+        """进程内缓存 → Redis 缓存 → 加锁换新；锁内再查一次，并发请求只换一次令牌。
+
+        exchange 返回（令牌，缓存秒数）。cache_key 由调用方算好，不能含明文密钥。
+        """
+        cached = await self._lookup(cache_key)
+        if cached is not None:
+            return cached
+        async with self._locks.setdefault(cache_key, asyncio.Lock()):
+            cached = await self._lookup(cache_key)
+            if cached is not None:
+                return cached
+            token, ttl = await exchange()
+            self._tokens[cache_key] = (token, time.monotonic() + ttl)
+            await self._write_distributed_token(cache_key, token, ttl)
+            return token
+
+    async def discard(self, cache_key: str, rejected_token: str) -> None:
+        """上游判令牌失效时清缓存；只清与 rejected_token 相同的那份，不误删别处刚换的新令牌。"""
+        local = self._tokens.get(cache_key)
+        if local is not None and local[0] == rejected_token:
+            self._tokens.pop(cache_key, None)
+        shared = await self._read_distributed_token(cache_key)
+        if self._cache is None or shared is None or shared[0] != rejected_token:
+            return
+        try:
+            await self._cache.delete(f"oauth2:{cache_key}")
+        except Exception as exc:
+            logger.warning("Failed to discard OAuth2 token from Redis cache: %s", exc)
 
     async def get_bearer_token(
         self,

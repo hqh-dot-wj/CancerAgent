@@ -21,6 +21,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
+import anyio
 from fastapi import FastAPI, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -39,12 +40,17 @@ from app.core.middleware import RequestContextMiddleware
 from app.core.redis import RedisManager
 from app.core.storage import S3StorageClient
 from app.core.telemetry import TelemetryManager
+from app.core.worker_runtime import CeleryTaskQueue
 from app.iam.repo import SqlAlchemyIamStore
 from app.iam.resources import ResourceRegistry
 from app.iam.router import iam_router
 from app.iam.sessions import RedisSessionStore
+from app.knowledge.resources import register_knowledge_resources
+from app.knowledge.router import router as knowledge_router
+from app.knowledge.text import ANALYZER
 from app.model_hub.router import router as model_hub_router
 from app.model_hub.service import create_model_hub_runtime_state
+from worker.celery_app import create_celery_app
 
 logger = logging.getLogger(__name__)
 
@@ -143,14 +149,10 @@ def create_app(
             active = settings if settings is not None else get_settings()
             app_instance.state.settings = active
 
-            known_secrets = [
-                active.session_secret_key.get_secret_value(),
-                active.s3_secret_key.get_secret_value(),
-                *active.master_key_ring().values(),
-            ]
+            known_secrets = active.log_redaction_secrets()
             configure_logging(
                 active.log_level,
-                json_output=active.log_json or active.app_env == "prod",
+                json_output=active.log_json_output(),
                 known_secrets=known_secrets,
             )
 
@@ -171,6 +173,14 @@ def create_app(
             app_instance.state.db = db_manager
             app_instance.state.redis = redis_manager
             app_instance.state.storage = storage_client
+            # jieba 首次加载词典约 1 秒；在线程里预热，免得第一个检索请求阻塞事件循环
+            await anyio.to_thread.run_sync(ANALYZER.warm_up)
+            app_instance.state.task_queue = CeleryTaskQueue(
+                create_celery_app(
+                    broker_url=active.resolved_celery_broker_url(),
+                    result_backend=active.resolved_celery_result_backend(),
+                )
+            )
             app_instance.state.iam_store_factory = SqlAlchemyIamStore
             app_instance.state.iam_sessions = RedisSessionStore.from_settings(
                 redis_manager.client, active
@@ -232,6 +242,7 @@ def create_app(
     )
     # 资源模块（知识库、智能体……）启动时往这里登记解析器，资源授权接口据此找资源
     application.state.iam_resources = ResourceRegistry()
+    register_knowledge_resources(application.state.iam_resources)
 
     # add_middleware 后加的在外层：运行顺序为 RequestContext → CORS → CSRF → 路由，
     # CSRF 的 403 因此带得上 CORS 头和 request_id
@@ -254,6 +265,7 @@ def create_app(
     register_error_handlers(application)
     application.include_router(iam_router)
     application.include_router(model_hub_router)
+    application.include_router(knowledge_router)
 
     @application.get("/livez", response_model=HealthResponse, tags=["system"])
     async def livez() -> HealthResponse:

@@ -21,8 +21,9 @@ from app.core.http_safety import (
 )
 from app.core.logging import request_id_var
 from app.core.utils.ids import new_prefixed_id
-from app.core.utils.json_util import dumps_str, loads
+from app.core.utils.json_util import dumps_str
 from app.model_hub.catalog import ProviderPreset, get_preset, list_presets
+from app.model_hub.credential_checks import validate_credential_secret
 from app.model_hub.domain import (
     AttributionContext,
     AuthType,
@@ -80,50 +81,6 @@ def mask_secret_prefix(raw_key: str) -> str:
     if len(cleaned) <= 8:
         return f"{cleaned[:2]}***"
     return f"{cleaned[:5]}...{cleaned[-3:]}"
-
-
-def _validate_oauth2_credential_payload(
-    raw_secret: str,
-    *,
-    is_self_hosted: bool,
-    allowed_cidrs: Sequence[IPNetwork] | None,
-    require_explicit_cidr: bool,
-    resolver: HostResolver | None,
-) -> None:
-    """录库前校验 OAuth2 动态凭据 JSON 与 token_url 出网安全性。"""
-    try:
-        parsed = loads(raw_secret.strip())
-    except Exception as exc:
-        raise AppError(
-            status_code=400,
-            code="INVALID_OAUTH2_CREDENTIAL",
-            title="OAuth2 凭据格式非法",
-            detail="OAuth2 凭据必须是包含 token_url、client_id、client_secret 的 JSON",
-        ) from exc
-    if not isinstance(parsed, dict):
-        raise AppError(
-            status_code=400,
-            code="INVALID_OAUTH2_CREDENTIAL",
-            title="OAuth2 凭据格式非法",
-            detail="OAuth2 凭据必须是 JSON 对象",
-        )
-    token_url = str(parsed.get("token_url") or "").strip()
-    client_id = str(parsed.get("client_id") or "").strip()
-    client_secret = str(parsed.get("client_secret") or "").strip()
-    if not token_url or not client_id or not client_secret:
-        raise AppError(
-            status_code=400,
-            code="INVALID_OAUTH2_CREDENTIAL",
-            title="OAuth2 凭据缺少必填字段",
-            detail="OAuth2 凭据必须包含非空的 token_url、client_id 与 client_secret",
-        )
-    validate_configured_endpoint_url(
-        token_url,
-        is_self_hosted=is_self_hosted,
-        allowed_cidrs=allowed_cidrs,
-        require_explicit_cidr=require_explicit_cidr,
-        resolver=resolver,
-    )
 
 
 def _preset_to_out(preset: ProviderPreset) -> ProviderPresetOut:
@@ -307,6 +264,18 @@ class ModelHubAdminService:
             request_id=request_id_var.get() or None,
         )
 
+    def _validate_credential_secret(
+        self, raw_key: str, *, auth_type: AuthType, is_self_hosted: bool
+    ) -> None:
+        validate_credential_secret(
+            raw_key,
+            auth_type=auth_type,
+            is_self_hosted=is_self_hosted,
+            allowed_cidrs=self._allowed_cidrs,
+            require_explicit_cidr=self._require_explicit_cidr,
+            resolver=self._host_resolver,
+        )
+
     def list_provider_presets(self) -> list[ProviderPresetOut]:
         return [_preset_to_out(p) for p in list_presets()]
 
@@ -381,14 +350,9 @@ class ModelHubAdminService:
         if payload.initial_api_key is not None:
             raw_key = payload.initial_api_key.get_secret_value().strip()
             if raw_key:
-                if eff_auth_type == AuthType.OAUTH2_CLIENT_CREDENTIALS:
-                    _validate_oauth2_credential_payload(
-                        raw_key,
-                        is_self_hosted=is_self,
-                        allowed_cidrs=self._allowed_cidrs,
-                        require_explicit_cidr=self._require_explicit_cidr,
-                        resolver=self._host_resolver,
-                    )
+                self._validate_credential_secret(
+                    raw_key, auth_type=eff_auth_type, is_self_hosted=is_self
+                )
                 cred_id = new_prefixed_id("cred")
                 secret_enc = self._cipher.encrypt(
                     raw_key,
@@ -430,7 +394,8 @@ class ModelHubAdminService:
             rerank_url=rerank_url,
             proxy_url=validated_proxy_url,
             custom_headers_enc=headers_enc,
-            rate_limits=dict(payload.rate_limits),
+            # 没填限流就用预设的默认值（如百度 AIP 的 QPS 上限），免得上游频繁 429
+            rate_limits=dict(payload.rate_limits or preset.default_rate_limits),
             embed_batch_limit=payload.embed_batch_limit or preset.embed_batch_limit,
             status=ResourceStatus.ENABLED,
             credentials=initial_creds,
@@ -481,14 +446,11 @@ class ModelHubAdminService:
             )
 
         raw_key = payload.api_key.get_secret_value().strip()
-        if provider.auth_type == AuthType.OAUTH2_CLIENT_CREDENTIALS:
-            _validate_oauth2_credential_payload(
-                raw_key,
-                is_self_hosted=provider.hosting_type == HostingType.SELF_HOSTED,
-                allowed_cidrs=self._allowed_cidrs,
-                require_explicit_cidr=self._require_explicit_cidr,
-                resolver=self._host_resolver,
-            )
+        self._validate_credential_secret(
+            raw_key,
+            auth_type=provider.auth_type,
+            is_self_hosted=provider.hosting_type == HostingType.SELF_HOSTED,
+        )
         cred_id = new_prefixed_id("cred")
         secret_enc = self._cipher.encrypt(raw_key, aad=f"provider_credential:{cred_id}")
         cred = CredentialSnapshot(

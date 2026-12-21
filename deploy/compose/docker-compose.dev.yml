@@ -6,7 +6,7 @@ name: agent-platform-dev
 
 services:
   postgres:
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:1.0.0-pg17
     restart: unless-stopped
     environment:
       POSTGRES_USER: agent

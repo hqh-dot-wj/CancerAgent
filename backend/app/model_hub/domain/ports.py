@@ -47,6 +47,8 @@ class UsageLogRecord:
     transition_reason: str | None = None
     status: str = "ok"
     error_code: str | None = None
+    # 非空时同一个键只记一次：作业轮询到终态后进程崩溃、拿旧句柄再轮询，不会重复计费
+    idempotency_key: str | None = None
 
 
 class ModelCatalogStore(Protocol):

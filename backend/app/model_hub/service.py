@@ -8,10 +8,14 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Sequence
+from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.cache import CacheClient
 from app.core.crypto import EnvelopeCipher
+from app.core.database import DatabaseManager
 from app.core.http_client import HttpClientPool
 from app.core.http_safety import HostResolver, IPNetwork
 from app.core.redis import RedisManager
@@ -19,10 +23,14 @@ from app.core.storage import S3StorageClient
 from app.core.telemetry import TelemetryManager
 from app.model_hub.adapters import OAuth2TokenCache, default_oauth2_token_cache
 from app.model_hub.admin_service import ModelHubAdminService, mask_secret_prefix
+from app.model_hub.doc_jobs import DocumentParseJobRunner, JobRunnerDeps
 from app.model_hub.domain import (
     ChatRequest,
     ChatResponse,
     ChatStreamEvent,
+    DocumentParseJobHandle,
+    DocumentParseJobRequest,
+    DocumentParseJobResult,
     DocumentParseRequest,
     DocumentParseResponse,
     EmbedRequest,
@@ -68,8 +76,10 @@ from app.model_hub.schemas import (
 )
 
 __all__ = [
+    "ModelHubDeps",
     "ModelHubService",
     "build_db_model_hub_service",
+    "build_model_hub_service",
     "create_model_hub_runtime_state",
     "mask_secret_prefix",
 ]
@@ -88,9 +98,11 @@ class ModelHubService:
         allowed_cidrs: Sequence[IPNetwork] | None = None,
         require_explicit_cidr: bool = False,
         host_resolver: HostResolver | None = None,
+        doc_jobs: DocumentParseJobRunner | None = None,
     ) -> None:
         self._store = store
         self._gateway = gateway
+        self._doc_jobs = doc_jobs
         self._admin = ModelHubAdminService(
             store=store,
             gateway=gateway,
@@ -132,6 +144,28 @@ class ModelHubService:
 
     async def parse_document(self, request: DocumentParseRequest) -> DocumentParseResponse:
         return await self._gateway.parse_document(request)
+
+    async def submit_document_parse_job(
+        self,
+        request: DocumentParseJobRequest,
+    ) -> DocumentParseJobHandle:
+        return await self._require_doc_jobs().submit(request)
+
+    async def poll_document_parse_job(
+        self,
+        handle: DocumentParseJobHandle,
+    ) -> DocumentParseJobResult:
+        return await self._require_doc_jobs().poll(handle)
+
+    def _require_doc_jobs(self) -> DocumentParseJobRunner:
+        if self._doc_jobs is None:
+            raise RuntimeError("未装配文档解析作业编排（用 build_db_model_hub_service 构造门面）")
+        return self._doc_jobs
+
+    async def get_embedding_space(self, space_id: int) -> EmbeddingSpaceOut | None:
+        """向量空间创建后不可修改，调用方可以按 id 长期缓存。"""
+        snap = await self._store.get_embedding_space(space_id)
+        return EmbeddingSpaceOut.model_validate(snap) if snap is not None else None
 
     async def submit_media_job(self, request: MediaJobSubmitRequest) -> MediaJobHandle:
         return await self._gateway.submit_media_job(request)
@@ -269,6 +303,30 @@ def create_model_hub_runtime_state(
     )
 
 
+def _gateway_from(
+    deps: JobRunnerDeps,
+    *,
+    cache: CacheClient | None,
+    storage: S3StorageClient | None,
+) -> ModelGateway:
+    """网关与文档解析作业共用同一组依赖，各自建自己的路由规划器与执行内核。"""
+    return ModelGateway(
+        store=deps.store,
+        cipher=deps.cipher,
+        limiter=deps.limiter,
+        cache=cache,
+        storage_fetcher=storage,
+        storage_writer=storage,
+        telemetry=deps.telemetry,
+        key_pool=deps.key_pool,
+        self_hosted=deps.self_hosted,
+        oauth_cache=deps.oauth_cache,
+        http_client_pool=deps.http_client_pool,
+        allowed_cidrs=deps.allowed_cidrs,
+        require_explicit_cidr=deps.require_explicit_cidr,
+    )
+
+
 def build_db_model_hub_service(
     *,
     db_session: AsyncSession,
@@ -292,13 +350,10 @@ def build_db_model_hub_service(
     store: ModelHubAdminStore = (
         CachedModelHubStore(base_repo, catalog_cache) if catalog_cache is not None else base_repo
     )
-    gateway = ModelGateway(
+    runner_deps = JobRunnerDeps(
         store=store,
         cipher=cipher,
         limiter=limiter,
-        cache=cache,
-        storage_fetcher=storage,
-        storage_writer=storage,
         telemetry=telemetry,
         key_pool=key_pool,
         self_hosted=self_hosted,
@@ -307,6 +362,8 @@ def build_db_model_hub_service(
         allowed_cidrs=allowed_cidrs,
         require_explicit_cidr=require_explicit_cidr,
     )
+    gateway = _gateway_from(runner_deps, cache=cache, storage=storage)
+    doc_jobs = DocumentParseJobRunner(runner_deps)
     return ModelHubService(
         store=store,
         gateway=gateway,
@@ -314,4 +371,65 @@ def build_db_model_hub_service(
         audit_session=db_session,
         allowed_cidrs=allowed_cidrs,
         require_explicit_cidr=require_explicit_cidr,
+        doc_jobs=doc_jobs,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class ModelHubDeps:
+    """跨请求共享的模型中心依赖。API 进程从 app.state 读，worker 进程各自构造一份。"""
+
+    cipher: EnvelopeCipher
+    session_factory: async_sessionmaker[AsyncSession] | None = None
+    redis_mgr: RedisManager | None = None
+    storage: S3StorageClient | None = None
+    telemetry: TelemetryManager | None = None
+    key_pool: CredentialPoolManager | None = None
+    self_hosted: SelfHostedClusterManager | None = None
+    oauth_cache: OAuth2TokenCache | None = None
+    catalog_cache: CatalogSnapshotCache | None = None
+    http_client_pool: HttpClientPool | None = None
+    allowed_cidrs: Sequence[IPNetwork] | None = None
+    require_explicit_cidr: bool = False
+
+    @classmethod
+    def from_app_state(cls, state: Any) -> ModelHubDeps | None:
+        """数据库或信封加密器没装配时返回 None，由调用方按「未初始化」处理。"""
+        db = getattr(state, "db", None)
+        cipher = getattr(state, "cipher", None)
+        if not isinstance(db, DatabaseManager) or not isinstance(cipher, EnvelopeCipher):
+            return None
+        settings = getattr(state, "settings", None)
+        return cls(
+            cipher=cipher,
+            session_factory=db.session_factory,
+            redis_mgr=getattr(state, "redis", None),
+            storage=getattr(state, "storage", None),
+            telemetry=getattr(state, "telemetry", None),
+            key_pool=getattr(state, "model_key_pool", None),
+            self_hosted=getattr(state, "model_self_hosted", None),
+            oauth_cache=getattr(state, "model_oauth_cache", None),
+            catalog_cache=getattr(state, "model_catalog_cache", None),
+            http_client_pool=getattr(state, "http_client_pool", None),
+            allowed_cidrs=settings.self_hosted_cidr_list() if settings is not None else None,
+            require_explicit_cidr=bool(settings is not None and settings.app_env == "prod"),
+        )
+
+
+def build_model_hub_service(deps: ModelHubDeps, db_session: AsyncSession) -> ModelHubService:
+    """在给定会话上装配门面；其他模块（知识库等）经由它拿 ModelHubService。"""
+    return build_db_model_hub_service(
+        db_session=db_session,
+        cipher=deps.cipher,
+        session_factory=deps.session_factory,
+        redis_mgr=deps.redis_mgr,
+        storage=deps.storage,
+        telemetry=deps.telemetry,
+        key_pool=deps.key_pool,
+        self_hosted=deps.self_hosted,
+        oauth_cache=deps.oauth_cache,
+        catalog_cache=deps.catalog_cache,
+        http_client_pool=deps.http_client_pool,
+        allowed_cidrs=deps.allowed_cidrs,
+        require_explicit_cidr=deps.require_explicit_cidr,
     )

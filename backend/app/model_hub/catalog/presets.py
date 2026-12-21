@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 
 from app.model_hub.domain.enums import (
     AuthType,
@@ -47,6 +48,8 @@ class ProviderPreset:
     default_rerank_url: str | None = None
     embed_batch_limit: int = 32
     recommended_models: tuple[ModelTemplate, ...] = ()
+    # 建供应商时未填 rate_limits 就用这里的值（键同 rate_limits，如 rpm、burst）
+    default_rate_limits: Mapping[str, int] = field(default_factory=dict)
 
 
 _FULL_CHAT_CAPS = (
@@ -432,6 +435,38 @@ PROVIDER_PRESETS: dict[str, ProviderPreset] = {
         dialect=DialectKind.STANDARD,
         auth_type=AuthType.NONE,
         default_base_url="http://mineru.internal:8888",
+    ),
+    # 百度智能云文档解析：异步作业，官方 QPS 2（提交与查询各自计），这里按 2 RPS、突发 2 个限流
+    "baidu-aip": ProviderPreset(
+        key="baidu-aip",
+        display_name="百度智能云 · 文档解析 (PaddleOCR-VL / Unlimited-OCR)",
+        hosting_type=HostingType.DOMESTIC_CLOUD,
+        data_residency=DataResidency.DOMESTIC,
+        chat_protocol=ProtocolKind.BAIDU_DOC_PARSE,
+        embed_protocol=None,
+        rerank_protocol=None,
+        dialect=DialectKind.STANDARD,
+        auth_type=AuthType.BAIDU_AIP,
+        default_base_url="https://aip.baidubce.com",
+        recommended_models=(
+            ModelTemplate(
+                "paddle-vl-parser",
+                "PaddleOCR-VL 1.8",
+                ModelCategory.OCR_DOC,
+                ModelTier.BALANCED,
+                32768,
+                (ModelCapability.PDF_IN, ModelCapability.VISION),
+            ),
+            ModelTemplate(
+                "unlimited-ocr-parser",
+                "Unlimited-OCR-2",
+                ModelCategory.OCR_DOC,
+                ModelTier.BALANCED,
+                32768,
+                (ModelCapability.PDF_IN, ModelCapability.VISION),
+            ),
+        ),
+        default_rate_limits={"rpm": 120, "burst": 2},
     ),
     "custom_openai": ProviderPreset(
         key="custom_openai",

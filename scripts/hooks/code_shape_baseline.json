@@ -2,8 +2,6 @@
   "说明": "存量违规计数，只能减不能加。修好后运行 --update-baseline 缩小。",
   "entries": {
     "backend/app/core/config.py": {
-      "C901@Settings._validate_production_safety": 1,
-      "PLR2004@Settings._validate_admin_token_length": 1,
       "PLR2004@Settings._validate_secret_length": 1,
       "PLR2004@Settings.master_key_ring": 1,
       "PLR2004@_is_weak_or_placeholder_secret": 1
@@ -95,8 +93,7 @@
     },
     "backend/app/core/redis.py": {
       "loop-depth@RunEventStream.read": 1,
-      "magic-number@RedisManager.__init__": 1,
-      "magic-number@TokenBucketLimiter.consume": 5
+      "magic-number@RedisManager.__init__": 1
     },
     "backend/app/core/storage.py": {
       "magic-number@S3StorageClient.__init__": 2,
@@ -125,13 +122,8 @@
     "backend/app/core/utils/ids.py": {
       "magic-number@uuid7": 11
     },
-    "backend/app/iam/service.py": {
-      "magic-number@_extract_client_ip": 2,
-      "magic-number@require_admin": 3
-    },
     "backend/app/main.py": {
       "C901@create_app": 1,
-      "PLR0912@create_app.lifespan": 1,
       "PLR0915@create_app": 1,
       "PLR0915@create_app.lifespan": 1,
       "func-lines@create_app": 1,
@@ -266,7 +258,6 @@
       "magic-number@ModelHubAdminService.create_provider": 3,
       "magic-number@ModelHubAdminService.create_route": 3,
       "magic-number@ModelHubAdminService.test_model_connectivity": 8,
-      "magic-number@_validate_oauth2_credential_payload": 3,
       "magic-number@mask_secret_prefix": 2
     },
     "backend/app/model_hub/catalog/pricing.py": {
@@ -311,7 +302,6 @@
       "func-lines@ResilientExecutionEngine.record_usage_and_span": 1,
       "loop-depth@ResilientExecutionEngine.execute_guarded_stream": 1,
       "loop-depth@ResilientExecutionEngine.execute_unary": 1,
-      "magic-number@ResilientExecutionEngine.check_rate_limit": 3,
       "magic-number@ResilientExecutionEngine.execute_unary": 1
     },
     "backend/app/model_hub/gateway.py": {
@@ -362,12 +352,6 @@
     "backend/app/model_hub/router.py": {
       "magic-number@get_model_hub_service": 1,
       "query-writes@get_model_hub_service": 1
-    },
-    "backend/app/model_hub/routing/key_pool.py": {
-      "await-in-loop@CredentialPoolManager.select_ordered_credentials_async": 1,
-      "magic-number@CredentialPoolManager.mark_failure": 2,
-      "magic-number@CredentialPoolManager.mark_failure_async": 2,
-      "magic-number@CredentialPoolManager.select_ordered_credentials_async": 1
     },
     "backend/app/model_hub/routing/policy.py": {
       "C901@ModelRoutingPlanner.build_category_plan": 1,

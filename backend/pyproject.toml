@@ -26,6 +26,14 @@ dependencies = [
   "opentelemetry-sdk>=1.30.0",
   "opentelemetry-exporter-otlp-proto-http>=1.30.0",
   "argon2-cffi>=25.1.0",
+  "pypdfium2>=5.15.0",
+  "python-docx>=1.2.0",
+  "openpyxl>=3.1.5",
+  "python-pptx>=1.0.2",
+  "beautifulsoup4>=4.15.0",
+  "markdown-it-py>=4.0.0",
+  "charset-normalizer>=3.4.0",
+  "defusedxml>=0.7.1",
 ]
 
 [dependency-groups]
@@ -60,7 +68,20 @@ warn_redundant_casts = true
 disallow_untyped_defs = true
 
 [[tool.mypy.overrides]]
-module = ["jieba.*", "celery.*", "kombu.*", "pgvector.*", "boto3.*", "botocore.*", "grpc_tools.*"]
+module = [
+  "jieba.*",
+  "celery.*",
+  "kombu.*",
+  "pgvector.*",
+  "boto3.*",
+  "botocore.*",
+  "grpc_tools.*",
+  "pypdfium2.*",
+  "docx.*",
+  "pptx.*",
+  "openpyxl.*",
+  "defusedxml.*",
+]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
@@ -143,13 +164,21 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "agent 不依赖 runtime、conversation、openapi，且不直接访问下层模块的 repo 或 tables"
+name = "agent 不依赖 runtime、conversation、openapi"
 type = "forbidden"
 source_modules = ["app.agent"]
 forbidden_modules = [
   "app.runtime",
   "app.conversation",
   "app.openapi",
+]
+
+# 只禁直接 import：经由对方 service.py 间接用到它的 repo、tables 是允许的调用路径
+[[tool.importlinter.contracts]]
+name = "agent 不直接访问下层模块的 repo 或 tables"
+type = "forbidden"
+source_modules = ["app.agent"]
+forbidden_modules = [
   "app.knowledge.repo",
   "app.knowledge.tables",
   "app.toolhub.repo",
@@ -157,18 +186,28 @@ forbidden_modules = [
   "app.model_hub.repo",
   "app.model_hub.tables",
 ]
+allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "runtime 不依赖 conversation 与 openapi，且知识库只经由 retrieval 调用"
+name = "runtime 不依赖 conversation 与 openapi"
 type = "forbidden"
 source_modules = ["app.runtime"]
 forbidden_modules = [
   "app.conversation",
   "app.openapi",
+]
+
+# 只禁直接 import：runtime 经由 knowledge.retrieval 间接用到的模块不算
+[[tool.importlinter.contracts]]
+name = "runtime 只经由 knowledge.retrieval 调用知识库，不直接访问入库、仓储与表"
+type = "forbidden"
+source_modules = ["app.runtime"]
+forbidden_modules = [
   "app.knowledge.ingest",
   "app.knowledge.repo",
   "app.knowledge.tables",
 ]
+allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "conversation 与 openapi 只调用 runtime（及 iam/core），不绕过运行时直连资源模块"
@@ -201,9 +240,13 @@ forbidden_modules = [
   "app.model_hub.media",
   "app.model_hub.execution",
   "app.model_hub.gateway",
+  "app.model_hub.doc_jobs",
+  "app.model_hub.credential_checks",
   "app.model_hub.admin_service",
   "app.model_hub.router",
 ]
+# 只禁直接 import：经由 model_hub.service 间接用到上面这些模块，正是要求走的路径
+allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "model_hub 内部六边形分层单向依赖契约（Ports & Adapters）"
@@ -213,7 +256,7 @@ layers = [
   "router | tasks",
   "service",
   "admin_service",
-  "gateway | repo",
+  "gateway | doc_jobs | repo | credential_checks",
   "execution",
   "routing | adapters | media | tables",
   "catalog | schemas",

@@ -2,7 +2,18 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
+
 from app.core.errors import AppError
+
+
+class CooldownScope(StrEnum):
+    """冷却挡住什么：整把凭据，还是只挡这把凭据调出错的那个模型。"""
+
+    # 鉴权失败、账户欠费：这把凭据调哪个模型都不行
+    CREDENTIAL = "credential"
+    # 上游按接口（模型）计 QPS 与额度：只挡这把凭据调这个模型
+    MODEL = "model"
 
 
 class ModelGatewayError(AppError):
@@ -22,6 +33,7 @@ class ModelGatewayError(AppError):
         cooldown_seconds: float = 0.0,
         mark_key_invalid: bool = False,
         request_possibly_sent: bool = False,
+        cooldown_scope: CooldownScope = CooldownScope.CREDENTIAL,
     ) -> None:
         super().__init__(
             status_code=status_code,
@@ -38,10 +50,11 @@ class ModelGatewayError(AppError):
         self.cooldown_seconds = cooldown_seconds
         self.mark_key_invalid = mark_key_invalid
         self.request_possibly_sent = request_possibly_sent
+        self.cooldown_scope = cooldown_scope
 
 
 class ModelRateLimitedError(ModelGatewayError):
-    """429 速率或配额受限：短冷却当前 Key，优先切备用 Key 或降级备用模型。"""
+    """429 速率或配额受限：短冷却这把 Key 调这个模型（模型级），优先切备用 Key 或降级备用模型。"""
 
     def __init__(
         self,
@@ -60,11 +73,27 @@ class ModelRateLimitedError(ModelGatewayError):
             fallback_model_eligible=True,
             cooldown_seconds=max(5.0, retry_after_seconds),
             request_possibly_sent=False,
+            cooldown_scope=CooldownScope.MODEL,
         )
 
 
+class LocalRateLimitedError(ModelRateLimitedError):
+    """平台本地令牌桶不够：上游没有拒绝，不能因此冷却凭据。
+
+    桶按（供应商，模型）计，换 Key 还是同一个桶，所以也不切 Key，只换候选模型；
+    错误码仍是 MODEL_RATE_LIMITED，调用方照常稍后重试。
+    """
+
+    def __init__(self, detail: str, *, retry_after_seconds: float) -> None:
+        super().__init__(detail, retry_after_seconds=retry_after_seconds)
+        self.switch_key_eligible = False
+
+
 class ModelCredentialError(ModelGatewayError):
-    """401/402/403 密钥无效或账户欠费：长冷却摘除当前坏 Key，秒切备用 Key 或备用模型。"""
+    """401/402/403 密钥无效或账户欠费：长冷却摘除当前坏 Key，秒切备用 Key 或备用模型。
+
+    默认凭据级；上游按接口计的额度用尽（如百度文档解析 17、19、282005）传模型级，只挡这个模型。
+    """
 
     def __init__(
         self,
@@ -72,6 +101,7 @@ class ModelCredentialError(ModelGatewayError):
         *,
         exhausted: bool = False,
         upstream_detail: str | None = None,
+        cooldown_scope: CooldownScope = CooldownScope.CREDENTIAL,
     ) -> None:
         super().__init__(
             status_code=502,
@@ -84,6 +114,7 @@ class ModelCredentialError(ModelGatewayError):
             cooldown_seconds=1800.0,
             mark_key_invalid=True,
             request_possibly_sent=False,
+            cooldown_scope=cooldown_scope,
         )
 
 

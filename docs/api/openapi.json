@@ -192,6 +192,7 @@
           "azure_api_key",
           "aws_sigv4",
           "oauth2_client_credentials",
+          "baidu_aip",
           "custom_headers",
           "mtls",
           "none"
@@ -254,6 +255,96 @@
         ],
         "title": "BindingSubjectType",
         "type": "string"
+      },
+      "CaseResultOut": {
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "first_hit_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Hit Rank"
+          },
+          "recall_at_5": {
+            "title": "Recall At 5",
+            "type": "number"
+          },
+          "reciprocal_rank": {
+            "title": "Reciprocal Rank",
+            "type": "number"
+          },
+          "retrieved_paragraph_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Retrieved Paragraph Ids",
+            "type": "array"
+          },
+          "vector_recall_at_5": {
+            "title": "Vector Recall At 5",
+            "type": "number"
+          }
+        },
+        "required": [
+          "case_id",
+          "recall_at_5",
+          "reciprocal_rank",
+          "vector_recall_at_5",
+          "first_hit_rank",
+          "retrieved_paragraph_ids",
+          "errors"
+        ],
+        "title": "CaseResultOut",
+        "type": "object"
+      },
+      "ChunkPolicy": {
+        "properties": {
+          "chunk_max_chars": {
+            "default": 600,
+            "maximum": 4000.0,
+            "minimum": 100.0,
+            "title": "Chunk Max Chars",
+            "type": "integer"
+          },
+          "chunk_min_chars": {
+            "default": 100,
+            "maximum": 2000.0,
+            "minimum": 20.0,
+            "title": "Chunk Min Chars",
+            "type": "integer"
+          },
+          "overlap_sentences": {
+            "default": 1,
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Overlap Sentences",
+            "type": "integer"
+          },
+          "paragraph_max_chars": {
+            "default": 1500,
+            "maximum": 8000.0,
+            "minimum": 200.0,
+            "title": "Paragraph Max Chars",
+            "type": "integer"
+          }
+        },
+        "title": "ChunkPolicy",
+        "type": "object"
       },
       "ConnectivityTestOut": {
         "properties": {
@@ -463,6 +554,214 @@
         "title": "CursorPage[AuditLogOut]",
         "type": "object"
       },
+      "CursorPage_DocumentOut_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[DocumentOut]",
+        "type": "object"
+      },
+      "CursorPage_EvalCaseOut_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EvalCaseOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[EvalCaseOut]",
+        "type": "object"
+      },
+      "CursorPage_EvalRunBriefOut_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EvalRunBriefOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[EvalRunBriefOut]",
+        "type": "object"
+      },
+      "CursorPage_KnowledgeBaseOut_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeBaseOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[KnowledgeBaseOut]",
+        "type": "object"
+      },
       "CursorPage_MemberOut_": {
         "properties": {
           "has_more": {
@@ -513,6 +812,162 @@
           "items"
         ],
         "title": "CursorPage[MemberOut]",
+        "type": "object"
+      },
+      "CursorPage_MigrationOut_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MigrationOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[MigrationOut]",
+        "type": "object"
+      },
+      "CursorPage_ParagraphOut_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ParagraphOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[ParagraphOut]",
+        "type": "object"
+      },
+      "CursorPage_TermOut_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TermOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[TermOut]",
         "type": "object"
       },
       "CursorPage_UserOut_": {
@@ -600,6 +1055,302 @@
           "group"
         ],
         "title": "DirectoryType",
+        "type": "string"
+      },
+      "DocumentDetailOut": {
+        "description": "paragraph_count、chunk_count 只数正在提供检索的版本（active_version）。",
+        "properties": {
+          "active_version": {
+            "title": "Active Version",
+            "type": "integer"
+          },
+          "build_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build Version"
+          },
+          "chunk_count": {
+            "title": "Chunk Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Detail"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kb_id": {
+            "title": "Kb Id",
+            "type": "string"
+          },
+          "mime_type": {
+            "title": "Mime Type",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "page_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Count"
+          },
+          "paragraph_count": {
+            "title": "Paragraph Count",
+            "type": "integer"
+          },
+          "parse_report": {
+            "additionalProperties": true,
+            "title": "Parse Report",
+            "type": "object"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentStage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/DocumentStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "uploaded_by": {
+            "title": "Uploaded By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kb_id",
+          "name",
+          "mime_type",
+          "size_bytes",
+          "sha256",
+          "status",
+          "stage",
+          "enabled",
+          "active_version",
+          "build_version",
+          "page_count",
+          "error_code",
+          "error_detail",
+          "uploaded_by",
+          "created_at",
+          "updated_at",
+          "parse_report",
+          "paragraph_count",
+          "chunk_count"
+        ],
+        "title": "DocumentDetailOut",
+        "type": "object"
+      },
+      "DocumentOut": {
+        "description": "stage：processing 时是下一个或正在执行的阶段，failed 时是失败的阶段。",
+        "properties": {
+          "active_version": {
+            "title": "Active Version",
+            "type": "integer"
+          },
+          "build_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build Version"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Detail"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kb_id": {
+            "title": "Kb Id",
+            "type": "string"
+          },
+          "mime_type": {
+            "title": "Mime Type",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "page_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Count"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentStage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/DocumentStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "uploaded_by": {
+            "title": "Uploaded By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kb_id",
+          "name",
+          "mime_type",
+          "size_bytes",
+          "sha256",
+          "status",
+          "stage",
+          "enabled",
+          "active_version",
+          "build_version",
+          "page_count",
+          "error_code",
+          "error_detail",
+          "uploaded_by",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DocumentOut",
+        "type": "object"
+      },
+      "DocumentStage": {
+        "description": "processing 时表示下一个或正在执行的阶段；failed 时表示失败的阶段。",
+        "enum": [
+          "parse",
+          "ocr",
+          "chunk",
+          "embed"
+        ],
+        "title": "DocumentStage",
+        "type": "string"
+      },
+      "DocumentStatus": {
+        "enum": [
+          "uploading",
+          "processing",
+          "ready",
+          "failed",
+          "deleting"
+        ],
+        "title": "DocumentStatus",
         "type": "string"
       },
       "EmbeddingSpaceCreateIn": {
@@ -770,6 +1521,404 @@
         ],
         "title": "EndpointOut",
         "type": "object"
+      },
+      "EvalCaseIn": {
+        "properties": {
+          "expected_paragraph_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Expected Paragraph Ids",
+            "type": "array"
+          },
+          "question": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "expected_paragraph_ids"
+        ],
+        "title": "EvalCaseIn",
+        "type": "object"
+      },
+      "EvalCaseOut": {
+        "description": "stale_paragraph_ids 是已经失效的期望段落（重新分块、文档删除后旧 id 就不在了）。",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "expected_paragraph_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Expected Paragraph Ids",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "stale_paragraph_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Stale Paragraph Ids",
+            "type": "array"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "expected_paragraph_ids",
+          "stale_paragraph_ids",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "EvalCaseOut",
+        "type": "object"
+      },
+      "EvalMetricsOut": {
+        "description": "作业列表里每条只带这些指标；完整报告在详情里。",
+        "properties": {
+          "case_count": {
+            "title": "Case Count",
+            "type": "integer"
+          },
+          "evaluated_count": {
+            "title": "Evaluated Count",
+            "type": "integer"
+          },
+          "mrr": {
+            "title": "Mrr",
+            "type": "number"
+          },
+          "recall_at_5": {
+            "title": "Recall At 5",
+            "type": "number"
+          },
+          "space_id": {
+            "title": "Space Id",
+            "type": "integer"
+          },
+          "vector_recall_at_5": {
+            "title": "Vector Recall At 5",
+            "type": "number"
+          }
+        },
+        "required": [
+          "space_id",
+          "case_count",
+          "evaluated_count",
+          "recall_at_5",
+          "mrr",
+          "vector_recall_at_5"
+        ],
+        "title": "EvalMetricsOut",
+        "type": "object"
+      },
+      "EvalReportOut": {
+        "description": "和写进知识库 last_eval 的内容相同；ran_by 是提交评测的人。",
+        "properties": {
+          "case_count": {
+            "title": "Case Count",
+            "type": "integer"
+          },
+          "evaluated_count": {
+            "title": "Evaluated Count",
+            "type": "integer"
+          },
+          "mrr": {
+            "title": "Mrr",
+            "type": "number"
+          },
+          "per_case": {
+            "items": {
+              "$ref": "#/components/schemas/CaseResultOut"
+            },
+            "title": "Per Case",
+            "type": "array"
+          },
+          "ran_at": {
+            "format": "date-time",
+            "title": "Ran At",
+            "type": "string"
+          },
+          "ran_by": {
+            "title": "Ran By",
+            "type": "string"
+          },
+          "recall_at_5": {
+            "title": "Recall At 5",
+            "type": "number"
+          },
+          "space_id": {
+            "title": "Space Id",
+            "type": "integer"
+          },
+          "stale_case_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Stale Case Ids",
+            "type": "array"
+          },
+          "vector_recall_at_5": {
+            "title": "Vector Recall At 5",
+            "type": "number"
+          }
+        },
+        "required": [
+          "space_id",
+          "case_count",
+          "evaluated_count",
+          "recall_at_5",
+          "mrr",
+          "vector_recall_at_5",
+          "stale_case_ids",
+          "per_case",
+          "ran_at",
+          "ran_by"
+        ],
+        "title": "EvalReportOut",
+        "type": "object"
+      },
+      "EvalRunBriefOut": {
+        "description": "列表里的一条评测作业。\n\nerror_code：EVAL_CASES_EMPTY（用例全部失效）、EVAL_FAILED（3 次都出错）、\nKNOWLEDGE_BASE_DELETING（执行时库已在删除）。",
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvalMetricsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requested_by": {
+            "title": "Requested By",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvalRunStatus"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "attempts",
+          "error_code",
+          "metrics",
+          "requested_by",
+          "created_at",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "EvalRunBriefOut",
+        "type": "object"
+      },
+      "EvalRunIn": {
+        "properties": {
+          "options": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetrievalOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "EvalRunIn",
+        "type": "object"
+      },
+      "EvalRunOut": {
+        "description": "options 是提交时的检索参数覆盖值；report 只在成功时有，含 per_case。",
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvalMetricsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "options": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetrievalOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvalReportOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requested_by": {
+            "title": "Requested By",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvalRunStatus"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "attempts",
+          "error_code",
+          "metrics",
+          "requested_by",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "options",
+          "report"
+        ],
+        "title": "EvalRunOut",
+        "type": "object"
+      },
+      "EvalRunStatus": {
+        "description": "取值即 kb_eval_run.status 里存的字符串。",
+        "enum": [
+          "queued",
+          "running",
+          "succeeded",
+          "failed"
+        ],
+        "title": "EvalRunStatus",
+        "type": "string"
       },
       "GrantIn": {
         "description": "新增或修改一个主体的授权；全员的 subject_id 固定为 '*'。",
@@ -1095,6 +2244,159 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "HitOut": {
+        "properties": {
+          "chunk_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Chunk Ids",
+            "type": "array"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "document_name": {
+            "title": "Document Name",
+            "type": "string"
+          },
+          "page_end": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page End"
+          },
+          "page_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Start"
+          },
+          "paragraph_id": {
+            "title": "Paragraph Id",
+            "type": "string"
+          },
+          "scores": {
+            "$ref": "#/components/schemas/HitScoresOut"
+          },
+          "title_path": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Title Path",
+            "type": "array"
+          }
+        },
+        "required": [
+          "paragraph_id",
+          "document_id",
+          "document_name",
+          "title_path",
+          "content",
+          "page_start",
+          "page_end",
+          "chunk_ids",
+          "scores"
+        ],
+        "title": "HitOut",
+        "type": "object"
+      },
+      "HitScoresOut": {
+        "properties": {
+          "rerank": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank"
+          },
+          "rrf": {
+            "title": "Rrf",
+            "type": "number"
+          },
+          "vector_distance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vector Distance"
+          }
+        },
+        "required": [
+          "rrf",
+          "rerank",
+          "vector_distance"
+        ],
+        "title": "HitScoresOut",
+        "type": "object"
+      },
+      "HitTestIn": {
+        "properties": {
+          "options": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetrievalOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "query": {
+            "maxLength": 500,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "HitTestIn",
+        "type": "object"
+      },
+      "HitTestOut": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/HitOut"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "trace": {
+            "$ref": "#/components/schemas/RetrievalTraceOut"
+          }
+        },
+        "required": [
+          "results",
+          "trace"
+        ],
+        "title": "HitTestOut",
+        "type": "object"
+      },
       "HostingType": {
         "description": "供应商部署归属（决定出网通道、代理与 SSRF 内网豁免策略）。",
         "enum": [
@@ -1116,6 +2418,360 @@
           "initial_password"
         ],
         "title": "InitialPasswordOut",
+        "type": "object"
+      },
+      "KnowledgeBaseCreateIn": {
+        "description": "allow_external_parse 不传时取配置 KNOWLEDGE_DEFAULT_ALLOW_EXTERNAL_PARSE。",
+        "properties": {
+          "access_controlled": {
+            "default": false,
+            "title": "Access Controlled",
+            "type": "boolean"
+          },
+          "allow_external_parse": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow External Parse"
+          },
+          "chunk_policy": {
+            "$ref": "#/components/schemas/ChunkPolicy"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "ocr_model_or_route": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^\\S+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ocr Model Or Route"
+          },
+          "parse_mode": {
+            "$ref": "#/components/schemas/ParseMode",
+            "default": "auto"
+          },
+          "rerank_model_or_route": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^\\S+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank Model Or Route"
+          },
+          "retrieval_defaults": {
+            "$ref": "#/components/schemas/RetrievalDefaults"
+          },
+          "space_id": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Space Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "space_id"
+        ],
+        "title": "KnowledgeBaseCreateIn",
+        "type": "object"
+      },
+      "KnowledgeBaseOut": {
+        "description": "my_actions：当前登录人在这个知识库上能做的动作，排好序。",
+        "properties": {
+          "access_controlled": {
+            "title": "Access Controlled",
+            "type": "boolean"
+          },
+          "allow_external_parse": {
+            "title": "Allow External Parse",
+            "type": "boolean"
+          },
+          "chunk_count": {
+            "title": "Chunk Count",
+            "type": "integer"
+          },
+          "chunk_policy": {
+            "$ref": "#/components/schemas/ChunkPolicy"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "document_count": {
+            "title": "Document Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "my_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "My Actions",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ocr_model_or_route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ocr Model Or Route"
+          },
+          "owner_id": {
+            "title": "Owner Id",
+            "type": "string"
+          },
+          "parse_mode": {
+            "$ref": "#/components/schemas/ParseMode"
+          },
+          "pending_space_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Space Id"
+          },
+          "previous_space_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Space Id"
+          },
+          "rerank_model_or_route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank Model Or Route"
+          },
+          "retrieval_defaults": {
+            "$ref": "#/components/schemas/RetrievalDefaults"
+          },
+          "space_id": {
+            "title": "Space Id",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/KnowledgeBaseStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "owner_id",
+          "status",
+          "space_id",
+          "pending_space_id",
+          "previous_space_id",
+          "parse_mode",
+          "allow_external_parse",
+          "ocr_model_or_route",
+          "rerank_model_or_route",
+          "chunk_policy",
+          "retrieval_defaults",
+          "access_controlled",
+          "document_count",
+          "chunk_count",
+          "created_at",
+          "updated_at",
+          "my_actions"
+        ],
+        "title": "KnowledgeBaseOut",
+        "type": "object"
+      },
+      "KnowledgeBaseStatus": {
+        "enum": [
+          "active",
+          "deleting"
+        ],
+        "title": "KnowledgeBaseStatus",
+        "type": "string"
+      },
+      "KnowledgeBaseUpdateIn": {
+        "description": "不传的字段不改。description、ocr_model_or_route、rerank_model_or_route 显式传 null 表示清空。\n\n向量空间不在这里改：换模型走迁移接口（第 9 节）。",
+        "properties": {
+          "access_controlled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Controlled"
+          },
+          "allow_external_parse": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow External Parse"
+          },
+          "chunk_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChunkPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "ocr_model_or_route": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^\\S+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ocr Model Or Route"
+          },
+          "parse_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ParseMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rerank_model_or_route": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^\\S+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank Model Or Route"
+          },
+          "retrieval_defaults": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetrievalDefaults"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "KnowledgeBaseUpdateIn",
         "type": "object"
       },
       "Level": {
@@ -1268,6 +2924,244 @@
           "user_ids"
         ],
         "title": "MembersAddIn",
+        "type": "object"
+      },
+      "MigrationOut": {
+        "description": "进度是 done_chunks / total_chunks，只算在服务的分块：回填期间是估算，校验时重算。\n\neval_report 里有新旧两个空间的评测报告；eval_passed 为空表示没有评测集、没有评测。",
+        "properties": {
+          "auto_switch": {
+            "title": "Auto Switch",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "done_chunks": {
+            "title": "Done Chunks",
+            "type": "integer"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Detail"
+          },
+          "eval_passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eval Passed"
+          },
+          "eval_report": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eval Report"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "force_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Force Reason"
+          },
+          "from_space_id": {
+            "title": "From Space Id",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kb_id": {
+            "title": "Kb Id",
+            "type": "string"
+          },
+          "retire_after": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retire After"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MigrationStatus"
+          },
+          "sweep_round": {
+            "title": "Sweep Round",
+            "type": "integer"
+          },
+          "switched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Switched At"
+          },
+          "switched_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Switched By"
+          },
+          "to_space_id": {
+            "title": "To Space Id",
+            "type": "integer"
+          },
+          "total_chunks": {
+            "title": "Total Chunks",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kb_id",
+          "from_space_id",
+          "to_space_id",
+          "status",
+          "auto_switch",
+          "sweep_round",
+          "total_chunks",
+          "done_chunks",
+          "eval_report",
+          "eval_passed",
+          "force_reason",
+          "created_by",
+          "switched_by",
+          "switched_at",
+          "retire_after",
+          "finished_at",
+          "error_code",
+          "error_detail",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "MigrationOut",
+        "type": "object"
+      },
+      "MigrationStartIn": {
+        "description": "auto_switch：校验完整且评测达标后自动切换；没有评测集时不自动切。",
+        "properties": {
+          "auto_switch": {
+            "default": false,
+            "title": "Auto Switch",
+            "type": "boolean"
+          },
+          "target_space_id": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Target Space Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "target_space_id"
+        ],
+        "title": "MigrationStartIn",
+        "type": "object"
+      },
+      "MigrationStatus": {
+        "enum": [
+          "preparing",
+          "backfilling",
+          "verifying",
+          "ready",
+          "switched",
+          "rolled_back",
+          "failed",
+          "retired",
+          "canceled"
+        ],
+        "title": "MigrationStatus",
+        "type": "string"
+      },
+      "MigrationSwitchIn": {
+        "description": "评测不达标（eval_passed 为 false）时必须填写 force_reason。",
+        "properties": {
+          "force_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 5,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Force Reason"
+          }
+        },
+        "title": "MigrationSwitchIn",
         "type": "object"
       },
       "ModelCapability": {
@@ -1731,6 +3625,76 @@
         "title": "ModelTier",
         "type": "string"
       },
+      "ParagraphOut": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "page_end": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page End"
+          },
+          "page_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Start"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "title_path": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Title Path",
+            "type": "array"
+          },
+          "token_count": {
+            "title": "Token Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "position",
+          "title_path",
+          "content",
+          "page_start",
+          "page_end",
+          "token_count"
+        ],
+        "title": "ParagraphOut",
+        "type": "object"
+      },
+      "ParseMode": {
+        "description": "auto：PDF 逐页判断、扫描页走 OCR；local：从不调 OCR；ocr：PDF 和图片整份走 OCR。",
+        "enum": [
+          "auto",
+          "local",
+          "ocr"
+        ],
+        "title": "ParseMode",
+        "type": "string"
+      },
       "PasswordChangeIn": {
         "properties": {
           "current_password": {
@@ -1855,6 +3819,81 @@
         "title": "PricingConfigIn",
         "type": "object"
       },
+      "ProblemDetail": {
+        "description": "RFC 9457 Problem Details 标准响应结构。",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "平台内部机器可读错误码",
+            "title": "Code"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "具体错误说明",
+            "title": "Detail"
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "出错请求路径",
+            "title": "Instance"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "便于日志检索的链路请求 ID",
+            "title": "Request Id"
+          },
+          "status": {
+            "description": "HTTP 状态码",
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "description": "简短可读的错误标题",
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "default": "about:blank",
+            "description": "问题类型 URI",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "status"
+        ],
+        "title": "ProblemDetail",
+        "type": "object"
+      },
       "ProtocolKind": {
         "description": "底层通信协议族（将多代际与多模态厂商接口收敛为标准协议驱动）。",
         "enum": [
@@ -1865,7 +3904,8 @@
           "gemini_native",
           "cohere_rerank",
           "mineru_ocr",
-          "dashscope_async"
+          "dashscope_async",
+          "baidu_doc_parse"
         ],
         "title": "ProtocolKind",
         "type": "string"
@@ -2283,6 +4323,31 @@
         "title": "ReadinessResponse",
         "type": "object"
       },
+      "ReindexIn": {
+        "description": "reparse=false 从分块阶段开始（改了分块策略时用），true 从解析阶段开始。",
+        "properties": {
+          "reparse": {
+            "default": false,
+            "title": "Reparse",
+            "type": "boolean"
+          }
+        },
+        "title": "ReindexIn",
+        "type": "object"
+      },
+      "ReindexQueuedOut": {
+        "properties": {
+          "queued": {
+            "title": "Queued",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "queued"
+        ],
+        "title": "ReindexQueuedOut",
+        "type": "object"
+      },
       "ResourceStatus": {
         "description": "供应商、端点或模型启停状态。",
         "enum": [
@@ -2302,6 +4367,282 @@
         ],
         "title": "ResourceType",
         "type": "string"
+      },
+      "RetrievalDefaults": {
+        "description": "知识库级默认值。",
+        "properties": {
+          "candidates_per_route": {
+            "default": 50,
+            "maximum": 200.0,
+            "minimum": 10.0,
+            "title": "Candidates Per Route",
+            "type": "integer"
+          },
+          "keyword_weight": {
+            "default": 1.0,
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Keyword Weight",
+            "type": "number"
+          },
+          "max_vector_distance": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 2.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Vector Distance"
+          },
+          "rerank_candidates": {
+            "default": 40,
+            "maximum": 100.0,
+            "minimum": 5.0,
+            "title": "Rerank Candidates",
+            "type": "integer"
+          },
+          "rerank_threshold": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank Threshold"
+          },
+          "rrf_k": {
+            "default": 60,
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Rrf K",
+            "type": "integer"
+          },
+          "token_budget": {
+            "default": 3000,
+            "maximum": 32000.0,
+            "minimum": 200.0,
+            "title": "Token Budget",
+            "type": "integer"
+          },
+          "top_n": {
+            "default": 5,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Top N",
+            "type": "integer"
+          },
+          "vector_weight": {
+            "default": 1.0,
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Vector Weight",
+            "type": "number"
+          }
+        },
+        "title": "RetrievalDefaults",
+        "type": "object"
+      },
+      "RetrievalOptions": {
+        "description": "单次调用的覆盖值，字段都可以为空。",
+        "properties": {
+          "candidates_per_route": {
+            "anyOf": [
+              {
+                "maximum": 200.0,
+                "minimum": 10.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidates Per Route"
+          },
+          "keyword_weight": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keyword Weight"
+          },
+          "max_vector_distance": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 2.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Vector Distance"
+          },
+          "rerank": {
+            "default": true,
+            "title": "Rerank",
+            "type": "boolean"
+          },
+          "rerank_candidates": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 5.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank Candidates"
+          },
+          "rerank_model_or_route": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank Model Or Route"
+          },
+          "rerank_threshold": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank Threshold"
+          },
+          "rrf_k": {
+            "anyOf": [
+              {
+                "maximum": 200.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rrf K"
+          },
+          "token_budget": {
+            "anyOf": [
+              {
+                "maximum": 32000.0,
+                "minimum": 200.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Budget"
+          },
+          "top_n": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top N"
+          },
+          "vector_weight": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vector Weight"
+          }
+        },
+        "title": "RetrievalOptions",
+        "type": "object"
+      },
+      "RetrievalTraceOut": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/TraceCandidateOut"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "options": {
+            "$ref": "#/components/schemas/TraceOptionsOut"
+          },
+          "query_terms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Query Terms",
+            "type": "array"
+          },
+          "rerank": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TraceRerankOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "routes": {
+            "items": {
+              "$ref": "#/components/schemas/TraceRouteOut"
+            },
+            "title": "Routes",
+            "type": "array"
+          },
+          "total_ms": {
+            "title": "Total Ms",
+            "type": "number"
+          }
+        },
+        "required": [
+          "query_terms",
+          "options",
+          "routes",
+          "rerank",
+          "candidates",
+          "total_ms"
+        ],
+        "title": "RetrievalTraceOut",
+        "type": "object"
       },
       "RoleBrief": {
         "properties": {
@@ -2568,6 +4909,337 @@
         "title": "SubjectType",
         "type": "string"
       },
+      "TermOut": {
+        "description": "term 是规范化后的值（NFKC、casefold、空白合一），分词和查询都按它匹配。",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "term": {
+            "title": "Term",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "term",
+          "created_by",
+          "created_at"
+        ],
+        "title": "TermOut",
+        "type": "object"
+      },
+      "TermsAddIn": {
+        "properties": {
+          "terms": {
+            "items": {
+              "maxLength": 256,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Terms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "terms"
+        ],
+        "title": "TermsAddIn",
+        "type": "object"
+      },
+      "TraceCandidateOut": {
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "paragraph_id": {
+            "title": "Paragraph Id",
+            "type": "string"
+          },
+          "ranks": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Ranks",
+            "type": "object"
+          },
+          "rerank": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank"
+          },
+          "rrf": {
+            "title": "Rrf",
+            "type": "number"
+          }
+        },
+        "required": [
+          "chunk_id",
+          "paragraph_id",
+          "ranks",
+          "rrf",
+          "rerank"
+        ],
+        "title": "TraceCandidateOut",
+        "type": "object"
+      },
+      "TraceOptionsOut": {
+        "description": "这次实际用到的检索参数（合并之后），rerank 为这次是否允许重排。",
+        "properties": {
+          "candidates_per_route": {
+            "default": 50,
+            "maximum": 200.0,
+            "minimum": 10.0,
+            "title": "Candidates Per Route",
+            "type": "integer"
+          },
+          "keyword_weight": {
+            "default": 1.0,
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Keyword Weight",
+            "type": "number"
+          },
+          "max_vector_distance": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 2.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Vector Distance"
+          },
+          "rerank": {
+            "default": true,
+            "title": "Rerank",
+            "type": "boolean"
+          },
+          "rerank_candidates": {
+            "default": 40,
+            "maximum": 100.0,
+            "minimum": 5.0,
+            "title": "Rerank Candidates",
+            "type": "integer"
+          },
+          "rerank_threshold": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank Threshold"
+          },
+          "rrf_k": {
+            "default": 60,
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Rrf K",
+            "type": "integer"
+          },
+          "token_budget": {
+            "default": 3000,
+            "maximum": 32000.0,
+            "minimum": 200.0,
+            "title": "Token Budget",
+            "type": "integer"
+          },
+          "top_n": {
+            "default": 5,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Top N",
+            "type": "integer"
+          },
+          "vector_weight": {
+            "default": 1.0,
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Vector Weight",
+            "type": "number"
+          }
+        },
+        "title": "TraceOptionsOut",
+        "type": "object"
+      },
+      "TraceRerankOut": {
+        "properties": {
+          "candidates": {
+            "title": "Candidates",
+            "type": "integer"
+          },
+          "degraded": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Degraded"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "model_or_route": {
+            "title": "Model Or Route",
+            "type": "string"
+          },
+          "ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ms"
+          },
+          "resolved_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved Model"
+          }
+        },
+        "required": [
+          "model_or_route",
+          "resolved_model",
+          "candidates",
+          "ms",
+          "degraded",
+          "error"
+        ],
+        "title": "TraceRerankOut",
+        "type": "object"
+      },
+      "TraceRouteOut": {
+        "properties": {
+          "candidates": {
+            "title": "Candidates",
+            "type": "integer"
+          },
+          "embed_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embed Ms"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "exact_scan": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exact Scan"
+          },
+          "kb_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Kb Ids",
+            "type": "array"
+          },
+          "route": {
+            "title": "Route",
+            "type": "string"
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space Id"
+          },
+          "sql_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sql Ms"
+          }
+        },
+        "required": [
+          "route",
+          "space_id",
+          "kb_ids",
+          "exact_scan",
+          "candidates",
+          "embed_ms",
+          "sql_ms",
+          "error"
+        ],
+        "title": "TraceRouteOut",
+        "type": "object"
+      },
       "TransferIn": {
         "properties": {
           "new_owner_id": {
@@ -2581,6 +5253,91 @@
           "new_owner_id"
         ],
         "title": "TransferIn",
+        "type": "object"
+      },
+      "UploadCreateIn": {
+        "description": "sha256 由客户端声明，解析时核对；不一致时文档以 CHECKSUM_MISMATCH 失败。",
+        "properties": {
+          "filename": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Filename",
+            "type": "string"
+          },
+          "mime_type": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mime Type"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size_bytes": {
+            "minimum": 1.0,
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "size_bytes",
+          "sha256"
+        ],
+        "title": "UploadCreateIn",
+        "type": "object"
+      },
+      "UploadCreatedOut": {
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/DocumentOut"
+          },
+          "upload": {
+            "$ref": "#/components/schemas/UploadTicketOut"
+          }
+        },
+        "required": [
+          "document",
+          "upload"
+        ],
+        "title": "UploadCreatedOut",
+        "type": "object"
+      },
+      "UploadTicketOut": {
+        "description": "浏览器把 fields 原样放进 multipart 表单、最后附上 file 字段，POST 到 url。",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "fields",
+          "expires_at"
+        ],
+        "title": "UploadTicketOut",
         "type": "object"
       },
       "UserBrief": {
@@ -4948,6 +7705,2075 @@
         "summary": "Unlock User Endpoint",
         "tags": [
           "admin-iam-users"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases": {
+      "get": {
+        "description": "q 按名称包含匹配。持有 manage_any 的人也列得出来，但 my_actions 里没有 view。",
+        "operationId": "list_knowledge_bases_endpoint_api_admin_v1_knowledge_bases_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_KnowledgeBaseOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Knowledge Bases Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "post": {
+        "description": "新建人是所有者；向量空间不存在时 400 EMBEDDING_SPACE_NOT_FOUND。",
+        "operationId": "create_knowledge_base_endpoint_api_admin_v1_knowledge_bases_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeBaseCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeBaseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Knowledge Base Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}": {
+      "delete": {
+        "description": "后台清理文档、向量、对象和授权行；接受之后这个知识库就按不存在处理。",
+        "operationId": "delete_knowledge_base_endpoint_api_admin_v1_knowledge_bases__kb_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Knowledge Base Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "get": {
+        "operationId": "get_knowledge_base_endpoint_api_admin_v1_knowledge_bases__kb_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeBaseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Knowledge Base Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "patch": {
+        "description": "改了分块策略不会自动重建，要重建时调 reindex。",
+        "operationId": "update_knowledge_base_endpoint_api_admin_v1_knowledge_bases__kb_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeBaseUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeBaseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Knowledge Base Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents": {
+      "get": {
+        "description": "按上传时间倒序；q 按文件名包含匹配。",
+        "operationId": "list_documents_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DocumentStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_DocumentOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Documents Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/uploads": {
+      "post": {
+        "description": "建上传中的文档并返回直传表单；同库已有相同 sha256 的文档时 409，detail 带它的 id。",
+        "operationId": "create_upload_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_uploads_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadCreatedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Upload Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}": {
+      "delete": {
+        "description": "后台清理分块、向量和对象；接受之后检索就不再返回这个文档。",
+        "operationId": "delete_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Document Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "get": {
+        "operationId": "get_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Document Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/complete": {
+      "post": {
+        "description": "对象不存在或大小不符时 409 UPLOAD_INCOMPLETE。",
+        "operationId": "complete_upload_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__complete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Complete Upload Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/disable": {
+      "post": {
+        "operationId": "disable_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__disable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disable Document Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/enable": {
+      "post": {
+        "operationId": "enable_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__enable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enable Document Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/paragraphs": {
+      "get": {
+        "description": "正在提供检索的版本的段落，按文档内顺序。",
+        "operationId": "list_paragraphs_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_ParagraphOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Paragraphs Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/reindex": {
+      "post": {
+        "description": "只有已就绪的文档可以重建；不带请求体等于 reparse=false。",
+        "operationId": "reindex_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__reindex_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReindexIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reindex Document Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/retry": {
+      "post": {
+        "description": "只有失败的文档可以重试，否则 409 DOCUMENT_STATE_CONFLICT。",
+        "operationId": "retry_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Document Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/eval-cases": {
+      "get": {
+        "description": "按创建时间倒序；stale_paragraph_ids 是已经失效的期望段落。",
+        "operationId": "list_eval_cases_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_cases_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_EvalCaseOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Eval Cases Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "post": {
+        "operationId": "create_eval_case_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_cases_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Kb Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalCaseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalCaseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Eval Case Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/eval-cases/{case_id}": {
+      "delete": {
+        "operationId": "delete_eval_case_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_cases__case_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Eval Case Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "put": {
+        "operationId": "update_eval_case_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_cases__case_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalCaseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalCaseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Eval Case Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/eval-runs": {
+      "get": {
+        "description": "按提交时间倒序。",
+        "operationId": "list_eval_runs_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_runs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_EvalRunBriefOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Eval Runs Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "post": {
+        "description": "提交评测作业，后台执行；成功后报告写进作业和知识库的 last_eval。",
+        "operationId": "run_evaluation_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_runs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Kb Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/EvalRunIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalRunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "当前状态不允许提交评测"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Evaluation Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/eval-runs/{run_id}": {
+      "get": {
+        "operationId": "get_eval_run_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalRunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Eval Run Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/hit-test": {
+      "post": {
+        "description": "返回带引用的段落和执行详情（各路名次、融合分、重排分、耗时）。",
+        "operationId": "hit_test_endpoint_api_admin_v1_knowledge_bases__kb_id__hit_test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Kb Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HitTestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HitTestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Hit Test Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/reindex": {
+      "post": {
+        "description": "库里已就绪的文档全部重建，返回排进队列的文档数；不带请求体等于 reparse=false。",
+        "operationId": "reindex_knowledge_base_endpoint_api_admin_v1_knowledge_bases__kb_id__reindex_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReindexIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReindexQueuedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reindex Knowledge Base Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/space-migrations": {
+      "get": {
+        "description": "这个库的换模型任务，按发起时间倒序。",
+        "operationId": "list_space_migrations_api_admin_v1_knowledge_bases__kb_id__space_migrations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_MigrationOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Space Migrations",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "post": {
+        "description": "发起换模型：新旧两个空间都写，后台回填旧分块的向量。",
+        "operationId": "start_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MigrationStartIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "当前状态不允许这个操作"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Space Migration",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/space-migrations/{migration_id}": {
+      "get": {
+        "operationId": "get_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "migration_id",
+            "required": true,
+            "schema": {
+              "title": "Migration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Space Migration",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/space-migrations/{migration_id}/cancel": {
+      "post": {
+        "description": "取消换模型：目标空间不再写入，已写的向量随后清理。",
+        "operationId": "cancel_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "migration_id",
+            "required": true,
+            "schema": {
+              "title": "Migration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "当前状态不允许这个操作"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Space Migration",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/space-migrations/{migration_id}/retire": {
+      "post": {
+        "description": "提前退役保留期空间：退役后不能再回滚，它的向量随后清理。",
+        "operationId": "retire_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__retire_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "migration_id",
+            "required": true,
+            "schema": {
+              "title": "Migration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "当前状态不允许这个操作"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retire Space Migration",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/space-migrations/{migration_id}/retry": {
+      "post": {
+        "description": "回填失败后重试：从上次的游标继续，已写好的向量保留。",
+        "operationId": "retry_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "migration_id",
+            "required": true,
+            "schema": {
+              "title": "Migration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "当前状态不允许这个操作"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Space Migration",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/space-migrations/{migration_id}/rollback": {
+      "post": {
+        "description": "切回旧空间；新空间进入保留期，重新计时。",
+        "operationId": "rollback_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__rollback_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "migration_id",
+            "required": true,
+            "schema": {
+              "title": "Migration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "当前状态不允许这个操作"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rollback Space Migration",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/space-migrations/{migration_id}/switch": {
+      "post": {
+        "description": "切到新空间。新空间还缺向量时退回回填并返回 409，状态变化照常保存。",
+        "operationId": "switch_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__switch_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "migration_id",
+            "required": true,
+            "schema": {
+              "title": "Migration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MigrationSwitchIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "当前状态不允许这个操作"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Switch Space Migration",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/terms": {
+      "get": {
+        "operationId": "list_terms_endpoint_api_admin_v1_knowledge_bases__kb_id__terms_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_TermOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Terms Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "post": {
+        "description": "返回新增的项，已有的跳过；有一个不合法就整批 400 TERM_INVALID。",
+        "operationId": "add_terms_endpoint_api_admin_v1_knowledge_bases__kb_id__terms_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TermsAddIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TermOut"
+                  },
+                  "title": "Response Add Terms Endpoint Api Admin V1 Knowledge Bases  Kb Id  Terms Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Terms Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/terms/{term_id}": {
+      "delete": {
+        "operationId": "remove_term_endpoint_api_admin_v1_knowledge_bases__kb_id__terms__term_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "term_id",
+            "required": true,
+            "schema": {
+              "title": "Term Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Term Endpoint",
+        "tags": [
+          "knowledge"
         ]
       }
     },

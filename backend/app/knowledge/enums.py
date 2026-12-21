@@ -1,0 +1,76 @@
+"""知识库的状态与类别枚举（取值即数据库里存的字符串）。"""
+
+from __future__ import annotations
+
+from enum import IntEnum, StrEnum
+
+
+class KnowledgeBaseStatus(StrEnum):
+    ACTIVE = "active"
+    DELETING = "deleting"
+
+
+class ParseMode(StrEnum):
+    """auto：PDF 逐页判断、扫描页走 OCR；local：从不调 OCR；ocr：PDF 和图片整份走 OCR。"""
+
+    AUTO = "auto"
+    LOCAL = "local"
+    OCR = "ocr"
+
+
+class DocumentStatus(StrEnum):
+    UPLOADING = "uploading"
+    PROCESSING = "processing"
+    READY = "ready"
+    FAILED = "failed"
+    DELETING = "deleting"
+
+
+class DocumentStage(StrEnum):
+    """processing 时表示下一个或正在执行的阶段；failed 时表示失败的阶段。"""
+
+    PARSE = "parse"
+    OCR = "ocr"
+    CHUNK = "chunk"
+    EMBED = "embed"
+
+
+class MigrationStatus(StrEnum):
+    PREPARING = "preparing"
+    BACKFILLING = "backfilling"
+    VERIFYING = "verifying"
+    READY = "ready"
+    SWITCHED = "switched"
+    ROLLED_BACK = "rolled_back"
+    FAILED = "failed"
+    RETIRED = "retired"
+    CANCELED = "canceled"
+
+
+# 迁移结束后不再占用知识库：同一个库同时只能有一个未结束的迁移
+MIGRATION_FINISHED_STATUSES: frozenset[MigrationStatus] = frozenset(
+    {MigrationStatus.RETIRED, MigrationStatus.CANCELED}
+)
+
+
+class EvalRunStatus(StrEnum):
+    """取值即 kb_eval_run.status 里存的字符串。"""
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
+# 未结束的作业占着这个库（部分唯一索引）；已结束的只留最近若干条
+ACTIVE_EVAL_RUN_STATUSES: tuple[EvalRunStatus, ...] = (EvalRunStatus.QUEUED, EvalRunStatus.RUNNING)
+FINISHED_EVAL_RUN_STATUSES: tuple[EvalRunStatus, ...] = (
+    EvalRunStatus.SUCCEEDED,
+    EvalRunStatus.FAILED,
+)
+
+
+class ChunkSourceType(IntEnum):
+    BODY = 0
+    QUESTION = 1  # 预留：关联问题
+    IMAGE_CAPTION = 2  # 预留：图片描述

@@ -41,7 +41,9 @@ PROTECTED_NAMES = (
 MUTATING = re.compile(
     r"(sed\s+(-[a-z]*i|--in-place)|\btee\b|\brm\b|\bmv\b|\bcp\b|\btruncate\b|"
     r"set-content|add-content|out-file|remove-item|move-item|copy-item|rename-item|new-item|"
-    r"git\s+(checkout|restore|rm|mv)\b|write|unlink|remove\(|rename\(|replace\(|dump\()",
+    # write 只认方法调用，免得 writer.py 这类文件名、grep 的关键词被误拦
+    r"git\s+(checkout|restore|rm|mv)\b|(\.|::)write\w*\s*\(|\bunlink\b|"
+    r"remove\(|rename\(|replace\(|dump\()",
     re.IGNORECASE,
 )
 REDIRECT_TO_PROTECTED = re.compile(

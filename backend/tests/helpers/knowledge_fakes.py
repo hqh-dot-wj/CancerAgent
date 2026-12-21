@@ -1,0 +1,295 @@
+"""知识库测试替身：模型中心、对象存储、任务队列（docs/design/knowledge-v1.md 第 16 节）。
+
+- FakeModelHub：向量按字的一元、二元组做特征哈希，字面越接近余弦距离越小，检索测试能排出名次；
+  每个空间按 model_id 加盐，不同空间的向量互不相同（模拟换了模型）。
+- FakeObjectStorage：内存字典；upload() 模拟浏览器直传。
+- RecordingTaskQueue：只记录投递，不执行；测试自己决定何时跑哪个阶段。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import math
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field, replace
+from itertools import count
+
+from app.core.storage import ObjectHead, ObjectNotFoundError, PresignedPost, StoredObjectInfo
+from app.knowledge.text.normalize import fold
+from app.model_hub.domain import (
+    AsyncJobStatus,
+    DocumentParseJobHandle,
+    DocumentParseJobRequest,
+    DocumentParseJobResult,
+    EmbedRequest,
+    EmbedResponse,
+    LayoutKind,
+    ModelGatewayError,
+    ParsedLayoutBlock,
+    ProtocolKind,
+    RerankItem,
+    RerankRequest,
+    RerankResponse,
+    RouteDecisionTrace,
+    TokenUsage,
+)
+from app.model_hub.schemas import EmbeddingSpaceOut
+
+DEFAULT_DIMS = 32
+
+
+def hashed_embedding(text: str, dims: int, *, salt: str = "") -> tuple[float, ...]:
+    """确定性的单位向量：同样的文本、同样的盐，永远得到同样的向量。"""
+    folded = fold(text)
+    grams = [ch for ch in folded if not ch.isspace()]
+    grams += [folded[i : i + 2] for i in range(len(folded) - 1) if " " not in folded[i : i + 2]]
+    values = [0.0] * dims
+    for gram in grams:
+        digest = hashlib.sha256((salt + "\x00" + gram).encode("utf-8")).digest()
+        index = int.from_bytes(digest[:4], "big") % dims
+        values[index] += 1.0 if digest[4] & 1 else -1.0
+    norm = math.sqrt(sum(value * value for value in values))
+    if norm == 0:
+        values[0], norm = 1.0, 1.0
+    return tuple(value / norm for value in values)
+
+
+def overlap_score(query: str, document: str) -> float:
+    """默认的重排分：查询里的字有多少出现在文档里，取值 0–1。"""
+    chars = {ch for ch in fold(query) if not ch.isspace()}
+    if not chars:
+        return 0.0
+    doc = fold(document)
+    return sum(1 for ch in chars if ch in doc) / len(chars)
+
+
+def _trace(target: str) -> RouteDecisionTrace:
+    return RouteDecisionTrace(
+        requested_target=target,
+        resolved_model_id="fake-model",
+        resolved_model_name=target,
+        provider_id="fake-provider",
+        credential_id=None,
+        endpoint_url="https://model.test",
+    )
+
+
+def _default_ocr(request: DocumentParseJobRequest) -> tuple[ParsedLayoutBlock, ...]:
+    """每个作业一页正文；要按页出结果的测试自己传 ocr_handler。"""
+    return (ParsedLayoutBlock(page_index=0, kind=LayoutKind.TEXT, text=f"OCR:{request.filename}"),)
+
+
+@dataclass
+class FakeModelHub:
+    spaces: dict[int, EmbeddingSpaceOut] = field(default_factory=dict)
+    embed_calls: list[EmbedRequest] = field(default_factory=list)
+    rerank_calls: list[RerankRequest] = field(default_factory=list)
+    parse_submissions: list[DocumentParseJobRequest] = field(default_factory=list)
+    fail_embed_spaces: set[int] = field(default_factory=set)
+    rerank_error: Exception | None = None
+    rerank_scorer: Callable[[str, str], float] = overlap_score
+    ocr_handler: Callable[[DocumentParseJobRequest], tuple[ParsedLayoutBlock, ...]] = _default_ocr
+    ocr_polls_before_done: int = 0  # 轮询几次之后才成功；0 表示第一次轮询就成功
+    ocr_fail: bool = False
+    _jobs: dict[str, tuple[DocumentParseJobRequest, int]] = field(default_factory=dict)
+    _ids: count[int] = field(default_factory=lambda: count(1))
+
+    def add_space(
+        self,
+        space_id: int,
+        *,
+        dims: int = DEFAULT_DIMS,
+        vector_type: str = "vector",
+        model_id: str | None = None,
+    ) -> EmbeddingSpaceOut:
+        space = EmbeddingSpaceOut(
+            id=space_id,
+            name=f"space-{space_id}",
+            model_id=model_id or f"embed-{space_id}",
+            model_version="v1",
+            dims=dims,
+            input_format="text",
+            vector_type=vector_type,
+        )
+        self.spaces[space_id] = space
+        return space
+
+    def vector_for(self, space_id: int, text: str) -> tuple[float, ...]:
+        space = self.spaces[space_id]
+        return hashed_embedding(text, space.dims, salt=space.model_id)
+
+    async def get_embedding_space(self, space_id: int) -> EmbeddingSpaceOut | None:
+        return self.spaces.get(space_id)
+
+    async def embed(self, request: EmbedRequest) -> EmbedResponse:
+        self.embed_calls.append(request)
+        space = self.spaces.get(request.space_id)
+        if space is None or request.space_id in self.fail_embed_spaces:
+            raise ModelGatewayError(status_code=503, code="FAKE_EMBED_UNAVAILABLE")
+        vectors = tuple(self.vector_for(request.space_id, text) for text in request.texts)
+        return EmbedResponse(
+            space_id=space.id,
+            dims=space.dims,
+            vectors=vectors,
+            usage=TokenUsage(input_tokens=sum(len(text) for text in request.texts)),
+            cost_cny=0.0,
+            cache_hits=0,
+            latency_ms=1.0,
+        )
+
+    async def rerank(self, request: RerankRequest) -> RerankResponse:
+        self.rerank_calls.append(request)
+        if self.rerank_error is not None:
+            raise self.rerank_error
+        items = [
+            RerankItem(index=index, relevance_score=self.rerank_scorer(request.query, document))
+            for index, document in enumerate(request.documents)
+        ]
+        items.sort(key=lambda item: item.relevance_score, reverse=True)
+        if request.top_n is not None:
+            items = items[: request.top_n]
+        return RerankResponse(
+            items=tuple(items),
+            usage=TokenUsage(),
+            cost_cny=0.0,
+            latency_ms=1.0,
+            route_trace=_trace(request.model_or_route),
+        )
+
+    async def submit_document_parse_job(
+        self, request: DocumentParseJobRequest
+    ) -> DocumentParseJobHandle:
+        self.parse_submissions.append(request)
+        job_id = f"job-{next(self._ids)}"
+        self._jobs[job_id] = (request, 0)
+        return DocumentParseJobHandle(
+            provider_id="fake-provider",
+            model_id="fake-ocr",
+            model_name=request.model_or_route,
+            protocol=ProtocolKind.BAIDU_DOC_PARSE,
+            credential_id=None,
+            endpoint_url="https://ocr.test",
+            status=AsyncJobStatus.PENDING,
+            upstream_job_id=job_id,
+            attribution=request.attribution,
+        )
+
+    async def poll_document_parse_job(
+        self, handle: DocumentParseJobHandle
+    ) -> DocumentParseJobResult:
+        job_id = handle.upstream_job_id or ""
+        request, polls = self._jobs[job_id]
+        self._jobs[job_id] = (request, polls + 1)
+        if self.ocr_fail:
+            failed = replace(handle, status=AsyncJobStatus.FAILED, error_code="FAKE_OCR_FAILED")
+            return DocumentParseJobResult(handle=failed)
+        if polls < self.ocr_polls_before_done:
+            return DocumentParseJobResult(handle=replace(handle, status=AsyncJobStatus.RUNNING))
+        blocks = self.ocr_handler(request)
+        pages = len({block.page_index for block in blocks}) or 1
+        done = replace(handle, status=AsyncJobStatus.SUCCEEDED, page_count=pages)
+        return DocumentParseJobResult(handle=done, blocks=blocks)
+
+
+@dataclass
+class StoredObject:
+    data: bytes
+    content_type: str
+
+
+@dataclass
+class FakeObjectStorage:
+    objects: dict[str, StoredObject] = field(default_factory=dict)
+    bucket: str = "test-bucket"
+    presigned: list[str] = field(default_factory=list)
+
+    def upload(self, key: str, data: bytes, content_type: str = "application/octet-stream") -> None:
+        """模拟浏览器拿预签名表单直传完成。"""
+        self.objects[key] = StoredObject(data, content_type)
+
+    def presign_post(
+        self,
+        key: str,
+        *,
+        max_bytes: int,
+        content_type: str | None = None,
+        expires_in: int | None = None,
+    ) -> PresignedPost:
+        self.presigned.append(key)
+        fields = {"key": key, "x-max-bytes": str(max_bytes)}
+        if content_type:
+            fields["Content-Type"] = content_type
+        return PresignedPost(
+            url="https://storage.test/upload", fields=fields, expires_in=expires_in or 900
+        )
+
+    async def head_object(self, key: str) -> ObjectHead | None:
+        stored = self.objects.get(key)
+        if stored is None:
+            return None
+        return ObjectHead(key=key, size_bytes=len(stored.data), content_type=stored.content_type)
+
+    async def get_bytes(self, key: str) -> bytes:
+        stored = self.objects.get(key)
+        if stored is None:
+            raise ObjectNotFoundError(key)
+        return stored.data
+
+    async def put_bytes(
+        self,
+        key: str,
+        data: bytes,
+        *,
+        content_type: str = "application/octet-stream",
+    ) -> StoredObjectInfo:
+        self.objects[key] = StoredObject(data, content_type)
+        return StoredObjectInfo(
+            bucket=self.bucket,
+            key=key,
+            size_bytes=len(data),
+            sha256=hashlib.sha256(data).hexdigest(),
+        )
+
+    async def delete_object(self, key: str) -> None:
+        self.objects.pop(key, None)
+
+    async def delete_prefix(self, prefix: str) -> int:
+        if not prefix.endswith("/"):
+            raise ValueError("前缀必须以 / 结尾")
+        doomed = [key for key in self.objects if key.startswith(prefix)]
+        for key in doomed:
+            del self.objects[key]
+        return len(doomed)
+
+
+@dataclass(frozen=True)
+class SentTask:
+    name: str
+    args: tuple[str | int, ...]
+    countdown: float | None
+
+
+@dataclass
+class RecordingTaskQueue:
+    sent: list[SentTask] = field(default_factory=list)
+    fail: bool = False  # 为 True 时模拟 broker 不通：不记录，返回 False
+
+    async def send(
+        self,
+        name: str,
+        args: Sequence[str | int] = (),
+        *,
+        countdown: float | None = None,
+    ) -> bool:
+        if self.fail:
+            return False
+        self.sent.append(SentTask(name, tuple(args), countdown))
+        return True
+
+    def names(self) -> list[str]:
+        return [task.name for task in self.sent]
+
+    def take(self) -> list[SentTask]:
+        """取出并清空已投递的任务。"""
+        taken, self.sent = self.sent, []
+        return taken

@@ -1,1 +1,44 @@
-"""混合检索模块：pgvector + jieba/tsvector、RRF、重排、命中测试、评测。"""
+"""混合检索：pgvector 向量路 + jieba/tsvector 关键词路、RRF 融合、网关重排、评测。
+
+运行时（runtime）只经由本包调用知识库，公开的名字都从这里取。
+"""
+
+from app.knowledge.retrieval.evaluation import (
+    CaseResult,
+    EvalCaseRecord,
+    EvalReport,
+    evaluate,
+    load_eval_cases,
+)
+from app.knowledge.retrieval.models import (
+    RetrievalOutcome,
+    RetrievalRequest,
+    RetrievalResult,
+    RetrievedParagraph,
+    knowledge_attribution,
+)
+from app.knowledge.retrieval.service import RetrievalService
+from app.knowledge.retrieval.trace import (
+    CandidateTrace,
+    RerankTrace,
+    RetrievalTrace,
+    RouteTrace,
+)
+
+__all__ = [
+    "CandidateTrace",
+    "CaseResult",
+    "EvalCaseRecord",
+    "EvalReport",
+    "RerankTrace",
+    "RetrievalOutcome",
+    "RetrievalRequest",
+    "RetrievalResult",
+    "RetrievalService",
+    "RetrievalTrace",
+    "RetrievedParagraph",
+    "RouteTrace",
+    "evaluate",
+    "knowledge_attribution",
+    "load_eval_cases",
+]

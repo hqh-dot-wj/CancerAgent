@@ -125,6 +125,24 @@ class Settings(BaseSettings):
     celery_task_soft_time_limit_seconds: int = Field(default=300, ge=10, le=7200)
     celery_task_time_limit_seconds: int = Field(default=360, ge=20, le=7500)
 
+    # 知识库（docs/design/knowledge-v1.md 第 14 节）
+    knowledge_upload_max_bytes: int = Field(default=200 * 1024 * 1024, ge=1024)
+    knowledge_upload_url_ttl_seconds: int = Field(default=900, ge=60, le=86400)
+    knowledge_parse_max_pages: int = Field(default=2000, ge=1, le=100000)
+    knowledge_parse_max_chars: int = Field(default=10_000_000, ge=1000)
+    knowledge_parse_max_unzipped_bytes: int = Field(default=512 * 1024 * 1024, ge=1024 * 1024)
+    knowledge_default_allow_external_parse: bool = False
+    knowledge_ocr_default_route: str = Field(default="", max_length=128)
+    knowledge_ocr_pages_per_job: int = Field(default=100, ge=1, le=500)
+    knowledge_ocr_poll_seconds: int = Field(default=10, ge=1, le=600)
+    knowledge_ocr_timeout_seconds: int = Field(default=3600, ge=60, le=86400)
+    knowledge_rerank_default_route: str = Field(default="", max_length=128)
+    knowledge_lease_seconds: int = Field(default=300, ge=30, le=3600)
+    knowledge_space_retention_days: int = Field(default=7, ge=0, le=90)
+    knowledge_exact_scan_threshold: int = Field(default=10000, ge=0)
+    knowledge_hnsw_ef_search: int = Field(default=100, ge=1, le=1000)
+    knowledge_hnsw_max_scan_tuples: int = Field(default=20000, ge=1000)
+
     # 可观测性
     otel_enabled: bool = False
     otel_service_name: str = "agent-platform-backend"
@@ -264,6 +282,17 @@ class Settings(BaseSettings):
 
         ring[self.encryption_master_key_version] = self.encryption_master_key.get_secret_value()
         return ring
+
+    def log_redaction_secrets(self) -> list[str]:
+        """日志里要抹掉的密钥原文：API 与 worker 共用一份，加新密钥只改这里。"""
+        return [
+            self.session_secret_key.get_secret_value(),
+            self.s3_secret_key.get_secret_value(),
+            *self.master_key_ring().values(),
+        ]
+
+    def log_json_output(self) -> bool:
+        return self.log_json or self.app_env == "prod"
 
 
 @lru_cache(maxsize=1)

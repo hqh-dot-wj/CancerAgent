@@ -54,7 +54,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(rendered, encoding="utf-8")
+    # 仓库统一 LF：Windows 上不指定 newline 会写成 CRLF
+    output_path.write_text(rendered, encoding="utf-8", newline="\n")
     print(f"已导出 OpenAPI 契约: {output_path}")
     return 0
 

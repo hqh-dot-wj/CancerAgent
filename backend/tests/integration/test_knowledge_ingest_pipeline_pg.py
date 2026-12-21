@@ -1,0 +1,348 @@
+"""入库流水线（真实 PostgreSQL + 替身）：解析 → 分块 → 向量化 → 就绪，
+以及解析、分块阶段的各种失败。"""
+
+from __future__ import annotations
+
+import uuid
+
+import pytest
+
+from app.core.config import Settings
+from app.core.storage import parsed_blocks_key, parsed_local_key, parsed_markdown_key
+from app.core.utils import sha256_hex
+from app.knowledge import task_names
+from app.knowledge.enums import DocumentStage, DocumentStatus, ParseMode
+from app.knowledge.errors import DocumentErrorCode
+from app.knowledge.ingest import parse_stage
+from app.knowledge.ingest.chunk_stage import run_chunk_stage
+from app.knowledge.ingest.embedding import run_embed_stage
+from app.knowledge.ingest.parse_stage import run_parse_stage
+from app.knowledge.ingest.parsing import (
+    Block,
+    BlockKind,
+    ParsedDocument,
+    ParseLimits,
+    load_blocks,
+)
+from app.knowledge.tables import DocumentTable, TermTable
+from app.knowledge.text import ANALYZER_VERSION, embed_text, paragraph_sha
+from app.model_hub.domain import DataResidency, EmbedInputKind
+from tests.helpers.knowledge_ingest_support import (
+    OCR_ROUTE,
+    Factory,
+    IngestHarness,
+    count_vectors,
+    create_kb,
+    enabled_vectors,
+    load_chunks,
+    load_document,
+    load_kb,
+    load_paragraphs,
+    make_harness,
+    run_pipeline,
+    seed_upload,
+)
+from tests.helpers.knowledge_seed import SEED_OWNER_ID
+
+pytestmark = pytest.mark.integration
+
+SMALL_POLICY = {
+    "paragraph_max_chars": 200,
+    "chunk_min_chars": 20,
+    "chunk_max_chars": 100,
+    "overlap_sentences": 1,
+}
+PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + b"\x00" * 17
+
+
+def sample_text() -> bytes:
+    paragraphs = [
+        "".join(f"{topic}第{i:02d}句说明。" for i in range(14))
+        for topic in ("产品介绍", "安装步骤", "注意事项")
+    ]
+    return "\n\n".join(paragraphs).encode("utf-8")
+
+
+@pytest.fixture
+def harness(test_settings: Settings, pg_session_factory: Factory) -> IngestHarness:
+    return make_harness(test_settings, pg_session_factory)
+
+
+async def document(factory: Factory, document_id: uuid.UUID) -> DocumentTable:
+    row = await load_document(factory, document_id)
+    assert row is not None
+    return row
+
+
+async def assert_failed(
+    harness: IngestHarness, document_id: uuid.UUID, code: DocumentErrorCode, stage: DocumentStage
+) -> DocumentTable:
+    row = await document(harness.factory, document_id)
+    assert (row.status, row.stage, row.error_code) == (
+        DocumentStatus.FAILED.value,
+        stage.value,
+        code.value,
+    )
+    assert row.lease_token is None
+    return row
+
+
+async def test_text_document_becomes_ready(harness: IngestHarness) -> None:
+    kb_id = await create_kb(harness, pending_space_id=2, chunk_policy=SMALL_POLICY)
+    _, document_id = await seed_upload(harness, sample_text(), kb_id=kb_id)
+
+    await run_parse_stage(harness.ctx, document_id)
+    row = await document(harness.factory, document_id)
+    assert row.stage == DocumentStage.CHUNK.value
+    assert row.parse_report["plugin"] == "text"
+    assert row.parse_report["warnings"] == []
+    assert parsed_blocks_key(str(document_id)) in harness.storage.objects
+    markdown = harness.storage.objects[parsed_markdown_key(str(document_id))]
+    assert markdown.data.decode("utf-8").startswith("产品介绍第00句说明。")
+    assert [(task.name, task.args) for task in harness.queue.take()] == [
+        (task_names.CHUNK_DOCUMENT, (str(document_id),))
+    ]
+
+    await run_chunk_stage(harness.ctx, document_id)
+    row = await document(harness.factory, document_id)
+    assert (row.stage, row.build_version, row.active_version) == (DocumentStage.EMBED.value, 1, 0)
+    assert harness.queue.names() == [task_names.EMBED_DOCUMENT]
+    harness.queue.take()
+    paragraphs = await load_paragraphs(harness.factory, document_id)
+    chunks = await load_chunks(harness.factory, document_id)
+    assert [p.position for p in paragraphs] == [0, 1, 2]
+    assert all(p.content_sha == paragraph_sha(p.content) for p in paragraphs)
+    assert len(chunks) > len(paragraphs)
+    assert [c.position for c in chunks] == list(range(len(chunks)))
+    titles = {p.id: p.title_path for p in paragraphs}
+    for chunk in chunks:
+        assert len(chunk.content) <= SMALL_POLICY["chunk_max_chars"]
+        assert chunk.content_sha == sha256_hex(
+            embed_text(titles[chunk.paragraph_id], chunk.content)
+        )
+        assert (chunk.doc_version, chunk.enabled) == (1, False)
+        assert (chunk.analyzer_version, chunk.term_version) == (ANALYZER_VERSION, 0)
+        assert chunk.tsv
+
+    await run_embed_stage(harness.ctx, document_id)
+    row = await document(harness.factory, document_id)
+    assert (row.status, row.stage, row.active_version, row.build_version) == (
+        DocumentStatus.READY.value,
+        None,
+        1,
+        None,
+    )
+    assert all(chunk.enabled for chunk in await load_chunks(harness.factory, document_id))
+    assert await count_vectors(harness.factory, document_id) == {1: len(chunks), 2: len(chunks)}
+    assert await enabled_vectors(harness.factory, document_id) == {True}
+    kb = await load_kb(harness.factory, kb_id)
+    assert kb is not None
+    assert (kb.chunk_count, kb.document_count) == (len(chunks), 1)
+    assert harness.queue.sent == []
+    assert {call.space_id for call in harness.hub.embed_calls} == {1, 2}
+    for call in harness.hub.embed_calls:
+        assert call.input_kind is EmbedInputKind.DOCUMENT
+        assert call.attribution.user_id == SEED_OWNER_ID
+        assert call.attribution.max_data_residency is DataResidency.OVERSEAS
+
+
+async def test_markdown_headings_become_title_path(harness: IngestHarness) -> None:
+    data = "# 安装\n\n先装依赖。\n\n## 配置\n\n填写密钥。\n".encode()
+    _, document_id = await seed_upload(harness, data, name="指南.md")
+    await run_pipeline(harness, document_id)
+    assert (await document(harness.factory, document_id)).status == DocumentStatus.READY.value
+    paragraphs = await load_paragraphs(harness.factory, document_id)
+    assert [(p.title_path, p.content) for p in paragraphs] == [
+        (["安装"], "先装依赖。"),
+        (["安装", "配置"], "填写密钥。"),
+    ]
+    chunks = await load_chunks(harness.factory, document_id)
+    assert chunks[1].content_sha == sha256_hex(embed_text(["安装", "配置"], "填写密钥。"))
+
+
+@pytest.mark.parametrize("stored", [b"HELLO WORLD", b"short"])
+async def test_checksum_mismatch(harness: IngestHarness, stored: bytes) -> None:
+    _, document_id = await seed_upload(harness, b"hello world", upload=False)
+    row = await document(harness.factory, document_id)
+    harness.storage.upload(row.storage_key, stored)
+    await run_parse_stage(harness.ctx, document_id)
+    await assert_failed(
+        harness, document_id, DocumentErrorCode.CHECKSUM_MISMATCH, DocumentStage.PARSE
+    )
+    assert harness.queue.sent == []
+
+
+async def test_missing_raw_object(harness: IngestHarness) -> None:
+    _, document_id = await seed_upload(harness, b"hello", upload=False)
+    await run_parse_stage(harness.ctx, document_id)
+    row = await assert_failed(
+        harness, document_id, DocumentErrorCode.STORAGE_ERROR, DocumentStage.PARSE
+    )
+    assert row.error_detail == "原文件不存在"
+
+
+@pytest.mark.parametrize(("name", "data"), [("手册.txt", b"\x00\x01binary"), ("手册.xyz", b"text")])
+async def test_unsupported_file(harness: IngestHarness, name: str, data: bytes) -> None:
+    _, document_id = await seed_upload(harness, data, name=name)
+    await run_parse_stage(harness.ctx, document_id)
+    await assert_failed(
+        harness, document_id, DocumentErrorCode.UNSUPPORTED_FILE_TYPE, DocumentStage.PARSE
+    )
+
+
+async def test_image_goes_to_ocr_stage(harness: IngestHarness) -> None:
+    kb_id = await create_kb(harness, ocr_model_or_route=OCR_ROUTE)
+    _, document_id = await seed_upload(
+        harness, PNG, kb_id=kb_id, name="扫描.png", ocr_jobs={"jobs": ["old"]}
+    )
+    await run_parse_stage(harness.ctx, document_id)
+    row = await document(harness.factory, document_id)
+    assert (row.status, row.stage, row.page_count, row.ocr_jobs) == (
+        DocumentStatus.PROCESSING.value,
+        DocumentStage.OCR.value,
+        1,
+        None,
+    )
+    report = row.parse_report
+    assert (report["ocr_whole_file"], report["pages_total"], report["pages_local"]) == (True, 1, 0)
+    assert report["pages_ocr"] == 1
+    local, stored_report = load_blocks(
+        harness.storage.objects[parsed_local_key(str(document_id))].data
+    )
+    assert local.ocr_pages == (1,)
+    assert stored_report == report
+    assert parsed_blocks_key(str(document_id)) not in harness.storage.objects
+    assert [(task.name, task.args) for task in harness.queue.sent] == [
+        (task_names.OCR_SUBMIT_DOCUMENT, (str(document_id),))
+    ]
+
+
+async def test_image_without_ocr_route_fails(harness: IngestHarness) -> None:
+    _, document_id = await seed_upload(harness, PNG, name="扫描.png")
+    await run_parse_stage(harness.ctx, document_id)
+    await assert_failed(
+        harness, document_id, DocumentErrorCode.OCR_UNAVAILABLE, DocumentStage.PARSE
+    )
+
+
+class ScannedPdf:
+    """第 2 页没有文字层的三页 PDF（替身）。"""
+
+    name = "fake-pdf"
+    extensions = frozenset({".pdf"})
+
+    def __init__(
+        self, *, pages: int = 3, ocr_pages: tuple[int, ...] = (2,), text: bool = True
+    ) -> None:
+        self.pages = pages
+        self.ocr_pages = ocr_pages
+        self.text = text
+
+    def matches(self, head: bytes) -> bool:
+        return True
+
+    def parse(self, data: bytes, *, filename: str, limits: ParseLimits) -> ParsedDocument:
+        blocks = (
+            (
+                Block(BlockKind.PARAGRAPH, "第一页文字。", page=1),
+                Block(BlockKind.PARAGRAPH, "第三页文字。", page=3),
+            )
+            if self.text
+            else ()
+        )
+        return ParsedDocument(blocks=blocks, page_count=self.pages, ocr_pages=self.ocr_pages)
+
+
+def use_plugin(monkeypatch: pytest.MonkeyPatch, plugin: ScannedPdf) -> None:
+    monkeypatch.setattr(parse_stage, "resolve_plugin", lambda _name, _data: plugin)
+
+
+async def test_pages_without_text_go_to_ocr(
+    harness: IngestHarness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_plugin(monkeypatch, ScannedPdf())
+    kb_id = await create_kb(harness, ocr_model_or_route=OCR_ROUTE)
+    _, document_id = await seed_upload(harness, b"%PDF-1.7", kb_id=kb_id, name="扫描件.pdf")
+    await run_parse_stage(harness.ctx, document_id)
+    row = await document(harness.factory, document_id)
+    assert row.stage == DocumentStage.OCR.value
+    report = row.parse_report
+    assert (report["pages_total"], report["pages_local"], report["pages_ocr"]) == (3, 2, 1)
+    assert report["ocr_whole_file"] is False
+    local, _ = load_blocks(harness.storage.objects[parsed_local_key(str(document_id))].data)
+    assert local.ocr_pages == (2,)
+    assert [block.text for block in local.blocks] == ["第一页文字。", "第三页文字。"]
+
+
+async def test_local_mode_skips_ocr_pages(
+    harness: IngestHarness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_plugin(monkeypatch, ScannedPdf())
+    kb_id = await create_kb(harness, parse_mode=ParseMode.LOCAL.value, ocr_model_or_route=OCR_ROUTE)
+    _, document_id = await seed_upload(harness, b"%PDF-1.7", kb_id=kb_id, name="扫描件.pdf")
+    await run_parse_stage(harness.ctx, document_id)
+    row = await document(harness.factory, document_id)
+    assert row.stage == DocumentStage.CHUNK.value
+    assert row.parse_report["warnings"] == ["ocr_skipped_pages:2"]
+    assert harness.queue.names() == [task_names.CHUNK_DOCUMENT]
+
+
+async def test_local_mode_without_any_text_fails(
+    harness: IngestHarness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_plugin(monkeypatch, ScannedPdf(pages=2, ocr_pages=(1, 2), text=False))
+    kb_id = await create_kb(harness, parse_mode=ParseMode.LOCAL.value)
+    _, document_id = await seed_upload(harness, b"%PDF-1.7", kb_id=kb_id, name="扫描件.pdf")
+    await run_parse_stage(harness.ctx, document_id)
+    await assert_failed(harness, document_id, DocumentErrorCode.OCR_REQUIRED, DocumentStage.PARSE)
+
+
+async def test_blank_document_fails_as_empty(harness: IngestHarness) -> None:
+    _, document_id = await seed_upload(harness, b"  \n\n \t \n")
+    await run_parse_stage(harness.ctx, document_id)
+    await run_chunk_stage(harness.ctx, document_id)
+    await assert_failed(harness, document_id, DocumentErrorCode.EMPTY_DOCUMENT, DocumentStage.CHUNK)
+    assert await load_chunks(harness.factory, document_id) == []
+
+
+async def test_corrupt_or_missing_blocks_fail_chunk(harness: IngestHarness) -> None:
+    kb_id, corrupt_id = await seed_upload(harness, b"a", stage=DocumentStage.CHUNK)
+    harness.storage.upload(parsed_blocks_key(str(corrupt_id)), b"not json")
+    _, missing_id = await seed_upload(
+        harness, b"b", kb_id=kb_id, name="b.txt", stage=DocumentStage.CHUNK
+    )
+    await run_chunk_stage(harness.ctx, corrupt_id)
+    await run_chunk_stage(harness.ctx, missing_id)
+    await assert_failed(harness, corrupt_id, DocumentErrorCode.PARSE_FAILED, DocumentStage.CHUNK)
+    await assert_failed(harness, missing_id, DocumentErrorCode.STORAGE_ERROR, DocumentStage.CHUNK)
+
+
+async def test_duplicate_delivery_is_noop(harness: IngestHarness) -> None:
+    _, document_id = await seed_upload(harness, sample_text())
+    await run_parse_stage(harness.ctx, document_id)
+    await run_parse_stage(harness.ctx, document_id)
+    assert harness.queue.names() == [task_names.CHUNK_DOCUMENT]
+    await run_chunk_stage(harness.ctx, document_id)
+    await run_chunk_stage(harness.ctx, document_id)
+    assert harness.queue.names() == [task_names.CHUNK_DOCUMENT, task_names.EMBED_DOCUMENT]
+
+
+async def test_broker_failure_still_commits_stage(harness: IngestHarness) -> None:
+    harness.queue.fail = True
+    _, document_id = await seed_upload(harness, sample_text())
+    await run_parse_stage(harness.ctx, document_id)
+    row = await document(harness.factory, document_id)
+    assert (row.stage, row.lease_token) == (DocumentStage.CHUNK.value, None)
+
+
+async def test_chunks_use_knowledge_base_terms(harness: IngestHarness) -> None:
+    kb_id = await create_kb(harness, term_version=1)
+    async with harness.factory() as session:
+        session.add(TermTable(kb_id=kb_id, term="灵犀平台", created_by=SEED_OWNER_ID))
+        await session.commit()
+    _, document_id = await seed_upload(harness, "欢迎使用灵犀平台。".encode(), kb_id=kb_id)
+    await run_parse_stage(harness.ctx, document_id)
+    await run_chunk_stage(harness.ctx, document_id)
+    (chunk,) = await load_chunks(harness.factory, document_id)
+    assert "'灵犀平台'" in chunk.tsv
+    assert chunk.term_version == 1

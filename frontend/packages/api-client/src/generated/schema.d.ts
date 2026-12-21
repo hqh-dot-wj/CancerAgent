@@ -459,6 +459,529 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/knowledge-bases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Knowledge Bases Endpoint
+         * @description q 按名称包含匹配。持有 manage_any 的人也列得出来，但 my_actions 里没有 view。
+         */
+        get: operations["list_knowledge_bases_endpoint_api_admin_v1_knowledge_bases_get"];
+        put?: never;
+        /**
+         * Create Knowledge Base Endpoint
+         * @description 新建人是所有者；向量空间不存在时 400 EMBEDDING_SPACE_NOT_FOUND。
+         */
+        post: operations["create_knowledge_base_endpoint_api_admin_v1_knowledge_bases_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Knowledge Base Endpoint */
+        get: operations["get_knowledge_base_endpoint_api_admin_v1_knowledge_bases__kb_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Knowledge Base Endpoint
+         * @description 后台清理文档、向量、对象和授权行；接受之后这个知识库就按不存在处理。
+         */
+        delete: operations["delete_knowledge_base_endpoint_api_admin_v1_knowledge_bases__kb_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Knowledge Base Endpoint
+         * @description 改了分块策略不会自动重建，要重建时调 reindex。
+         */
+        patch: operations["update_knowledge_base_endpoint_api_admin_v1_knowledge_bases__kb_id__patch"];
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Documents Endpoint
+         * @description 按上传时间倒序；q 按文件名包含匹配。
+         */
+        get: operations["list_documents_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Upload Endpoint
+         * @description 建上传中的文档并返回直传表单；同库已有相同 sha256 的文档时 409，detail 带它的 id。
+         */
+        post: operations["create_upload_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Document Endpoint */
+        get: operations["get_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Document Endpoint
+         * @description 后台清理分块、向量和对象；接受之后检索就不再返回这个文档。
+         */
+        delete: operations["delete_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Upload Endpoint
+         * @description 对象不存在或大小不符时 409 UPLOAD_INCOMPLETE。
+         */
+        post: operations["complete_upload_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disable Document Endpoint */
+        post: operations["disable_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__disable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enable Document Endpoint */
+        post: operations["enable_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__enable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/paragraphs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Paragraphs Endpoint
+         * @description 正在提供检索的版本的段落，按文档内顺序。
+         */
+        get: operations["list_paragraphs_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/reindex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reindex Document Endpoint
+         * @description 只有已就绪的文档可以重建；不带请求体等于 reparse=false。
+         */
+        post: operations["reindex_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__reindex_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Document Endpoint
+         * @description 只有失败的文档可以重试，否则 409 DOCUMENT_STATE_CONFLICT。
+         */
+        post: operations["retry_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/eval-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Eval Cases Endpoint
+         * @description 按创建时间倒序；stale_paragraph_ids 是已经失效的期望段落。
+         */
+        get: operations["list_eval_cases_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_cases_get"];
+        put?: never;
+        /** Create Eval Case Endpoint */
+        post: operations["create_eval_case_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_cases_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/eval-cases/{case_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Eval Case Endpoint */
+        put: operations["update_eval_case_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_cases__case_id__put"];
+        post?: never;
+        /** Delete Eval Case Endpoint */
+        delete: operations["delete_eval_case_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_cases__case_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/eval-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Eval Runs Endpoint
+         * @description 按提交时间倒序。
+         */
+        get: operations["list_eval_runs_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_runs_get"];
+        put?: never;
+        /**
+         * Run Evaluation Endpoint
+         * @description 提交评测作业，后台执行；成功后报告写进作业和知识库的 last_eval。
+         */
+        post: operations["run_evaluation_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/eval-runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Eval Run Endpoint */
+        get: operations["get_eval_run_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/hit-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hit Test Endpoint
+         * @description 返回带引用的段落和执行详情（各路名次、融合分、重排分、耗时）。
+         */
+        post: operations["hit_test_endpoint_api_admin_v1_knowledge_bases__kb_id__hit_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/reindex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reindex Knowledge Base Endpoint
+         * @description 库里已就绪的文档全部重建，返回排进队列的文档数；不带请求体等于 reparse=false。
+         */
+        post: operations["reindex_knowledge_base_endpoint_api_admin_v1_knowledge_bases__kb_id__reindex_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/space-migrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Space Migrations
+         * @description 这个库的换模型任务，按发起时间倒序。
+         */
+        get: operations["list_space_migrations_api_admin_v1_knowledge_bases__kb_id__space_migrations_get"];
+        put?: never;
+        /**
+         * Start Space Migration
+         * @description 发起换模型：新旧两个空间都写，后台回填旧分块的向量。
+         */
+        post: operations["start_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/space-migrations/{migration_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Space Migration */
+        get: operations["get_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/space-migrations/{migration_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Space Migration
+         * @description 取消换模型：目标空间不再写入，已写的向量随后清理。
+         */
+        post: operations["cancel_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/space-migrations/{migration_id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retire Space Migration
+         * @description 提前退役保留期空间：退役后不能再回滚，它的向量随后清理。
+         */
+        post: operations["retire_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__retire_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/space-migrations/{migration_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Space Migration
+         * @description 回填失败后重试：从上次的游标继续，已写好的向量保留。
+         */
+        post: operations["retry_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/space-migrations/{migration_id}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rollback Space Migration
+         * @description 切回旧空间；新空间进入保留期，重新计时。
+         */
+        post: operations["rollback_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__rollback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/space-migrations/{migration_id}/switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Switch Space Migration
+         * @description 切到新空间。新空间还缺向量时退回回填并返回 409，状态变化照常保存。
+         */
+        post: operations["switch_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__switch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Terms Endpoint */
+        get: operations["list_terms_endpoint_api_admin_v1_knowledge_bases__kb_id__terms_get"];
+        put?: never;
+        /**
+         * Add Terms Endpoint
+         * @description 返回新增的项，已有的跳过；有一个不合法就整批 400 TERM_INVALID。
+         */
+        post: operations["add_terms_endpoint_api_admin_v1_knowledge_bases__kb_id__terms_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/terms/{term_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Term Endpoint */
+        delete: operations["remove_term_endpoint_api_admin_v1_knowledge_bases__kb_id__terms__term_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/model-hub/embedding-spaces": {
         parameters: {
             query?: never;
@@ -828,7 +1351,7 @@ export interface components {
          * @description 上游鉴权模式（覆盖静态 Key、动态 OAuth2 换 Token、AWS SigV4 请求签名与 mTLS）。
          * @enum {string}
          */
-        AuthType: "bearer" | "x_api_key" | "goog_api_key" | "azure_api_key" | "aws_sigv4" | "oauth2_client_credentials" | "custom_headers" | "mtls" | "none";
+        AuthType: "bearer" | "x_api_key" | "goog_api_key" | "azure_api_key" | "aws_sigv4" | "oauth2_client_credentials" | "baidu_aip" | "custom_headers" | "mtls" | "none";
         /** BindingIn */
         BindingIn: {
             /** Subject Id */
@@ -851,6 +1374,46 @@ export interface components {
          * @enum {string}
          */
         BindingSubjectType: "user" | "group";
+        /** CaseResultOut */
+        CaseResultOut: {
+            /** Case Id */
+            case_id: string;
+            /** Errors */
+            errors: string[];
+            /** First Hit Rank */
+            first_hit_rank: number | null;
+            /** Recall At 5 */
+            recall_at_5: number;
+            /** Reciprocal Rank */
+            reciprocal_rank: number;
+            /** Retrieved Paragraph Ids */
+            retrieved_paragraph_ids: string[];
+            /** Vector Recall At 5 */
+            vector_recall_at_5: number;
+        };
+        /** ChunkPolicy */
+        ChunkPolicy: {
+            /**
+             * Chunk Max Chars
+             * @default 600
+             */
+            chunk_max_chars: number;
+            /**
+             * Chunk Min Chars
+             * @default 100
+             */
+            chunk_min_chars: number;
+            /**
+             * Overlap Sentences
+             * @default 1
+             */
+            overlap_sentences: number;
+            /**
+             * Paragraph Max Chars
+             * @default 1500
+             */
+            paragraph_max_chars: number;
+        };
         /** ConnectivityTestOut */
         ConnectivityTestOut: {
             category: components["schemas"]["ModelCategory"];
@@ -941,6 +1504,114 @@ export interface components {
              */
             total_capped: boolean;
         };
+        /** CursorPage[DocumentOut] */
+        CursorPage_DocumentOut_: {
+            /**
+             * Has More
+             * @description 是否还有更多记录
+             * @default false
+             */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["DocumentOut"][];
+            /**
+             * Next Cursor
+             * @description 下一页游标，无更多数据时为 null
+             */
+            next_cursor?: string | null;
+            /**
+             * Total
+             * @description 符合条件的总数，最多数到 10000
+             */
+            total?: number | null;
+            /**
+             * Total Capped
+             * @description 总数超过上限时为 true
+             * @default false
+             */
+            total_capped: boolean;
+        };
+        /** CursorPage[EvalCaseOut] */
+        CursorPage_EvalCaseOut_: {
+            /**
+             * Has More
+             * @description 是否还有更多记录
+             * @default false
+             */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["EvalCaseOut"][];
+            /**
+             * Next Cursor
+             * @description 下一页游标，无更多数据时为 null
+             */
+            next_cursor?: string | null;
+            /**
+             * Total
+             * @description 符合条件的总数，最多数到 10000
+             */
+            total?: number | null;
+            /**
+             * Total Capped
+             * @description 总数超过上限时为 true
+             * @default false
+             */
+            total_capped: boolean;
+        };
+        /** CursorPage[EvalRunBriefOut] */
+        CursorPage_EvalRunBriefOut_: {
+            /**
+             * Has More
+             * @description 是否还有更多记录
+             * @default false
+             */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["EvalRunBriefOut"][];
+            /**
+             * Next Cursor
+             * @description 下一页游标，无更多数据时为 null
+             */
+            next_cursor?: string | null;
+            /**
+             * Total
+             * @description 符合条件的总数，最多数到 10000
+             */
+            total?: number | null;
+            /**
+             * Total Capped
+             * @description 总数超过上限时为 true
+             * @default false
+             */
+            total_capped: boolean;
+        };
+        /** CursorPage[KnowledgeBaseOut] */
+        CursorPage_KnowledgeBaseOut_: {
+            /**
+             * Has More
+             * @description 是否还有更多记录
+             * @default false
+             */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["KnowledgeBaseOut"][];
+            /**
+             * Next Cursor
+             * @description 下一页游标，无更多数据时为 null
+             */
+            next_cursor?: string | null;
+            /**
+             * Total
+             * @description 符合条件的总数，最多数到 10000
+             */
+            total?: number | null;
+            /**
+             * Total Capped
+             * @description 总数超过上限时为 true
+             * @default false
+             */
+            total_capped: boolean;
+        };
         /** CursorPage[MemberOut] */
         CursorPage_MemberOut_: {
             /**
@@ -951,6 +1622,87 @@ export interface components {
             has_more: boolean;
             /** Items */
             items: components["schemas"]["MemberOut"][];
+            /**
+             * Next Cursor
+             * @description 下一页游标，无更多数据时为 null
+             */
+            next_cursor?: string | null;
+            /**
+             * Total
+             * @description 符合条件的总数，最多数到 10000
+             */
+            total?: number | null;
+            /**
+             * Total Capped
+             * @description 总数超过上限时为 true
+             * @default false
+             */
+            total_capped: boolean;
+        };
+        /** CursorPage[MigrationOut] */
+        CursorPage_MigrationOut_: {
+            /**
+             * Has More
+             * @description 是否还有更多记录
+             * @default false
+             */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["MigrationOut"][];
+            /**
+             * Next Cursor
+             * @description 下一页游标，无更多数据时为 null
+             */
+            next_cursor?: string | null;
+            /**
+             * Total
+             * @description 符合条件的总数，最多数到 10000
+             */
+            total?: number | null;
+            /**
+             * Total Capped
+             * @description 总数超过上限时为 true
+             * @default false
+             */
+            total_capped: boolean;
+        };
+        /** CursorPage[ParagraphOut] */
+        CursorPage_ParagraphOut_: {
+            /**
+             * Has More
+             * @description 是否还有更多记录
+             * @default false
+             */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["ParagraphOut"][];
+            /**
+             * Next Cursor
+             * @description 下一页游标，无更多数据时为 null
+             */
+            next_cursor?: string | null;
+            /**
+             * Total
+             * @description 符合条件的总数，最多数到 10000
+             */
+            total?: number | null;
+            /**
+             * Total Capped
+             * @description 总数超过上限时为 true
+             * @default false
+             */
+            total_capped: boolean;
+        };
+        /** CursorPage[TermOut] */
+        CursorPage_TermOut_: {
+            /**
+             * Has More
+             * @description 是否还有更多记录
+             * @default false
+             */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["TermOut"][];
             /**
              * Next Cursor
              * @description 下一页游标，无更多数据时为 null
@@ -1015,6 +1767,113 @@ export interface components {
          * @enum {string}
          */
         DirectoryType: "user" | "group";
+        /**
+         * DocumentDetailOut
+         * @description paragraph_count、chunk_count 只数正在提供检索的版本（active_version）。
+         */
+        DocumentDetailOut: {
+            /** Active Version */
+            active_version: number;
+            /** Build Version */
+            build_version: number | null;
+            /** Chunk Count */
+            chunk_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Detail */
+            error_detail: string | null;
+            /** Id */
+            id: string;
+            /** Kb Id */
+            kb_id: string;
+            /** Mime Type */
+            mime_type: string;
+            /** Name */
+            name: string;
+            /** Page Count */
+            page_count: number | null;
+            /** Paragraph Count */
+            paragraph_count: number;
+            /** Parse Report */
+            parse_report: {
+                [key: string]: unknown;
+            };
+            /** Sha256 */
+            sha256: string;
+            /** Size Bytes */
+            size_bytes: number;
+            stage: components["schemas"]["DocumentStage"] | null;
+            status: components["schemas"]["DocumentStatus"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Uploaded By */
+            uploaded_by: string;
+        };
+        /**
+         * DocumentOut
+         * @description stage：processing 时是下一个或正在执行的阶段，failed 时是失败的阶段。
+         */
+        DocumentOut: {
+            /** Active Version */
+            active_version: number;
+            /** Build Version */
+            build_version: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Detail */
+            error_detail: string | null;
+            /** Id */
+            id: string;
+            /** Kb Id */
+            kb_id: string;
+            /** Mime Type */
+            mime_type: string;
+            /** Name */
+            name: string;
+            /** Page Count */
+            page_count: number | null;
+            /** Sha256 */
+            sha256: string;
+            /** Size Bytes */
+            size_bytes: number;
+            stage: components["schemas"]["DocumentStage"] | null;
+            status: components["schemas"]["DocumentStatus"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Uploaded By */
+            uploaded_by: string;
+        };
+        /**
+         * DocumentStage
+         * @description processing 时表示下一个或正在执行的阶段；failed 时表示失败的阶段。
+         * @enum {string}
+         */
+        DocumentStage: "parse" | "ocr" | "chunk" | "embed";
+        /**
+         * DocumentStatus
+         * @enum {string}
+         */
+        DocumentStatus: "uploading" | "processing" | "ready" | "failed" | "deleting";
         /** EmbeddingSpaceCreateIn */
         EmbeddingSpaceCreateIn: {
             /**
@@ -1093,6 +1952,151 @@ export interface components {
             /** Weight */
             weight: number;
         };
+        /** EvalCaseIn */
+        EvalCaseIn: {
+            /** Expected Paragraph Ids */
+            expected_paragraph_ids: string[];
+            /** Question */
+            question: string;
+        };
+        /**
+         * EvalCaseOut
+         * @description stale_paragraph_ids 是已经失效的期望段落（重新分块、文档删除后旧 id 就不在了）。
+         */
+        EvalCaseOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Expected Paragraph Ids */
+            expected_paragraph_ids: string[];
+            /** Id */
+            id: string;
+            /** Question */
+            question: string;
+            /** Stale Paragraph Ids */
+            stale_paragraph_ids: string[];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * EvalMetricsOut
+         * @description 作业列表里每条只带这些指标；完整报告在详情里。
+         */
+        EvalMetricsOut: {
+            /** Case Count */
+            case_count: number;
+            /** Evaluated Count */
+            evaluated_count: number;
+            /** Mrr */
+            mrr: number;
+            /** Recall At 5 */
+            recall_at_5: number;
+            /** Space Id */
+            space_id: number;
+            /** Vector Recall At 5 */
+            vector_recall_at_5: number;
+        };
+        /**
+         * EvalReportOut
+         * @description 和写进知识库 last_eval 的内容相同；ran_by 是提交评测的人。
+         */
+        EvalReportOut: {
+            /** Case Count */
+            case_count: number;
+            /** Evaluated Count */
+            evaluated_count: number;
+            /** Mrr */
+            mrr: number;
+            /** Per Case */
+            per_case: components["schemas"]["CaseResultOut"][];
+            /**
+             * Ran At
+             * Format: date-time
+             */
+            ran_at: string;
+            /** Ran By */
+            ran_by: string;
+            /** Recall At 5 */
+            recall_at_5: number;
+            /** Space Id */
+            space_id: number;
+            /** Stale Case Ids */
+            stale_case_ids: string[];
+            /** Vector Recall At 5 */
+            vector_recall_at_5: number;
+        };
+        /**
+         * EvalRunBriefOut
+         * @description 列表里的一条评测作业。
+         *
+         *     error_code：EVAL_CASES_EMPTY（用例全部失效）、EVAL_FAILED（3 次都出错）、
+         *     KNOWLEDGE_BASE_DELETING（执行时库已在删除）。
+         */
+        EvalRunBriefOut: {
+            /** Attempts */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error Code */
+            error_code: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Id */
+            id: string;
+            metrics: components["schemas"]["EvalMetricsOut"] | null;
+            /** Requested By */
+            requested_by: string;
+            /** Started At */
+            started_at: string | null;
+            status: components["schemas"]["EvalRunStatus"];
+        };
+        /** EvalRunIn */
+        EvalRunIn: {
+            options?: components["schemas"]["RetrievalOptions"] | null;
+        };
+        /**
+         * EvalRunOut
+         * @description options 是提交时的检索参数覆盖值；report 只在成功时有，含 per_case。
+         */
+        EvalRunOut: {
+            /** Attempts */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error Code */
+            error_code: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Id */
+            id: string;
+            metrics: components["schemas"]["EvalMetricsOut"] | null;
+            options: components["schemas"]["RetrievalOptions"] | null;
+            report: components["schemas"]["EvalReportOut"] | null;
+            /** Requested By */
+            requested_by: string;
+            /** Started At */
+            started_at: string | null;
+            status: components["schemas"]["EvalRunStatus"];
+        };
+        /**
+         * EvalRunStatus
+         * @description 取值即 kb_eval_run.status 里存的字符串。
+         * @enum {string}
+         */
+        EvalRunStatus: "queued" | "running" | "succeeded" | "failed";
         /**
          * GrantIn
          * @description 新增或修改一个主体的授权；全员的 subject_id 固定为 '*'。
@@ -1209,6 +2213,47 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** HitOut */
+        HitOut: {
+            /** Chunk Ids */
+            chunk_ids: string[];
+            /** Content */
+            content: string;
+            /** Document Id */
+            document_id: string;
+            /** Document Name */
+            document_name: string;
+            /** Page End */
+            page_end: number | null;
+            /** Page Start */
+            page_start: number | null;
+            /** Paragraph Id */
+            paragraph_id: string;
+            scores: components["schemas"]["HitScoresOut"];
+            /** Title Path */
+            title_path: string[];
+        };
+        /** HitScoresOut */
+        HitScoresOut: {
+            /** Rerank */
+            rerank: number | null;
+            /** Rrf */
+            rrf: number;
+            /** Vector Distance */
+            vector_distance: number | null;
+        };
+        /** HitTestIn */
+        HitTestIn: {
+            options?: components["schemas"]["RetrievalOptions"] | null;
+            /** Query */
+            query: string;
+        };
+        /** HitTestOut */
+        HitTestOut: {
+            /** Results */
+            results: components["schemas"]["HitOut"][];
+            trace: components["schemas"]["RetrievalTraceOut"];
+        };
         /**
          * HostingType
          * @description 供应商部署归属（决定出网通道、代理与 SSRF 内网豁免策略）。
@@ -1219,6 +2264,109 @@ export interface components {
         InitialPasswordOut: {
             /** Initial Password */
             initial_password: string;
+        };
+        /**
+         * KnowledgeBaseCreateIn
+         * @description allow_external_parse 不传时取配置 KNOWLEDGE_DEFAULT_ALLOW_EXTERNAL_PARSE。
+         */
+        KnowledgeBaseCreateIn: {
+            /**
+             * Access Controlled
+             * @default false
+             */
+            access_controlled: boolean;
+            /** Allow External Parse */
+            allow_external_parse?: boolean | null;
+            chunk_policy?: components["schemas"]["ChunkPolicy"];
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name: string;
+            /** Ocr Model Or Route */
+            ocr_model_or_route?: string | null;
+            /** @default auto */
+            parse_mode: components["schemas"]["ParseMode"];
+            /** Rerank Model Or Route */
+            rerank_model_or_route?: string | null;
+            retrieval_defaults?: components["schemas"]["RetrievalDefaults"];
+            /** Space Id */
+            space_id: number;
+        };
+        /**
+         * KnowledgeBaseOut
+         * @description my_actions：当前登录人在这个知识库上能做的动作，排好序。
+         */
+        KnowledgeBaseOut: {
+            /** Access Controlled */
+            access_controlled: boolean;
+            /** Allow External Parse */
+            allow_external_parse: boolean;
+            /** Chunk Count */
+            chunk_count: number;
+            chunk_policy: components["schemas"]["ChunkPolicy"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string | null;
+            /** Document Count */
+            document_count: number;
+            /** Id */
+            id: string;
+            /** My Actions */
+            my_actions: string[];
+            /** Name */
+            name: string;
+            /** Ocr Model Or Route */
+            ocr_model_or_route: string | null;
+            /** Owner Id */
+            owner_id: string;
+            parse_mode: components["schemas"]["ParseMode"];
+            /** Pending Space Id */
+            pending_space_id: number | null;
+            /** Previous Space Id */
+            previous_space_id: number | null;
+            /** Rerank Model Or Route */
+            rerank_model_or_route: string | null;
+            retrieval_defaults: components["schemas"]["RetrievalDefaults"];
+            /** Space Id */
+            space_id: number;
+            status: components["schemas"]["KnowledgeBaseStatus"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * KnowledgeBaseStatus
+         * @enum {string}
+         */
+        KnowledgeBaseStatus: "active" | "deleting";
+        /**
+         * KnowledgeBaseUpdateIn
+         * @description 不传的字段不改。description、ocr_model_or_route、rerank_model_or_route 显式传 null 表示清空。
+         *
+         *     向量空间不在这里改：换模型走迁移接口（第 9 节）。
+         */
+        KnowledgeBaseUpdateIn: {
+            /** Access Controlled */
+            access_controlled?: boolean | null;
+            /** Allow External Parse */
+            allow_external_parse?: boolean | null;
+            chunk_policy?: components["schemas"]["ChunkPolicy"] | null;
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Ocr Model Or Route */
+            ocr_model_or_route?: string | null;
+            parse_mode?: components["schemas"]["ParseMode"] | null;
+            /** Rerank Model Or Route */
+            rerank_model_or_route?: string | null;
+            retrieval_defaults?: components["schemas"]["RetrievalDefaults"] | null;
         };
         /**
          * Level
@@ -1275,6 +2423,89 @@ export interface components {
         MembersAddIn: {
             /** User Ids */
             user_ids: string[];
+        };
+        /**
+         * MigrationOut
+         * @description 进度是 done_chunks / total_chunks，只算在服务的分块：回填期间是估算，校验时重算。
+         *
+         *     eval_report 里有新旧两个空间的评测报告；eval_passed 为空表示没有评测集、没有评测。
+         */
+        MigrationOut: {
+            /** Auto Switch */
+            auto_switch: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Done Chunks */
+            done_chunks: number;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Detail */
+            error_detail: string | null;
+            /** Eval Passed */
+            eval_passed: boolean | null;
+            /** Eval Report */
+            eval_report: {
+                [key: string]: unknown;
+            } | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Force Reason */
+            force_reason: string | null;
+            /** From Space Id */
+            from_space_id: number;
+            /** Id */
+            id: string;
+            /** Kb Id */
+            kb_id: string;
+            /** Retire After */
+            retire_after: string | null;
+            status: components["schemas"]["MigrationStatus"];
+            /** Sweep Round */
+            sweep_round: number;
+            /** Switched At */
+            switched_at: string | null;
+            /** Switched By */
+            switched_by: string | null;
+            /** To Space Id */
+            to_space_id: number;
+            /** Total Chunks */
+            total_chunks: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * MigrationStartIn
+         * @description auto_switch：校验完整且评测达标后自动切换；没有评测集时不自动切。
+         */
+        MigrationStartIn: {
+            /**
+             * Auto Switch
+             * @default false
+             */
+            auto_switch: boolean;
+            /** Target Space Id */
+            target_space_id: number;
+        };
+        /**
+         * MigrationStatus
+         * @enum {string}
+         */
+        MigrationStatus: "preparing" | "backfilling" | "verifying" | "ready" | "switched" | "rolled_back" | "failed" | "retired" | "canceled";
+        /**
+         * MigrationSwitchIn
+         * @description 评测不达标（eval_passed 为 false）时必须填写 force_reason。
+         */
+        MigrationSwitchIn: {
+            /** Force Reason */
+            force_reason?: string | null;
         };
         /**
          * ModelCapability
@@ -1440,6 +2671,29 @@ export interface components {
          * @enum {string}
          */
         ModelTier: "flagship" | "balanced" | "economy";
+        /** ParagraphOut */
+        ParagraphOut: {
+            /** Content */
+            content: string;
+            /** Id */
+            id: string;
+            /** Page End */
+            page_end: number | null;
+            /** Page Start */
+            page_start: number | null;
+            /** Position */
+            position: number;
+            /** Title Path */
+            title_path: string[];
+            /** Token Count */
+            token_count: number;
+        };
+        /**
+         * ParseMode
+         * @description auto：PDF 逐页判断、扫描页走 OCR；local：从不调 OCR；ocr：PDF 和图片整份走 OCR。
+         * @enum {string}
+         */
+        ParseMode: "auto" | "local" | "ocr";
         /** PasswordChangeIn */
         PasswordChangeIn: {
             /** Current Password */
@@ -1498,11 +2752,53 @@ export interface components {
             unit_scale: number;
         };
         /**
+         * ProblemDetail
+         * @description RFC 9457 Problem Details 标准响应结构。
+         */
+        ProblemDetail: {
+            /**
+             * Code
+             * @description 平台内部机器可读错误码
+             */
+            code?: string | null;
+            /**
+             * Detail
+             * @description 具体错误说明
+             */
+            detail?: string | null;
+            /**
+             * Instance
+             * @description 出错请求路径
+             */
+            instance?: string | null;
+            /**
+             * Request Id
+             * @description 便于日志检索的链路请求 ID
+             */
+            request_id?: string | null;
+            /**
+             * Status
+             * @description HTTP 状态码
+             */
+            status: number;
+            /**
+             * Title
+             * @description 简短可读的错误标题
+             */
+            title: string;
+            /**
+             * Type
+             * @description 问题类型 URI
+             * @default about:blank
+             */
+            type: string;
+        };
+        /**
          * ProtocolKind
          * @description 底层通信协议族（将多代际与多模态厂商接口收敛为标准协议驱动）。
          * @enum {string}
          */
-        ProtocolKind: "openai_compat" | "openai_responses" | "azure_openai" | "anthropic_messages" | "gemini_native" | "cohere_rerank" | "mineru_ocr" | "dashscope_async";
+        ProtocolKind: "openai_compat" | "openai_responses" | "azure_openai" | "anthropic_messages" | "gemini_native" | "cohere_rerank" | "mineru_ocr" | "dashscope_async" | "baidu_doc_parse";
         /** ProviderCreateIn */
         ProviderCreateIn: {
             auth_type?: components["schemas"]["AuthType"] | null;
@@ -1613,6 +2909,22 @@ export interface components {
             status: string;
         };
         /**
+         * ReindexIn
+         * @description reparse=false 从分块阶段开始（改了分块策略时用），true 从解析阶段开始。
+         */
+        ReindexIn: {
+            /**
+             * Reparse
+             * @default false
+             */
+            reparse: boolean;
+        };
+        /** ReindexQueuedOut */
+        ReindexQueuedOut: {
+            /** Queued */
+            queued: number;
+        };
+        /**
          * ResourceStatus
          * @description 供应商、端点或模型启停状态。
          * @enum {string}
@@ -1623,6 +2935,95 @@ export interface components {
          * @enum {string}
          */
         ResourceType: "knowledge_base" | "agent" | "tool" | "model";
+        /**
+         * RetrievalDefaults
+         * @description 知识库级默认值。
+         */
+        RetrievalDefaults: {
+            /**
+             * Candidates Per Route
+             * @default 50
+             */
+            candidates_per_route: number;
+            /**
+             * Keyword Weight
+             * @default 1
+             */
+            keyword_weight: number;
+            /** Max Vector Distance */
+            max_vector_distance?: number | null;
+            /**
+             * Rerank Candidates
+             * @default 40
+             */
+            rerank_candidates: number;
+            /** Rerank Threshold */
+            rerank_threshold?: number | null;
+            /**
+             * Rrf K
+             * @default 60
+             */
+            rrf_k: number;
+            /**
+             * Token Budget
+             * @default 3000
+             */
+            token_budget: number;
+            /**
+             * Top N
+             * @default 5
+             */
+            top_n: number;
+            /**
+             * Vector Weight
+             * @default 1
+             */
+            vector_weight: number;
+        };
+        /**
+         * RetrievalOptions
+         * @description 单次调用的覆盖值，字段都可以为空。
+         */
+        RetrievalOptions: {
+            /** Candidates Per Route */
+            candidates_per_route?: number | null;
+            /** Keyword Weight */
+            keyword_weight?: number | null;
+            /** Max Vector Distance */
+            max_vector_distance?: number | null;
+            /**
+             * Rerank
+             * @default true
+             */
+            rerank: boolean;
+            /** Rerank Candidates */
+            rerank_candidates?: number | null;
+            /** Rerank Model Or Route */
+            rerank_model_or_route?: string | null;
+            /** Rerank Threshold */
+            rerank_threshold?: number | null;
+            /** Rrf K */
+            rrf_k?: number | null;
+            /** Token Budget */
+            token_budget?: number | null;
+            /** Top N */
+            top_n?: number | null;
+            /** Vector Weight */
+            vector_weight?: number | null;
+        };
+        /** RetrievalTraceOut */
+        RetrievalTraceOut: {
+            /** Candidates */
+            candidates: components["schemas"]["TraceCandidateOut"][];
+            options: components["schemas"]["TraceOptionsOut"];
+            /** Query Terms */
+            query_terms: string[];
+            rerank: components["schemas"]["TraceRerankOut"] | null;
+            /** Routes */
+            routes: components["schemas"]["TraceRouteOut"][];
+            /** Total Ms */
+            total_ms: number;
+        };
         /** RoleBrief */
         RoleBrief: {
             /** Id */
@@ -1732,10 +3133,167 @@ export interface components {
          * @enum {string}
          */
         SubjectType: "user" | "group" | "everyone";
+        /**
+         * TermOut
+         * @description term 是规范化后的值（NFKC、casefold、空白合一），分词和查询都按它匹配。
+         */
+        TermOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Id */
+            id: string;
+            /** Term */
+            term: string;
+        };
+        /** TermsAddIn */
+        TermsAddIn: {
+            /** Terms */
+            terms: string[];
+        };
+        /** TraceCandidateOut */
+        TraceCandidateOut: {
+            /** Chunk Id */
+            chunk_id: string;
+            /** Paragraph Id */
+            paragraph_id: string;
+            /** Ranks */
+            ranks: {
+                [key: string]: number;
+            };
+            /** Rerank */
+            rerank: number | null;
+            /** Rrf */
+            rrf: number;
+        };
+        /**
+         * TraceOptionsOut
+         * @description 这次实际用到的检索参数（合并之后），rerank 为这次是否允许重排。
+         */
+        TraceOptionsOut: {
+            /**
+             * Candidates Per Route
+             * @default 50
+             */
+            candidates_per_route: number;
+            /**
+             * Keyword Weight
+             * @default 1
+             */
+            keyword_weight: number;
+            /** Max Vector Distance */
+            max_vector_distance?: number | null;
+            /**
+             * Rerank
+             * @default true
+             */
+            rerank: boolean;
+            /**
+             * Rerank Candidates
+             * @default 40
+             */
+            rerank_candidates: number;
+            /** Rerank Threshold */
+            rerank_threshold?: number | null;
+            /**
+             * Rrf K
+             * @default 60
+             */
+            rrf_k: number;
+            /**
+             * Token Budget
+             * @default 3000
+             */
+            token_budget: number;
+            /**
+             * Top N
+             * @default 5
+             */
+            top_n: number;
+            /**
+             * Vector Weight
+             * @default 1
+             */
+            vector_weight: number;
+        };
+        /** TraceRerankOut */
+        TraceRerankOut: {
+            /** Candidates */
+            candidates: number;
+            /** Degraded */
+            degraded: string | null;
+            /** Error */
+            error: string | null;
+            /** Model Or Route */
+            model_or_route: string;
+            /** Ms */
+            ms: number | null;
+            /** Resolved Model */
+            resolved_model: string | null;
+        };
+        /** TraceRouteOut */
+        TraceRouteOut: {
+            /** Candidates */
+            candidates: number;
+            /** Embed Ms */
+            embed_ms: number | null;
+            /** Error */
+            error: string | null;
+            /** Exact Scan */
+            exact_scan: boolean | null;
+            /** Kb Ids */
+            kb_ids: string[];
+            /** Route */
+            route: string;
+            /** Space Id */
+            space_id: number | null;
+            /** Sql Ms */
+            sql_ms: number | null;
+        };
         /** TransferIn */
         TransferIn: {
             /** New Owner Id */
             new_owner_id: string;
+        };
+        /**
+         * UploadCreateIn
+         * @description sha256 由客户端声明，解析时核对；不一致时文档以 CHECKSUM_MISMATCH 失败。
+         */
+        UploadCreateIn: {
+            /** Filename */
+            filename: string;
+            /** Mime Type */
+            mime_type?: string | null;
+            /** Sha256 */
+            sha256: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /** UploadCreatedOut */
+        UploadCreatedOut: {
+            document: components["schemas"]["DocumentOut"];
+            upload: components["schemas"]["UploadTicketOut"];
+        };
+        /**
+         * UploadTicketOut
+         * @description 浏览器把 fields 原样放进 multipart 表单、最后附上 file 字段，POST 到 url。
+         */
+        UploadTicketOut: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Fields */
+            fields: {
+                [key: string]: string;
+            };
+            /** Url */
+            url: string;
         };
         /** UserBrief */
         UserBrief: {
@@ -2959,6 +4517,1232 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["UserOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_knowledge_bases_endpoint_api_admin_v1_knowledge_bases_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPage_KnowledgeBaseOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_knowledge_base_endpoint_api_admin_v1_knowledge_bases_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeBaseCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeBaseOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_knowledge_base_endpoint_api_admin_v1_knowledge_bases__kb_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeBaseOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_knowledge_base_endpoint_api_admin_v1_knowledge_bases__kb_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_knowledge_base_endpoint_api_admin_v1_knowledge_bases__kb_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeBaseUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeBaseOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_documents_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["DocumentStatus"] | null;
+                q?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPage_DocumentOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_upload_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_uploads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadCreatedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    complete_upload_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disable_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__disable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enable_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__enable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_paragraphs_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPage_ParagraphOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reindex_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__reindex_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReindexIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_eval_cases_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_cases_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPage_EvalCaseOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_eval_case_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_cases_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalCaseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalCaseOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_eval_case_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_cases__case_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalCaseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalCaseOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_eval_case_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_cases__case_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_eval_runs_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_runs_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPage_EvalRunBriefOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_evaluation_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EvalRunIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalRunOut"];
+                };
+            };
+            /** @description 当前状态不允许提交评测 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_eval_run_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    hit_test_endpoint_api_admin_v1_knowledge_bases__kb_id__hit_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HitTestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HitTestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reindex_knowledge_base_endpoint_api_admin_v1_knowledge_bases__kb_id__reindex_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReindexIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReindexQueuedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_space_migrations_api_admin_v1_knowledge_bases__kb_id__space_migrations_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPage_MigrationOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MigrationStartIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationOut"];
+                };
+            };
+            /** @description 当前状态不允许这个操作 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                migration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                migration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationOut"];
+                };
+            };
+            /** @description 当前状态不允许这个操作 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retire_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__retire_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                migration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationOut"];
+                };
+            };
+            /** @description 当前状态不允许这个操作 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                migration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationOut"];
+                };
+            };
+            /** @description 当前状态不允许这个操作 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rollback_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__rollback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                migration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationOut"];
+                };
+            };
+            /** @description 当前状态不允许这个操作 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    switch_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__switch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                migration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MigrationSwitchIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationOut"];
+                };
+            };
+            /** @description 当前状态不允许这个操作 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_terms_endpoint_api_admin_v1_knowledge_bases__kb_id__terms_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPage_TermOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_terms_endpoint_api_admin_v1_knowledge_bases__kb_id__terms_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TermsAddIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TermOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_term_endpoint_api_admin_v1_knowledge_bases__kb_id__terms__term_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                term_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

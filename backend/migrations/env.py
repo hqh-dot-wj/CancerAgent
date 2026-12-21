@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import os
 from logging.config import fileConfig
+from typing import Any
 
 from alembic import context
 from sqlalchemy import pool
@@ -17,12 +19,26 @@ from app.core.database import Base
 from app.iam import tables as _iam_tables  # noqa: F401
 from app.model_hub import tables as _model_hub_tables  # noqa: F401
 
+# 导入即把表注册进元数据
+importlib.import_module("app.knowledge.tables")
+# 向量分区由应用按空间创建（app/knowledge/vectors/layout.py），不归迁移管
+VECTOR_PARTITION_PREFIX = "kb_chunk_vector_s"
+
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
+
+
+def _include_object(
+    obj: Any, name: str | None, type_: str, reflected: bool, compare_to: Any
+) -> bool:
+    """autogenerate 时跳过库里的向量分区，否则每次都会生成删除它们的迁移。"""
+    _ = (obj, compare_to)
+    is_table = type_ == "table" and name is not None
+    return not (reflected and is_table and str(name).startswith(VECTOR_PARTITION_PREFIX))
 
 
 def _get_database_url() -> str:
@@ -40,6 +56,7 @@ def run_migrations_offline() -> None:
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
+        include_object=_include_object,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -50,6 +67,7 @@ def _do_run_migrations(connection: Connection) -> None:
         connection=connection,
         target_metadata=target_metadata,
         compare_type=True,
+        include_object=_include_object,
     )
     with context.begin_transaction():
         context.run_migrations()

@@ -41,6 +41,7 @@ class ProtocolKind(StrEnum):
     COHERE_RERANK = "cohere_rerank"
     MINERU_OCR = "mineru_ocr"
     DASHSCOPE_ASYNC = "dashscope_async"
+    BAIDU_DOC_PARSE = "baidu_doc_parse"
 
 
 class AuthType(StrEnum):
@@ -52,6 +53,8 @@ class AuthType(StrEnum):
     AZURE_API_KEY = "azure_api_key"
     AWS_SIGV4 = "aws_sigv4"
     OAUTH2_CLIENT_CREDENTIALS = "oauth2_client_credentials"
+    # 百度智能云 AIP：API Key + Secret Key 换 access_token，令牌放在查询参数里
+    BAIDU_AIP = "baidu_aip"
     CUSTOM_HEADERS = "custom_headers"
     MTLS = "mtls"
     NONE = "none"

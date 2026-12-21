@@ -157,6 +157,10 @@ class InMemoryModelHubStore:
                 )
 
     async def record_usage(self, entry: UsageLogRecord) -> None:
+        # 与 SQL 仓储一致：同一个幂等键只记一行
+        key = entry.idempotency_key
+        if key is not None and any(e.idempotency_key == key for e in self.usage_logs):
+            return
         self.usage_logs.append(entry)
 
     async def create_provider(self, provider: ProviderSnapshot) -> ProviderSnapshot:
@@ -311,10 +315,13 @@ async def test_multi_key_cooldown_failover_in_sync_and_stream() -> None:
     assert resp.route_trace.credential_id == cred2.id
     assert resp.route_trace.attempts == 2
 
-    # 校验存储层中 Key 1 已被标记为 COOLDOWN
+    # 429 是模型级冷却：凭据行不写，Key 池里 Key 1 只对这个模型摘除
     prov_snap = await store.get_provider(prov.id)
     assert prov_snap is not None
-    assert prov_snap.credentials[0].status == CredentialStatus.COOLDOWN
+    assert prov_snap.credentials[0].status == CredentialStatus.ENABLED
+    for_model = key_pool.select_ordered_credentials(prov_snap, model_id=mdl.id)
+    assert [c.id for c in for_model if c is not None] == [cred2.id]
+    assert len(key_pool.select_ordered_credentials(prov_snap)) == 2
 
     # 第 2 次流式调用：冷却期内自动跳过坏 Key 1，直接命中健康 Key 2
     seen_auth_headers.clear()
@@ -945,7 +952,7 @@ async def test_distributed_key_cooldown_self_hosted_slots_and_oauth_cache() -> N
     from app.model_hub.domain import ModelCredentialError
 
     await pool_a.mark_failure_async("cred_1", ModelCredentialError("401 invalid"))
-    assert "cred_1" in pool_a._local_invalid
+    assert "cred_1" in pool_a._credential_local.invalid_until
 
     ordered_b = await pool_b.select_ordered_credentials_async(prov)
     assert [c.id for c in ordered_b if c is not None] == ["cred_2"]

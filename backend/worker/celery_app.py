@@ -1,42 +1,63 @@
-"""Celery 应用入口与三队列配置（对齐 docs/architecture.md 第 9.1 节与 ADR-09）。
+"""Celery 应用入口与四队列配置（对齐 docs/architecture.md 第 9.1 节与 ADR-09）。
 
 队列划分：
 - ingest-parse：CPU 密集型（文档解析、清洗、分块）
 - ingest-embed：IO 密集型且受供应商限流约束（分批调用向量 API）
+- ingest-ocr：提交与轮询外部 OCR 作业，长时间等待上游，和解析、向量化互不占槽
 - default：其余异步与定时任务（outbox、吊销轮询、心跳巡检、组织同步等）
 
 安全与稳定性基线：
 - 只接受 JSON 序列化，严禁 pickle 反序列化；
 - task_acks_late=True + task_reject_on_worker_lost=True + worker_prefetch_multiplier=1；
-- worker_max_tasks_per_child 定期回收子进程，缓解文档解析/分词场景下的内存碎片。
+- worker_max_tasks_per_child 定期回收子进程，缓解文档解析/分词场景下的内存碎片；
+- 日志由 configure_worker_logging 接管：和 API 进程同一套格式与密钥脱敏，httpx 只记 WARNING。
 """
 
 from __future__ import annotations
 
+import logging
 import os
+from typing import Any
 
 from celery import Celery
+from celery.signals import setup_logging
 from kombu.entity import Queue
 
+from app.core.config import get_settings
+from app.core.logging import configure_logging
 from app.core.tasks import BaseTask
 from worker.beat_schedule import BEAT_SCHEDULE
+
+# httpx 在 INFO 级别打印完整请求 URL，查询串里可能带 access_token（如百度 AIP）
+QUIET_HTTP_LOGGERS = ("httpx", "httpcore")
 
 QUEUE_DEFAULT = "default"
 QUEUE_INGEST_PARSE = "ingest-parse"
 QUEUE_INGEST_EMBED = "ingest-embed"
+QUEUE_INGEST_OCR = "ingest-ocr"
+
+
+def _queue(name: str) -> Queue:
+    """kombu 没有类型：经 Any 调用构造函数，免得每行都加 ignore。"""
+    factory: Any = Queue
+    queue: Queue = factory(name)
+    return queue
+
 
 TASK_QUEUES: tuple[Queue, ...] = (
-    Queue(QUEUE_DEFAULT),  # type: ignore[no-untyped-call]
-    Queue(QUEUE_INGEST_PARSE),  # type: ignore[no-untyped-call]
-    Queue(QUEUE_INGEST_EMBED),  # type: ignore[no-untyped-call]
+    _queue(QUEUE_DEFAULT),
+    _queue(QUEUE_INGEST_PARSE),
+    _queue(QUEUE_INGEST_EMBED),
+    _queue(QUEUE_INGEST_OCR),
 )
 
 TASK_ROUTES: dict[str, dict[str, str]] = {
-    "app.knowledge.ingest.parse_*": {"queue": QUEUE_INGEST_PARSE},
-    "app.knowledge.ingest.chunk_*": {"queue": QUEUE_INGEST_PARSE},
-    "app.knowledge.ingest.embed_*": {"queue": QUEUE_INGEST_EMBED},
+    # 知识库任务名统一以 app.knowledge.tasks. 开头（app/knowledge/task_names.py）
     "app.knowledge.tasks.parse_*": {"queue": QUEUE_INGEST_PARSE},
+    "app.knowledge.tasks.chunk_*": {"queue": QUEUE_INGEST_PARSE},
+    "app.knowledge.tasks.retokenize_*": {"queue": QUEUE_INGEST_PARSE},
     "app.knowledge.tasks.embed_*": {"queue": QUEUE_INGEST_EMBED},
+    "app.knowledge.tasks.ocr_*": {"queue": QUEUE_INGEST_OCR},
     "*": {"queue": QUEUE_DEFAULT},
 }
 
@@ -106,5 +127,23 @@ def create_celery_app(
     )
     return instance
 
+
+def configure_worker_logging(**_: Any) -> None:
+    """接管 Celery 的日志初始化（setup_logging 信号）：worker 与 beat 启动时调用。
+
+    连上这个信号后 Celery 不再自己配置根 logger；级别取 LOG_LEVEL，不看命令行的 -l。
+    """
+    settings = get_settings()
+    configure_logging(
+        settings.log_level,
+        json_output=settings.log_json_output(),
+        known_secrets=settings.log_redaction_secrets(),
+    )
+    # 这是安全要求而不只是降噪：不依赖 configure_logging 里的降噪清单
+    for name in QUIET_HTTP_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
+
+
+setup_logging.connect(configure_worker_logging, weak=False)
 
 celery_app = create_celery_app()

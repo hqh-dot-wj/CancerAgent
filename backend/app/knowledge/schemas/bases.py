@@ -1,0 +1,174 @@
+"""知识库接口的请求、响应模型（docs/design/knowledge-v1.md 第 11.1 节）。"""
+
+from __future__ import annotations
+
+from collections.abc import Collection
+from datetime import datetime
+from enum import Enum
+from typing import Annotated, Any, Self
+
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from app.core.schemas import BaseSchema
+from app.iam.schemas.names import NAME_RULE, TEXT_RULE
+from app.knowledge.enums import KnowledgeBaseStatus, ParseMode
+from app.knowledge.schemas.common import ChunkPolicy, RetrievalDefaults
+from app.knowledge.tables import KnowledgeBaseTable
+
+__all__ = [
+    "KnowledgeBaseCreateIn",
+    "KnowledgeBaseOut",
+    "KnowledgeBaseUpdateIn",
+    "ReindexIn",
+    "ReindexQueuedOut",
+]
+
+KB_NAME_MAX_LENGTH = 128
+KB_DESCRIPTION_MAX_LENGTH = 512
+MODEL_REF_MAX_LENGTH = 128
+SPACE_ID_MAX = 2**31 - 1  # 列是 integer
+# 名称规则同 IAM：NFC、拒绝不可见字符；描述在多行文本框里填写，允许换行
+KnowledgeBaseName = Annotated[str, Field(min_length=1, max_length=KB_NAME_MAX_LENGTH), NAME_RULE]
+KnowledgeBaseDescription = Annotated[str, Field(max_length=KB_DESCRIPTION_MAX_LENGTH), TEXT_RULE]
+# 模型 id 或路由别名（如 @ocr）；是否存在、能否使用在用到时由模型中心判断
+ModelRef = Annotated[
+    str, Field(min_length=1, max_length=MODEL_REF_MAX_LENGTH, pattern=r"^\S+$"), NAME_RULE
+]
+
+# PATCH 里显式传 null 表示清空的字段；其余字段传 null 是请求写错了
+NULLABLE_UPDATE_FIELDS = frozenset({"description", "ocr_model_or_route", "rerank_model_or_route"})
+
+
+def _blank_to_none(value: str | None) -> str | None:
+    """描述填空白等于没填：库里不存空串。"""
+    return value or None
+
+
+def _column_value(value: object) -> object:
+    """请求里的值转成落库形式：策略对象转 JSON，枚举取值。"""
+    if isinstance(value, BaseModel):
+        return value.model_dump(mode="json")
+    if isinstance(value, Enum):
+        return value.value
+    return value
+
+
+class KnowledgeBaseCreateIn(BaseSchema):
+    """allow_external_parse 不传时取配置 KNOWLEDGE_DEFAULT_ALLOW_EXTERNAL_PARSE。"""
+
+    name: KnowledgeBaseName
+    description: KnowledgeBaseDescription | None = None
+    space_id: int = Field(ge=1, le=SPACE_ID_MAX)
+    parse_mode: ParseMode = ParseMode.AUTO
+    allow_external_parse: bool | None = None
+    ocr_model_or_route: ModelRef | None = None
+    rerank_model_or_route: ModelRef | None = None
+    # 用 model_validate({}) 取默认值：common.py 的字段默认值按位置传给 Field，mypy 认不出来
+    chunk_policy: ChunkPolicy = Field(default_factory=lambda: ChunkPolicy.model_validate({}))
+    retrieval_defaults: RetrievalDefaults = Field(
+        default_factory=lambda: RetrievalDefaults.model_validate({})
+    )
+    access_controlled: bool = False
+
+    @field_validator("description")
+    @classmethod
+    def _blank_description(cls, value: str | None) -> str | None:
+        return _blank_to_none(value)
+
+
+class KnowledgeBaseUpdateIn(BaseSchema):
+    """不传的字段不改。description、ocr_model_or_route、rerank_model_or_route 显式传 null 表示清空。
+
+    向量空间不在这里改：换模型走迁移接口（第 9 节）。
+    """
+
+    name: KnowledgeBaseName | None = None
+    description: KnowledgeBaseDescription | None = None
+    parse_mode: ParseMode | None = None
+    allow_external_parse: bool | None = None
+    ocr_model_or_route: ModelRef | None = None
+    rerank_model_or_route: ModelRef | None = None
+    chunk_policy: ChunkPolicy | None = None
+    retrieval_defaults: RetrievalDefaults | None = None
+    access_controlled: bool | None = None
+
+    @field_validator("description")
+    @classmethod
+    def _blank_description(cls, value: str | None) -> str | None:
+        return _blank_to_none(value)
+
+    @model_validator(mode="after")
+    def _reject_nulls(self) -> Self:
+        nulls = sorted(
+            name
+            for name in self.model_fields_set - NULLABLE_UPDATE_FIELDS
+            if getattr(self, name) is None
+        )
+        if nulls:
+            raise ValueError(f"这些字段不能为 null：{'、'.join(nulls)}")
+        return self
+
+    def column_values(self) -> dict[str, Any]:
+        """请求里给出的字段及其落库值（策略对象转 JSON、枚举取值）。"""
+        return {name: _column_value(getattr(self, name)) for name in self.model_fields_set}
+
+
+class KnowledgeBaseOut(BaseSchema):
+    """my_actions：当前登录人在这个知识库上能做的动作，排好序。"""
+
+    id: str
+    name: str
+    description: str | None
+    owner_id: str
+    status: KnowledgeBaseStatus
+    space_id: int
+    pending_space_id: int | None
+    previous_space_id: int | None
+    parse_mode: ParseMode
+    allow_external_parse: bool
+    ocr_model_or_route: str | None
+    rerank_model_or_route: str | None
+    chunk_policy: ChunkPolicy
+    retrieval_defaults: RetrievalDefaults
+    access_controlled: bool
+    document_count: int
+    chunk_count: int
+    created_at: datetime
+    updated_at: datetime
+    my_actions: list[str]
+
+    @classmethod
+    def from_row(cls, row: KnowledgeBaseTable, actions: Collection[str]) -> KnowledgeBaseOut:
+        """策略列按模型补齐默认值：老数据缺字段也能读。"""
+        return cls(
+            id=str(row.id),
+            name=row.name,
+            description=row.description,
+            owner_id=row.owner_id,
+            status=KnowledgeBaseStatus(row.status),
+            space_id=row.space_id,
+            pending_space_id=row.pending_space_id,
+            previous_space_id=row.previous_space_id,
+            parse_mode=ParseMode(row.parse_mode),
+            allow_external_parse=row.allow_external_parse,
+            ocr_model_or_route=row.ocr_model_or_route,
+            rerank_model_or_route=row.rerank_model_or_route,
+            chunk_policy=ChunkPolicy.model_validate(row.chunk_policy or {}),
+            retrieval_defaults=RetrievalDefaults.model_validate(row.retrieval_defaults or {}),
+            access_controlled=row.access_controlled,
+            document_count=row.document_count,
+            chunk_count=row.chunk_count,
+            created_at=row.created_at,
+            updated_at=row.updated_at,
+            my_actions=sorted(actions),
+        )
+
+
+class ReindexIn(BaseSchema):
+    """reparse=false 从分块阶段开始（改了分块策略时用），true 从解析阶段开始。"""
+
+    reparse: bool = False
+
+
+class ReindexQueuedOut(BaseSchema):
+    queued: int

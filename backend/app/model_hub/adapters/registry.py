@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from http import HTTPStatus
+
 from app.model_hub.adapters.anthropic import AnthropicMessagesDriver
 from app.model_hub.adapters.audio import OpenAIAudioDriver
+from app.model_hub.adapters.baidu_doc_parse import BaiduDocParseDriver
 from app.model_hub.adapters.base import (
     ChatProtocolDriver,
     DocumentParseProtocolDriver,
@@ -14,6 +17,7 @@ from app.model_hub.adapters.base import (
     SpeechSTTProtocolDriver,
     SpeechTTSProtocolDriver,
 )
+from app.model_hub.adapters.doc_parse_job import DocumentParseJobProtocolDriver
 from app.model_hub.adapters.gemini import GeminiNativeDriver
 from app.model_hub.adapters.media_job import DashScopeAsyncMediaDriver, OpenAIImagesJobDriver
 from app.model_hub.adapters.moderation import OpenAIModerationDriver
@@ -81,6 +85,24 @@ class DriverRegistry:
             ProtocolKind.AZURE_OPENAI: openai_img_driver,
             ProtocolKind.DASHSCOPE_ASYNC: dashscope_async_driver,
         }
+        # 文档解析作业（提交 + 轮询），与同步的 _doc_parse 分开登记
+        self._doc_parse_job: dict[ProtocolKind, DocumentParseJobProtocolDriver] = {
+            ProtocolKind.BAIDU_DOC_PARSE: BaiduDocParseDriver(),
+        }
+
+    def supports_doc_parse_job(self, protocol: ProtocolKind | None) -> bool:
+        return protocol is not None and protocol in self._doc_parse_job
+
+    def get_doc_parse_job_driver(self, protocol: ProtocolKind) -> DocumentParseJobProtocolDriver:
+        driver = self._doc_parse_job.get(protocol)
+        if driver is None:
+            raise ModelGatewayError(
+                status_code=HTTPStatus.NOT_IMPLEMENTED,
+                code="DOC_PARSE_JOB_UNSUPPORTED",
+                title="当前协议不支持文档解析作业",
+                detail=f"未注册文档解析作业协议 {protocol}",
+            )
+        return driver
 
     def get_chat_driver(self, protocol: ProtocolKind) -> ChatProtocolDriver:
         driver = self._chat.get(protocol)

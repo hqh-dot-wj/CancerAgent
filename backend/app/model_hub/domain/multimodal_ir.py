@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Any, Literal
 
-from app.model_hub.domain.enums import AsyncJobStatus, ProtocolKind
+from app.model_hub.domain.enums import AsyncJobStatus, DataResidency, ProtocolKind
 from app.model_hub.domain.ir import AttributionContext, RouteDecisionTrace, TokenUsage
 
 
@@ -192,3 +194,117 @@ class RealtimeSessionTicket:
     expires_at_epoch: int
     route_trace: RouteDecisionTrace
     is_ephemeral: bool = True
+
+
+# --- 6. 文档解析异步作业（百度智能云文档解析等）：结果归一成版面块，供知识库分块 ---
+class LayoutKind(StrEnum):
+    """归一化后的版面块类型，各家上游的类型名在驱动里映射过来。"""
+
+    TITLE = "title"
+    TEXT = "text"
+    TABLE = "table"
+    FORMULA = "formula"
+    CODE = "code"
+    CAPTION = "caption"
+    IMAGE = "image"
+    HEADER = "header"
+    FOOTER = "footer"
+    OTHER = "other"
+
+
+@dataclass(frozen=True, slots=True)
+class ParsedLayoutBlock:
+    page_index: int  # 提交文件内的页序号，从 0 开始
+    kind: LayoutKind
+    text: str  # 表格为 Markdown，图片为图注或空串
+    level: int = 0  # 标题层级；上游给不出时为 1
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentParseJobRequest:
+    model_or_route: str
+    file_bytes: bytes
+    filename: str
+    fallback_models: tuple[str, ...] = ()
+    attribution: AttributionContext = field(default_factory=AttributionContext)
+
+
+def _opt_str(value: object) -> str | None:
+    return None if value is None else str(value)
+
+
+def _opt_int(value: object) -> int | None:
+    return None if value is None else int(str(value))
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentParseJobHandle:
+    """可落库的作业句柄：只含基本类型与 id，不含任何密钥。"""
+
+    provider_id: str
+    model_id: str
+    model_name: str
+    protocol: ProtocolKind
+    credential_id: str | None
+    endpoint_url: str
+    status: AsyncJobStatus
+    upstream_job_id: str | None
+    error_code: str | None = None
+    error_detail: str | None = None
+    page_count: int | None = None
+    cost_cny: float = 0.0
+    attribution: AttributionContext = field(default_factory=AttributionContext)
+
+    def dump(self) -> dict[str, Any]:
+        return {
+            "provider_id": self.provider_id,
+            "model_id": self.model_id,
+            "model_name": self.model_name,
+            "protocol": self.protocol.value,
+            "credential_id": self.credential_id,
+            "endpoint_url": self.endpoint_url,
+            "status": self.status.value,
+            "upstream_job_id": self.upstream_job_id,
+            "error_code": self.error_code,
+            "error_detail": self.error_detail,
+            "page_count": self.page_count,
+            "cost_cny": self.cost_cny,
+            "attribution": {
+                "agent_id": self.attribution.agent_id,
+                "user_id": self.attribution.user_id,
+                "department_id": self.attribution.department_id,
+                "max_data_residency": self.attribution.max_data_residency.value,
+            },
+        }
+
+    @classmethod
+    def load(cls, data: Mapping[str, Any]) -> DocumentParseJobHandle:
+        attr = data.get("attribution") or {}
+        return cls(
+            provider_id=str(data["provider_id"]),
+            model_id=str(data["model_id"]),
+            model_name=str(data["model_name"]),
+            protocol=ProtocolKind(str(data["protocol"])),
+            credential_id=_opt_str(data.get("credential_id")),
+            endpoint_url=str(data["endpoint_url"]),
+            status=AsyncJobStatus(str(data["status"])),
+            upstream_job_id=_opt_str(data.get("upstream_job_id")),
+            error_code=_opt_str(data.get("error_code")),
+            error_detail=_opt_str(data.get("error_detail")),
+            page_count=_opt_int(data.get("page_count")),
+            cost_cny=float(data.get("cost_cny") or 0.0),
+            attribution=AttributionContext(
+                agent_id=_opt_str(attr.get("agent_id")),
+                user_id=_opt_str(attr.get("user_id")),
+                department_id=_opt_str(attr.get("department_id")),
+                max_data_residency=DataResidency(
+                    str(attr.get("max_data_residency") or DataResidency.DOMESTIC.value)
+                ),
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentParseJobResult:
+    handle: DocumentParseJobHandle
+    blocks: tuple[ParsedLayoutBlock, ...] = ()  # 只有 SUCCEEDED 时才有

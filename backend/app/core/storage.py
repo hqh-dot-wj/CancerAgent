@@ -3,6 +3,9 @@
 对象存储目录布局：
 - raw/{kb_id}/{document_id}/{filename}         原文件
 - parsed/{document_id}/content.md              解析后的 Markdown
+- parsed/{document_id}/blocks.json             解析出的块结构（分块的唯一输入）
+- parsed/{document_id}/local.json              需要 OCR 时先存的本地解析页
+- parsed/{document_id}/ocr/{n}.json            第 n 个 OCR 作业的归一化结果
 - parsed/{document_id}/images/{n}.png          抽取出的图片
 - packages/{package_id}/{version}.agentpkg     已下载的包（只读）
 """
@@ -17,10 +20,22 @@ from typing import Any
 import anyio
 import boto3
 from botocore.config import Config as BotoConfig
+from botocore.exceptions import ClientError
 
 from app.core.config import Settings
 
 _SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+# S3 DeleteObjects 一次最多 1000 个键
+_DELETE_BATCH_SIZE = 1000
+_NOT_FOUND_CODES = frozenset({"404", "NoSuchKey", "NotFound"})
+
+
+class ObjectNotFoundError(LookupError):
+    """对象不存在。调用方据此区分「文件丢了」和「存储暂时不可用」（其余异常）。"""
+
+    def __init__(self, key: str) -> None:
+        super().__init__(f"对象不存在: {key}")
+        self.key = key
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +46,24 @@ class StoredObjectInfo:
     key: str
     size_bytes: int
     sha256: str
+
+
+@dataclass(frozen=True, slots=True)
+class PresignedPost:
+    """预签名 POST 直传表单：浏览器把 fields 原样放进 multipart 表单，最后附上 file 字段。"""
+
+    url: str
+    fields: dict[str, str]
+    expires_in: int
+
+
+@dataclass(frozen=True, slots=True)
+class ObjectHead:
+    """HEAD 请求拿到的对象元信息（不含内容校验和）。"""
+
+    key: str
+    size_bytes: int
+    content_type: str | None
 
 
 def _validate_segment(value: str, field_name: str) -> str:
@@ -61,6 +94,26 @@ def raw_document_key(kb_id: str, document_id: str, filename: str) -> str:
 
 def parsed_markdown_key(document_id: str) -> str:
     return f"parsed/{_validate_segment(document_id, 'document_id')}/content.md"
+
+
+def parsed_blocks_key(document_id: str) -> str:
+    return f"parsed/{_validate_segment(document_id, 'document_id')}/blocks.json"
+
+
+def parsed_local_key(document_id: str) -> str:
+    return f"parsed/{_validate_segment(document_id, 'document_id')}/local.json"
+
+
+def parsed_ocr_key(document_id: str, index: int) -> str:
+    if index < 0:
+        raise ValueError("OCR 作业序号不得为负数")
+    return f"parsed/{_validate_segment(document_id, 'document_id')}/ocr/{index}.json"
+
+
+def document_prefixes(kb_id: str, document_id: str) -> tuple[str, str]:
+    """一个文档在对象存储里的全部前缀：原文件目录与解析产物目录（都以 / 结尾）。"""
+    safe_doc = _validate_segment(document_id, "document_id")
+    return (f"raw/{_validate_segment(kb_id, 'kb_id')}/{safe_doc}/", f"parsed/{safe_doc}/")
 
 
 def parsed_image_key(document_id: str, index: int) -> str:
@@ -126,6 +179,36 @@ class S3StorageClient:
         )
         return url
 
+    def presign_post(
+        self,
+        key: str,
+        *,
+        max_bytes: int,
+        content_type: str | None = None,
+        expires_in: int | None = None,
+    ) -> PresignedPost:
+        """生成预签名 POST 表单：用 content-length-range 把上传大小限制在 max_bytes 以内。"""
+        if max_bytes < 1:
+            raise ValueError("max_bytes 必须为正数")
+        ttl = expires_in or self.default_presign_expires
+        conditions: list[Any] = [["content-length-range", 1, max_bytes]]
+        fields: dict[str, str] = {}
+        if content_type:
+            fields["Content-Type"] = content_type
+            conditions.append({"Content-Type": content_type})
+        post: dict[str, Any] = self._client.generate_presigned_post(
+            Bucket=self.bucket,
+            Key=key,
+            Fields=fields or None,
+            Conditions=conditions,
+            ExpiresIn=ttl,
+        )
+        return PresignedPost(
+            url=str(post["url"]),
+            fields={str(k): str(v) for k, v in dict(post["fields"]).items()},
+            expires_in=ttl,
+        )
+
     def presign_get_url(self, key: str, *, expires_in: int | None = None) -> str:
         """生成预签名下载 URL。"""
         url: str = self._client.generate_presigned_url(
@@ -159,8 +242,16 @@ class S3StorageClient:
         )
 
     async def get_bytes(self, key: str) -> bytes:
+        """对象不存在时抛 ObjectNotFoundError。"""
+
         def _download() -> bytes:
-            resp = self._client.get_object(Bucket=self.bucket, Key=key)
+            try:
+                resp = self._client.get_object(Bucket=self.bucket, Key=key)
+            except ClientError as exc:
+                code = str(exc.response.get("Error", {}).get("Code", ""))
+                if code in _NOT_FOUND_CODES:
+                    raise ObjectNotFoundError(key) from exc
+                raise
             body = resp["Body"]
             try:
                 content: bytes = body.read()
@@ -169,6 +260,45 @@ class S3StorageClient:
                 body.close()
 
         return await anyio.to_thread.run_sync(_download)
+
+    async def head_object(self, key: str) -> ObjectHead | None:
+        """对象不存在时返回 None。"""
+
+        def _head() -> ObjectHead | None:
+            try:
+                resp = self._client.head_object(Bucket=self.bucket, Key=key)
+            except ClientError as exc:
+                code = str(exc.response.get("Error", {}).get("Code", ""))
+                if code in _NOT_FOUND_CODES:
+                    return None
+                raise
+            return ObjectHead(
+                key=key,
+                size_bytes=int(resp.get("ContentLength", 0)),
+                content_type=resp.get("ContentType"),
+            )
+
+        return await anyio.to_thread.run_sync(_head)
+
+    async def delete_prefix(self, prefix: str) -> int:
+        """删除前缀下的全部对象，返回删除个数。前缀必须以 / 结尾，防止误删同名前缀的兄弟目录。"""
+        if not prefix.endswith("/") or prefix.strip("/") == "":
+            raise ValueError(f"非法的删除前缀: {prefix!r}")
+
+        def _delete_all() -> int:
+            paginator = self._client.get_paginator("list_objects_v2")
+            keys: list[str] = []
+            for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix):
+                keys.extend(str(item["Key"]) for item in page.get("Contents", []))
+            for start in range(0, len(keys), _DELETE_BATCH_SIZE):
+                batch = keys[start : start + _DELETE_BATCH_SIZE]
+                self._client.delete_objects(
+                    Bucket=self.bucket,
+                    Delete={"Objects": [{"Key": k} for k in batch], "Quiet": True},
+                )
+            return len(keys)
+
+        return await anyio.to_thread.run_sync(_delete_all)
 
     async def delete_object(self, key: str) -> None:
         await anyio.to_thread.run_sync(

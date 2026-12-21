@@ -7,10 +7,12 @@ import contextlib
 import logging
 import time
 from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import asdict
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import Select, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
@@ -163,8 +165,75 @@ def to_route_snapshot(row: ModelRouteTable) -> RouteGroupSnapshot:
     )
 
 
+def _provider_with_children(row: ProviderTable) -> ProviderSnapshot:
+    return to_provider_snapshot(row, row.credentials, row.endpoints)
+
+
+def _providers_with_children() -> Select[ProviderTable]:
+    """供应商连同凭据、节点一次取全（selectinload），关系本身禁止懒加载。"""
+    return select(ProviderTable).options(
+        selectinload(ProviderTable.credentials),
+        selectinload(ProviderTable.endpoints),
+    )
+
+
+def _provider_row(provider: ProviderSnapshot) -> ProviderTable:
+    return ProviderTable(
+        id=provider.id,
+        preset_key=provider.preset_key,
+        name=provider.name,
+        hosting_type=provider.hosting_type.value,
+        data_residency=provider.data_residency.value,
+        chat_protocol=provider.chat_protocol.value,
+        embed_protocol=provider.embed_protocol.value if provider.embed_protocol else None,
+        rerank_protocol=provider.rerank_protocol.value if provider.rerank_protocol else None,
+        dialect=provider.dialect.value,
+        auth_type=provider.auth_type.value,
+        base_url=provider.base_url,
+        rerank_url=provider.rerank_url,
+        proxy_url=provider.proxy_url,
+        custom_headers_enc=provider.custom_headers_enc,
+        rate_limits=dict(provider.rate_limits),
+        embed_batch_limit=provider.embed_batch_limit,
+        status=provider.status.value,
+    )
+
+
+def _credential_row(cred: CredentialSnapshot, provider_id: str) -> ProviderCredentialTable:
+    return ProviderCredentialTable(
+        id=cred.id,
+        provider_id=provider_id,
+        label=cred.label,
+        secret_enc=cred.secret_enc,
+        secret_prefix=cred.secret_prefix,
+        weight=cred.weight,
+        priority=cred.priority,
+        status=cred.status.value,
+        cooldown_until=cred.cooldown_until,
+    )
+
+
+def _endpoint_row(endpoint: EndpointSnapshot, provider_id: str) -> ProviderEndpointTable:
+    return ProviderEndpointTable(
+        id=endpoint.id,
+        provider_id=provider_id,
+        name=endpoint.name,
+        base_url=endpoint.base_url,
+        max_concurrency=endpoint.max_concurrency,
+        weight=endpoint.weight,
+        status=endpoint.status.value,
+    )
+
+
 class SqlAlchemyModelHubRepository:
-    """基于 SQLAlchemy AsyncSession 的 model_hub 仓储实现。"""
+    """基于 SQLAlchemy AsyncSession 的 model_hub 仓储实现。
+
+    会话由调用方传入（API 的请求会话、worker 的任务会话），同一个 AsyncSession 不能并发用；
+    而同一个门面上的网关调用会并发（检索各空间取查询向量、评测并发用例、分批 embed）。
+    所以凡是用到 self._session 的地方都先拿 self._session_lock，只锁读写库的那一小段，
+    HTTP 调用不经过仓储，不在锁里。ORM 行在锁里转成快照，锁外不再碰会话里的对象。
+    asyncio.Lock 不可重入：持锁时不要再调本类里同样要拿锁的方法。
+    """
 
     def __init__(
         self,
@@ -174,14 +243,47 @@ class SqlAlchemyModelHubRepository:
     ) -> None:
         self._session = session
         self._session_factory = session_factory
+        self._session_lock = asyncio.Lock()
+
+    # --- 用调用方会话的辅助方法：都在锁里执行，并在锁里转成快照 ---
+    async def _by_pk[RowT, SnapT](
+        self, table: type[RowT], key: object, convert: Callable[[RowT], SnapT]
+    ) -> SnapT | None:
+        async with self._session_lock:
+            row = await self._session.get(table, key)
+            return convert(row) if row is not None else None
+
+    async def _one_or_none[RowT, SnapT](
+        self, stmt: Select[RowT], convert: Callable[[RowT], SnapT]
+    ) -> SnapT | None:
+        async with self._session_lock:
+            row = (await self._session.execute(stmt)).scalar_one_or_none()
+            return convert(row) if row is not None else None
+
+    async def _all[RowT, SnapT](
+        self, stmt: Select[RowT], convert: Callable[[RowT], SnapT]
+    ) -> list[SnapT]:
+        async with self._session_lock:
+            rows = (await self._session.execute(stmt)).scalars().all()
+            return [convert(row) for row in rows]
+
+    async def _persist[RowT, SnapT](self, row: RowT, convert: Callable[[RowT], SnapT]) -> SnapT:
+        async with self._session_lock:
+            self._session.add(row)
+            await self._session.flush()
+            return convert(row)
 
     async def _run_autonomous_write(
         self,
         fn: Callable[[AsyncSession], Awaitable[None]],
     ) -> None:
-        """使用独立短事务提交计量流水与 Key 冷却状态，避免业务异常回滚导致记录丢失。"""
+        """使用独立短事务提交计量流水与 Key 冷却状态，避免业务异常回滚导致记录丢失。
+
+        没配会话工厂时退回调用方会话，同样先拿锁。
+        """
         if self._session_factory is None:
-            await fn(self._session)
+            async with self._session_lock:
+                await fn(self._session)
             return
 
         async with self._session_factory() as tx_session:
@@ -194,16 +296,14 @@ class SqlAlchemyModelHubRepository:
 
     # --- 网关读取与状态回写接口 ---
     async def get_model(self, model_id: str) -> ModelSnapshot | None:
-        row = await self._session.get(ModelTable, model_id)
-        return to_model_snapshot(row) if row is not None else None
+        return await self._by_pk(ModelTable, model_id, to_model_snapshot)
 
     async def get_models_by_ids(self, model_ids: Sequence[str]) -> dict[str, ModelSnapshot]:
         unique_ids = list(dict.fromkeys(mid for mid in model_ids if mid))
         if not unique_ids:
             return {}
         stmt = select(ModelTable).where(ModelTable.id.in_(unique_ids))
-        rows = (await self._session.execute(stmt)).scalars().all()
-        return {r.id: to_model_snapshot(r) for r in rows}
+        return {snap.id: snap for snap in await self._all(stmt, to_model_snapshot)}
 
     async def list_models_by_name(
         self, model_name: str, category: ModelCategory
@@ -213,22 +313,11 @@ class SqlAlchemyModelHubRepository:
             ModelTable.category == category.value,
             ModelTable.status == ResourceStatus.ENABLED.value,
         )
-        rows = (await self._session.execute(stmt)).scalars().all()
-        return [to_model_snapshot(r) for r in rows]
+        return await self._all(stmt, to_model_snapshot)
 
     async def get_provider(self, provider_id: str) -> ProviderSnapshot | None:
-        stmt = (
-            select(ProviderTable)
-            .where(ProviderTable.id == provider_id)
-            .options(
-                selectinload(ProviderTable.credentials),
-                selectinload(ProviderTable.endpoints),
-            )
-        )
-        row = (await self._session.execute(stmt)).scalar_one_or_none()
-        if row is None:
-            return None
-        return to_provider_snapshot(row, row.credentials, row.endpoints)
+        stmt = _providers_with_children().where(ProviderTable.id == provider_id)
+        return await self._one_or_none(stmt, _provider_with_children)
 
     async def get_providers_by_ids(
         self, provider_ids: Sequence[str]
@@ -236,25 +325,15 @@ class SqlAlchemyModelHubRepository:
         unique_ids = list(dict.fromkeys(pid for pid in provider_ids if pid))
         if not unique_ids:
             return {}
-        stmt = (
-            select(ProviderTable)
-            .where(ProviderTable.id.in_(unique_ids))
-            .options(
-                selectinload(ProviderTable.credentials),
-                selectinload(ProviderTable.endpoints),
-            )
-        )
-        rows = (await self._session.execute(stmt)).scalars().all()
-        return {r.id: to_provider_snapshot(r, r.credentials, r.endpoints) for r in rows}
+        stmt = _providers_with_children().where(ProviderTable.id.in_(unique_ids))
+        return {snap.id: snap for snap in await self._all(stmt, _provider_with_children)}
 
     async def get_route_by_alias(self, alias: str) -> RouteGroupSnapshot | None:
         stmt = select(ModelRouteTable).where(ModelRouteTable.alias == alias)
-        row = (await self._session.execute(stmt)).scalar_one_or_none()
-        return to_route_snapshot(row) if row is not None else None
+        return await self._one_or_none(stmt, to_route_snapshot)
 
     async def get_embedding_space(self, space_id: int) -> EmbeddingSpaceSnapshot | None:
-        row = await self._session.get(EmbeddingSpaceTable, space_id)
-        return to_embedding_space_snapshot(row) if row is not None else None
+        return await self._by_pk(EmbeddingSpaceTable, space_id, to_embedding_space_snapshot)
 
     async def mark_credential_cooldown(
         self,
@@ -280,136 +359,48 @@ class SqlAlchemyModelHubRepository:
         await self._run_autonomous_write(_write)
 
     async def record_usage(self, entry: UsageLogRecord) -> None:
+        # 计量流水的领域字段与表列一一对应（asdict 顺带深拷贝 usage_metrics）
+        values = asdict(entry)
+
         async def _write(tx: AsyncSession) -> None:
-            tx.add(
-                ModelUsageLogTable(
-                    provider_id=entry.provider_id,
-                    model_id=entry.model_id,
-                    credential_id=entry.credential_id,
-                    category=entry.category,
-                    agent_id=entry.agent_id,
-                    agent_version_id=entry.agent_version_id,
-                    user_id=entry.user_id,
-                    department_id=entry.department_id,
-                    conversation_id=entry.conversation_id,
-                    run_id=entry.run_id,
-                    input_tokens=entry.input_tokens,
-                    output_tokens=entry.output_tokens,
-                    reasoning_tokens=entry.reasoning_tokens,
-                    cached_input_tokens=entry.cached_input_tokens,
-                    estimated_usage=entry.estimated_usage,
-                    billing_unit=entry.billing_unit,
-                    unit_quantity=entry.unit_quantity,
-                    usage_metrics=dict(entry.usage_metrics),
-                    cost_cny=entry.cost_cny,
-                    ttft_ms=entry.ttft_ms,
-                    latency_ms=entry.latency_ms,
-                    transition=entry.transition,
-                    transition_reason=entry.transition_reason,
-                    status=entry.status,
-                    error_code=entry.error_code,
-                )
+            if entry.idempotency_key is None:
+                tx.add(ModelUsageLogTable(**values))
+                return
+            # 带幂等键：重复或并发写入同一个键只留第一行，冲突静默跳过
+            column = ModelUsageLogTable.idempotency_key
+            await tx.execute(
+                pg_insert(ModelUsageLogTable)
+                .values(**values)
+                .on_conflict_do_nothing(index_elements=[column], index_where=column.is_not(None))
             )
 
         await self._run_autonomous_write(_write)
 
     # --- 后台管理 CRUD 接口（接收并返回纯领域快照，隔离 ORM 表定义） ---
     async def create_provider(self, provider: ProviderSnapshot) -> ProviderSnapshot:
-        row = ProviderTable(
-            id=provider.id,
-            preset_key=provider.preset_key,
-            name=provider.name,
-            hosting_type=provider.hosting_type.value,
-            data_residency=provider.data_residency.value,
-            chat_protocol=provider.chat_protocol.value,
-            embed_protocol=provider.embed_protocol.value if provider.embed_protocol else None,
-            rerank_protocol=provider.rerank_protocol.value if provider.rerank_protocol else None,
-            dialect=provider.dialect.value,
-            auth_type=provider.auth_type.value,
-            base_url=provider.base_url,
-            rerank_url=provider.rerank_url,
-            proxy_url=provider.proxy_url,
-            custom_headers_enc=provider.custom_headers_enc,
-            rate_limits=dict(provider.rate_limits),
-            embed_batch_limit=provider.embed_batch_limit,
-            status=provider.status.value,
-        )
-        self._session.add(row)
-        # credentials / endpoints 关系是 viewonly，工作单元不知道子表依赖父表，
-        # 同一次 flush 里可能先插子表行而违反外键；先把父行写进去。
-        await self._session.flush()
-        cred_rows: list[ProviderCredentialTable] = []
-        for cred in provider.credentials:
-            crow = ProviderCredentialTable(
-                id=cred.id,
-                provider_id=provider.id,
-                label=cred.label,
-                secret_enc=cred.secret_enc,
-                secret_prefix=cred.secret_prefix,
-                weight=cred.weight,
-                priority=cred.priority,
-                status=cred.status.value,
-                cooldown_until=cred.cooldown_until,
-            )
-            self._session.add(crow)
-            cred_rows.append(crow)
-        ep_rows: list[ProviderEndpointTable] = []
-        for ep in provider.endpoints:
-            erow = ProviderEndpointTable(
-                id=ep.id,
-                provider_id=provider.id,
-                name=ep.name,
-                base_url=ep.base_url,
-                max_concurrency=ep.max_concurrency,
-                weight=ep.weight,
-                status=ep.status.value,
-            )
-            self._session.add(erow)
-            ep_rows.append(erow)
-        await self._session.flush()
-        return to_provider_snapshot(row, cred_rows, ep_rows)
+        row = _provider_row(provider)
+        cred_rows = [_credential_row(cred, provider.id) for cred in provider.credentials]
+        ep_rows = [_endpoint_row(ep, provider.id) for ep in provider.endpoints]
+        async with self._session_lock:
+            self._session.add(row)
+            # credentials / endpoints 关系是 viewonly，工作单元不知道子表依赖父表，
+            # 同一次 flush 里可能先插子表行而违反外键；先把父行写进去。
+            await self._session.flush()
+            self._session.add_all([*cred_rows, *ep_rows])
+            await self._session.flush()
+            return to_provider_snapshot(row, cred_rows, ep_rows)
 
     async def list_providers(self) -> list[ProviderSnapshot]:
-        stmt = (
-            select(ProviderTable)
-            .order_by(ProviderTable.created_at)
-            .options(
-                selectinload(ProviderTable.credentials),
-                selectinload(ProviderTable.endpoints),
-            )
-        )
-        rows = (await self._session.execute(stmt)).scalars().all()
-        return [to_provider_snapshot(r, r.credentials, r.endpoints) for r in rows]
+        stmt = _providers_with_children().order_by(ProviderTable.created_at)
+        return await self._all(stmt, _provider_with_children)
 
     async def add_credential(self, credential: CredentialSnapshot) -> CredentialSnapshot:
-        row = ProviderCredentialTable(
-            id=credential.id,
-            provider_id=credential.provider_id,
-            label=credential.label,
-            secret_enc=credential.secret_enc,
-            secret_prefix=credential.secret_prefix,
-            weight=credential.weight,
-            priority=credential.priority,
-            status=credential.status.value,
-            cooldown_until=credential.cooldown_until,
-        )
-        self._session.add(row)
-        await self._session.flush()
-        return to_credential_snapshot(row)
+        row = _credential_row(credential, credential.provider_id)
+        return await self._persist(row, to_credential_snapshot)
 
     async def add_endpoint(self, endpoint: EndpointSnapshot) -> EndpointSnapshot:
-        row = ProviderEndpointTable(
-            id=endpoint.id,
-            provider_id=endpoint.provider_id,
-            name=endpoint.name,
-            base_url=endpoint.base_url,
-            max_concurrency=endpoint.max_concurrency,
-            weight=endpoint.weight,
-            status=endpoint.status.value,
-        )
-        self._session.add(row)
-        await self._session.flush()
-        return to_endpoint_snapshot(row)
+        row = _endpoint_row(endpoint, endpoint.provider_id)
+        return await self._persist(row, to_endpoint_snapshot)
 
     async def create_model(self, model: ModelSnapshot) -> ModelSnapshot:
         pricing_dict = {
@@ -441,16 +432,13 @@ class SqlAlchemyModelHubRepository:
             api_options=dict(model.api_options),
             status=model.status.value,
         )
-        self._session.add(row)
-        await self._session.flush()
-        return to_model_snapshot(row)
+        return await self._persist(row, to_model_snapshot)
 
     async def list_models(self, *, category: str | None = None) -> list[ModelSnapshot]:
         stmt = select(ModelTable).order_by(ModelTable.created_at)
         if category:
             stmt = stmt.where(ModelTable.category == category)
-        rows = (await self._session.execute(stmt)).scalars().all()
-        return [to_model_snapshot(r) for r in rows]
+        return await self._all(stmt, to_model_snapshot)
 
     async def create_embedding_space(
         self,
@@ -470,21 +458,11 @@ class SqlAlchemyModelHubRepository:
             input_format=input_format,
             vector_type=vector_type,
         )
-        self._session.add(row)
-        await self._session.flush()
-        return to_embedding_space_snapshot(row)
+        return await self._persist(row, to_embedding_space_snapshot)
 
     async def list_embedding_spaces(self) -> list[EmbeddingSpaceSnapshot]:
-        rows = (
-            (
-                await self._session.execute(
-                    select(EmbeddingSpaceTable).order_by(EmbeddingSpaceTable.id)
-                )
-            )
-            .scalars()
-            .all()
-        )
-        return [to_embedding_space_snapshot(r) for r in rows]
+        stmt = select(EmbeddingSpaceTable).order_by(EmbeddingSpaceTable.id)
+        return await self._all(stmt, to_embedding_space_snapshot)
 
     async def create_route(
         self,
@@ -503,17 +481,11 @@ class SqlAlchemyModelHubRepository:
             description=description,
             status=route.status.value,
         )
-        self._session.add(row)
-        await self._session.flush()
-        return to_route_snapshot(row)
+        return await self._persist(row, to_route_snapshot)
 
     async def list_routes(self) -> list[RouteGroupSnapshot]:
-        rows = (
-            (await self._session.execute(select(ModelRouteTable).order_by(ModelRouteTable.alias)))
-            .scalars()
-            .all()
-        )
-        return [to_route_snapshot(r) for r in rows]
+        stmt = select(ModelRouteTable).order_by(ModelRouteTable.alias)
+        return await self._all(stmt, to_route_snapshot)
 
 
 class CatalogSnapshotCache:

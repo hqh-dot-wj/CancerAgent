@@ -35,13 +35,13 @@ from app.model_hub.domain import (
     ModelCatalogStore,
     ModelCategory,
     ModelGatewayError,
-    ModelRateLimitedError,
     ModelUpstreamUnavailableError,
     ProtocolKind,
     RouteDecisionTrace,
     TokenUsage,
     UsageLogRecord,
 )
+from app.model_hub.domain.exceptions import LocalRateLimitedError
 from app.model_hub.domain.snapshots import (
     CredentialSnapshot,
     EndpointSnapshot,
@@ -54,10 +54,15 @@ from app.model_hub.routing import (
     SelfHostedClusterManager,
     extract_self_hosted_allowed_hosts,
 )
+from app.model_hub.routing.key_pool import scoped_model_id
 
 tracer = trace.get_tracer("app.model_hub")
 
 TransitionKind = Literal["direct", "upgraded", "degraded", "key_failover", "endpoint_failover"]
+
+_MIN_DEFAULT_BURST = 5
+_DEFAULT_BURST_DIVISOR = 6
+_SECONDS_PER_MINUTE = 60.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,14 +133,17 @@ class ResilientExecutionEngine:
         rpm = int(model.rate_limits.get("rpm") or provider.rate_limits.get("rpm") or 0)
         if rpm <= 0:
             return
-        capacity = max(1, min(rpm, max(5, rpm // 6)))
+        # burst 指定桶容量（如百度 QPS 2）；不给时按每分钟六分之一估，至少 5 个
+        burst = int(model.rate_limits.get("burst") or provider.rate_limits.get("burst") or 0)
+        default_burst = max(_MIN_DEFAULT_BURST, rpm // _DEFAULT_BURST_DIVISOR)
+        capacity = max(1, min(rpm, burst if burst > 0 else default_burst))
         decision = await self.limiter.consume(
             f"model:{provider.id}:{model.id}",
             capacity=capacity,
-            refill_rate_per_sec=rpm / 60.0,
+            refill_rate_per_sec=rpm / _SECONDS_PER_MINUTE,
         )
         if not decision.allowed:
-            raise ModelRateLimitedError(
+            raise LocalRateLimitedError(
                 f"触发平台本地网关令牌桶限流 (RPM={rpm})",
                 retry_after_seconds=max(1.0, decision.retry_after_seconds),
             )
@@ -188,10 +196,15 @@ class ResilientExecutionEngine:
         self,
         cred: CredentialSnapshot | None,
         exc: ModelGatewayError,
+        *,
+        model_id: str,
     ) -> None:
+        """可换 Key 的错误记冷却；模型级只记 Key 池（进程内与 Redis），凭据级还写凭据行。"""
         if cred is None or not exc.switch_key_eligible:
             return
-        status, until = await self.key_pool.mark_failure_async(cred.id, exc)
+        status, until = await self.key_pool.mark_failure_async(cred.id, exc, model_id=model_id)
+        if scoped_model_id(exc, model_id) is not None:
+            return
         await self.store.mark_credential_cooldown(
             cred.id,
             status=status,
@@ -237,8 +250,12 @@ class ResilientExecutionEngine:
         attribution: AttributionContext,
         status: str = "ok",
         error_code: str | None = None,
+        idempotency_key: str | None = None,
     ) -> float:
-        """统一核算多维费用、发送 OpenTelemetry GenAI Span 与 Prometheus 指标并落库计量记录。"""
+        """统一核算多维费用、发送 OpenTelemetry GenAI Span 与 Prometheus 指标并落库计量记录。
+
+        idempotency_key 相同的计量只落一行（如同一个上游作业的完成计量），由仓储保证。
+        """
         model = candidate.model
         provider = candidate.provider
         cost_cny = calculate_cost_cny(usage, model.pricing)
@@ -300,6 +317,7 @@ class ResilientExecutionEngine:
                 transition_reason=reason,
                 status=status,
                 error_code=error_code,
+                idempotency_key=idempotency_key,
             )
         )
         return cost_cny
@@ -338,7 +356,9 @@ class ResilientExecutionEngine:
                 affinity_key=affinity_key,
             )
             try:
-                credentials = await self.key_pool.select_ordered_credentials_async(provider)
+                credentials = await self.key_pool.select_ordered_credentials_async(
+                    provider, model_id=model.id
+                )
             except ModelGatewayError as cred_exc:
                 last_error = cred_exc
                 last_reason = cred_exc.code
@@ -416,7 +436,7 @@ class ResilientExecutionEngine:
                     except ModelGatewayError as exc:
                         last_error = exc
                         last_reason = exc.code
-                        await self.handle_cred_error(cred, exc)
+                        await self.handle_cred_error(cred, exc, model_id=model.id)
                         if exc.code == "SELF_HOSTED_CONCURRENCY_FULL":
                             break
                         if isinstance(exc, ContextLengthExceededError):
@@ -470,7 +490,9 @@ class ResilientExecutionEngine:
                 affinity_key=affinity_key,
             )
             try:
-                credentials = await self.key_pool.select_ordered_credentials_async(provider)
+                credentials = await self.key_pool.select_ordered_credentials_async(
+                    provider, model_id=model.id
+                )
             except ModelGatewayError as cred_exc:
                 last_error = cred_exc
                 last_reason = cred_exc.code
@@ -528,7 +550,7 @@ class ResilientExecutionEngine:
                             raise
                         last_error = exc
                         last_reason = exc.code
-                        await self.handle_cred_error(cred, exc)
+                        await self.handle_cred_error(cred, exc, model_id=model.id)
                         if exc.code == "SELF_HOSTED_CONCURRENCY_FULL":
                             break
                         if exc.switch_key_eligible and (key_idx + 1 < len(credentials)):
