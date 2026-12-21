@@ -102,6 +102,9 @@ class Settings(BaseSettings):
 
     # S3 兼容对象存储
     s3_endpoint_url: str = Field(default="http://localhost:9000")
+    # 浏览器访问存储用的地址（直传上传、下载链接）；为空时用 s3_endpoint_url。
+    # 正式环境里存储多半在内网，预签名必须按浏览器能到达的地址生成
+    s3_public_endpoint_url: str | None = None
     s3_region: str = Field(default="us-east-1")
     s3_bucket: str = Field(default="agent-platform", min_length=1)
     s3_access_key: str = Field(default="")

@@ -28,6 +28,8 @@ _SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 # S3 DeleteObjects 一次最多 1000 个键
 _DELETE_BATCH_SIZE = 1000
 _NOT_FOUND_CODES = frozenset({"404", "NoSuchKey", "NotFound"})
+_CONNECT_TIMEOUT_SECONDS = 5
+_READ_TIMEOUT_SECONDS = 30
 
 
 class ObjectNotFoundError(LookupError):
@@ -140,25 +142,33 @@ def generated_media_key(date_bucket: str, artifact_id: str, ext: str) -> str:
     return f"generated/{safe_date}/{safe_id}.{safe_ext}"
 
 
+def _boto_client(settings: Settings, endpoint_url: str) -> Any:
+    return boto3.client(
+        "s3",
+        endpoint_url=endpoint_url,
+        region_name=settings.s3_region,
+        aws_access_key_id=settings.s3_access_key or None,
+        aws_secret_access_key=settings.s3_secret_key.get_secret_value() or None,
+        config=BotoConfig(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+            connect_timeout=_CONNECT_TIMEOUT_SECONDS,
+            read_timeout=_READ_TIMEOUT_SECONDS,
+        ),
+    )
+
+
 class S3StorageClient:
     """S3 兼容对象存储异步封装（适配 MinIO / AWS S3 / 阿里云 OSS / RustFS）。"""
 
     def __init__(self, settings: Settings) -> None:
         self.bucket = settings.s3_bucket
         self.default_presign_expires = settings.s3_presign_expires_seconds
-        self._client: Any = boto3.client(
-            "s3",
-            endpoint_url=settings.s3_endpoint_url,
-            region_name=settings.s3_region,
-            aws_access_key_id=settings.s3_access_key or None,
-            aws_secret_access_key=settings.s3_secret_key.get_secret_value() or None,
-            config=BotoConfig(
-                signature_version="s3v4",
-                s3={"addressing_style": "path"},
-                connect_timeout=5,
-                read_timeout=30,
-            ),
-        )
+        self._client: Any = _boto_client(settings, settings.s3_endpoint_url)
+        # 预签名只在本地算签名、不发请求：按浏览器能到达的地址生成。
+        # 预签名 URL（GET、PUT）的签名含主机名，换地址必须换客户端，不能事后替换 URL 里的主机
+        public = settings.s3_public_endpoint_url
+        self._presign_client: Any = _boto_client(settings, public) if public else self._client
 
     def presign_put_url(
         self,
@@ -168,7 +178,7 @@ class S3StorageClient:
         expires_in: int | None = None,
     ) -> str:
         """生成预签名上传 URL，供前端直传对象存储（对齐第 9.1 节）。"""
-        url: str = self._client.generate_presigned_url(
+        url: str = self._presign_client.generate_presigned_url(
             ClientMethod="put_object",
             Params={
                 "Bucket": self.bucket,
@@ -196,7 +206,7 @@ class S3StorageClient:
         if content_type:
             fields["Content-Type"] = content_type
             conditions.append({"Content-Type": content_type})
-        post: dict[str, Any] = self._client.generate_presigned_post(
+        post: dict[str, Any] = self._presign_client.generate_presigned_post(
             Bucket=self.bucket,
             Key=key,
             Fields=fields or None,
@@ -211,7 +221,7 @@ class S3StorageClient:
 
     def presign_get_url(self, key: str, *, expires_in: int | None = None) -> str:
         """生成预签名下载 URL。"""
-        url: str = self._client.generate_presigned_url(
+        url: str = self._presign_client.generate_presigned_url(
             ClientMethod="get_object",
             Params={"Bucket": self.bucket, "Key": key},
             ExpiresIn=expires_in or self.default_presign_expires,
