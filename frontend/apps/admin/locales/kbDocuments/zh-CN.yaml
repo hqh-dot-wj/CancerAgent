@@ -92,3 +92,12 @@ kbDocuments:
     figures_rejected: 图片识别不可用：{reason}
     ocr_skipped_pages: 第 {pages} 页未识别
     ocr_rejected: OCR 不可用：{reason}
+  # figures_rejected、ocr_rejected 带的原因码
+  rejectReasons:
+    MODEL_DATA_SOVEREIGNTY_VIOLATION: 未允许外发
+    MODEL_NOT_FOUND_OR_DISABLED: 模型已停用或已删除
+    MODEL_ROUTE_DISABLED: 路由已停用
+    MODEL_CAPABILITY_UNSUPPORTED: 模型不支持视觉
+    MODEL_UPSTREAM_MODEL_NOT_FOUND: 供应商已没有这个模型
+    DOC_PARSE_JOB_UNSUPPORTED: 模型不支持文档解析
+    OCR_ROUTE_MISSING: 未配置 OCR 模型

@@ -142,6 +142,38 @@ class ModelUpstreamUnavailableError(ModelGatewayError):
         )
 
 
+# 上游说「没有这个模型」：百炼、OpenAI 是 404 + model_not_found，也有厂商用 400
+_MODEL_MISSING_STATUS = frozenset({400, 404})
+_MODEL_MISSING_KEYWORDS = (
+    "model_not_found",
+    "model not exist",
+    "model does not exist",
+    "model not found",
+)
+
+
+class UpstreamModelNotFoundError(ModelGatewayError):
+    """上游没有这个模型（已下线、改了名或账号没开通）：重试没用，要人改模型配置。
+
+    不怪凭据，不冷却也不切 Key；路由里还有别的候选模型时照常换下一个。
+    """
+
+    def __init__(self, detail: str, *, upstream_detail: str | None = None) -> None:
+        super().__init__(
+            code="MODEL_UPSTREAM_MODEL_NOT_FOUND",
+            title="上游没有这个模型",
+            detail=detail,
+            upstream_detail=upstream_detail,
+            fallback_model_eligible=True,
+        )
+
+    @staticmethod
+    def matches(status_code: int, lowered_body: str) -> bool:
+        return status_code in _MODEL_MISSING_STATUS and any(
+            kw in lowered_body for kw in _MODEL_MISSING_KEYWORDS
+        )
+
+
 class ContextLengthExceededError(ModelGatewayError):
     """400 上下文超长：绝不惩罚当前 Key，仅触发“长窗口模型升级”或直接报错。"""
 

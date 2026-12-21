@@ -179,7 +179,7 @@ describe('DocumentDrawer', () => {
     expect(tags).toEqual([
       '3 处图片未识别',
       '1 处图片未取到',
-      'OCR 不可用：MODEL_NOT_FOUND_OR_DISABLED',
+      'OCR 不可用：模型已停用或已删除',
       'pdf_outline_missing',
     ]);
     expect(root.textContent).not.toContain('总页数');
@@ -240,7 +240,7 @@ describe('DocumentDrawer', () => {
     expect(root.textContent).not.toContain('图片识别模型');
     expect(root.textContent).not.toContain('图片识别花费');
     expect(root.querySelector('.document-drawer__warnings')?.textContent?.trim()).toBe(
-      '图片识别不可用：MODEL_DATA_SOVEREIGNTY_VIOLATION',
+      '图片识别不可用：未允许外发',
     );
   });
 

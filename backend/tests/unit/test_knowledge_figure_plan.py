@@ -50,6 +50,7 @@ from app.model_hub.domain import (
     ModelUpstreamUnavailableError,
     SovereigntyViolationError,
 )
+from app.model_hub.domain.exceptions import UpstreamModelNotFoundError
 from tests.helpers.knowledge_fakes import chat_response
 
 pytestmark = pytest.mark.unit
@@ -321,6 +322,8 @@ def test_report_without_parse_stats_counts_figure_blocks() -> None:
             AppError(status_code=400, code="MODEL_CAPABILITY_UNSUPPORTED", title="不能看图"),
             Rejected("MODEL_CAPABILITY_UNSUPPORTED"),
         ),
+        # 模型已下线：每张图都一样，整轮按拒绝收尾，不逐张重试
+        (UpstreamModelNotFoundError("没有"), Rejected("MODEL_UPSTREAM_MODEL_NOT_FOUND")),
         (ModelRateLimitedError("限流"), Failed("MODEL_RATE_LIMITED", retryable=True)),
         (
             ModelUpstreamUnavailableError("不可用", request_possibly_sent=True),

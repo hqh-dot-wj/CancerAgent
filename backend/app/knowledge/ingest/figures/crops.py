@@ -2,9 +2,13 @@
 
 - OCR 作业完成时，版面里有区域的 IMAGE（ParsedLayoutBlock.region，0–1 的比例）记成 FigureRegion，
   随结果写进 ocr/{n}.json（dump_regions / load_regions）；
-- 全部作业完成、和本地页合并时（ingest/ocr_figures.py）才裁：渲染原文件对应页 → 按比例裁出 →
-  长边超过 MAX_CROP_SIDE 的先缩小 → 编码成 PNG，交给 FigureCollector，和本地图同一套判断
-  （小图、细条、空白、重复、检查上限、留图上限）。没给区域的记 broken；
+- 全部作业完成、和本地页合并时（ingest/ocr_figures.py）才裁：按 4 倍渲染原文件对应页 → 按比例
+  裁出 → 定输出尺寸 → 编码成 PNG，交给 FigureCollector，和本地图同一套判断（空白、重复、
+  检查上限、留图上限）。没给区域的记 broken；
+- 尺寸按 2 倍（144 DPI，F4 起一直用的倍率）算：太小、太细的直接记 small、thin，不因为渲染倍率
+  提高就把小图标放进来；大图输出 2 倍的尺寸，送模型的 Token 和以前一样；2 倍下长边不到
+  MIN_DETAIL_SIDE 的小图表，用 4 倍的实际像素输出到 MIN_DETAIL_SIDE（不超过 4 倍的像素）。
+  2026-12-21 实测一张研报侧栏的股价图，2 倍只有 288×202 像素，坐标轴数字模型读不准；
 - 单张图片文件整份送 OCR 时不裁区域，整张图本身登记成第 1 页开头的一处图片（whole_image）。
 
 渲染倍率、缩小和 PNG 编码的参数都固定，只取决于页面：同一文件重新解析得到同样的字节、同样的
@@ -24,14 +28,16 @@ from typing import Any
 
 from PIL import Image
 
-from app.knowledge.ingest.parsing.figures import FigureCollector
+from app.knowledge.ingest.parsing.figures import FigureCollector, classify_size
 from app.knowledge.ingest.parsing.ir import FigureNote, FigureSkip
 from app.knowledge.ingest.parsing.limits import ParseLimits
 from app.knowledge.ingest.parsing.plugins import pdf
 
 __all__ = [
+    "BASE_SCALE",
     "MAX_CROP_SIDE",
     "MAX_RENDER_SIDE",
+    "MIN_DETAIL_SIDE",
     "RENDER_SCALE",
     "Collected",
     "FigureRegion",
@@ -39,15 +45,20 @@ __all__ = [
     "crop_png",
     "dump_regions",
     "load_regions",
+    "output_side",
     "pixel_box",
     "whole_image",
 ]
 
 logger = logging.getLogger(__name__)
 
-RENDER_SCALE = 2.0  # PDF 的 1 个单位（1/72 英寸）渲染成 2 像素，即 144 DPI
+RENDER_SCALE = 4.0  # PDF 的 1 个单位（1/72 英寸）渲染成 4 像素，即 288 DPI
+BASE_SCALE = 2.0  # 判断小图、细条和大图的输出尺寸按 2 倍（144 DPI）算
+MIN_DETAIL_SIDE = 1024  # 2 倍下长边不到它的图，用 4 倍的像素输出到这么大
 MAX_RENDER_SIDE = 4096  # 页面长边超过这么多像素时整页缩小：超大幅面的页不会占满内存
 MAX_CROP_SIDE = 2048  # 和送模型前的处理（figures/images.MAX_SIDE）一致，裁出来的图先缩到这么大
+_BASE_RATIO = BASE_SCALE / RENDER_SCALE
+_SIZE_SKIPS = frozenset({FigureSkip.SMALL, FigureSkip.THIN})
 _PNG_COMPRESS_LEVEL = 6
 _FIRST_PAGE = 1
 
@@ -113,13 +124,33 @@ def pixel_box(size: tuple[int, int], box: Box) -> tuple[int, int, int, int] | No
     return left, top, right, bottom
 
 
-def crop_png(image: Image.Image, box: Box) -> bytes | None:
-    """从整页图上裁出区域，长边超过 MAX_CROP_SIDE 的先缩小，编码成 PNG；裁不出像素时为 None。"""
+def output_side(rendered_side: int) -> int:
+    """裁出来的图（按 RENDER_SCALE 渲染）的长边该缩到多少：见模块说明，只缩不放。"""
+    base_side = round(rendered_side * _BASE_RATIO)
+    return min(max(base_side, MIN_DETAIL_SIDE), rendered_side, MAX_CROP_SIDE)
+
+
+def _size_skip(pixels: tuple[int, int, int, int]) -> FigureSkip | None:
+    left, top, right, bottom = pixels
+    width, height = round((right - left) * _BASE_RATIO), round((bottom - top) * _BASE_RATIO)
+    skip = classify_size(width, height)
+    return skip if skip in _SIZE_SKIPS else None
+
+
+def crop_png(image: Image.Image, box: Box) -> bytes | FigureSkip:
+    """从整页图上裁出区域，缩到 output_side，编码成 PNG。
+
+    裁不出像素、按 2 倍算太小时为 small，太细时为 thin。
+    """
     pixels = pixel_box(image.size, box)
     if pixels is None:
-        return None
+        return FigureSkip.SMALL
+    skip = _size_skip(pixels)
+    if skip is not None:
+        return skip
     crop = image.crop(pixels)
-    crop.thumbnail((MAX_CROP_SIDE, MAX_CROP_SIDE), Image.Resampling.LANCZOS)
+    side = output_side(max(crop.size))
+    crop.thumbnail((side, side), Image.Resampling.LANCZOS)
     buffer = io.BytesIO()
     crop.save(buffer, format="PNG", compress_level=_PNG_COMPRESS_LEVEL)
     return buffer.getvalue()
@@ -138,11 +169,10 @@ def _crop_one(image: Image.Image | None, region: FigureRegion) -> bytes | Figure
     if image is None or region.box is None:
         return FigureSkip.BROKEN
     try:
-        cropped = crop_png(image, region.box)
+        return crop_png(image, region.box)
     except Exception:  # Pillow 偶尔抛不常见的异常：只丢这一处
         logger.warning("OCR 页第 %d 页的图片区域裁不出来", region.page, exc_info=True)
         return FigureSkip.BROKEN
-    return FigureSkip.SMALL if cropped is None else cropped
 
 
 def _add_page(

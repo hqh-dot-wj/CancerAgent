@@ -309,9 +309,23 @@ function pagesParams(arg: string, i18n: Translator): Record<string, unknown> | u
     : undefined;
 }
 
-/** 被拒绝时带的原因码，原样显示 */
-function reasonParams(arg: string): Record<string, unknown> | undefined {
-  return arg ? { reason: arg } : undefined;
+/** 网关拒绝的原因码里有文案的；其余原样显示 */
+const REJECT_REASONS: ReadonlySet<string> = new Set([
+  'MODEL_DATA_SOVEREIGNTY_VIOLATION',
+  'MODEL_NOT_FOUND_OR_DISABLED',
+  'MODEL_ROUTE_DISABLED',
+  'MODEL_CAPABILITY_UNSUPPORTED',
+  'MODEL_UPSTREAM_MODEL_NOT_FOUND',
+  'DOC_PARSE_JOB_UNSUPPORTED',
+  'OCR_ROUTE_MISSING',
+]);
+
+function reasonParams(arg: string, i18n: Translator): Record<string, unknown> | undefined {
+  if (!arg) {
+    return undefined;
+  }
+  const known = REJECT_REASONS.has(arg);
+  return { reason: known ? i18n.t(`kbDocuments.rejectReasons.${arg}`, {}) : arg };
 }
 
 /** 告警码形如「名称:参数」；参数对不上格式的按原样显示 */

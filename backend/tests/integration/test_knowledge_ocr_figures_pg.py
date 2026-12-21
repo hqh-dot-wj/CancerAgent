@@ -181,9 +181,9 @@ async def test_scanned_page_chart_is_cropped_and_described_in_place(
     assert "| 2024 | 约 19 |" in text
     body, described = (
         text.index("OCR body of alpha recognized."),
-        text.index("[图表] Figure of alpha"),
+        text.index("[图表] 2022–2025 年营收(Figure of alpha"),
     )
-    assert body < described  # 图注并进描述的第一行，描述在正文之后
+    assert body < described  # 图注并进标题行的括号里，描述在正文之后
     row = await document(harness.factory, document_id)
     assert row.parse_report["figures"]["described"] == 1
     assert figure_warnings(row) == []
@@ -240,7 +240,7 @@ async def test_ocr_mode_counts_figures_from_ocr_only(
     assert row.parse_report["figures"] == stats(1, 1)
     assert figure_warnings(row) == []
     text = await to_ready(harness, document_id)
-    assert "[图] Figure of" in text
+    assert "[图] 下载目录的文件列表(Figure of" in text
 
 
 async def test_limit_counts_local_and_cropped_figures_together(

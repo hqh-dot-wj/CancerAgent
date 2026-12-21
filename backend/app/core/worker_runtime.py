@@ -4,6 +4,8 @@
 跨任务复用会出错；每个任务重建连接池又太贵。这里每个 worker 进程一个循环，任务之间复用资源。
 
 - Windows 上 psycopg 异步模式要 Selector 循环，开发时 worker 用 `--pool=solo`。
+  Windows 上 Celery 没有事件中枢，带 countdown 的任务（如 OCR 轮询）由单独的定时线程直接执行，
+  会和主线程正在跑的任务同时用这个循环：run_in_worker_loop 加锁排队，后来的等前一个跑完。
 - prefork 子进程是 fork 出来的：按进程号判断，子进程第一次用时重新创建循环和资源。
 """
 
@@ -59,6 +61,8 @@ class _ProcessState:
 
 _state = _ProcessState()
 _lock = threading.Lock()
+# 同一时刻只让一个线程跑这个循环；可重入，同线程嵌套调用照旧由 asyncio 报「循环已在运行」
+_run_lock = threading.RLock()
 
 
 def _new_loop() -> asyncio.AbstractEventLoop:
@@ -89,7 +93,8 @@ def run_in_worker_loop[T](factory: Callable[[], Awaitable[T]]) -> T:
     async def _runner() -> T:
         return await factory()
 
-    return loop.run_until_complete(_runner())
+    with _run_lock:
+        return loop.run_until_complete(_runner())
 
 
 def worker_resources(settings: Settings | None = None) -> WorkerResources:

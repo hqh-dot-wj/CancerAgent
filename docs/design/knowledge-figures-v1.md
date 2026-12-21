@@ -45,11 +45,13 @@ F1（图片计数，不调模型）已实现，见第 3、4、8 节；F2（知�
 
 模型统一走模型中心的 `chat`，图片作为 `ImagePart` 传入。模型中心已经支持这条链路：内部对象存储的 `storage_key` 由网关转 Base64，OpenAI 兼容适配器发 `image_url`。不另接一套 OCR。
 
-- 预设里现成可用的：百炼「通义千问 VL Max」（`qwen-vl-max`，带 `vision` 能力）。
+- 预设里现成可用的（2026-12 按[百炼模型列表](https://help.aliyun.com/zh/model-studio/models)更新）：百炼「千问 4 Max」`qwen4-max`、「千问 3.7 Plus」`qwen3.7-plus`、「千问 3.8 Flash」`qwen3.8-flash`。三款都能输入文本、图像和视频，1M 上下文，预设里带 `vision`、`reasoning` 能力。原来的 `qwen-vl-max`、`qwen-vl-plus` 已于 2026-10-10 下线，调用返回 404 `model_not_found`。
 - 计费按 Token。Qwen3-VL 系列每 32×32 像素算 1 个 Token，单图默认上限约 2,560 个 Token（`max_pixels` 默认 2,621,440）。见[百炼图像与视频理解文档](https://www.alibabacloud.com/help/zh/model-studio/vision)。
 - 单价（北京地域，摘自[百炼模型价格](https://help.aliyun.com/zh/model-studio/model-pricing)，以官方页为准）：
-  - `qwen-vl-max`：输入 1.6 元、输出 4 元（每百万 Token）；
-  - `qwen3-vl-plus`：单次输入 32K 以内时，输入 1 元、输出 10 元（每百万 Token）。
+  - `qwen4-max`：输入 10 元、输出 30 元（每百万 Token）；
+  - `qwen3.7-plus`：单次输入 256K 以内时，输入 2 元、输出 8 元（每百万 Token，限时 8 折另算）；
+  - `qwen3.8-flash`：输入 0.8 元、输出 2.7 元（每百万 Token）。
+- 这三款是混合思考模型，默认开着思考，思考的 Token 按输出计费。图片理解的请求显式关掉思考（见第 5.2 节）。
 - 估算：一张图约 2,500 个输入 Token、300 个输出 Token，每张 0.005–0.007 元，100 张不到 1 元。普通截图（1000×700 像素）只有约 700 个 Token，更便宜。
 
 ## 1 流水线的变化
@@ -121,7 +123,7 @@ F1 已实现的登记方式（只计数分类，不存图）。「位置」是 `
 | docx | 正文段落和表格（含嵌套表格）里的 `a:blip`（`r:embed`）和 VML `v:imagedata`（`r:id`，没有时读 `o:relid`），按关系取到图片部件。只有 `r:link` 或关系指向外部的记 `linked`，关系找不到的记 `broken`。`mc:Fallback` 里的跳过：Word 会在 `mc:Choice` 和 `mc:Fallback` 里各写一份同一张图 | 所在段落、表格之后 |
 | pptx | 组合形状展开后的图片形状（含占位符图片），取 `image.blob`。外链图片记 `linked`，关系不对的记 `broken` | 所在形状的文字块之后；页码是幻灯片序号 |
 | PDF（本地解析） | 有文字层的页上的图片对象，含 Form XObject 里的。先看像素尺寸，能下结论的不取字节；否则用 `PdfImage.extract` 取出（JPEG 原样，其余重新编码成 PNG）。取图出错的记 `broken`，每页记一条日志，不影响整份 PDF | 这一页文字块之后。按纵坐标排进页内没做：本地文字块是整页文字按空行切的，没有纵坐标，要重建段落才行，会改变所有 PDF 的分段 |
-| OCR 结果（F4） | 只在开了图片理解时：版面里的 image、chart 区域（`header_image`、`footer_image` 归页眉页脚，不裁），按 `region` 比例从本页渲染图上裁下来。渲染 2 倍（144 DPI），整页长边超过 4096 像素时缩小；裁出的图长边超过 2048 先缩小，存成 PNG。之后和本地图走同一套判断（小图、细条、空白、重复、检查上限）。没有区域、原文件打不开、渲染出错的记 `broken` | 版面顺序 |
+| OCR 结果（F4） | 只在开了图片理解时：版面里的 image、chart 区域（`header_image`、`footer_image` 归页眉页脚，不裁），按 `region` 比例从本页渲染图上裁下来。渲染 4 倍（288 DPI），整页长边超过 4096 像素时缩小。小图、细条按 2 倍（144 DPI）的尺寸判断，和本地图的门槛一致；输出尺寸也按 2 倍算，2 倍下长边不到 1024 的小图表用 4 倍的像素输出到 1024（不超过 4 倍的实际像素），长边超过 2048 的缩到 2048，存成 PNG。之后和本地图走同一套判断（空白、重复、检查上限）。2026-12-21 实测研报侧栏的股价图按 2 倍只有 288×202 像素，模型读中间的数值偏差大，因此给小图加了细节。没有区域、原文件打不开、渲染出错的记 `broken` | 版面顺序 |
 | 单张图片文件（F4） | 只在开了图片理解时：整张图本身（摘要是原文件的 sha256），作为第一个块；OCR 出的文字跟在后面，版面里的图片区域不另裁、不计数 | 第 1 页开头 |
 | xlsx、txt | 不取。Excel 图表的数据本来就在单元格里 | — |
 
@@ -201,7 +203,8 @@ async def chat(self, request: ChatRequest) -> ChatResponse: ...
 ### 5.2 请求
 
 - 模型：知识库的 `figure_model_or_route`（模型或路由别名），为空时取配置 `KNOWLEDGE_FIGURE_DEFAULT_ROUTE`。保存设置时校验能看图，规则见第 7 节。
-- 每张图一次调用，一个任务里最多并发 4 个。`temperature=0`，`max_output_tokens=1024`。
+- 每张图一次调用，一个任务里最多并发 4 个。`temperature=0`，`max_output_tokens=1024`，`reasoning=ReasoningConfig(enabled=False)`：百炼发 `enable_thinking=false`；模型没有 `reasoning` 能力时网关的请求净化会去掉这一项，不多发参数。
+  - Gemini 适配器把「关思考」翻成 `thinkingBudget: 0`，Gemini 2.5 Pro 不接受（只能思考）。拿它做视觉模型会每张图都报参数错误，要用的话先改适配器。
 - 给模型的上下文（`ingest/figures/context.py`，取图片第一次出现的地方）：图片前一个标题、相邻的图注、前后各 200 字正文。上下文能让描述用上文档里的叫法，例如「对标账号」「草稿箱」。上下文放在用户消息里、包在 `<文档上下文>` 标签内，里面出现的收尾标签会被去掉。
 - 输出被包在 ```` ```json ```` 代码块里时先去掉外壳再解析。
 - 提示词放在 `ingest/figures/prompt.py`，带版本号 `FIGURE_PROMPT_VERSION`。要求输出 JSON：
@@ -227,7 +230,7 @@ async def chat(self, request: ChatRequest) -> ChatResponse: ...
 
 - 可重试（429、5xx、超时、`MODEL_CREDENTIAL_EXHAUSTED`，读图时对象存储暂时不可用，意外异常）：这张图的 `attempts` 加 1、留在 `pending`，本批做完后放开租约、退避 15 秒 × 2^(n−1) 再投递自己；满 3 次记 `failed`。描述便宜、可以重复调，所以 `request_possibly_sent` 也照样重试。
 - 其他错误（内容被拦、`MODEL_AUTH_INVALID`、图片不在存储里或格式不对、模型输出为空）：这张图记 `failed`，继续下一张。
-- 网关拒绝（`ingest/figures/outcome.REJECTION_CODES`：驻留越界、模型不存在或停用、路由停用、模型不能看图）：本轮剩下的图记 `skipped`/`rejected`，告警 `figures_rejected:<原因码>`，文档照常进入分块。
+- 网关拒绝（`ingest/figures/outcome.REJECTION_CODES`：驻留越界、模型不存在或停用、路由停用、模型不能看图、上游没有这个模型）：本轮剩下的图记 `skipped`/`rejected`，告警 `figures_rejected:<原因码>`，文档照常进入分块。
 - 本轮总时长（从 `figures.json` 的 `started_at` 起，按数据库时间）超过 `KNOWLEDGE_FIGURE_TIMEOUT_SECONDS = 1800`：剩下的记 `timeout`，进入分块。
 - 只有 `blocks.json`、`figures.json` 读写失败按 knowledge-v1.md 第 6.2 节的阶段重试走，用完记 `FIGURE_FAILED`。
 - 错误只记错误码，不记上游原文。
@@ -263,11 +266,13 @@ async def chat(self, request: ChatRequest) -> ChatResponse: ...
 chunk 阶段把 FIGURE 块换成一段文字：
 
 ```text
-[图] {title}
-{content}
+[图] {title}（{图注}）
+{content 第 1 行}
+{content 第 2 行}
 ```
 
-- 图表用 `[图表]`。紧挨着的 CAPTION 块（先看后一个，再看前一个）并进来：第一行是「[图] 图注」，标题和图注不同时另起一行，不再单独成段。
+- 图表用 `[图表]`。紧挨着的 CAPTION 块（先看后一个，再看前一个）并进标题行的括号里，不再单独成段。图注已经包含标题时只写图注（「[图表] 图 2 季度营收」），标题包含图注时只写标题；没有标题也没有图注时，标签接在正文第一行前。
+- 标题行单独成块；`content` 除表格外每个非空行一块。清洗只在块内合并断行，规则是「上一行不以句末标点结尾、下一行以汉字开头就接起来」。模型输出里的换行都是有意的，合在一个块里会被接成一行。2026-12-21 实测一份研报：图下方的「数据来源：聚源」被当成图注放在第一行，和第二行的标题接成了「数据来源:聚源紫光股份与沪深300股价走势对比图」，因此改成现在的格式。
 - 实现在 `ingest/figures/insert.describe_blocks`。装饰图、失败、超出上限、没轮到的图，FIGURE 块直接丢掉；同一张图出现几处，每处都换成描述。
 - 换完之后当普通段落参与清洗和分块：标题路径、短段合并都照旧。`content` 里的 Markdown 表格按表格分块，不从中间切开。
 - 检索结果里这段文字和正文一样显示。返回原图缩略图放到 v2（要给命中结果加图片的预签名地址）。
@@ -378,7 +383,7 @@ F1 不调任何外部模型，可以先单独上线：先让「丢了多少图�
 ## 11 待定
 
 1. **默认开关**（已定）：`figure_mode` 默认 `off`，按知识库手动打开，避免意外花费。
-2. **默认模型**：现有预设只有 `qwen-vl-max`。要不要在百炼预设里补 `qwen3-vl-plus`（更新，32K 内输入更便宜，输出更贵）？F2 没有写死默认模型：`KNOWLEDGE_FIGURE_DEFAULT_ROUTE` 默认空，开图片理解时要么在库上选模型，要么部署时配这一项，所以这一条不挡 F3。
+2. **默认模型**（已定，2026-12-21）：实测 `qwen-vl-max` 已下线，40 张图全部 404。百炼预设换成 `qwen4-max`、`qwen3.7-plus`、`qwen3.8-flash` 三款通用多模态模型，不再单列 VL 模型。仍不写死默认模型：`KNOWLEDGE_FIGURE_DEFAULT_ROUTE` 默认空，开图片理解时在库上选。
 3. **远程图片**：公众号文章另存的 md 里，图片多是 `https://mmbiz.qpic.cn/…` 这样的远程地址。要拉取的话，走 `SafeHttpClient`（已有防 SSRF 和体积上限），再加域名白名单。（已定）v1 先不拉，计入 `linked`；提示用户「另存为 PDF」。
 4. **百度 `analysis_chart`**：用真实统计图测一次 PaddleOCR-VL 的图表解析。效果够好的话，走 OCR 的 PDF 里的图表可以省掉视觉模型调用。
 5. **OCR 坐标**（已定，2026-12-21 实测）：一份 4 页 A4 研报走 Unlimited-OCR，`meta` 是 595×842（PDF 磅），`position` 是左上角原点的 `[x, y, w, h]`。每页页眉 logo 的版面框 `[45, 20, 164, 33]` 和 PDF 里图片对象的实际位置（x=49、y=22、158×30）基本重合；按比例从 2 倍渲染页上裁出的第 1 页「股价走势图」区域正好是整张图，没有多切或少切。换算只依赖 `meta` 的宽高，和渲染倍数无关。

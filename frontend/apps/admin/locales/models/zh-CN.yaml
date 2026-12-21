@@ -54,7 +54,7 @@ models:
     baidu_doc_parse: 百度文档解析
   capability:
     text: 文本
-    vision: 图像理解
+    vision: 视觉
     audio_in: 音频输入
     pdf_in: PDF 输入
     streaming: 流式输出

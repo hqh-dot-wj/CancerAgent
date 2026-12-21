@@ -298,12 +298,19 @@ describe('warningText', () => {
     expect(warningText('figures_unreadable:1', translator)).toBe('1 处图片未取到');
     expect(warningText('figures_failed:2', translator)).toBe('2 处图片识别失败');
     expect(warningText('figures_rejected:MODEL_DATA_SOVEREIGNTY_VIOLATION', translator)).toBe(
-      '图片识别不可用：MODEL_DATA_SOVEREIGNTY_VIOLATION',
+      '图片识别不可用：未允许外发',
+    );
+    expect(warningText('figures_rejected:MODEL_UPSTREAM_MODEL_NOT_FOUND', translator)).toBe(
+      '图片识别不可用：供应商已没有这个模型',
+    );
+    // 没有文案的原因码原样带出
+    expect(warningText('figures_rejected:SOMETHING_NEW', translator)).toBe(
+      '图片识别不可用：SOMETHING_NEW',
     );
     expect(warningText('ocr_skipped_pages:3,7', translator)).toBe('第 3、7 页未识别');
     expect(warningText('ocr_skipped_pages:12', translator)).toBe('第 12 页未识别');
     expect(warningText('ocr_rejected:MODEL_NOT_FOUND_OR_DISABLED', translator)).toBe(
-      'OCR 不可用：MODEL_NOT_FOUND_OR_DISABLED',
+      'OCR 不可用：模型已停用或已删除',
     );
   });
 

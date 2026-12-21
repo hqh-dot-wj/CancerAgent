@@ -10,12 +10,15 @@ import pytest
 from PIL import Image
 
 from app.knowledge.ingest.figures.crops import (
+    BASE_SCALE,
     MAX_CROP_SIDE,
+    MIN_DETAIL_SIDE,
     RENDER_SCALE,
     FigureRegion,
     collect_crops,
     crop_png,
     load_regions,
+    output_side,
     pixel_box,
     whole_image,
 )
@@ -125,10 +128,32 @@ def test_pixel_box_rounds_outwards_and_clamps() -> None:
 def test_crop_png_shrinks_large_regions() -> None:
     page = Image.new("RGB", (MAX_CROP_SIDE * 2, MAX_CROP_SIDE), "white")
     data = crop_png(page, (0.0, 0.0, 1.0, 1.0))
-    assert data is not None
+    assert isinstance(data, bytes)
     with Image.open(io.BytesIO(data)) as image:
         assert image.format == "PNG"
         assert image.size == (MAX_CROP_SIDE, MAX_CROP_SIDE // 2)
+
+
+@pytest.mark.parametrize(
+    ("rendered", "expected"),
+    [
+        (576, 576),  # 研报侧栏的小图（144 磅宽）：用上 4 倍的全部像素
+        (1600, MIN_DETAIL_SIDE),  # 中等的图：放到下限为止
+        (3000, 1500),  # 大图：和以前按 2 倍渲染的尺寸一样
+        (4096, MAX_CROP_SIDE),
+    ],
+)
+def test_output_side_gives_small_charts_more_detail(rendered: int, expected: int) -> None:
+    assert output_side(rendered) == expected
+
+
+def test_crop_png_judges_small_and_thin_at_the_base_scale() -> None:
+    side = 4096  # 2 的幂：比例换算没有误差
+    page = Image.new("RGB", (side, side), "white")
+    # 4 倍下 80×80 像素，按 2 倍是 40×40：仍算小图，不因为渲染倍率提高就送去识别
+    assert crop_png(page, (0.0, 0.0, 80 / side, 80 / side)) is FigureSkip.SMALL
+    assert crop_png(page, (0.0, 0.0, 1.0, 120 / side)) is FigureSkip.THIN
+    assert crop_png(page, (0.5, 0.5, 0.5, 0.9)) is FigureSkip.SMALL  # 裁不出像素
 
 
 def _opened(data: bytes) -> Image.Image:
@@ -153,6 +178,16 @@ def test_picture_region_is_cropped_at_the_fixed_scale() -> None:
     assert width / height == pytest.approx(PICTURE_PT[0] / PICTURE_PT[1], rel=0.01)
     red, green, _ = image.convert("RGB").getpixel((width * 3 // 10, height // 2))
     assert (red > 150, green < 100) == (True, True)  # 落在图里的红色块上：裁的位置对
+
+
+def test_whole_page_region_keeps_the_base_size() -> None:
+    data = pdf_bytes(["alpha"], pictures={0: [PICTURE]})
+    notes, kept = collect_crops(data, [FigureRegion(0, 1, (0.0, 0.0, 1.0, 1.0))], KEEP)
+    [note] = notes
+    assert note.skip is None and note.digest is not None
+    image = _opened(kept[note.digest])
+    assert image.size[1] == pytest.approx(PAGE_H * BASE_SCALE, abs=2)
+    assert image.size[0] == pytest.approx(PAGE_W * BASE_SCALE, abs=2)
 
 
 def test_same_file_gives_same_digest() -> None:

@@ -40,6 +40,10 @@ def test_request_carries_prompt_context_and_one_image() -> None:
     assert request.response_format.kind == "json_object"
     assert request.attribution is attribution
     assert request.tools == ()
+    # 不开深度思考，也不因此要求模型有 reasoning 能力
+    assert request.reasoning is not None
+    assert request.reasoning.enabled is False
+    assert ModelCapability.REASONING not in request.required_capabilities()
     system, user = request.messages
     assert (system.role, system.plain_text()) == ("system", SYSTEM_PROMPT)
     assert user.role == "user"

@@ -60,6 +60,9 @@ _FULL_CHAT_CAPS = (
     ModelCapability.JSON_OBJECT,
     ModelCapability.JSON_SCHEMA,
 )
+# 千问 4 / 3.x 主线：文本、图像、视频都能输入，混合思考（默认开着思考）
+_QWEN_CHAT_CAPS = (*_FULL_CHAT_CAPS, ModelCapability.VISION, ModelCapability.REASONING)
+_QWEN_CONTEXT = 1_000_000
 
 PROVIDER_PRESETS: dict[str, ProviderPreset] = {
     "qwen": ProviderPreset(
@@ -75,38 +78,32 @@ PROVIDER_PRESETS: dict[str, ProviderPreset] = {
         default_base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
         default_rerank_url="https://dashscope.aliyuncs.com/compatible-api/v1/reranks",
         embed_batch_limit=10,
+        # 百炼模型列表（help.aliyun.com/zh/model-studio/models）2026-12 的推荐款；
+        # qwen-vl-max、qwen-vl-plus 已于 2026-10-10 下线
         recommended_models=(
             ModelTemplate(
-                "qwen-max",
-                "通义千问 Max",
+                "qwen4-max",
+                "千问 4 Max",
                 ModelCategory.LLM,
                 ModelTier.FLAGSHIP,
-                131072,
-                (*_FULL_CHAT_CAPS, ModelCapability.REASONING),
+                _QWEN_CONTEXT,
+                _QWEN_CHAT_CAPS,
             ),
             ModelTemplate(
-                "qwen-plus",
-                "通义千问 Plus",
+                "qwen3.7-plus",
+                "千问 3.7 Plus",
                 ModelCategory.LLM,
                 ModelTier.BALANCED,
-                131072,
-                (*_FULL_CHAT_CAPS, ModelCapability.REASONING),
+                _QWEN_CONTEXT,
+                _QWEN_CHAT_CAPS,
             ),
             ModelTemplate(
-                "qwen-flash",
-                "通义千问 Flash",
+                "qwen3.8-flash",
+                "千问 3.8 Flash",
                 ModelCategory.LLM,
                 ModelTier.ECONOMY,
-                131072,
-                _FULL_CHAT_CAPS,
-            ),
-            ModelTemplate(
-                "qwen-vl-max",
-                "通义千问 VL Max",
-                ModelCategory.LLM,
-                ModelTier.FLAGSHIP,
-                131072,
-                (*_FULL_CHAT_CAPS, ModelCapability.VISION),
+                _QWEN_CONTEXT,
+                _QWEN_CHAT_CAPS,
             ),
             ModelTemplate(
                 "text-embedding-v4",

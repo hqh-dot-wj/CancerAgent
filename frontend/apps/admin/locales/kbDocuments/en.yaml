@@ -92,3 +92,12 @@ kbDocuments:
     figures_rejected: 'Image recognition unavailable: {reason}'
     ocr_skipped_pages: 'Pages not recognized: {pages}'
     ocr_rejected: 'OCR unavailable: {reason}'
+  # Reason codes carried by figures_rejected and ocr_rejected.
+  rejectReasons:
+    MODEL_DATA_SOVEREIGNTY_VIOLATION: external processing not allowed
+    MODEL_NOT_FOUND_OR_DISABLED: model disabled or deleted
+    MODEL_ROUTE_DISABLED: route disabled
+    MODEL_CAPABILITY_UNSUPPORTED: model cannot read images
+    MODEL_UPSTREAM_MODEL_NOT_FOUND: model no longer offered by the provider
+    DOC_PARSE_JOB_UNSUPPORTED: model cannot parse documents
+    OCR_ROUTE_MISSING: no OCR model configured

@@ -520,3 +520,53 @@ async def test_self_hosted_tei_array_rerank_contract() -> None:
     assert len(res.items) == 1
     assert res.items[0].index == 1
     assert res.items[0].relevance_score == 0.98
+
+
+@pytest.mark.contract
+async def test_qwen_thinking_off_is_sent_only_to_reasoning_models() -> None:
+    """显式关思考：混合思考模型发 enable_thinking=false，不支持思考的模型不带这个参数。"""
+    body = {
+        "choices": [{"message": {"role": "assistant", "content": "{}"}, "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": 12, "completion_tokens": 3},
+    }
+    exchange = RecordedExchange(
+        method="POST",
+        url="https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+        status_code=200,
+        headers={"content-type": "application/json"},
+        body=json.dumps(body).encode("utf-8"),
+    )
+    transport = ReplayTransport([exchange, exchange])
+    conn = UpstreamConnection(
+        provider_id="prv_qwen",
+        model_name="qwen3.7-plus",
+        protocol=ProtocolKind.OPENAI_COMPAT,
+        dialect=DialectKind.QWEN,
+        base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
+        auth_type=AuthType.BEARER,
+        api_key="sk-qwen-test",
+        resolver=_public_resolver,
+        transport=transport,
+    )
+    request = ChatRequest(
+        model_or_route="mdl_qwen",
+        messages=(CanonicalMessage.user("描述这张图"),),
+        reasoning=ReasoningConfig(enabled=False),
+    )
+    driver = OpenAICompatDriver()
+
+    for caps in (
+        {ModelCapability.TEXT, ModelCapability.VISION, ModelCapability.REASONING},
+        {ModelCapability.TEXT, ModelCapability.VISION},
+    ):
+        sanitized = sanitize_chat_request_for_target(
+            request,
+            capabilities=caps,
+            protocol=ProtocolKind.OPENAI_COMPAT,
+            dialect=DialectKind.QWEN,
+        )
+        await driver.complete(conn, sanitized)
+
+    with_reasoning, without_reasoning = (loads(r.content) for r in transport.recorded_requests)
+    assert with_reasoning["enable_thinking"] is False
+    assert "enable_thinking" not in without_reasoning

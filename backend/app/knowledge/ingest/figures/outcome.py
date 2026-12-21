@@ -43,6 +43,7 @@ REJECTION_CODES = frozenset(
         "MODEL_NOT_FOUND_OR_DISABLED",  # 模型不存在或已停用
         "MODEL_ROUTE_DISABLED",  # 路由别名已停用
         "MODEL_CAPABILITY_UNSUPPORTED",  # 模型不能看图，也没有可用的视觉升级模型
+        "MODEL_UPSTREAM_MODEL_NOT_FOUND",  # 上游没有这个模型（已下线或改名），每张图都会一样失败
     }
 )
 _RETRYABLE_CODES = frozenset({"MODEL_CREDENTIAL_EXHAUSTED"})

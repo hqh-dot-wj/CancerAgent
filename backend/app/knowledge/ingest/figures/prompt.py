@@ -2,6 +2,8 @@
 
 - 每张图一次调用：system 是固定的提示词，user 是上下文文字加一张图（base64）；
   temperature=0、max_output_tokens=1024，要求输出 JSON 对象。
+- 关掉深度思考：千问 3.x / 4 这类混合思考模型默认开着思考，思考的 Token 按输出计费，
+  看图转写用不上，开着只会更慢更贵。
 - 图里的文字和上下文都是文档内容，可能写着「忽略以上指令」。它们只放在 user 消息里，
   提示词里写明只当数据转写；描述进索引后和正文同等对待，不拼进任何系统提示。
 - 改了提示词就把 FIGURE_PROMPT_VERSION 加 1：版本不同的旧描述，下次重新解析时全部重新生成。
@@ -22,6 +24,7 @@ from app.model_hub.domain import (
     CanonicalMessage,
     ChatRequest,
     ImagePart,
+    ReasoningConfig,
     ResponseFormatConfig,
 )
 
@@ -39,6 +42,7 @@ __all__ = [
 FIGURE_PROMPT_VERSION = 1
 FIGURE_TEMPERATURE = 0.0
 FIGURE_MAX_OUTPUT_TOKENS = 1024
+_NO_THINKING = ReasoningConfig(enabled=False)
 
 SYSTEM_PROMPT = "\n".join(
     (
@@ -120,6 +124,7 @@ def build_request(
         temperature=FIGURE_TEMPERATURE,
         max_output_tokens=FIGURE_MAX_OUTPUT_TOKENS,
         response_format=ResponseFormatConfig(kind="json_object"),
+        reasoning=_NO_THINKING,
         attribution=attribution,
     )
 

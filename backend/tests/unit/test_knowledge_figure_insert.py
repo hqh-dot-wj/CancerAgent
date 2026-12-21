@@ -12,6 +12,7 @@ import pytest
 from app.core.storage import parsed_figure_key, parsed_figures_key
 from app.knowledge import task_names
 from app.knowledge.enums import DocumentStage
+from app.knowledge.ingest.cleaning import clean
 from app.knowledge.ingest.figure_store import next_stage_after, wanted_figures
 from app.knowledge.ingest.figures.insert import describable, describe_blocks
 from app.knowledge.ingest.figures.state import (
@@ -80,8 +81,13 @@ def test_described_figures_become_paragraphs_in_place() -> None:
         BlockKind.PARAGRAPH,
         BlockKind.PARAGRAPH,
         BlockKind.PARAGRAPH,
+        BlockKind.PARAGRAPH,
     ]
-    assert result[2].text == "[图] 发布按钮位置\n先点右上角「发布」，再选「草稿箱」。"
+    # 标题行单独成块，正文另起一块
+    assert [block.text for block in result[2:4]] == [
+        "[图] 发布按钮位置",
+        "先点右上角「发布」，再选「草稿箱」。",
+    ]
     assert all(block.kind is not BlockKind.FIGURE for block in result)
 
 
@@ -101,7 +107,7 @@ def test_caption_is_merged_and_tables_stay_whole() -> None:
         BlockKind.PARAGRAPH,
         BlockKind.PARAGRAPH,
     ]
-    assert result[1].text == "[图表] 图 2 季度营收\n季度营收"
+    assert result[1].text == "[图表] 图 2 季度营收"  # 图注已包含标题，只留图注
     assert result[2].text.startswith("| 季度 | 营收 |") and result[2].page == 3
     assert result[3].text == "营收逐季上升。"
     assert all(block.kind is not BlockKind.CAPTION for block in result)  # 图注并进描述
@@ -109,8 +115,26 @@ def test_caption_is_merged_and_tables_stay_whole() -> None:
 
 def test_caption_before_the_figure_is_used_when_none_follows() -> None:
     blocks = (Block(BlockKind.CAPTION, "图 1 流程"), _figure(FLOW))
-    [only] = describe_blocks(blocks, ITEMS)
-    assert only.text == "[图] 图 1 流程\n1. 登录\n2. 选择对标账号"
+    result = describe_blocks(blocks, ITEMS)
+    assert [block.text for block in result] == ["[图] 图 1 流程", "1. 登录", "2. 选择对标账号"]
+
+
+def test_caption_that_is_not_the_title_goes_in_brackets_after_it() -> None:
+    blocks = (_figure(CHART, page=1), Block(BlockKind.CAPTION, "数据来源：聚源", page=1))
+    result = describe_blocks(blocks, ITEMS)
+    assert result[0].text == "[图表] 季度营收（数据来源：聚源）"
+
+
+def test_title_and_lines_stay_apart_after_cleaning() -> None:
+    """清洗会把不以句末标点结尾的行和下一行接起来：标题、正文各行分块后不受影响。"""
+    listing = _described(DescriptionKind.TEXT, "文件列表", "报销制度\n差旅标准")
+    blocks = (_figure(SHOT), Block(BlockKind.CAPTION, "数据来源：聚源"))
+    cleaned = clean(describe_blocks(blocks, {SHOT: listing}))
+    assert [block.text for block in cleaned] == [
+        "[图] 文件列表(数据来源:聚源)",  # 清洗做 NFKC，全角括号、冒号变半角
+        "报销制度",
+        "差旅标准",
+    ]
 
 
 def test_undescribed_and_decorative_figures_are_dropped() -> None:
@@ -136,7 +160,14 @@ def test_undescribed_and_decorative_figures_are_dropped() -> None:
 def test_repeated_figure_is_described_at_each_place_and_no_figures_is_identity() -> None:
     blocks = (_figure(FLOW), Block(BlockKind.PARAGRAPH, "中间。"), _figure(FLOW))
     result = describe_blocks(blocks, ITEMS)
-    assert [block.text.startswith("[图]") for block in result] == [True, False, True]
+    # 没有标题也没有图注：标签接在第一行正文前
+    assert [block.text for block in result] == [
+        "[图] 1. 登录",
+        "2. 选择对标账号",
+        "中间。",
+        "[图] 1. 登录",
+        "2. 选择对标账号",
+    ]
     plain = (Block(BlockKind.PARAGRAPH, "只有正文。"),)
     assert describe_blocks(plain, {}) == plain
 

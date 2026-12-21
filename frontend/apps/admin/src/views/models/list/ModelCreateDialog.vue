@@ -206,6 +206,22 @@ async function submit(): Promise<void> {
           :maxlength="DISPLAY_NAME_MAX_LENGTH"
         />
       </ElFormItem>
+      <ElFormItem :label="t('models.list.form.capabilities')">
+        <ElSelect
+          v-model="form.capabilities"
+          class="model-form__capabilities"
+          placeholder=""
+          :aria-label="t('models.list.form.capabilities')"
+          multiple
+        >
+          <ElOption
+            v-for="value in MODEL_CAPABILITIES"
+            :key="value"
+            :value="value"
+            :label="t(`models.capability.${value}`)"
+          />
+        </ElSelect>
+      </ElFormItem>
       <ElCollapse v-model="expanded">
         <ElCollapseItem :title="t('models.advanced')" :name="ADVANCED">
           <div class="model-form__row">
@@ -221,22 +237,6 @@ async function submit(): Promise<void> {
                   :key="value"
                   :value="value"
                   :label="t(`models.tier.${value}`)"
-                />
-              </ElSelect>
-            </ElFormItem>
-            <ElFormItem :label="t('models.list.form.capabilities')">
-              <ElSelect
-                v-model="form.capabilities"
-                class="model-form__capabilities"
-                placeholder=""
-                :aria-label="t('models.list.form.capabilities')"
-                multiple
-              >
-                <ElOption
-                  v-for="value in MODEL_CAPABILITIES"
-                  :key="value"
-                  :value="value"
-                  :label="t(`models.capability.${value}`)"
                 />
               </ElSelect>
             </ElFormItem>
@@ -337,7 +337,8 @@ async function submit(): Promise<void> {
     gap: 0 12px;
   }
 
-  &__template {
+  &__template,
+  &__capabilities {
     width: 100%;
   }
 

@@ -42,6 +42,7 @@ from app.model_hub.domain.exceptions import (
     ModelGatewayError,
     ModelRateLimitedError,
     ModelUpstreamUnavailableError,
+    UpstreamModelNotFoundError,
 )
 from app.model_hub.domain.ir import (
     ChatRequest,
@@ -414,6 +415,10 @@ def classify_upstream_http_error(
             retry_after_seconds=retry_after,
             upstream_detail=snippet,
         )
+
+    if UpstreamModelNotFoundError.matches(status_code, lowered):
+        detail = f"上游没有这个模型 (HTTP {status_code})"
+        return UpstreamModelNotFoundError(detail, upstream_detail=snippet)
 
     if status_code in {400, 413, 422}:
         if any(kw in lowered for kw in _CONTEXT_EXCEEDED_KEYWORDS):

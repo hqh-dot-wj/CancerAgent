@@ -3,8 +3,11 @@
 chunk 阶段在清洗之前调用：换完之后块序列里不再有 FIGURE 块，描述当普通段落参与清洗、
 分段和分块，标题路径、短段合并都照旧。
 
-- 有描述（described，且不是装饰图）的图换成「[图] 标题」开头的段落；图表用「[图表]」；
-- 紧挨着的图注（CAPTION，先看后一个、再看前一个）并进来作为第一行，不再单独成段；
+- 有描述（described，且不是装饰图）的图换成「[图] 标题」一段，后面跟描述正文；图表用「[图表]」；
+- 紧挨着的图注（CAPTION，先看后一个、再看前一个）并进标题行的括号里，不再单独成段：
+  「[图表] 股价走势对比（数据来源：聚源）」；图注已经包含标题（或反过来）时只留长的那个；
+- 标题行单独成块，正文除表格外每行一块：清洗只在块内合并断行，模型输出里的换行都是有意的，
+  分开成块就不会被当成断行接起来（标题和正文第一句粘成一行）；
 - 描述里的 Markdown 表格单独成 TABLE 块，分块时不从中间切开；
 - 没有描述的 FIGURE 块直接丢掉，和图片理解上线之前的结果一致。
 """
@@ -12,6 +15,7 @@ chunk 阶段在清洗之前调用：换完之后块序列里不再有 FIGURE 块
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import replace
 
 from app.knowledge.ingest.figures.state import DescriptionKind, FigureItem, FigureStatus
 from app.knowledge.ingest.parsing import Block, BlockKind
@@ -20,6 +24,7 @@ __all__ = ["CHART_LABEL", "FIGURE_LABEL", "describe_blocks", "describable"]
 
 FIGURE_LABEL = "[图]"
 CHART_LABEL = "[图表]"
+_LABELS = frozenset({FIGURE_LABEL, CHART_LABEL})
 _TABLE_LINE_PREFIX = "|"
 
 
@@ -40,15 +45,15 @@ def _caption_at(blocks: Sequence[Block], index: int) -> int | None:
     return None
 
 
-def _head_lines(item: FigureItem, caption: str) -> list[str]:
+def _head(item: FigureItem, caption: str) -> str:
+    """标题行：「[图] 标题（图注）」；两者有一个包含另一个时只留长的。"""
     label = CHART_LABEL if item.kind is DescriptionKind.CHART else FIGURE_LABEL
     title = item.title.strip()
-    if not caption:
-        return [f"{label} {title}".rstrip()]
-    lines = [f"{label} {caption}"]
-    if title and title != caption:
-        lines.append(title)
-    return lines
+    if not caption or caption in title:
+        return f"{label} {title}".rstrip()
+    if not title or title in caption:
+        return f"{label} {caption}"
+    return f"{label} {title}（{caption}）"
 
 
 def _segments(content: str) -> Iterator[tuple[bool, list[str]]]:
@@ -66,19 +71,25 @@ def _segments(content: str) -> Iterator[tuple[bool, list[str]]]:
         yield in_table, current
 
 
-def _description_blocks(item: FigureItem, caption: str, page: int | None) -> list[Block]:
+def _content_blocks(content: str, page: int | None) -> list[Block]:
+    """描述正文：连续的表格行合成一个 TABLE 块，其余每个非空行一个段落。"""
     blocks: list[Block] = []
-    pending = _head_lines(item, caption)
-    for is_table, lines in _segments(item.content):
+    for is_table, lines in _segments(content):
         if is_table:
-            blocks.append(Block(BlockKind.PARAGRAPH, "\n".join(pending).strip(), page=page))
             blocks.append(Block(BlockKind.TABLE, "\n".join(lines), page=page))
-            pending = []
             continue
-        pending.extend(lines)
-    if pending:
-        blocks.append(Block(BlockKind.PARAGRAPH, "\n".join(pending).strip(), page=page))
-    return [block for block in blocks if block.text]
+        texts = (line.strip() for line in lines)
+        blocks.extend(Block(BlockKind.PARAGRAPH, text, page=page) for text in texts if text)
+    return blocks
+
+
+def _description_blocks(item: FigureItem, caption: str, page: int | None) -> list[Block]:
+    head = _head(item, caption)
+    body = _content_blocks(item.content, page)
+    if head in _LABELS and body and body[0].kind is BlockKind.PARAGRAPH:
+        # 没有标题也没有图注：标签接在第一行正文前，不单独留一个「[图]」
+        return [replace(body[0], text=f"{head} {body[0].text}"), *body[1:]]
+    return [Block(BlockKind.PARAGRAPH, head, page=page), *body]
 
 
 def describe_blocks(blocks: Sequence[Block], items: Mapping[str, FigureItem]) -> tuple[Block, ...]:

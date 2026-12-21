@@ -188,6 +188,27 @@ describe('ModelsView', () => {
     await vi.waitFor(() => expect(listModels).toHaveBeenCalledTimes(2));
   });
 
+  it('keeps capabilities outside the advanced section so a typed-in model can be given vision', async () => {
+    vi.mocked(createModel).mockResolvedValue(model('m3'));
+    mount(ModelsView, {}, MANAGER);
+    await flush();
+    const box = await openCreate();
+    await pickOption(box.querySelector('.model-form__provider'), '百炼');
+    await pickOption(box.querySelector('.model-form__category'), '对话');
+    typeInto(inputNamed('model_name', box), 'qwen3.7-plus');
+    typeInto(inputNamed('display_name', box), '千问 3.7 Plus');
+
+    const capabilities = box.querySelector('.model-form__capabilities');
+    expect(capabilities?.closest('.el-collapse')).toBeNull();
+    await pickOption(capabilities, '视觉');
+    findByText('新建', 'button', box)?.click();
+    await flush();
+
+    expect(createModel).toHaveBeenCalledWith(
+      expect.objectContaining({ model_name: 'qwen3.7-plus', capabilities: ['vision'] }),
+    );
+  });
+
   it('checks that api_options parses before submitting', async () => {
     vi.mocked(createModel).mockResolvedValue(model('m3'));
     mount(ModelsView, {}, MANAGER);
