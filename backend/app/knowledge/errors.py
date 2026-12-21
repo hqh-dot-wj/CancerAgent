@@ -23,6 +23,7 @@ class DocumentErrorCode(StrEnum):
     OCR_UNAVAILABLE = "OCR_UNAVAILABLE"
     OCR_FAILED = "OCR_FAILED"
     OCR_TIMEOUT = "OCR_TIMEOUT"
+    FIGURE_FAILED = "FIGURE_FAILED"  # 图片识别阶段多次中断都没跑完；单张图失败不让文档失败
     EMBED_FAILED = "EMBED_FAILED"
     STORAGE_ERROR = "STORAGE_ERROR"
 

@@ -2,7 +2,11 @@
 
 下载原文件 → 核对大小和 sha256 → 按扩展名选插件、用魔数核对 → 解析 → 解析计划：
 - 需要 OCR：写 local.json，进入 ocr 阶段，投递 ocr_submit_document；
-- 不需要：写 blocks.json 和 content.md，进入 chunk 阶段，投递 chunk_document。
+- 不需要：写 blocks.json 和 content.md；有 FIGURE 块时进入 figure 阶段、投递 describe_figures，
+  否则进入 chunk 阶段、投递 chunk_document。
+
+知识库开了图片理解（且允许外发）时，插件按 figure_max_per_document 留下要识别的图，这里处理好
+存进对象存储，并在原位置放 FIGURE 块（knowledge-figures-v1.md 第 1、3.3 节）。
 """
 
 from __future__ import annotations
@@ -16,11 +20,13 @@ from typing import Any
 
 from sqlalchemy import select
 
+from app.core.config import Settings
 from app.core.storage import parsed_blocks_key, parsed_local_key, parsed_markdown_key
 from app.core.utils import sha256_hex
 from app.knowledge import task_names
-from app.knowledge.enums import DocumentStage, ParseMode
+from app.knowledge.enums import DocumentStage, FigureMode, ParseMode
 from app.knowledge.errors import DocumentErrorCode
+from app.knowledge.ingest.figure_store import next_stage_after, store_figures
 from app.knowledge.ingest.parsing import (
     ParsedDocument,
     ParseDecision,
@@ -34,7 +40,12 @@ from app.knowledge.ingest.parsing import (
     render_markdown,
     resolve_plugin,
 )
-from app.knowledge.ingest.parsing.figures import figure_report, figure_warnings
+from app.knowledge.ingest.parsing.figures import (
+    NOT_DESCRIBED_WARNING,
+    figure_report,
+    figure_warnings,
+    insert_figure_blocks,
+)
 from app.knowledge.ingest.stages import (
     StageClaim,
     StageFailure,
@@ -78,6 +89,7 @@ class _Source:
     sha256: str
     parse_mode: ParseMode
     ocr_route: str | None
+    figure_keep: int  # 开了图片理解且允许外发时为 figure_max_per_document，否则 0
 
 
 async def run_parse_stage(ctx: KnowledgeWorkerContext, document_id: uuid.UUID) -> None:
@@ -97,6 +109,9 @@ async def _load_source(ctx: KnowledgeWorkerContext, claim: StageClaim) -> _Sourc
             doc.sha256,
             kb.parse_mode,
             kb.ocr_model_or_route,
+            kb.figure_mode,
+            kb.allow_external_parse,
+            kb.figure_max_per_document,
         )
         .join(kb, kb.id == doc.kb_id)
         .where(doc.id == claim.document_id)
@@ -105,8 +120,27 @@ async def _load_source(ctx: KnowledgeWorkerContext, claim: StageClaim) -> _Sourc
         row = (await session.execute(stmt)).one_or_none()
     if row is None:
         return None
-    name, storage_key, size_bytes, sha256, parse_mode, ocr_route = row
-    return _Source(name, storage_key, size_bytes, sha256, ParseMode(parse_mode), ocr_route)
+    (
+        name,
+        storage_key,
+        size_bytes,
+        sha256,
+        parse_mode,
+        ocr_route,
+        figure_mode,
+        external,
+        figure_max,
+    ) = row
+    describing = figure_mode == FigureMode.DESCRIBE.value and external
+    return _Source(
+        name=name,
+        storage_key=storage_key,
+        size_bytes=size_bytes,
+        sha256=sha256,
+        parse_mode=ParseMode(parse_mode),
+        ocr_route=ocr_route,
+        figure_keep=figure_max if describing else 0,
+    )
 
 
 def _verify(data: bytes, source: _Source) -> None:
@@ -179,10 +213,45 @@ def build_parse_report(
     return report
 
 
-def with_figure_warnings(parsed: ParsedDocument) -> ParsedDocument:
-    """图片告警并进 parsed.warnings：解析计划、OCR 合并、OCR 退回本地都沿用它，不会丢。"""
+def with_figure_warnings(parsed: ParsedDocument, *, describing: bool = False) -> ParsedDocument:
+    """图片告警并进 parsed.warnings：解析计划、OCR 合并、OCR 退回本地都沿用它，不会丢。
+
+    describing：有图交给 figure 阶段识别时，「未识别」由那个阶段按结果算，这里不加。
+    """
     warnings = figure_warnings(parsed.figures or ())
+    if describing:
+        warnings = tuple(code for code in warnings if not code.startswith(NOT_DESCRIBED_WARNING))
     return replace(parsed, warnings=(*parsed.warnings, *warnings)) if warnings else parsed
+
+
+def _decide(source: _Source, parsed: ParsedDocument, settings: Settings) -> ParseDecision:
+    decision = decide(
+        mode=source.parse_mode,
+        parsed=parsed,
+        ocr_available=bool(source.ocr_route or settings.knowledge_ocr_default_route),
+        is_image=is_image(source.name),
+        is_pdf=extension_of(source.name) == _PDF_EXTENSION,
+    )
+    if decision.error_code is not None:
+        raise StageFailure(decision.error_code, _DECISION_DETAILS.get(decision.error_code, ""))
+    return decision
+
+
+async def _with_figures(
+    ctx: KnowledgeWorkerContext, claim: StageClaim, source: _Source, parsed: ParsedDocument
+) -> tuple[ParsedDocument, ParseDecision]:
+    """先按解析计划存图（送 OCR 的页上的图不存），再加告警、重算计划，最后放 FIGURE 块。
+
+    计划要在放 FIGURE 块之前算：FIGURE 块没有文字，不能让「有没有块」的判断变样。
+    """
+    planned = _decide(source, parsed, ctx.settings)
+    stored = await store_figures(ctx, str(claim.document_id), parsed, planned)
+    parsed = with_figure_warnings(parsed, describing=bool(stored))
+    decision = _decide(source, parsed, ctx.settings)
+    if stored:
+        blocks = insert_figure_blocks(parsed.blocks, parsed.figures or (), stored)
+        parsed = replace(parsed, blocks=blocks)
+    return parsed, decision
 
 
 async def _parse(ctx: KnowledgeWorkerContext, claim: StageClaim) -> None:
@@ -192,19 +261,9 @@ async def _parse(ctx: KnowledgeWorkerContext, claim: StageClaim) -> None:
     data = await read_object(ctx.storage, source.storage_key, missing="原文件不存在")
     _verify(data, source)
     plugin = _resolve(source.name, data)
-    limits = ParseLimits.from_settings(ctx.settings)
-    parsed = with_figure_warnings(
-        await asyncio.to_thread(_run_plugin, plugin, data, source.name, limits)
-    )
-    decision = decide(
-        mode=source.parse_mode,
-        parsed=parsed,
-        ocr_available=bool(source.ocr_route or ctx.settings.knowledge_ocr_default_route),
-        is_image=is_image(source.name),
-        is_pdf=extension_of(source.name) == _PDF_EXTENSION,
-    )
-    if decision.error_code is not None:
-        raise StageFailure(decision.error_code, _DECISION_DETAILS.get(decision.error_code, ""))
+    limits = ParseLimits.from_settings(ctx.settings, figure_keep=source.figure_keep)
+    parsed = await asyncio.to_thread(_run_plugin, plugin, data, source.name, limits)
+    parsed, decision = await _with_figures(ctx, claim, source, parsed)
     report = build_parse_report(plugin.name, parsed, decision)
     if decision.needs_ocr:
         await _to_ocr(ctx, claim, parsed, decision=decision, report=report)
@@ -271,6 +330,7 @@ async def _to_chunk(
         render_markdown(parsed.blocks).encode("utf-8"),
         content_type=MARKDOWN_CONTENT_TYPE,
     )
-    if await _advance(ctx, claim, DocumentStage.CHUNK, _stage_values(parsed, report)):
-        logger.info("文档 %s 解析完成，进入分块阶段", claim.document_id)
-        await send_task(ctx.queue, task_names.CHUNK_DOCUMENT, claim.document_id)
+    stage, task = next_stage_after(parsed.blocks)
+    if await _advance(ctx, claim, stage, _stage_values(parsed, report)):
+        logger.info("文档 %s 解析完成，进入 %s 阶段", claim.document_id, stage)
+        await send_task(ctx.queue, task, claim.document_id)

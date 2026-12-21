@@ -1,6 +1,7 @@
 """分块阶段与术语重算（docs/design/knowledge-v1.md 第 5、6.3、6.4 节）。
 
-分块：build_version = active_version + 1。读 blocks.json → 清洗 → 分段 → 分块 →
+分块：build_version = active_version + 1。读 blocks.json（有 FIGURE 块时再读 figures.json，
+把图片描述插回原文，knowledge-figures-v1.md 第 6 节）→ 清洗 → 分段 → 分块 →
 拼 tsv（带术语前缀树），在一个事务里删掉非当前版本的残留、写入新版本的段落和分块
 （enabled = false）、推进到 embed 阶段。旧版本照常提供检索，直到收尾。
 
@@ -20,22 +21,31 @@ from pydantic import ValidationError
 from sqlalchemy import delete, insert, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.storage import parsed_blocks_key
+from app.core.storage import (
+    ObjectNotFoundError,
+    parsed_blocks_key,
+    parsed_figures_key,
+    parsed_markdown_key,
+)
 from app.core.utils import sha256_hex, uuid7
 from app.knowledge import task_names
 from app.knowledge.enums import ChunkSourceType, DocumentStage, KnowledgeBaseStatus
 from app.knowledge.errors import DocumentErrorCode
 from app.knowledge.ingest.chunking import ParagraphDraft, build_chunks, build_paragraphs
 from app.knowledge.ingest.cleaning import clean
-from app.knowledge.ingest.parsing import Block, load_blocks
+from app.knowledge.ingest.figures.insert import describe_blocks
+from app.knowledge.ingest.figures.state import FigureItem, load_figures
+from app.knowledge.ingest.parsing import Block, BlockKind, load_blocks, render_markdown
 from app.knowledge.ingest.stages import (
     StageClaim,
     StageFailure,
+    TransientStageError,
     advance_stage,
     lock_claim,
     read_object,
     run_claimed_stage,
     send_task,
+    write_object,
 )
 from app.knowledge.runtime import KnowledgeWorkerContext
 from app.knowledge.schemas.common import ChunkPolicy
@@ -60,6 +70,7 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
+MARKDOWN_CONTENT_TYPE = "text/markdown; charset=utf-8"
 RETOKENIZE_BATCH = 500
 RETOKENIZE_BATCHES_PER_RUN = 20
 
@@ -187,12 +198,42 @@ def _decode(raw: bytes) -> tuple[Block, ...]:
     return parsed.blocks
 
 
+async def _figure_items(ctx: KnowledgeWorkerContext, document_id: str) -> dict[str, FigureItem]:
+    """figures.json 不存在或读不懂：当作一张图都没描述，FIGURE 块全部丢掉，文档照常分块。"""
+    key = parsed_figures_key(document_id)
+    try:
+        return dict(load_figures(await ctx.storage.get_bytes(key)).items)
+    except ObjectNotFoundError:
+        return {}
+    except ValueError:
+        logger.warning("文档 %s 的 figures.json 已损坏，图片描述不入库", document_id)
+        return {}
+    except Exception as exc:
+        logger.warning("读对象失败: %s", key, exc_info=True)
+        raise TransientStageError(DocumentErrorCode.STORAGE_ERROR, "对象存储暂时不可用") from exc
+
+
+async def _with_figures(
+    ctx: KnowledgeWorkerContext, document_id: str, blocks: tuple[Block, ...]
+) -> tuple[Block, ...]:
+    """把描述插回原文，并按插回后的内容重写 content.md（给人看的版本也带上描述）。"""
+    if not any(block.kind is BlockKind.FIGURE for block in blocks):
+        return blocks
+    described = describe_blocks(blocks, await _figure_items(ctx, document_id))
+    markdown = render_markdown(described).encode("utf-8")
+    key = parsed_markdown_key(document_id)
+    await write_object(ctx.storage, key, markdown, content_type=MARKDOWN_CONTENT_TYPE)
+    return described
+
+
 async def _chunk(ctx: KnowledgeWorkerContext, claim: StageClaim) -> None:
     inputs = await _load_inputs(ctx, claim)
     if inputs is None:
         return
-    key = parsed_blocks_key(str(claim.document_id))
-    blocks = _decode(await read_object(ctx.storage, key, missing="解析结果不存在，请重新解析"))
+    document_id = str(claim.document_id)
+    key = parsed_blocks_key(document_id)
+    raw = await read_object(ctx.storage, key, missing="解析结果不存在，请重新解析")
+    blocks = await _with_figures(ctx, document_id, _decode(raw))
     rows = await asyncio.to_thread(
         build_version_rows, inputs.target, blocks, inputs.policy, inputs.terms
     )

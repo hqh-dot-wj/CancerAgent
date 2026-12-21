@@ -142,7 +142,7 @@ M1 的测试用 `tests/{contract,unit}/test_model_hub_doc_jobs_*.py`。测试替
 | sha256 | varchar(64) | 上传时客户端声明；解析时核对，不一致就失败，错误码 `CHECKSUM_MISMATCH` |
 | storage_key | varchar(512) | `raw/{kb_id}/{document_id}/{filename}` |
 | status | varchar(16) | `uploading` / `processing` / `ready` / `failed` / `deleting` |
-| stage | varchar(16) null | `parse` / `ocr` / `figure` / `chunk` / `embed`（`figure` 由迁移 0006 放开，F3 起使用）。状态是 processing 时，表示下一个或正在执行的阶段；状态是 failed 时，表示失败的阶段 |
+| stage | varchar(16) null | `parse` / `ocr` / `figure` / `chunk` / `embed`（`figure` 由迁移 0006 放开，见 knowledge-figures-v1.md）。状态是 processing 时，表示下一个或正在执行的阶段；状态是 failed 时，表示失败的阶段 |
 | enabled | bool | 用户意图，默认 true |
 | active_version | int | 正在提供检索的版本，0 表示还没有 |
 | build_version | int null | 正在构建的版本 |
@@ -283,9 +283,11 @@ parsed/{document_id}/blocks.json         解析结果（第 4.1 节），分块�
 parsed/{document_id}/content.md          由 blocks 渲染，给人看
 parsed/{document_id}/local.json          需要 OCR 时先存本地解析出的页
 parsed/{document_id}/ocr/{n}.json        第 n 个 OCR 作业的结果，已归一化
+parsed/{document_id}/figures/{sha256}    要识别的图片，处理过的 PNG 或 JPEG（knowledge-figures-v1.md 第 3.3 节）
+parsed/{document_id}/figures.json        图片描述（同上第 5.5 节）
 ```
 
-键函数放在 `app/core/storage.py`：`raw_document_key`（已有）、`parsed_blocks_key`、`parsed_markdown_key`（已有）、`parsed_local_key`、`parsed_ocr_key`、`document_prefixes(kb_id, document_id)`。
+键函数放在 `app/core/storage.py`：`raw_document_key`（已有）、`parsed_blocks_key`、`parsed_markdown_key`（已有）、`parsed_local_key`、`parsed_ocr_key`、`parsed_figure_key`、`parsed_figures_key`、`document_prefixes(kb_id, document_id)`。
 
 ### 2.9 `kb_eval_run`（第二轮）
 
@@ -349,6 +351,7 @@ parsed/{document_id}/ocr/{n}.json        第 n 个 OCR 作业的结果，已归�
 class BlockKind(StrEnum):
     HEADING = "heading"; PARAGRAPH = "paragraph"; LIST_ITEM = "list_item"
     TABLE = "table"; CODE = "code"; FORMULA = "formula"; CAPTION = "caption"
+    FIGURE = "figure"      # 待识别的图片，只活到 chunk 阶段（knowledge-figures-v1.md 第 2 节）
 
 @dataclass(frozen=True, slots=True)
 class Block:
@@ -356,6 +359,7 @@ class Block:
     text: str              # 表格是 Markdown 表格文本，公式是 LaTeX
     level: int = 0         # 标题层级 1–6，其余为 0
     page: int | None = None  # 从 1 开始；没有页概念的格式为 None
+    figure: str | None = None  # FIGURE 块的图片 sha256
 
 @dataclass(frozen=True, slots=True)
 class ParsedDocument:
@@ -364,10 +368,11 @@ class ParsedDocument:
     ocr_pages: tuple[int, ...] = ()   # 本地提取不出文字、需要 OCR 的页（从 1 开始）
     warnings: tuple[str, ...] = ()    # 机器可读的短码，如 "ocr_skipped_pages:3,7"
     figures: tuple[FigureNote, ...] | None = None   # 图片计数，见 knowledge-figures-v1.md 第 2 节
+    figure_images: Mapping[str, bytes] = {}         # 要识别的图片原始字节，解析阶段存完就丢
 ```
 
-- `figures` 不写进 `blocks.json`：解析阶段把它汇总进 `parse_report.figures`，图片告警并进 `warnings`。
-- `dump_blocks(doc, report)` 和 `load_blocks(raw)` 负责 `blocks.json` 的读写。
+- `figures`、`figure_images` 不写进 `blocks.json`：解析阶段把前者汇总进 `parse_report.figures`，图片告警并进 `warnings`；后者处理后存进对象存储。
+- `dump_blocks(doc, report)` 和 `load_blocks(raw)` 负责 `blocks.json` 的读写。现在写版本 2（FIGURE 块多一个 `f` 键），版本 1 照常能读。
 - JSON 格式：`{"version":1,"page_count":12,"ocr_pages":[3,7],"warnings":["…"],"blocks":[{"k":"heading","t":"…","l":1,"p":3},…],"report":{…}}`；`l`、`p` 为默认值时省略。
 - `load_blocks` 返回 `(ParsedDocument, report)`，格式不对时抛 `ValueError`。`local.json` 用同一格式。
 - `render_markdown(blocks)` 负责渲染 `content.md`。
@@ -608,7 +613,7 @@ async def poll_document_parse_job(self, handle: DocumentParseJobHandle) -> Docum
    - 全部完成后，与 `local.json` 按页合并：
      - HEADER、FOOTER、OTHER、IMAGE 丢掉，CAPTION 保留；
      - TITLE 转为 HEADING，其余按同名的 BlockKind 映射；
-   - 合并结果写入 `blocks.json`，进入分块阶段。
+   - 合并结果写入 `blocks.json`；本地页上还有 FIGURE 块时进入 figure 阶段，否则进入分块阶段。
 3. **失败**：
    - 任何一个作业失败，文档就以 `OCR_FAILED` 失败；
    - 从本轮第一次进入提交任务算起（解析后进入、手动重试、巡检补投提交都重新计时，轮询不重新计时），超过 `KNOWLEDGE_OCR_TIMEOUT_SECONDS = 3600` 仍未完成，以 `OCR_TIMEOUT` 失败；
@@ -682,7 +687,7 @@ async def poll_document_parse_job(self, handle: DocumentParseJobHandle) -> Docum
 ### 6.1 状态与阶段
 
 ```text
-uploading ──complete──▶ processing(parse) ─▶ processing(ocr)? ─▶ processing(chunk) ─▶ processing(embed) ─▶ ready
+uploading ──complete──▶ processing(parse) ─▶ processing(ocr)? ─▶ processing(figure)? ─▶ processing(chunk) ─▶ processing(embed) ─▶ ready
      │                        │ 任一阶段失败 ▼
      └─(过期清理)               failed(stage) ──retry──▶ processing(stage)
 ready ──reindex──▶ processing(parse | chunk)：旧版本照常提供检索，直到新版本收尾
@@ -718,8 +723,9 @@ WHERE id = :id AND lease_token = :token;
 
 | 阶段 | 任务 | 队列 | 做法 |
 | --- | --- | --- | --- |
-| parse | `app.knowledge.tasks.parse_document` | ingest-parse | 下载原文件，核对 sha256 和大小。跑插件，再跑 `decide`：需要 OCR 时写 `local.json`，进入 ocr 阶段；否则写 `blocks.json` 和 `content.md`，进入 chunk 阶段 |
+| parse | `app.knowledge.tasks.parse_document` | ingest-parse | 下载原文件，核对 sha256 和大小。跑插件，再跑 `decide`；开了图片理解时存图、放 FIGURE 块（knowledge-figures-v1.md 第 1 节）。需要 OCR 时写 `local.json`，进入 ocr 阶段；否则写 `blocks.json` 和 `content.md`，有 FIGURE 块进入 figure 阶段，没有进入 chunk 阶段 |
 | ocr | `ocr_submit_document`、`ocr_poll_document` | ingest-ocr | 见第 4.5 节 |
+| figure | `app.knowledge.tasks.describe_figures` | ingest-ocr | 调视觉模型描述图片，写 `figures.json`，进入 chunk 阶段；见 knowledge-figures-v1.md 第 5 节。chunk 阶段把描述插回 FIGURE 块的位置，并重写 `content.md` |
 | chunk | `app.knowledge.tasks.chunk_document` | ingest-parse | `build_version = active_version + 1`。先删掉这个版本可能残留的段落和分块，再清洗、分段、分块、拼 tsv，分批写入（`enabled=false`），进入 embed 阶段 |
 | embed | `app.knowledge.tasks.embed_document` | ingest-embed | 每一批都重新读写集合。对其中每个空间，用 `missing_chunks` 取这个文档本版本缺向量的分块；每批 64 条调一次网关，再用 `write_vectors` 写入。每次任务最多处理 512 条，处理不完就重新投递自己。全部补齐后进入收尾 |
 | 收尾 | 在 embed 任务里完成 | — | 见下 |
@@ -1217,6 +1223,7 @@ WHERE kb.id = :kb AND kb.space_id = :from AND kb.pending_space_id = :to
 
 - 文件本身：`CHECKSUM_MISMATCH`、`UNSUPPORTED_FILE_TYPE`、`TOO_MANY_PAGES`、`TEXT_TOO_LONG`、`ARCHIVE_BOMB`、`ENCRYPTED_FILE`、`PARSE_FAILED`、`EMPTY_DOCUMENT`；
 - OCR：`OCR_REQUIRED`、`OCR_UNAVAILABLE`、`OCR_FAILED`、`OCR_TIMEOUT`；
+- 图片理解：`FIGURE_FAILED`（figure 阶段多次中断；存储读写失败照常是 `STORAGE_ERROR`；单张图失败不让文档失败）；
 - 其他：`EMBED_FAILED`、`STORAGE_ERROR`。
 
 写在迁移行上的：`EMBED_FAILED`（回填向量化重试用完）、`EVAL_FAILED`（校验时评测连续出错）。

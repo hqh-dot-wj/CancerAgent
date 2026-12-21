@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import io
 import zipfile
 from collections.abc import Mapping, Sequence
@@ -43,6 +45,16 @@ def figure_image(
     buffer = io.BytesIO()
     image.save(buffer, format=fmt)
     return buffer.getvalue()
+
+
+def digest(data: bytes) -> str:
+    """图片原始字节的 sha256：和 FigureNote.digest、ParsedDocument.figure_images 的键一致。"""
+    return hashlib.sha256(data).hexdigest()
+
+
+def data_uri(data: bytes, mime: str = "image/png") -> str:
+    """内嵌在 md、html 里的 base64 图片地址。"""
+    return f"data:{mime};base64," + base64.b64encode(data).decode()
 
 
 @dataclass(frozen=True, slots=True)

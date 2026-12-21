@@ -14,6 +14,7 @@ knowledge:
   stage:
     parse: 解析
     ocr: OCR
+    figure: 图片识别
     chunk: 分块
     embed: 向量化
   parseMode:
@@ -56,6 +57,7 @@ knowledge:
     OCR_UNAVAILABLE: OCR 服务不可用
     OCR_FAILED: OCR 失败
     OCR_TIMEOUT: OCR 超时
+    FIGURE_FAILED: 图片识别未完成
     EMBED_FAILED: 向量化失败
     STORAGE_ERROR: 存储读写失败
 errors:

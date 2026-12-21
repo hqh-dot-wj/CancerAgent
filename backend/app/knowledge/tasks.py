@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from app.knowledge import eval_tasks
-from app.knowledge.ingest import ocr_tasks, tasks
+from app.knowledge.ingest import figure_tasks, ocr_tasks, tasks
 from app.knowledge.spaces import tasks as space_tasks
 
-REGISTERED_TASK_MODULES = (tasks, ocr_tasks, space_tasks, eval_tasks)
+REGISTERED_TASK_MODULES = (tasks, ocr_tasks, figure_tasks, space_tasks, eval_tasks)

@@ -63,6 +63,10 @@ kbDocuments:
   figures:
     found: '{n} 处'
     content: 待识别 {n}
+    # 图片理解跑过之后，「待识别」换成下面三项；模型判出的装饰图并进「已过滤」
+    described: 已识别 {n}
+    failed: 识别失败 {n}
+    undescribed: 未识别 {n}
     filtered: 已过滤 {n}
     unreadable: 未取到 {n}（{reasons}）
     reasons:
@@ -76,5 +80,7 @@ kbDocuments:
   warningCodes:
     figures_not_described: '{n} 处图片未识别'
     figures_unreadable: '{n} 处图片未取到'
+    figures_failed: '{n} 处图片识别失败'
+    figures_rejected: 图片识别不可用：{reason}
     ocr_skipped_pages: 第 {pages} 页未识别
     ocr_rejected: OCR 不可用：{reason}

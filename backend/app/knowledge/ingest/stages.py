@@ -68,6 +68,7 @@ _PERMANENT_GATEWAY_ERRORS = (EmbeddingDimensionMismatchError, ModelCredentialErr
 _INTERRUPTED_CODES: Mapping[DocumentStage, DocumentErrorCode] = {
     DocumentStage.PARSE: DocumentErrorCode.PARSE_FAILED,
     DocumentStage.OCR: DocumentErrorCode.OCR_FAILED,
+    DocumentStage.FIGURE: DocumentErrorCode.FIGURE_FAILED,
     DocumentStage.CHUNK: DocumentErrorCode.PARSE_FAILED,
     DocumentStage.EMBED: DocumentErrorCode.EMBED_FAILED,
 }

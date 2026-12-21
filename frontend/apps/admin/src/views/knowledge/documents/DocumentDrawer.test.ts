@@ -153,6 +153,61 @@ describe('DocumentDrawer', () => {
     expect(root.textContent).not.toContain('总页数');
   });
 
+  it('counts what image recognition made of the figures and leaves out model and cost', async () => {
+    vi.mocked(getDocument).mockResolvedValue(
+      detail({
+        parse_report: {
+          plugin: 'docx',
+          figures: {
+            found: 14,
+            content: 6,
+            filtered: { small: 7 },
+            unreadable: { placeholder: 1 },
+            described: 3,
+            decorative: 1,
+            failed: 1,
+            model: 'qwen-vl-max',
+            tokens_in: 812,
+            tokens_out: 260,
+            cost_cny: 0.0024,
+          },
+          warnings: ['figures_not_described:1', 'figures_failed:1', 'figures_unreadable:1'],
+        },
+      }),
+    );
+    const root = await open();
+
+    const label = findByText('图片', '.el-descriptions__label', root);
+    expect(label?.nextElementSibling?.textContent?.trim()).toBe(
+      '14 处 · 已识别 3 · 识别失败 1 · 未识别 1 · 已过滤 8 · 未取到 1（占位图 1）',
+    );
+    const tags = [...root.querySelectorAll('.document-drawer__warnings .el-tag')].map((tag) =>
+      tag.textContent?.trim(),
+    );
+    expect(tags).toEqual(['1 处图片未识别', '1 处图片识别失败', '1 处图片未取到']);
+    expect(root.textContent).not.toContain('qwen-vl-max');
+    expect(root.textContent).not.toContain('0.0024');
+  });
+
+  it('names the reason when the gateway turned image recognition away', async () => {
+    vi.mocked(getDocument).mockResolvedValue(
+      detail({
+        parse_report: {
+          plugin: 'pdf',
+          figures: { found: 2, content: 2, described: 0, decorative: 0, failed: 0 },
+          warnings: ['figures_rejected:MODEL_DATA_SOVEREIGNTY_VIOLATION'],
+        },
+      }),
+    );
+    const root = await open();
+
+    const label = findByText('图片', '.el-descriptions__label', root);
+    expect(label?.nextElementSibling?.textContent?.trim()).toBe('2 处 · 未识别 2');
+    expect(root.querySelector('.document-drawer__warnings')?.textContent?.trim()).toBe(
+      '图片识别不可用：MODEL_DATA_SOVEREIGNTY_VIOLATION',
+    );
+  });
+
   it('leaves out the parse report when it has nothing to show', async () => {
     vi.mocked(getDocument).mockResolvedValue(detail({ parse_report: { plugin: 'text' } }));
     const root = await open();

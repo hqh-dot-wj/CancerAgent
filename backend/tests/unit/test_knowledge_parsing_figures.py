@@ -1,15 +1,19 @@
-"""F1 图片计数：单张图的判断、data URI、登记与重复图、报告和告警（knowledge-figures-v1.md）。"""
+"""图片计数与取图：单张图的判断、data URI、登记与重复图、报告和告警（F1），
+解析限制里的图片上限、留下原始字节、插 FIGURE 块（F3）。见 knowledge-figures-v1.md。
+"""
 
 from __future__ import annotations
 
 import base64
 import io
 import urllib.parse
+from typing import Any
 
 import pytest
 from PIL import Image, ImageDraw
 
-from app.knowledge.ingest.parsing import figures
+from app.core.config import Settings
+from app.knowledge.ingest.parsing import Block, BlockKind, ParseLimits, figures
 from app.knowledge.ingest.parsing.figures import (
     FigureCollector,
     classify_image,
@@ -18,10 +22,14 @@ from app.knowledge.ingest.parsing.figures import (
     figure_report,
     figure_warnings,
     image_source,
+    insert_figure_blocks,
 )
 from app.knowledge.ingest.parsing.ir import FigureNote, FigureSkip
+from tests.helpers.knowledge_parsing_samples import data_uri, digest
 
 pytestmark = pytest.mark.unit
+
+DEFAULT_LIMITS = ParseLimits()
 
 
 def png(width: int = 300, height: int = 200, *, drawn: bool = True, mode: str = "RGB") -> bytes:
@@ -84,12 +92,14 @@ def test_tiny_image_on_web_page_is_lazy_load_placeholder(data: bytes) -> None:
     assert classify_image(data, web=True) is FigureSkip.PLACEHOLDER
 
 
-def test_size_limits_are_checked_before_decoding(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_size_limits_are_checked_before_decoding() -> None:
     data = png()
-    monkeypatch.setattr(figures, "MAX_FIGURE_PIXELS", 300 * 200 - 1)
-    assert classify_image(data) is FigureSkip.TOO_LARGE
-    monkeypatch.setattr(figures, "MAX_FIGURE_BYTES", len(data) - 1)
-    assert classify_image(data) is FigureSkip.TOO_LARGE
+    assert classify_image(data, max_pixels=300 * 200 - 1) is FigureSkip.TOO_LARGE
+    assert classify_image(data, max_pixels=300 * 200) is None
+    assert classify_image(data, max_bytes=len(data) - 1) is FigureSkip.TOO_LARGE
+    assert classify_image(data, max_bytes=len(data)) is None
+    assert classify_image(svg("800", "600"), max_pixels=800 * 600 - 1) is FigureSkip.TOO_LARGE
+    assert classify_size(800, 600, max_pixels=800 * 600 - 1) is FigureSkip.TOO_LARGE
 
 
 def test_classify_size_order() -> None:
@@ -112,9 +122,9 @@ def test_data_uri_bytes() -> None:
     assert data_uri_bytes("data:image/png;base64") is FigureSkip.BROKEN
 
 
-def test_data_uri_over_limit_is_not_decoded(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(figures, "MAX_FIGURE_BYTES", 10)
-    assert data_uri_bytes("data:image/png;base64," + "A" * 40) is FigureSkip.TOO_LARGE
+def test_data_uri_over_limit_is_not_decoded() -> None:
+    assert data_uri_bytes("data:image/png;base64," + "A" * 40, max_bytes=10) is FigureSkip.TOO_LARGE
+    assert data_uri_bytes("data:image/png;base64," + "A" * 40, max_bytes=30) == bytes(30)
 
 
 def test_image_source_prefers_lazy_load_attributes() -> None:
@@ -126,7 +136,7 @@ def test_image_source_prefers_lazy_load_attributes() -> None:
 
 
 def test_collector_sources() -> None:
-    collector = FigureCollector(web=True)
+    collector = FigureCollector(DEFAULT_LIMITS, web=True)
     encoded = base64.b64encode(png()).decode()
     collector.add_source(f"data:image/png;base64,{encoded}", position=0)
     collector.add_source("https://example.com/a.png", position=1)
@@ -140,12 +150,12 @@ def test_collector_sources() -> None:
 def test_same_image_is_decoded_once(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[bytes] = []
 
-    def counting(data: bytes, *, web: bool = False) -> FigureSkip | None:
+    def counting(data: bytes, **options: Any) -> FigureSkip | None:
         calls.append(data)
         return None
 
     monkeypatch.setattr(figures, "classify_image", counting)
-    collector = FigureCollector()
+    collector = FigureCollector(DEFAULT_LIMITS)
     for position in range(5):
         collector.add_image(b"same", position=position, page=1)
     collector.add_image(b"other", position=5, page=1)
@@ -162,7 +172,7 @@ def test_same_image_is_decoded_once(monkeypatch: pytest.MonkeyPatch) -> None:
     ],
 )
 def test_image_in_three_places_is_repeated(pages: tuple[int | None, ...], repeated: bool) -> None:
-    collector = FigureCollector()
+    collector = FigureCollector(DEFAULT_LIMITS)
     data = png()
     for position, page in enumerate(pages):
         collector.add_image(data, position=position, page=page)
@@ -174,20 +184,163 @@ def test_image_in_three_places_is_repeated(pages: tuple[int | None, ...], repeat
 
 
 def test_repeated_only_applies_to_content_images() -> None:
-    collector = FigureCollector()
+    collector = FigureCollector(DEFAULT_LIMITS)
     for page in (1, 2, 3):
         collector.add_image(png(10, 10), position=page, page=page)
     assert {note.skip for note in collector.finish()} == {FigureSkip.SMALL}
 
 
-def test_collector_stops_inspecting_after_limit(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(figures, "MAX_INSPECTED", 1)
-    collector = FigureCollector()
+def test_collector_stops_inspecting_after_limit() -> None:
+    collector = FigureCollector(ParseLimits(figure_max_inspected=1))
     collector.add_image(png(), position=0)
     assert collector.saturated
     collector.add_image(png(400, 300), position=1)
     collector.add_image(png(), position=2)  # 已经检查过的图照常沿用结论
     assert [note.skip for note in collector.finish()] == [None, FigureSkip.OVER_LIMIT, None]
+
+
+def test_collector_judges_with_its_limits() -> None:
+    data = png()
+    by_pixels = FigureCollector(ParseLimits(figure_max_pixels=300 * 200 - 1))
+    by_pixels.add_image(data, position=0)
+    by_bytes = FigureCollector(ParseLimits(figure_max_bytes=len(data) - 1), web=True)
+    by_bytes.add_image(data, position=0)
+    by_bytes.add_source(data_uri(data), position=1)  # data URI 按长度估算，超限的不解码
+    assert by_pixels.limits.figure_max_pixels == 300 * 200 - 1
+    assert [note.skip for note in by_pixels.finish()] == [FigureSkip.TOO_LARGE]
+    assert [note.skip for note in by_bytes.finish()] == [FigureSkip.TOO_LARGE] * 2
+
+
+def test_parse_limits_figure_defaults_match_settings(test_settings: Settings) -> None:
+    limits = ParseLimits()
+    assert (limits.figure_max_bytes, limits.figure_max_pixels) == (
+        figures.MAX_FIGURE_BYTES,
+        figures.MAX_FIGURE_PIXELS,
+    )
+    assert (limits.figure_max_inspected, limits.figure_keep) == (500, 0)
+    assert ParseLimits.from_settings(test_settings) == limits
+
+
+def test_parse_limits_from_settings_reads_figure_limits(test_settings: Settings) -> None:
+    settings = test_settings.model_copy(
+        update={
+            "knowledge_parse_max_pages": 9,
+            "knowledge_figure_max_bytes": 1024 * 1024,
+            "knowledge_figure_max_pixels": 2_000_000,
+            "knowledge_figure_max_extract": 7,
+        }
+    )
+    assert ParseLimits.from_settings(settings, figure_keep=3) == ParseLimits(
+        max_pages=9,
+        max_chars=settings.knowledge_parse_max_chars,
+        max_unzipped_bytes=settings.knowledge_parse_max_unzipped_bytes,
+        figure_max_bytes=1024 * 1024,
+        figure_max_pixels=2_000_000,
+        figure_max_inspected=7,
+        figure_keep=3,
+    )
+    assert ParseLimits.from_settings(settings).figure_keep == 0
+
+
+def test_collector_keeps_nothing_by_default() -> None:
+    collector = FigureCollector(DEFAULT_LIMITS)
+    collector.add_image(png(), position=0)
+    assert [note.skip for note in collector.finish()] == [None]
+    assert collector.kept_images() == {}
+
+
+def test_collector_keeps_distinct_content_images_in_order() -> None:
+    first, second, third = png(), png(400, 300), png(500, 300)
+    collector = FigureCollector(ParseLimits(figure_keep=2))
+    collector.add_image(png(10, 10), position=0)  # 小图标不留
+    collector.add_image(second, position=0)
+    collector.add_image(first, position=1)
+    collector.add_image(second, position=2)  # 同一张图只留一份
+    collector.add_image(third, position=3)  # 超过 figure_keep：照常登记、仍算有内容，只是不留字节
+    notes = collector.finish()
+    assert [note.skip for note in notes] == [FigureSkip.SMALL, None, None, None, None]
+    kept = collector.kept_images()
+    assert kept == {digest(second): second, digest(first): first}
+    assert list(kept) == [digest(second), digest(first)]  # 按文档顺序
+
+
+def test_repeated_images_are_not_kept_and_take_no_slot() -> None:
+    logo, chart = png(), png(400, 300)
+    collector = FigureCollector(ParseLimits(figure_keep=1))
+    for page in (1, 2, 3):
+        collector.add_image(logo, position=page, page=page)
+    collector.add_image(chart, position=4, page=3)
+    notes = collector.finish()
+    assert [note.skip for note in notes] == [FigureSkip.REPEATED] * 3 + [None]
+    assert collector.kept_images() == {digest(chart): chart}
+
+
+def test_over_limit_images_are_not_kept() -> None:
+    first, second = png(), png(400, 300)
+    collector = FigureCollector(ParseLimits(figure_max_inspected=1, figure_keep=5))
+    collector.add_image(first, position=0)
+    collector.add_image(second, position=1)
+    assert [note.skip for note in collector.finish()] == [None, FigureSkip.OVER_LIMIT]
+    assert collector.kept_images() == {digest(first): first}
+
+
+def test_kept_bytes_stop_at_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    first, large, small = png(), png(400, 300), png(100, 100)
+    assert len(large) > len(small)
+    monkeypatch.setattr(figures, "MAX_KEPT_BYTES", len(first) + len(small))
+    collector = FigureCollector(ParseLimits(figure_keep=5))
+    collector.add_image(first, position=0)
+    collector.add_image(large, position=1)  # 放不下
+    collector.add_image(small, position=2)  # 放得下也不再留：按文档顺序，前面断了后面就不留
+    assert [note.skip for note in collector.finish()] == [None, None, None]
+    assert collector.kept_images() == {digest(first): first}
+
+
+def _figure(sha: str, page: int | None = None) -> Block:
+    return Block(BlockKind.FIGURE, "", page=page, figure=sha)
+
+
+def test_insert_figure_blocks_at_their_positions() -> None:
+    blocks = (
+        Block(BlockKind.HEADING, "一", level=1, page=1),
+        Block(BlockKind.PARAGRAPH, "二", page=1),
+        Block(BlockKind.PARAGRAPH, "三", page=2),
+    )
+    notes = [
+        FigureNote(0, 1, "a", None),
+        FigureNote(2, 1, "b", None),
+        FigureNote(2, 1, "a", None),  # 同一张图出现两处：插两个块
+        FigureNote(2, 1, "c", FigureSkip.SMALL),  # 过滤掉的不插，哪怕摘要在 digests 里
+        FigureNote(2, 1, "c", FigureSkip.REPEATED),
+        FigureNote(2, 1, None, FigureSkip.LINKED),
+        FigureNote(3, 2, "d", None),  # 没留下字节（不在 digests 里）的不插
+        FigureNote(3, 2, "b", None),  # position 等于块数：接在最后
+    ]
+    result = insert_figure_blocks(blocks, iter(notes), {"a", "b", "c"})
+    assert result == (
+        _figure("a", 1),
+        blocks[0],
+        blocks[1],
+        _figure("b", 1),
+        _figure("a", 1),
+        blocks[2],
+        _figure("b", 2),
+    )
+
+
+def test_insert_figure_blocks_edge_cases() -> None:
+    paragraph = Block(BlockKind.PARAGRAPH, "正文")
+    assert insert_figure_blocks((paragraph,), [], {"a"}) == (paragraph,)
+    assert insert_figure_blocks((paragraph,), [FigureNote(0, None, "a", None)], set()) == (
+        paragraph,
+    )
+    assert insert_figure_blocks((), [FigureNote(0, None, "a", None)], {"a"}) == (_figure("a"),)
+    tail = [FigureNote(1, None, "b", None), FigureNote(1, None, "a", None)]
+    assert insert_figure_blocks([paragraph], tail, ["a", "b"]) == (
+        paragraph,
+        _figure("b"),
+        _figure("a"),
+    )
 
 
 def test_report_and_warnings() -> None:

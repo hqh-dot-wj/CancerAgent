@@ -41,6 +41,7 @@ UPLOAD_GRACE = timedelta(hours=1)
 
 _STAGE_TASKS: Mapping[DocumentStage, str] = {
     DocumentStage.PARSE: task_names.PARSE_DOCUMENT,
+    DocumentStage.FIGURE: task_names.DESCRIBE_FIGURES,
     DocumentStage.CHUNK: task_names.CHUNK_DOCUMENT,
     DocumentStage.EMBED: task_names.EMBED_DOCUMENT,
 }

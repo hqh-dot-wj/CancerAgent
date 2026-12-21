@@ -2,6 +2,8 @@
 
 - FakeModelHub：向量按字的一元、二元组做特征哈希，字面越接近余弦距离越小，检索测试能排出名次；
   每个空间按 model_id 加盐，不同空间的向量互不相同（模拟换了模型）。
+  chat 默认回一条固定的图片描述；要按请求回包或抛异常的测试传 chat_handler，
+  回包用 chat_response 造。
 - FakeObjectStorage：内存字典；upload() 模拟浏览器直传。
 - RecordingTaskQueue：只记录投递，不执行；测试自己决定何时跑哪个阶段。
 """
@@ -18,6 +20,9 @@ from app.core.storage import ObjectHead, ObjectNotFoundError, PresignedPost, Sto
 from app.knowledge.text.normalize import fold
 from app.model_hub.domain import (
     AsyncJobStatus,
+    CanonicalMessage,
+    ChatRequest,
+    ChatResponse,
     DocumentParseJobHandle,
     DocumentParseJobRequest,
     DocumentParseJobResult,
@@ -79,6 +84,33 @@ def _default_ocr(request: DocumentParseJobRequest) -> tuple[ParsedLayoutBlock, .
     return (ParsedLayoutBlock(page_index=0, kind=LayoutKind.TEXT, text=f"OCR:{request.filename}"),)
 
 
+def chat_response(
+    text: str,
+    *,
+    model: str = "fake-vision",
+    tokens_in: int = 0,
+    tokens_out: int = 0,
+    cost_cny: float = 0.0,
+) -> ChatResponse:
+    """一条对话回包：model 是 route_trace 里实际命中的模型名。"""
+    return ChatResponse(
+        message=CanonicalMessage.assistant_text(text),
+        finish_reason="stop",
+        usage=TokenUsage(input_tokens=tokens_in, output_tokens=tokens_out),
+        cost_cny=cost_cny,
+        latency_ms=1.0,
+        ttft_ms=None,
+        route_trace=_trace(model),
+    )
+
+
+DEFAULT_CHAT_REPLY = '{"kind": "photo", "title": "示例图片", "content": "一张示例图片。"}'
+
+
+def _default_chat(request: ChatRequest) -> ChatResponse:
+    return chat_response(DEFAULT_CHAT_REPLY, model=request.model_or_route)
+
+
 @dataclass
 class FakeModelHub:
     spaces: dict[int, EmbeddingSpaceOut] = field(default_factory=dict)
@@ -92,6 +124,9 @@ class FakeModelHub:
     ocr_polls_before_done: int = 0  # 轮询几次之后才成功；0 表示第一次轮询就成功
     ocr_fail: bool = False
     vision_targets: set[str] = field(default_factory=set)  # supports_vision 认作能看图的目标
+    chat_calls: list[ChatRequest] = field(default_factory=list)
+    # 按请求回包；要模拟失败时直接抛异常（如 ModelRateLimitedError）
+    chat_handler: Callable[[ChatRequest], ChatResponse] = _default_chat
     _jobs: dict[str, tuple[DocumentParseJobRequest, int]] = field(default_factory=dict)
     _ids: count[int] = field(default_factory=lambda: count(1))
 
@@ -124,6 +159,10 @@ class FakeModelHub:
 
     async def supports_vision(self, target: str) -> bool:
         return target in self.vision_targets
+
+    async def chat(self, request: ChatRequest) -> ChatResponse:
+        self.chat_calls.append(request)
+        return self.chat_handler(request)
 
     async def embed(self, request: EmbedRequest) -> EmbedResponse:
         self.embed_calls.append(request)

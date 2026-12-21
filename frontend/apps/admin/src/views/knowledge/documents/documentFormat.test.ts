@@ -125,6 +125,44 @@ describe('documentFormat', () => {
     ).toEqual({ found: 2, content: 0, filtered: 0, unreadable: [] });
   });
 
+  it('reads what image recognition did once it has run, and nothing about cost', () => {
+    const summary = parseSummary({
+      figures: {
+        found: 14,
+        content: 6,
+        filtered: { small: 7 },
+        unreadable: { placeholder: 1 },
+        described: 3,
+        decorative: 1,
+        failed: 1,
+        model: 'qwen-vl-max',
+        tokens_in: 812,
+        tokens_out: 260,
+        cost_cny: 0.0024,
+      },
+    });
+    expect(summary?.figures).toStrictEqual({
+      found: 14,
+      content: 6,
+      filtered: 7,
+      unreadable: [{ reason: 'placeholder', count: 1 }],
+      outcome: { described: 3, decorative: 1, failed: 1 },
+    });
+    // decorative、failed 缺省按 0
+    expect(
+      parseSummary({ figures: { found: 2, content: 2, described: 0 } })?.figures?.outcome,
+    ).toEqual({ described: 0, decorative: 0, failed: 0 });
+  });
+
+  it('treats the figures as not yet recognized without a usable described count', () => {
+    for (const described of [undefined, null, '3', -1, 1.5]) {
+      const summary = parseSummary({
+        figures: { found: 3, content: 3, described, decorative: 1, failed: 1 },
+      });
+      expect(summary?.figures?.outcome, String(described)).toBeUndefined();
+    }
+  });
+
   it('leaves figures out when the format does not count them or none were found', () => {
     expect(parseSummary({ pages_total: 3 })?.figures).toBeUndefined();
     // 一张图都没有、或 found 不可用：图片不算一项，整块解析报告也不显示
@@ -161,6 +199,41 @@ describe('figuresText', () => {
     expect(figuresText(figures({ found: 2, filtered: 2 }), translator)).toBe('2 处 · 已过滤 2');
   });
 
+  it('splits the figures with content by what image recognition made of them', () => {
+    const full = figures({
+      found: 14,
+      content: 6,
+      filtered: 7,
+      unreadable: [{ reason: 'placeholder', count: 1 }],
+      outcome: { described: 3, decorative: 1, failed: 1 },
+    });
+    // 未识别 = 6 − 3 − 1 − 1；装饰图并进「已过滤」：7 + 1
+    expect(figuresText(full, translator)).toBe(
+      '14 处 · 已识别 3 · 识别失败 1 · 未识别 1 · 已过滤 8 · 未取到 1（占位图 1）',
+    );
+    const done = { described: 3, decorative: 0, failed: 0 };
+    expect(figuresText(figures({ found: 3, content: 3, outcome: done }), translator)).toBe(
+      '3 处 · 已识别 3',
+    );
+  });
+
+  it('says not recognized instead of pending once image recognition has run', () => {
+    // 被网关拒绝、整份没识别：一处都没变成文字
+    const none = { described: 0, decorative: 0, failed: 0 };
+    expect(figuresText(figures({ found: 2, content: 2, outcome: none }), translator)).toBe(
+      '2 处 · 未识别 2',
+    );
+    const decorative = { described: 0, decorative: 2, failed: 0 };
+    expect(figuresText(figures({ found: 2, content: 2, outcome: decorative }), translator)).toBe(
+      '2 处 · 已过滤 2',
+    );
+    // 计数对不上（识别的比有内容的还多）时不出现负数
+    const over = { described: 3, decorative: 0, failed: 0 };
+    expect(
+      figuresText(figures({ found: 3, content: 2, filtered: 1, outcome: over }), translator),
+    ).toBe('3 处 · 已识别 3 · 已过滤 1');
+  });
+
   it('names every unreadable reason and keeps unknown ones as they are', () => {
     const unreadable = [
       { reason: 'placeholder', count: 1 },
@@ -191,6 +264,10 @@ describe('figuresText', () => {
       '14 images · pending 3 · filtered 10 · unavailable 3 (placeholder 1, broken 2)',
     );
     expect(figuresText(figures(), translator)).toBe('1 image');
+    const outcome = { described: 1, decorative: 1, failed: 1 };
+    expect(figuresText(figures({ found: 6, content: 4, filtered: 2, outcome }), translator)).toBe(
+      '6 images · recognized 1 · failed 1 · not recognized 1 · filtered 3',
+    );
   });
 });
 
@@ -202,6 +279,10 @@ describe('warningText', () => {
   it('translates known warning codes', () => {
     expect(warningText('figures_not_described:3', translator)).toBe('3 处图片未识别');
     expect(warningText('figures_unreadable:1', translator)).toBe('1 处图片未取到');
+    expect(warningText('figures_failed:2', translator)).toBe('2 处图片识别失败');
+    expect(warningText('figures_rejected:MODEL_DATA_SOVEREIGNTY_VIOLATION', translator)).toBe(
+      '图片识别不可用：MODEL_DATA_SOVEREIGNTY_VIOLATION',
+    );
     expect(warningText('ocr_skipped_pages:3,7', translator)).toBe('第 3、7 页未识别');
     expect(warningText('ocr_skipped_pages:12', translator)).toBe('第 12 页未识别');
     expect(warningText('ocr_rejected:MODEL_NOT_FOUND_OR_DISABLED', translator)).toBe(
@@ -216,6 +297,10 @@ describe('warningText', () => {
       'figures_not_described',
       'figures_not_described:x',
       'figures_unreadable:-1',
+      'figures_failed',
+      'figures_failed:x',
+      'figures_rejected:',
+      'figures_rejected',
       'ocr_skipped_pages:',
       'ocr_skipped_pages:3,a',
       'ocr_rejected:',
@@ -230,6 +315,11 @@ describe('warningText', () => {
     expect(warningText('figures_not_described:1', translator)).toBe('1 image not recognized');
     expect(warningText('figures_not_described:3', translator)).toBe('3 images not recognized');
     expect(warningText('figures_unreadable:2', translator)).toBe('2 images unavailable');
+    expect(warningText('figures_failed:1', translator)).toBe('1 image failed recognition');
+    expect(warningText('figures_failed:4', translator)).toBe('4 images failed recognition');
+    expect(warningText('figures_rejected:MODEL_DOWN', translator)).toBe(
+      'Image recognition unavailable: MODEL_DOWN',
+    );
     expect(warningText('ocr_skipped_pages:3,7', translator)).toBe('Pages not recognized: 3, 7');
     expect(warningText('ocr_rejected:OCR_DOWN', translator)).toBe('OCR unavailable: OCR_DOWN');
   });

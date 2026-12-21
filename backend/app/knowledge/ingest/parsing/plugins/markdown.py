@@ -85,11 +85,14 @@ def _parse(data: bytes, limits: ParseLimits) -> ParsedDocument:
     # 整份源文先过字数上限：表格渲染后会略长，但不会比源文多出数量级
     text = TextBudget(limits).take(decode_text(data)).replace("\r\n", "\n").replace("\r", "\n")
     parked: list[str] = []
-    walker = _Walker(parked)
+    walker = _Walker(parked, limits)
     for token in _PARSER.parse(_park_data_images(_FRONT_MATTER.sub("", text, count=1), parked)):
         walker.feed(token)
     return ParsedDocument(
-        blocks=tuple(walker.blocks), page_count=None, figures=walker.figures.finish()
+        blocks=tuple(walker.blocks),
+        page_count=None,
+        figures=walker.figures.finish(),
+        figure_images=walker.figures.kept_images(),
     )
 
 
@@ -99,9 +102,9 @@ class _Walker:
     图片登记在它所在的块之后；表格里的图等整张表出块后再登记。
     """
 
-    def __init__(self, parked: Sequence[str]) -> None:
+    def __init__(self, parked: Sequence[str], limits: ParseLimits) -> None:
         self.blocks: list[Block] = []
-        self.figures = FigureCollector(web=True)
+        self.figures = FigureCollector(limits, web=True)
         self._parked = parked
         self._list_depth = 0
         self._heading = 0

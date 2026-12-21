@@ -10,7 +10,6 @@ import pytest
 
 from app.knowledge.errors import DocumentErrorCode
 from app.knowledge.ingest.parsing import BlockKind, ParsedDocument, ParseError, ParseLimits
-from app.knowledge.ingest.parsing import figures as figures_module
 from app.knowledge.ingest.parsing.ir import FigureNote, FigureSkip
 from app.knowledge.ingest.parsing.plugins import pdf as pdf_module
 from app.knowledge.ingest.parsing.plugins.pdf import (
@@ -144,8 +143,7 @@ def test_pdf_unreadable_figure_is_logged_not_fatal(caplog: pytest.LogCaptureFixt
     assert "第 1 页有图片取不出来" in caplog.text
 
 
-def test_pdf_stops_extracting_after_limit(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(figures_module, "MAX_INSPECTED", 1)
+def _count_extractions(monkeypatch: pytest.MonkeyPatch) -> list[object]:
     extracted: list[object] = []
     extract = pdfium.PdfImage.extract
 
@@ -154,13 +152,44 @@ def test_pdf_stops_extracting_after_limit(monkeypatch: pytest.MonkeyPatch) -> No
         extract(self, dest, *args, **kwargs)
 
     monkeypatch.setattr(pdfium.PdfImage, "extract", counting)
-    doc = _parse(pdf_bytes([PAGE_ONE, PAGE_ONE], pictures={0: [CHART], 1: [PHOTO, _raw(9, 9)]}))
+    return extracted
+
+
+def test_pdf_stops_extracting_after_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    extracted = _count_extractions(monkeypatch)
+    data = pdf_bytes([PAGE_ONE, PAGE_ONE], pictures={0: [CHART], 1: [PHOTO, _raw(9, 9)]})
+    doc = _parse(data, ParseLimits(figure_max_inspected=1))
+    assert doc.figures is not None
     assert [note.skip for note in doc.figures] == [
         None,
         FigureSkip.OVER_LIMIT,
         FigureSkip.SMALL,  # 尺寸能下结论的照常记原因
     ]
     assert len(extracted) == 1
+
+
+def test_pdf_pixel_limit_comes_from_parse_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    extracted = _count_extractions(monkeypatch)
+    data = pdf_bytes([PAGE_ONE], pictures={0: [CHART, PHOTO]})
+    doc = _parse(data, ParseLimits(figure_max_pixels=CHART.width * CHART.height))
+    assert doc.figures is not None
+    assert [note.skip for note in doc.figures] == [None, FigureSkip.TOO_LARGE]  # PHOTO 是 320×240
+    assert len(extracted) == 1  # 超限的不取字节
+
+
+def test_pdf_keeps_extracted_figure_images_only_when_asked() -> None:
+    form_photo = PdfPicture(PHOTO.data, PHOTO.width, PHOTO.height, in_form=True)
+    pictures = {0: [CHART, _raw(20, 20)], 1: [form_photo, CHART]}
+    data = pdf_bytes([PAGE_ONE, PAGE_FOUR], pictures=pictures)
+    plain = _parse(data)
+    kept = _parse(data, ParseLimits(figure_keep=5))
+    assert plain.figure_images == {}
+    assert kept.blocks == plain.blocks
+    assert kept.figures == plain.figures
+    # JPEG 原样取出：留下的就是原文件的字节；CHART 出现在两页上，只留一份
+    assert kept.figure_images == {_digest(CHART): CHART.data, _digest(PHOTO): PHOTO.data}
+    assert list(kept.figure_images) == [_digest(CHART), _digest(PHOTO)]
+    assert _parse(data, ParseLimits(figure_keep=1)).figure_images == {_digest(CHART): CHART.data}
 
 
 def test_page_count_reports_unreadable_files() -> None:

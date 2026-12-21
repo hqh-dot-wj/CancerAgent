@@ -145,4 +145,18 @@ def test_pptx_registers_pictures_in_shape_order() -> None:
 
 
 def test_pptx_without_pictures_reports_none_found() -> None:
-    assert _parse(_sample()).figures == ()
+    doc = _parse(_sample(), ParseLimits(figure_keep=5))
+    assert doc.figures == ()
+    assert doc.figure_images == {}
+
+
+def test_pptx_keeps_content_pictures_but_not_repeated_ones() -> None:
+    data = _figure_sample()
+    plain = _parse(data)
+    kept = _parse(data, ParseLimits(figure_keep=3))
+    assert plain.figure_images == {}
+    assert kept.blocks == plain.blocks
+    assert kept.figures == plain.figures
+    # LOGO 出现在 3 页上，记成重复图，不留也不占名额；ICON 是小图标
+    assert kept.figure_images == {_digest(CHART): CHART, _digest(PHOTO): PHOTO}
+    assert list(kept.figure_images) == [_digest(CHART), _digest(PHOTO)]

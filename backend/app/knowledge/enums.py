@@ -38,6 +38,7 @@ class DocumentStage(StrEnum):
 
     PARSE = "parse"
     OCR = "ocr"
+    FIGURE = "figure"  # 图片转文字（knowledge-figures-v1.md 第 5 节），知识库开了图片理解才有
     CHUNK = "chunk"
     EMBED = "embed"
 

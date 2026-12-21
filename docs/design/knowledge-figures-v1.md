@@ -5,7 +5,7 @@
 1. **图片理解**：把文档里的截图、流程图、图表转成文字，放回图片原来的位置，和上下文一起分块、检索。
 2. **解析质量看得见、可回归**：每份文档的解析报告给出噪音、图片的统计和告警；仓库里放一套样本，改规则时离线对比。
 
-F1（图片计数，不调模型）已实现，见第 3、4、8 节；F2（知识库的图片理解设置与校验）已实现，见第 7 节；F3 起待实施。第 11 节的待定项 1、3 已确定。
+F1（图片计数，不调模型）已实现，见第 3、4、8 节；F2（知识库的图片理解设置与校验）已实现，见第 7 节；F3（取图、调视觉模型、插回原文）已实现，见第 1、2、3.3、5、6 节；F4 起待实施。第 11 节的待定项 1、3 已确定。
 
 ## 0 现状与结论
 
@@ -58,15 +58,17 @@ F1（图片计数，不调模型）已实现，见第 3、4、8 节；F2（知�
 parse ─▶ ocr? ─▶ figure? ─▶ chunk ─▶ embed
 ```
 
-- **parse、ocr**：取出图片，存进对象存储；在块序列里图片原来的位置放一个 FIGURE 块，先不带文字。
-- **figure（新阶段）**：过滤，调视觉模型，把描述写进 `figures.json`。知识库没开图片理解时跳过这个阶段。
-- **chunk**：读 `blocks.json` 和 `figures.json`，把 FIGURE 块换成描述文字再清洗、分块。没有描述的 FIGURE 块丢掉，和现在一样。
+- **parse**：知识库开了图片理解且允许外发时，插件按 `figure_max_per_document` 留下要识别的图（第 3.3 节），解析阶段处理好存进对象存储，再按 `FigureNote.position` 在原位置放 FIGURE 块，先不带文字。没开时插件一张都不留，块序列和 F1 完全一样。
+- **ocr**：送 OCR 的页上的图不存，这些页的块（含 FIGURE 块）被 OCR 结果替换；本地页上的 FIGURE 块保留。
+- **下一阶段**（`ingest/figure_store.next_stage_after`）：块序列里还有 FIGURE 块就进 figure 阶段，否则直接进 chunk。
+- **figure（新阶段）**：调视觉模型，把描述写进 `figures.json`（第 5 节）。
+- **chunk**：读 `blocks.json` 和 `figures.json`，把 FIGURE 块换成描述文字再清洗、分块，并按插回后的内容重写 `content.md`。没有描述的 FIGURE 块丢掉，和现在一样。
 - **重新分块**：从 chunk 开始，不再调模型。
 - **重新解析**：会重新取图，但按图片的 sha256 命中 `figures.json` 里已有的描述，只为新图调模型。
 
-`kb_document.stage` 有 CHECK 约束，加 `figure` 要写迁移。
+`figure` 阶段的取值由迁移 0006 放开（F2）。
 
-F1 先不放 FIGURE 块：插件把每处图片记成一条 `FigureNote`（见第 2 节），其中 `position` 记下它应插在第几个块之前。F3 再按 `position` 插入 FIGURE 块、升级 `blocks.json`。这样 F1 不改变任何分块结果。
+F1 只登记、不放块：插件把每处图片记成一条 `FigureNote`（见第 2 节），`position` 记下它应插在第几个块之前；F3 起解析阶段按它插入 FIGURE 块（`parsing/figures.insert_figure_blocks`）。解析计划（要不要 OCR、哪些页）在放 FIGURE 块之前算，FIGURE 块没有文字，不影响「有没有正文」的判断。
 
 ## 2 块结构
 
@@ -86,7 +88,7 @@ class ParsedDocument:
     figures: tuple[FigureNote, ...] | None = None   # None：这种格式不取图（txt、xlsx、图片文件）
 ```
 
-F3 再加：
+F3 已加：
 
 ```python
 class BlockKind(StrEnum):
@@ -150,7 +152,10 @@ F1 数不到的：
 
 F1 不存图，只算 sha256。
 
-- 对象键：`parsed/{doc}/figures/{sha256}.{png|jpg}`，在 `app/core/storage.py` 加 `parsed_figure_key`。sha256 按原始字节算，和 `FigureNote.digest` 一致。
+- 只在知识库开了图片理解（且允许外发）时存。插件按 `ParseLimits.figure_keep`（= `figure_max_per_document`）留下有内容的图的原始字节：按文档顺序、不同的图最多这么多张，另有 256 MiB 的总字节上限；被判为重复出现的不留。
+- 存的是送模型前处理过的版本（第 3.2 节最后一条，`ingest/figures/images.normalize_image`），处理不了的图（解不开、超像素）不存，原处也不放 FIGURE 块。
+- 对象键：`parsed/{doc}/figures/{sha256}`（`app/core/storage.parsed_figure_key`），不带扩展名，格式靠魔数分辨（只有 PNG、JPEG）。sha256 按原始字节算，和 `FigureNote.digest` 一致。
+- 描述写在 `parsed/{doc}/figures.json`（`parsed_figures_key`）。
 - 删除文档时随 `parsed/{doc}/` 前缀一起删，不用另外处理。
 
 ## 4 分类（本地，不花钱）
@@ -190,13 +195,14 @@ F1 不存图，只算 sha256。
 async def chat(self, request: ChatRequest) -> ChatResponse: ...
 ```
 
-`ModelHubService.chat` 已有，测试替身在 `tests/helpers/knowledge_fakes.py` 补上。
+`ModelHubService.chat` 已有，测试替身是 `tests/helpers/knowledge_fakes.FakeModelHub.chat`（`chat_handler` 可换成按图片回放录制回包的 `knowledge_figure_support.VisionScript`）。
 
 ### 5.2 请求
 
 - 模型：知识库的 `figure_model_or_route`（模型或路由别名），为空时取配置 `KNOWLEDGE_FIGURE_DEFAULT_ROUTE`。保存设置时校验能看图，规则见第 7 节。
 - 每张图一次调用，一个任务里最多并发 4 个。`temperature=0`，`max_output_tokens=1024`。
-- 给模型的上下文：图片前一个标题、相邻的图注、前后各 200 字正文。上下文能让描述用上文档里的叫法，例如「对标账号」「草稿箱」。
+- 给模型的上下文（`ingest/figures/context.py`，取图片第一次出现的地方）：图片前一个标题、相邻的图注、前后各 200 字正文。上下文能让描述用上文档里的叫法，例如「对标账号」「草稿箱」。上下文放在用户消息里、包在 `<文档上下文>` 标签内，里面出现的收尾标签会被去掉。
+- 输出被包在 ```` ```json ```` 代码块里时先去掉外壳再解析。
 - 提示词放在 `ingest/figures/prompt.py`，带版本号 `FIGURE_PROMPT_VERSION`。要求输出 JSON：
 
 ```json
@@ -218,28 +224,37 @@ async def chat(self, request: ChatRequest) -> ChatResponse: ...
 
 和 OCR 不同，单张图失败不让整份文档失败：
 
-- 429、5xx、超时、`MODEL_CREDENTIAL_EXHAUSTED`：这一批交给 Celery 重试，共 3 次。描述便宜、可以重复调，所以 `request_possibly_sent` 也照样重试。
-- 重试用完，或其他错误：这张图记 `failed`，继续下一张。
-- 网关拒绝（驻留越界、模型停用、路由下没有可用候选）：本阶段整体跳过，告警 `figures_rejected:<原因码>`，文档照常进入分块。
-- 阶段总时长超过 `KNOWLEDGE_FIGURE_TIMEOUT_SECONDS = 1800`：剩下的记 `timeout`，进入分块。
+- 可重试（429、5xx、超时、`MODEL_CREDENTIAL_EXHAUSTED`，读图时对象存储暂时不可用，意外异常）：这张图的 `attempts` 加 1、留在 `pending`，本批做完后放开租约、退避 15 秒 × 2^(n−1) 再投递自己；满 3 次记 `failed`。描述便宜、可以重复调，所以 `request_possibly_sent` 也照样重试。
+- 其他错误（内容被拦、`MODEL_AUTH_INVALID`、图片不在存储里或格式不对、模型输出为空）：这张图记 `failed`，继续下一张。
+- 网关拒绝（`ingest/figures/outcome.REJECTION_CODES`：驻留越界、模型不存在或停用、路由停用、模型不能看图）：本轮剩下的图记 `skipped`/`rejected`，告警 `figures_rejected:<原因码>`，文档照常进入分块。
+- 本轮总时长（从 `figures.json` 的 `started_at` 起，按数据库时间）超过 `KNOWLEDGE_FIGURE_TIMEOUT_SECONDS = 1800`：剩下的记 `timeout`，进入分块。
+- 只有 `blocks.json`、`figures.json` 读写失败按 knowledge-v1.md 第 6.2 节的阶段重试走，用完记 `FIGURE_FAILED`。
+- 错误只记错误码，不记上游原文。
 
 ### 5.4 阶段任务
 
-- 任务 `app.knowledge.tasks.describe_figures`，队列 `ingest-ocr`（外部调用，和 OCR 共用限流）。认领、续租、先提交再投递，都按 knowledge-v1.md 第 6.2 节。
-- 每次任务最多处理 32 张，处理不完就重新投递自己；每处理完一张，就把结果写回 `figures.json`。崩溃后重来，最多重复调用一张图。
+- 任务 `app.knowledge.tasks.describe_figures`（`ingest/figure_tasks.py`），队列 `ingest-ocr`（外部调用，和 OCR 共用限流）。认领、续租、先提交再投递，都按 knowledge-v1.md 第 6.2 节。流程在 `ingest/figure_stage.py`，轮次和汇总是 `ingest/figures/plan.py` 里的纯函数。
+- 每次任务最多处理 32 张 pending，按 `KNOWLEDGE_FIGURE_CONCURRENCY` 并发；处理不完就放开租约、重新投递自己。每处理完一张，凭租约（顺带续租）把结果写回 `figures.json`，崩溃后重来，只会重复调用当时正在调的几张图。
+- 知识库关了图片理解、不许外发或没有模型：剩下的记 `skipped`/`disabled`，不调模型，直接进分块。
+- 收尾：`parse_report.figures` 加上识别统计（第 8.1 节），凭租约推进到 chunk，同一事务里把 `figures.json` 标成 `finished`，提交后投递分块。
 
 ### 5.5 `figures.json`
 
+格式在 `ingest/figures/state.py`，键是图片原始字节的 sha256，按文档顺序；每条只写非默认的字段：
+
 ```json
-{"version": 1, "prompt_version": 1,
+{"version": 1, "source": "<blocks.json 的 sha256>", "started_at": 1766300000.5, "finished": true,
  "items": {
    "<sha256>": {"status": "described", "kind": "diagram", "title": "…", "content": "…",
-                "model": "qwen-vl-max", "tokens_in": 812, "tokens_out": 260, "cost_cny": 0.0024},
-   "<sha256>": {"status": "skipped", "reason": "small"},
-   "<sha256>": {"status": "failed", "error": "MODEL_UPSTREAM_UNAVAILABLE"}}}
+                "target": "@vision", "model": "qwen-vl-max", "prompt_version": 1,
+                "tokens_in": 812, "tokens_out": 260, "cost_cny": 0.0024, "attempts": 1},
+   "<sha256>": {"status": "skipped", "reason": "over_limit"},
+   "<sha256>": {"status": "failed", "attempts": 3, "error": "MODEL_UPSTREAM_UNAVAILABLE"}}}
 ```
 
-- 重新解析时先读旧的 `figures.json`：`described` 状态、模型相同、`prompt_version` 相同的直接沿用；`failed`、`timeout` 的重新调。
+- `status`：`pending`、`described`、`decorative`、`failed`、`skipped`（`reason`：`over_limit`、`disabled`、`rejected`）、`timeout`。
+- 开始新的一轮：`blocks.json` 变了（`source` 不同）、上一轮已收尾（`finished`），或文件读不懂。否则续接上一轮（任务中断、重新投递）。
+- 新的一轮里，上一轮 `described`、`decorative` 而且 `target`（库上填的模型或路由）和 `prompt_version` 都相同的直接沿用，花费记 0（`parse_report` 里记的是这一轮的花费）；`failed`、`timeout`、`skipped` 的重新调。
 - 换了图片理解模型或提示词版本，下次重新解析时全部重新描述。
 
 ## 6 插回原文
@@ -251,7 +266,8 @@ chunk 阶段把 FIGURE 块换成一段文字：
 {content}
 ```
 
-- 图表用 `[图表]`。紧挨着的 CAPTION 块并进来，作为第一行，不再单独成段。
+- 图表用 `[图表]`。紧挨着的 CAPTION 块（先看后一个，再看前一个）并进来：第一行是「[图] 图注」，标题和图注不同时另起一行，不再单独成段。
+- 实现在 `ingest/figures/insert.describe_blocks`。装饰图、失败、超出上限、没轮到的图，FIGURE 块直接丢掉；同一张图出现几处，每处都换成描述。
 - 换完之后当普通段落参与清洗和分块：标题路径、短段合并都照旧。`content` 里的 Markdown 表格按表格分块，不从中间切开。
 - 检索结果里这段文字和正文一样显示。返回原图缩略图放到 v2（要给命中结果加图片的预签名地址）。
 
@@ -295,7 +311,9 @@ F1 已有：
 - 插件统计了图片才有 `figures`：txt、xlsx、图片文件没有这一项，F1 之前解析的文档也没有。
 - 解析阶段写入，OCR 阶段原样保留。图片理解关着时也统计：这样能看出「这份文档有 3 处图没进知识库」。
 
-F3 起再加：`described`、`decorative`、`failed`、`model`、`tokens_in`、`tokens_out`、`cost_cny`。另加清洗统计（待做）：
+F3 已加（figure 阶段收尾时写，按「处」计数，花费是这一轮新调用的）：`described`、`decorative`、`failed`、`model`、`tokens_in`、`tokens_out`、`cost_cny`。没进 figure 阶段的文档没有这几项。管理后台在有 `described` 时把「待识别」换成「已识别 / 识别失败 / 未识别」，装饰图并进「已过滤」；模型和花费的显示放到 F5。
+
+另加清洗统计（待做）：
 
 ```json
 {"cleaning": {"chars_in": 13631, "chars_removed": 5264, "page_edges": 0, "watermarks": 0}}
@@ -307,9 +325,9 @@ F3 起再加：`described`、`decorative`、`failed`、`model`、`tokens_in`、`
 
 | 告警码 | 条件 | 状态 |
 | --- | --- | --- |
-| `figures_not_described:<n>` | 有 n 处有内容的图没有识别（F3 起只在图片理解关着或失败时出现） | F1 已有 |
+| `figures_not_described:<n>` | 有 n 处有内容的图没有识别。开了图片理解时解析阶段不出，由 figure 阶段按结果算（有内容的 − 已识别 − 装饰图）：超出上限、超时、被拒、失败、送 OCR 的页上的图都算 | F1 已有，F3 改 |
 | `figures_unreadable:<n>` | 有 n 处图没取到（`unreadable` 各项之和） | F1 已有 |
-| `figures_failed:<n>`、`figures_rejected:<码>` | 见第 5.3 节 | F3 |
+| `figures_failed:<n>`、`figures_rejected:<码>` | 见第 5.3 节 | F3 已有 |
 | `noise_high:<百分比>` | 清洗去掉的字符超过 30% | 待做 |
 
 - 图片告警并进解析结果的 `warnings`（`parse_stage.with_figure_warnings`），解析计划、OCR 合并、OCR 退回本地都沿用它，不会丢。
@@ -328,16 +346,16 @@ F3 起再加：`described`、`decorative`、`failed`、`model`、`tokens_in`、`
 
 ## 9 配置（前缀 `KNOWLEDGE_`）
 
-F2 只加了 `FIGURE_DEFAULT_ROUTE`。F1 的上限仍是 `ingest/parsing/figures.py` 里的模块常量（`MAX_FIGURE_BYTES`、`MAX_FIGURE_PIXELS`、`MAX_INSPECTED`），F3 接入取图和调用时，和其余几项一起改成配置。
+F2 加了 `FIGURE_DEFAULT_ROUTE`，F3 加了其余几项：F1 的上限从模块常量改成 `ParseLimits` 里的配置值。
 
 | 名称 | 默认 | 状态 |
 | --- | --- | --- |
 | `FIGURE_DEFAULT_ROUTE` | 空 | F2 已加 |
-| `FIGURE_MAX_PIXELS` | 40000000 | F3 |
-| `FIGURE_MAX_BYTES` | 10485760 | F3 |
-| `FIGURE_MAX_EXTRACT` | 500 | F3 |
-| `FIGURE_TIMEOUT_SECONDS` | 1800 | F3 |
-| `FIGURE_CONCURRENCY` | 4 | F3 |
+| `FIGURE_MAX_PIXELS` | 40000000 | F3 已加 |
+| `FIGURE_MAX_BYTES` | 10485760 | F3 已加 |
+| `FIGURE_MAX_EXTRACT` | 500 | F3 已加：一份文档最多检查的不同图片数 |
+| `FIGURE_TIMEOUT_SECONDS` | 1800 | F3 已加 |
+| `FIGURE_CONCURRENCY` | 4 | F3 已加 |
 
 ## 10 代码归属与实施顺序
 
@@ -345,7 +363,7 @@ F2 只加了 `FIGURE_DEFAULT_ROUTE`。F1 的上限仍是 `ingest/parsing/figures
 | --- | --- | --- |
 | F1（已完成） | `ir.FigureNote`、`parsing/figures.py`（判断、登记、重复图、报告与告警）；md、html、docx、pptx、pdf 插件登记图片；解析报告的 `figures` 与两条告警；文档详情显示图片统计 | 各格式的图片位置、分类有单测；文本块与 F1 之前完全一致，只多统计和告警 |
 | F2（已完成） | 迁移 0006：`figure` 阶段（只放开取值，`DocumentStage` 和任务在 F3 加）、知识库三列与 CHECK；设置接口与校验、`supports_vision`；`make gen-api`，新建表单带上默认值 | 安全测试覆盖新字段的权限；外发开关关着时拒绝开启 |
-| F3 | 块结构 FIGURE 与 `blocks.json` v2；取图、缩放、存图；`figures/prompt.py`、`describe_figures` 任务、`figures.json`；chunk 阶段插回 | 回放录制的模型回包，三类图片（截图、流程图、图表）的描述进入正确位置的检索块；单张失败不影响文档 |
+| F3（已完成） | 块结构 FIGURE 与 `blocks.json` v2；取图、缩放、存图；`figures/prompt.py`、`describe_figures` 任务、`figures.json`；chunk 阶段插回；OCR 之后有 FIGURE 块时进 figure 阶段；管理后台的阶段名、失败原因、识别统计与两条新告警 | 回放录制的模型回包，三类图片（截图、流程图、图表）的描述进入正确位置的检索块；单张失败不影响文档（`test_knowledge_figure_pipeline_pg.py`、`test_knowledge_figure_stage_pg.py`） |
 | F4 | OCR 结果的图片区域裁剪 | 实测坐标换算后，研报 PDF 的图表页能被描述 |
 | F5 | 管理后台：知识库设置分组、文档列表的告警图标（列表接口加告警摘要）、解析报告里的识别花费 | 组件测试；中英文 i18n 键一致 |
 | F6 | 样本库、`expect.yaml`、`knowledge_corpus_report.py` | 现有三项分块规则（短段合并、标题去重、水印）各有样本覆盖 |

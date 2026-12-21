@@ -25,6 +25,7 @@ from botocore.exceptions import ClientError
 from app.core.config import Settings
 
 _SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 # S3 DeleteObjects 一次最多 1000 个键
 _DELETE_BATCH_SIZE = 1000
 _NOT_FOUND_CODES = frozenset({"404", "NoSuchKey", "NotFound"})
@@ -110,6 +111,18 @@ def parsed_ocr_key(document_id: str, index: int) -> str:
     if index < 0:
         raise ValueError("OCR 作业序号不得为负数")
     return f"parsed/{_validate_segment(document_id, 'document_id')}/ocr/{index}.json"
+
+
+def parsed_figures_key(document_id: str) -> str:
+    """图片描述 figures.json（knowledge-figures-v1.md 第 5.5 节）。"""
+    return f"parsed/{_validate_segment(document_id, 'document_id')}/figures.json"
+
+
+def parsed_figure_key(document_id: str, digest: str) -> str:
+    """送模型前处理过的图片；digest 是原始字节的 sha256，格式靠魔数区分（PNG 或 JPEG）。"""
+    if not _SHA256_HEX_RE.fullmatch(digest):
+        raise ValueError("图片摘要必须是 64 位小写十六进制")
+    return f"parsed/{_validate_segment(document_id, 'document_id')}/figures/{digest}"
 
 
 def document_prefixes(kb_id: str, document_id: str) -> tuple[str, str]:

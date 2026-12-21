@@ -55,7 +55,7 @@ def test_blocks_roundtrip_keeps_everything() -> None:
     "raw",
     [
         b"not json",
-        b'{"version": 2, "blocks": []}',
+        b'{"version": 3, "blocks": []}',
         b'{"version": 1}',
         b'{"version":1,"blocks":[{}]}',
     ],

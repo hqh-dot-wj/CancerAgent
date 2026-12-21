@@ -22,6 +22,9 @@ RECONCILE_INGEST = _PREFIX + "reconcile_ingest"
 OCR_SUBMIT_DOCUMENT = _PREFIX + "ocr_submit_document"
 OCR_POLL_DOCUMENT = _PREFIX + "ocr_poll_document"
 
+# 图片理解（knowledge-figures-v1.md 第 5.4 节）：worker/celery_app.py 把 describe_ 分到 ingest-ocr
+DESCRIBE_FIGURES = _PREFIX + "describe_figures"
+
 # 换模型（K4）
 EMBED_BACKFILL_BATCH = _PREFIX + "embed_backfill_batch"
 VERIFY_SPACE_MIGRATION = _PREFIX + "verify_space_migration"

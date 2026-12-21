@@ -64,21 +64,24 @@ def _parse(data: bytes, limits: ParseLimits) -> ParsedDocument:
     slides = Presentation(io.BytesIO(data)).slides
     count = len(slides)
     limits.check_pages(count)
-    reader = _SlideReader(TextBudget(limits))
+    reader = _SlideReader(limits)
     for number, slide in enumerate(slides, start=1):
         reader.read(slide, number)
     return ParsedDocument(
-        blocks=tuple(reader.blocks), page_count=count, figures=reader.figures.finish()
+        blocks=tuple(reader.blocks),
+        page_count=count,
+        figures=reader.figures.finish(),
+        figure_images=reader.figures.kept_images(),
     )
 
 
 class _SlideReader:
     """逐页收文字块，同时登记图片：position 是登记时已收的块数。"""
 
-    def __init__(self, budget: TextBudget) -> None:
-        self._budget = budget
+    def __init__(self, limits: ParseLimits) -> None:
+        self._budget = TextBudget(limits)
         self.blocks: list[Block] = []
-        self.figures = FigureCollector()
+        self.figures = FigureCollector(limits)
 
     def read(self, slide: Slide, number: int) -> None:
         title = slide.shapes.title

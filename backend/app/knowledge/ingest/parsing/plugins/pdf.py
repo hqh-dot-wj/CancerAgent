@@ -107,7 +107,7 @@ def _extract(pdf: Any, limits: ParseLimits) -> ParsedDocument:
     budget = TextBudget(limits)
     blocks: list[Block] = []
     ocr_pages: list[int] = []
-    figures = FigureCollector()
+    figures = FigureCollector(limits)
     for number in range(1, count + 1):
         with closing(pdf[number - 1]) as page:  # 每页只加载一次：文字和图片都从这一页对象取
             text = _page_text(page)
@@ -122,6 +122,7 @@ def _extract(pdf: Any, limits: ParseLimits) -> ParsedDocument:
         page_count=count,
         ocr_pages=tuple(ocr_pages),
         figures=figures.finish(),
+        figure_images=figures.kept_images(),
     )
 
 
@@ -151,7 +152,7 @@ def _page_figures(page: Any, number: int, figures: FigureCollector, *, position:
 
 def _image_bytes(image: Any, figures: FigureCollector) -> bytes | FigureSkip:
     """先看像素尺寸（不解码），能下结论的、检查满额后的都不取字节。"""
-    skip = classify_size(*image.get_px_size())
+    skip = classify_size(*image.get_px_size(), max_pixels=figures.limits.figure_max_pixels)
     if skip is not None:
         return skip
     if figures.saturated:

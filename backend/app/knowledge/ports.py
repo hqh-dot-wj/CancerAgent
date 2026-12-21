@@ -11,6 +11,8 @@ from typing import Protocol
 
 from app.core.storage import ObjectHead, PresignedPost, StoredObjectInfo
 from app.model_hub.domain import (
+    ChatRequest,
+    ChatResponse,
     DocumentParseJobHandle,
     DocumentParseJobRequest,
     DocumentParseJobResult,
@@ -25,6 +27,8 @@ __all__ = ["ModelHubPort", "ObjectStorage", "TaskQueue"]
 
 
 class ModelHubPort(Protocol):
+    async def chat(self, request: ChatRequest) -> ChatResponse: ...
+
     async def embed(self, request: EmbedRequest) -> EmbedResponse: ...
 
     async def rerank(self, request: RerankRequest) -> RerankResponse: ...

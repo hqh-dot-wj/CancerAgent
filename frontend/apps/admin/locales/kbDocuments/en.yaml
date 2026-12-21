@@ -63,6 +63,10 @@ kbDocuments:
   figures:
     found: '1 image | {n} images'
     content: pending {n}
+    # Once image recognition has run, the three below replace "pending"; decorative images count as filtered.
+    described: recognized {n}
+    failed: failed {n}
+    undescribed: not recognized {n}
     filtered: filtered {n}
     unreadable: unavailable {n} ({reasons})
     reasons:
@@ -76,5 +80,7 @@ kbDocuments:
   warningCodes:
     figures_not_described: '1 image not recognized | {n} images not recognized'
     figures_unreadable: '1 image unavailable | {n} images unavailable'
+    figures_failed: '1 image failed recognition | {n} images failed recognition'
+    figures_rejected: 'Image recognition unavailable: {reason}'
     ocr_skipped_pages: 'Pages not recognized: {pages}'
     ocr_rejected: 'OCR unavailable: {reason}'

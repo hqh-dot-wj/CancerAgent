@@ -106,9 +106,14 @@ def _parse(data: bytes, limits: ParseLimits) -> ParsedDocument:
         if not tag.decomposed:  # 嵌在另一个被丢掉的标签里时已随之销毁
             tag.decompose()
     body = soup.find("body")
-    walker = _Walker(TextBudget(limits))
+    walker = _Walker(limits)
     blocks = tuple(walker.run(body or soup))
-    return ParsedDocument(blocks=blocks, page_count=None, figures=walker.figures.finish())
+    return ParsedDocument(
+        blocks=blocks,
+        page_count=None,
+        figures=walker.figures.finish(),
+        figure_images=walker.figures.kept_images(),
+    )
 
 
 def _decode_html(data: bytes) -> str:
@@ -137,12 +142,12 @@ def _declared_encoding(data: bytes) -> str | None:
 
 
 class _Walker:
-    def __init__(self, budget: TextBudget) -> None:
-        self._budget = budget
+    def __init__(self, limits: ParseLimits) -> None:
+        self._budget = TextBudget(limits)
         self._blocks: list[Block] = []
         self._pending: list[str] = []
         self._kind = BlockKind.PARAGRAPH
-        self.figures = FigureCollector(web=True)
+        self.figures = FigureCollector(limits, web=True)
 
     def run(self, root: Tag) -> list[Block]:
         stack: list[_Node] = list(reversed(root.contents))

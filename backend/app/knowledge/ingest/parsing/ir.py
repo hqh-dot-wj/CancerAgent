@@ -1,13 +1,14 @@
 """解析结果的块结构与 blocks.json 读写（docs/design/knowledge-v1.md 第 4.1 节）。
 
 blocks.json 是分块的唯一输入；local.json（需要 OCR 时本地解析出的页）用同一格式。
+version 2 起多了 FIGURE 块（knowledge-figures-v1.md 第 2 节），读取时兼容 version 1。
 """
 
 from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
@@ -23,8 +24,10 @@ __all__ = [
     "render_markdown",
 ]
 
-BLOCKS_FORMAT_VERSION = 1
+BLOCKS_FORMAT_VERSION = 2
+_READABLE_VERSIONS = frozenset({1, BLOCKS_FORMAT_VERSION})
 MAX_HEADING_LEVEL = 6
+FIGURE_REF_CHARS = 12  # content.md 里图片占位只写摘要前 12 位
 
 
 class BlockKind(StrEnum):
@@ -35,6 +38,7 @@ class BlockKind(StrEnum):
     CODE = "code"
     FORMULA = "formula"
     CAPTION = "caption"
+    FIGURE = "figure"  # 一处图片：text 为空，figure 是图片原始字节的 sha256
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +47,7 @@ class Block:
     text: str  # 表格是 Markdown 表格文本，公式是 LaTeX
     level: int = 0  # 标题层级 1–6，其余为 0
     page: int | None = None  # 从 1 开始；没有页概念的格式为 None
+    figure: str | None = None  # 只有 FIGURE 块有：同一张图出现几处，就有几个块指向它
 
 
 class FigureSkip(StrEnum):
@@ -79,6 +84,9 @@ class ParsedDocument:
     ocr_pages: tuple[int, ...] = ()  # 本地提取不出文字、需要 OCR 的页（从 1 开始）
     warnings: tuple[str, ...] = ()  # 机器可读的短码，如 "ocr_skipped_pages:3,7"
     figures: tuple[FigureNote, ...] | None = None  # None：这种格式不取图（如 xlsx、图片文件）
+    # 要识别的图片的原始字节，键是 sha256。只有 ParseLimits.figure_keep > 0 时插件才留，
+    # 最多 figure_keep 张、按文档顺序；不进 blocks.json
+    figure_images: Mapping[str, bytes] = field(default_factory=dict, compare=False)
 
 
 def _dump_block(block: Block) -> dict[str, Any]:
@@ -87,6 +95,8 @@ def _dump_block(block: Block) -> dict[str, Any]:
         item["l"] = block.level
     if block.page is not None:
         item["p"] = block.page
+    if block.figure is not None:
+        item["f"] = block.figure
     return item
 
 
@@ -104,11 +114,13 @@ def dump_blocks(doc: ParsedDocument, report: Mapping[str, Any] | None = None) ->
 
 def _load_block(item: Mapping[str, Any]) -> Block:
     page = item.get("p")
+    figure = item.get("f")
     return Block(
         kind=BlockKind(item["k"]),
         text=str(item["t"]),
         level=int(item.get("l", 0)),
         page=int(page) if page is not None else None,
+        figure=str(figure) if figure is not None else None,
     )
 
 
@@ -116,7 +128,7 @@ def load_blocks(raw: bytes) -> tuple[ParsedDocument, dict[str, Any]]:
     """读 blocks.json，返回 (文档, parse_report)。格式不对时抛 ValueError。"""
     try:
         payload = json.loads(raw)
-        if payload.get("version") != BLOCKS_FORMAT_VERSION:
+        if payload.get("version") not in _READABLE_VERSIONS:
             raise ValueError(f"不支持的 blocks.json 版本: {payload.get('version')}")
         page_count = payload.get("page_count")
         doc = ParsedDocument(
@@ -141,6 +153,8 @@ def _render_block(block: Block) -> str:
             return "```\n" + block.text + "\n```"
         case BlockKind.FORMULA:
             return "$$\n" + block.text + "\n$$"
+        case BlockKind.FIGURE:
+            return f"![](figure:{(block.figure or '')[:FIGURE_REF_CHARS]})"
         case _:
             return block.text
 

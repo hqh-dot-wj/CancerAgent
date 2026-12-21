@@ -1336,6 +1336,7 @@
         "enum": [
           "parse",
           "ocr",
+          "figure",
           "chunk",
           "embed"
         ],

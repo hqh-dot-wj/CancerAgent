@@ -142,6 +142,12 @@ class Settings(BaseSettings):
     knowledge_rerank_default_route: str = Field(default="", max_length=128)
     # 知识库没填图片理解模型时用它（knowledge-figures-v1.md 第 9 节）；为空时开启图片理解必须填模型
     knowledge_figure_default_route: str = Field(default="", max_length=128)
+    # 图片的安全上限与图片理解阶段（knowledge-figures-v1.md 第 3.2、5、9 节）
+    knowledge_figure_max_pixels: int = Field(default=40_000_000, ge=1_000_000, le=200_000_000)
+    knowledge_figure_max_bytes: int = Field(default=10 * 1024 * 1024, ge=64 * 1024)
+    knowledge_figure_max_extract: int = Field(default=500, ge=1, le=5000)
+    knowledge_figure_timeout_seconds: int = Field(default=1800, ge=60, le=86400)
+    knowledge_figure_concurrency: int = Field(default=4, ge=1, le=16)
     knowledge_lease_seconds: int = Field(default=300, ge=30, le=3600)
     knowledge_space_retention_days: int = Field(default=7, ge=0, le=90)
     knowledge_exact_scan_threshold: int = Field(default=10000, ge=0)

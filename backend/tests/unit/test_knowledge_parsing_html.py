@@ -7,6 +7,7 @@ import pytest
 from app.knowledge.errors import DocumentErrorCode
 from app.knowledge.ingest.parsing import BlockKind, ParsedDocument, ParseError, ParseLimits
 from app.knowledge.ingest.parsing.plugins.html import HtmlPlugin
+from tests.helpers.knowledge_parsing_samples import data_uri, digest, figure_image
 
 pytestmark = pytest.mark.unit
 
@@ -141,3 +142,20 @@ def test_html_figures_are_noted_after_their_block() -> None:
         (3, FigureSkip.BROKEN),  # 截短的 PNG 解不开
     ]
     assert doc.figures[1].digest == doc.figures[3].digest
+
+
+def test_html_keeps_figure_images_only_when_asked() -> None:
+    chart, photo = figure_image(), figure_image(320, 240, color="seagreen")
+    page = (
+        f"<p>前文<img src='{data_uri(chart)}'></p><img src='https://x.example/a.png'>"
+        f"<table><tr><td><img data-src='{data_uri(photo)}' src='x.gif'></td><td>值</td></tr>"
+        f"</table><p><img src='{data_uri(chart)}'></p>"
+    ).encode()
+    plain = _parse(page)
+    kept = _parse(page, ParseLimits(figure_keep=2))
+    assert plain.figure_images == {}
+    assert kept.blocks == plain.blocks
+    assert kept.figures == plain.figures
+    assert kept.figure_images == {digest(chart): chart, digest(photo): photo}
+    assert list(kept.figure_images) == [digest(chart), digest(photo)]
+    assert _parse(page, ParseLimits(figure_keep=1)).figure_images == {digest(chart): chart}

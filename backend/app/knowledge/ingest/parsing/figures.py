@@ -2,6 +2,8 @@
 
 插件每遇到一处图片就交给 FigureCollector，收尾时再按「同一张图出现在 3 处及以上」筛一遍；
 结果进 parse_report.figures 和告警。图片和原文件一样不可信：先看字节数和像素数，再解码。
+ParseLimits.figure_keep > 0 时还留下要识别的图片的原始字节（ParsedDocument.figure_images），
+解析阶段再用 insert_figure_blocks 在图片原来的位置插 FIGURE 块。
 """
 
 from __future__ import annotations
@@ -13,13 +15,19 @@ import io
 import re
 import urllib.parse
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import replace
+from itertools import islice
 from typing import Any
 
 from PIL import Image, ImageStat, UnidentifiedImageError
 
-from app.knowledge.ingest.parsing.ir import FigureNote, FigureSkip
+from app.knowledge.ingest.parsing.ir import Block, BlockKind, FigureNote, FigureSkip
+from app.knowledge.ingest.parsing.limits import (
+    DEFAULT_FIGURE_MAX_BYTES,
+    DEFAULT_FIGURE_MAX_PIXELS,
+    ParseLimits,
+)
 
 __all__ = [
     "FILTERED_SKIPS",
@@ -32,11 +40,13 @@ __all__ = [
     "figure_report",
     "figure_warnings",
     "image_source",
+    "insert_figure_blocks",
 ]
 
-MAX_FIGURE_BYTES = 10 * 1024 * 1024
-MAX_FIGURE_PIXELS = 40_000_000
-MAX_INSPECTED = 500  # 一份文档最多解码这么多张不同的图，再多的记 over_limit
+# 单独调用判断函数时的默认上限；插件经 FigureCollector 按 ParseLimits 里的配置判断
+MAX_FIGURE_BYTES = DEFAULT_FIGURE_MAX_BYTES
+MAX_FIGURE_PIXELS = DEFAULT_FIGURE_MAX_PIXELS
+MAX_KEPT_BYTES = 256 * 1024 * 1024  # 一份文档留下的图片原始字节总数上限，超出就不再留
 MIN_SIDE = 48
 MIN_AREA = 96 * 96
 MAX_ASPECT = 12
@@ -75,9 +85,11 @@ _WHITESPACE = re.compile(r"\s+")
 _LAZY_SOURCE_ATTRS = ("data-src", "data-original", "data-lazy-src", "data-actualsrc", "src")
 
 
-def classify_size(width: int, height: int, *, web: bool = False) -> FigureSkip | None:
+def classify_size(
+    width: int, height: int, *, web: bool = False, max_pixels: int = MAX_FIGURE_PIXELS
+) -> FigureSkip | None:
     """只看尺寸能下的结论；None 表示尺寸上看不出是装饰图。"""
-    if width * height > MAX_FIGURE_PIXELS:
+    if width * height > max_pixels:
         return FigureSkip.TOO_LARGE
     if web and max(width, height) <= PLACEHOLDER_SIDE:
         return FigureSkip.PLACEHOLDER
@@ -88,17 +100,24 @@ def classify_size(width: int, height: int, *, web: bool = False) -> FigureSkip |
     return None
 
 
-def classify_image(data: bytes, *, web: bool = False) -> FigureSkip | None:
+def classify_image(
+    data: bytes,
+    *,
+    web: bool = False,
+    max_bytes: int = MAX_FIGURE_BYTES,
+    max_pixels: int = MAX_FIGURE_PIXELS,
+) -> FigureSkip | None:
     """一张图要不要识别；web 为 True 时（md、html）1×1 这类图按懒加载占位图算。"""
-    if len(data) > MAX_FIGURE_BYTES:
+    if len(data) > max_bytes:
         return FigureSkip.TOO_LARGE
     if _SVG_TAG.search(data[:_SNIFF_BYTES]):
-        return _classify_svg(data, web=web)
+        return _classify_svg(data, web=web, max_pixels=max_pixels)
     if not _is_raster(data):
         return FigureSkip.UNSUPPORTED
     try:
         with Image.open(io.BytesIO(data)) as image:
-            return classify_size(*image.size, web=web) or _blank_or_none(image)
+            verdict = classify_size(*image.size, web=web, max_pixels=max_pixels)
+            return verdict or _blank_or_none(image)
     except _DECODE_ERRORS:
         return FigureSkip.BROKEN
     except Image.DecompressionBombError:
@@ -110,7 +129,7 @@ def _is_raster(data: bytes) -> bool:
     return is_webp or data.startswith(_RASTER_MAGIC)
 
 
-def _classify_svg(data: bytes, *, web: bool) -> FigureSkip:
+def _classify_svg(data: bytes, *, web: bool, max_pixels: int) -> FigureSkip:
     """SVG 不渲染：只读根标签上写明的宽高，判断是不是占位图或图标，其余按不支持记。"""
     tag = _SVG_TAG.search(data[:_SNIFF_BYTES])
     sizes = {
@@ -121,7 +140,7 @@ def _classify_svg(data: bytes, *, web: bool) -> FigureSkip:
     if len(sizes) < len(("width", "height")):
         return FigureSkip.UNSUPPORTED
     width, height = round(sizes["width"]), round(sizes["height"])
-    return classify_size(width, height, web=web) or FigureSkip.UNSUPPORTED
+    return classify_size(width, height, web=web, max_pixels=max_pixels) or FigureSkip.UNSUPPORTED
 
 
 def _blank_or_none(image: Image.Image) -> FigureSkip | None:
@@ -142,7 +161,7 @@ def image_source(attrs: Mapping[str, Any]) -> str:
     return ""
 
 
-def data_uri_bytes(uri: str) -> bytes | FigureSkip:
+def data_uri_bytes(uri: str, *, max_bytes: int = MAX_FIGURE_BYTES) -> bytes | FigureSkip:
     """data URI 解出的字节；格式不对返回 BROKEN，明显超过上限的不解码，返回 TOO_LARGE。"""
     match = _DATA_URI.fullmatch(uri.strip())
     if match is None:
@@ -151,7 +170,7 @@ def data_uri_bytes(uri: str) -> bytes | FigureSkip:
     if not meta.lower().endswith(";base64"):
         return urllib.parse.unquote_to_bytes(payload)
     payload = _WHITESPACE.sub("", payload)
-    if len(payload) * _BASE64_RATIO > MAX_FIGURE_BYTES:
+    if len(payload) * _BASE64_RATIO > max_bytes:
         return FigureSkip.TOO_LARGE
     try:
         return base64.b64decode(payload, validate=True)
@@ -160,26 +179,58 @@ def data_uri_bytes(uri: str) -> bytes | FigureSkip:
 
 
 class FigureCollector:
-    """插件逐处登记图片；同一张图只解码一次。"""
+    """插件逐处登记图片；同一张图只解码一次，判断用 limits 里的上限。
 
-    def __init__(self, *, web: bool = False) -> None:
+    limits.figure_keep > 0 时，有内容的图按文档顺序放进候选，留着原始字节；候选的总字节数
+    不超过 MAX_KEPT_BYTES，放不下的那张起就不再放（照常登记，仍算有内容）。哪些是重复图要到
+    最后才知道，所以先多留，kept_images 再挑：重复图不占 figure_keep 的名额。
+    """
+
+    def __init__(self, limits: ParseLimits, *, web: bool = False) -> None:
+        self._limits = limits
         self._web = web
         self._notes: list[FigureNote] = []
         self._verdicts: dict[str, FigureSkip | None] = {}
+        self._candidates: dict[str, bytes] = {}
+        self._candidate_bytes = 0
+        self._candidates_full = limits.figure_keep <= 0
+
+    @property
+    def limits(self) -> ParseLimits:
+        return self._limits
 
     @property
     def saturated(self) -> bool:
-        """检查满 MAX_INSPECTED 张不同的图了：取图费时的格式（PDF）可以直接记 over_limit。"""
-        return len(self._verdicts) >= MAX_INSPECTED
+        """检查满 figure_max_inspected 张不同的图了：取图费时的格式（PDF）可以直接记 over_limit。"""
+        return len(self._verdicts) >= self._limits.figure_max_inspected
 
     def add_image(self, data: bytes, *, position: int, page: int | None = None) -> None:
         digest = hashlib.sha256(data).hexdigest()
         if digest not in self._verdicts:
-            verdict = (
-                FigureSkip.OVER_LIMIT if self.saturated else classify_image(data, web=self._web)
-            )
+            verdict = self._inspect(data)
             self._verdicts[digest] = verdict
+            if verdict is None:
+                self._keep_candidate(digest, data)
         self._notes.append(FigureNote(position, page, digest, self._verdicts[digest]))
+
+    def _inspect(self, data: bytes) -> FigureSkip | None:
+        if self.saturated:
+            return FigureSkip.OVER_LIMIT
+        return classify_image(
+            data,
+            web=self._web,
+            max_bytes=self._limits.figure_max_bytes,
+            max_pixels=self._limits.figure_max_pixels,
+        )
+
+    def _keep_candidate(self, digest: str, data: bytes) -> None:
+        if self._candidates_full:
+            return
+        if self._candidate_bytes + len(data) > MAX_KEPT_BYTES:
+            self._candidates_full = True  # 按文档顺序留：这张放不下，后面的小图也不再留
+            return
+        self._candidates[digest] = data
+        self._candidate_bytes += len(data)
 
     def add_skipped(self, skip: FigureSkip, *, position: int, page: int | None = None) -> None:
         """不用看字节就能下结论的图：外链、尺寸太小、格式不支持。"""
@@ -193,29 +244,63 @@ class FigureCollector:
         if source[: len(_DATA_SCHEME)].lower() != _DATA_SCHEME:
             self.add_skipped(FigureSkip.LINKED, position=position, page=page)
             return
-        data = data_uri_bytes(source)
+        data = data_uri_bytes(source, max_bytes=self._limits.figure_max_bytes)
         if isinstance(data, FigureSkip):
             self.add_skipped(data, position=position, page=page)
         else:
             self.add_image(data, position=position, page=page)
 
     def finish(self) -> tuple[FigureNote, ...]:
-        return _mark_repeated(self._notes)
+        """全部登记完之后调用：出现在 3 处及以上的有内容的图改记 repeated。"""
+        repeated = _repeated_digests(self._notes)
+        return tuple(
+            replace(note, skip=FigureSkip.REPEATED)
+            if note.skip is None and note.digest in repeated
+            else note
+            for note in self._notes
+        )
+
+    def kept_images(self) -> dict[str, bytes]:
+        """全部登记完之后调用：要识别的图的原始字节，键是 sha256（和 FigureNote.digest 一致）。
+
+        按文档顺序取最多 figure_keep 张不同的图；finish 里记成 repeated 的不留。figure_keep 为 0
+        时为空。
+        """
+        repeated = _repeated_digests(self._notes)
+        digests = (digest for digest in self._candidates if digest not in repeated)
+        chosen = islice(digests, max(self._limits.figure_keep, 0))
+        return {digest: self._candidates[digest] for digest in chosen}
 
 
-def _mark_repeated(notes: Sequence[FigureNote]) -> tuple[FigureNote, ...]:
+def _repeated_digests(notes: Sequence[FigureNote]) -> set[str]:
     """同一张有内容的图出现在 3 处及以上（有页码的按页算，同一页算一处）就按重复图过滤。"""
     places: defaultdict[str, set[int]] = defaultdict(set)
     for index, note in enumerate(notes):
         if note.skip is None and note.digest is not None:
             places[note.digest].add(note.page if note.page is not None else -1 - index)
-    repeated = {digest for digest, seen in places.items() if len(seen) >= REPEATED_PLACES}
-    return tuple(
-        replace(note, skip=FigureSkip.REPEATED)
-        if note.skip is None and note.digest in repeated
-        else note
-        for note in notes
-    )
+    return {digest for digest, seen in places.items() if len(seen) >= REPEATED_PLACES}
+
+
+def insert_figure_blocks(
+    blocks: Sequence[Block], notes: Iterable[FigureNote], digests: Collection[str]
+) -> tuple[Block, ...]:
+    """在图片原来的位置插 FIGURE 块：只插有内容、而且 sha256 在 digests 里的图。
+
+    FigureNote.position 是图片在第几个块之前，等于 len(blocks) 的接在最后；同一位置有几张图，
+    按 notes 的先后排；同一张图出现几处就插几个块，都指向同一个 sha256。
+    """
+    end = len(blocks)
+    waiting: defaultdict[int, list[Block]] = defaultdict(list)
+    for note in notes:
+        if note.skip is None and note.digest is not None and note.digest in digests:
+            figure = Block(BlockKind.FIGURE, "", page=note.page, figure=note.digest)
+            waiting[min(max(note.position, 0), end)].append(figure)
+    merged: list[Block] = []
+    for index, block in enumerate(blocks):
+        merged.extend(waiting.get(index, ()))
+        merged.append(block)
+    merged.extend(waiting.get(end, ()))
+    return tuple(merged)
 
 
 def figure_report(notes: Iterable[FigureNote]) -> dict[str, Any]:

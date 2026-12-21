@@ -76,15 +76,25 @@ export interface FigureReason {
   count: number;
 }
 
-/** parse_report.figures：文档里的图片按去向分类计数（只计数，不调模型） */
+/** 图片理解跑过之后，有内容的图各去了哪里（按处计数，knowledge-figures-v1.md 第 8.1 节） */
+export interface FigureOutcome {
+  described: number;
+  /** 模型判为装饰图、丢掉的 */
+  decorative: number;
+  failed: number;
+}
+
+/** parse_report.figures：文档里的图片按去向分类计数 */
 export interface FigureStats {
   found: number;
-  /** 有内容、等着交给模型识别的 */
+  /** 有内容、要交给模型识别的 */
   content: number;
   /** 装饰图、重复图的合计（不算丢信息，界面不展开） */
   filtered: number;
   /** 没取到原图的，按原因分 */
   unreadable: FigureReason[];
+  /** 图片理解跑过才有；没开或还没跑时缺省 */
+  outcome?: FigureOutcome;
 }
 
 /** parse_report 里界面要展示的几项（knowledge-v1.md 第 4.6 节）；字段都可能缺省 */
@@ -125,6 +135,19 @@ function total(reasons: readonly FigureReason[]): number {
   return reasons.reduce((sum, item) => sum + item.count, 0);
 }
 
+/** 以 described 判断图片理解跑没跑过；decorative、failed 缺省按 0。模型、用量、花费这里不取 */
+function outcomeOf(value: Record<string, unknown>): FigureOutcome | undefined {
+  const described = countOf(value.described);
+  if (described === undefined) {
+    return undefined;
+  }
+  return {
+    described,
+    decorative: countOf(value.decorative) ?? 0,
+    failed: countOf(value.failed) ?? 0,
+  };
+}
+
 function figureStats(value: unknown): FigureStats | undefined {
   if (!isRecord(value)) {
     return undefined;
@@ -138,6 +161,7 @@ function figureStats(value: unknown): FigureStats | undefined {
     content: countOf(value.content) ?? 0,
     filtered: total(reasonsOf(value.filtered)),
     unreadable: reasonsOf(value.unreadable),
+    outcome: outcomeOf(value),
   };
 }
 
@@ -185,15 +209,38 @@ function reasonText({ reason, count }: FigureReason, i18n: Translator): string {
     : `${reason} ${count}`;
 }
 
-/** 如「14 处 · 待识别 3 · 已过滤 10 · 未取到 1（占位图 1）」：为 0 的部分不显示，只有「未取到」展开原因 */
+/** 一项计数：文案键（kbDocuments.figures 下）与数目 */
+type FigureCount = readonly [key: string, n: number];
+
+/**
+ * 有内容的图：没跑图片理解时只有「待识别」；跑过之后分成已识别、识别失败、未识别，
+ * 未识别 = 有内容的 − 已识别 − 装饰图 − 识别失败（超出数量上限、超时、被网关拒绝的都在这里）。
+ */
+function contentCounts({ content, outcome }: FigureStats): FigureCount[] {
+  if (!outcome) {
+    return [['content', content]];
+  }
+  const { described, decorative, failed } = outcome;
+  return [
+    ['described', described],
+    ['failed', failed],
+    ['undescribed', content - described - decorative - failed],
+  ];
+}
+
+/**
+ * 如「14 处 · 已识别 2 · 识别失败 1 · 已过滤 10 · 未取到 1（占位图 1）」：
+ * 为 0 的部分不显示；模型判出的装饰图并进「已过滤」；只有「未取到」展开原因。
+ */
 export function figuresText(figures: FigureStats, i18n: Translator): string {
-  const parts = [i18n.t(`${FIGURES}.found`, { n: figures.found })];
-  if (figures.content > 0) {
-    parts.push(i18n.t(`${FIGURES}.content`, { n: figures.content }));
-  }
-  if (figures.filtered > 0) {
-    parts.push(i18n.t(`${FIGURES}.filtered`, { n: figures.filtered }));
-  }
+  const counts: FigureCount[] = [
+    ...contentCounts(figures),
+    ['filtered', figures.filtered + (figures.outcome?.decorative ?? 0)],
+  ];
+  const parts = [
+    i18n.t(`${FIGURES}.found`, { n: figures.found }),
+    ...counts.filter(([, n]) => n > 0).map(([key, n]) => i18n.t(`${FIGURES}.${key}`, { n })),
+  ];
   const unreadable = total(figures.unreadable);
   if (unreadable > 0) {
     const separator = i18n.t('kbDocuments.separator', {});
@@ -218,12 +265,19 @@ function pagesParams(arg: string, i18n: Translator): Record<string, unknown> | u
     : undefined;
 }
 
+/** 被拒绝时带的原因码，原样显示 */
+function reasonParams(arg: string): Record<string, unknown> | undefined {
+  return arg ? { reason: arg } : undefined;
+}
+
 /** 告警码形如「名称:参数」；参数对不上格式的按原样显示 */
 const WARNING_PARAMS: ReadonlyMap<string, WarningParams> = new Map<string, WarningParams>([
   ['figures_not_described', countParams],
   ['figures_unreadable', countParams],
+  ['figures_failed', countParams],
+  ['figures_rejected', reasonParams],
   ['ocr_skipped_pages', pagesParams],
-  ['ocr_rejected', (arg) => (arg ? { reason: arg } : undefined)],
+  ['ocr_rejected', reasonParams],
 ]);
 
 /** 告警码翻成文案，如 ocr_skipped_pages:3,7 →「第 3、7 页未识别」；不认识的码原样显示 */

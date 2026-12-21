@@ -15,6 +15,7 @@ knowledge:
   stage:
     parse: Parse
     ocr: OCR
+    figure: Image recognition
     chunk: Chunk
     embed: Embed
   parseMode:
@@ -57,6 +58,7 @@ knowledge:
     OCR_UNAVAILABLE: OCR service unavailable
     OCR_FAILED: OCR failed
     OCR_TIMEOUT: OCR timed out
+    FIGURE_FAILED: Image recognition did not finish
     EMBED_FAILED: Embedding failed
     STORAGE_ERROR: Storage read or write failed
 errors:

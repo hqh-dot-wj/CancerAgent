@@ -87,7 +87,7 @@ def _parse(data: bytes, limits: ParseLimits) -> ParsedDocument:
     document = docx.Document(io.BytesIO(data))
     budget = TextBudget(limits)
     styles = _Styles()
-    figures = _Figures(document.part.rels)
+    figures = _Figures(document.part.rels, limits)
     blocks: list[Block] = []
     for item in document.iter_inner_content():
         block = _paragraph_block(item, styles) if isinstance(item, Paragraph) else _table(item)
@@ -95,15 +95,20 @@ def _parse(data: bytes, limits: ParseLimits) -> ParsedDocument:
             budget.take(block.text)
             blocks.append(block)
         figures.scan(item._element, position=len(blocks))
-    return ParsedDocument(blocks=tuple(blocks), page_count=None, figures=figures.finish())
+    return ParsedDocument(
+        blocks=tuple(blocks),
+        page_count=None,
+        figures=figures.finish(),
+        figure_images=figures.kept_images(),
+    )
 
 
 class _Figures:
     """正文里的图片引用：按关系 id 取到包里的图片文件，交给 FigureCollector。"""
 
-    def __init__(self, rels: Mapping[str, Any]) -> None:
+    def __init__(self, rels: Mapping[str, Any], limits: ParseLimits) -> None:
         self._rels = rels
-        self._collector = FigureCollector()
+        self._collector = FigureCollector(limits)
 
     def scan(self, element: Any, *, position: int) -> None:
         """element 是一个段落或一张表格（含单元格和嵌套表格）。"""
@@ -133,6 +138,9 @@ class _Figures:
 
     def finish(self) -> tuple[FigureNote, ...]:
         return self._collector.finish()
+
+    def kept_images(self) -> dict[str, bytes]:
+        return self._collector.kept_images()
 
 
 class _Styles:

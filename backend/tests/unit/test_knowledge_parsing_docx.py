@@ -205,4 +205,19 @@ def test_docx_registers_body_figures_after_their_block() -> None:
 
 
 def test_docx_without_figures_reports_none_found() -> None:
-    assert _parse(_sample()).figures == ()
+    doc = _parse(_sample(), ParseLimits(figure_keep=5))
+    assert doc.figures == ()
+    assert doc.figure_images == {}
+
+
+def test_docx_keeps_content_figure_images_only_when_asked() -> None:
+    data = _figure_sample()
+    plain = _parse(data)
+    kept = _parse(data, ParseLimits(figure_keep=10))
+    assert plain.figure_images == {}
+    assert kept.blocks == plain.blocks
+    assert kept.figures == plain.figures
+    # ICON 是小图标不留；CHART、PHOTO 各出现两处，各留一份，按第一次出现的顺序
+    assert kept.figure_images == {_digest(CHART): CHART, _digest(PHOTO): PHOTO}
+    assert list(kept.figure_images) == [_digest(CHART), _digest(PHOTO)]
+    assert _parse(data, ParseLimits(figure_keep=1)).figure_images == {_digest(CHART): CHART}

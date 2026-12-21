@@ -1868,7 +1868,7 @@ export interface components {
          * @description processing 时表示下一个或正在执行的阶段；failed 时表示失败的阶段。
          * @enum {string}
          */
-        DocumentStage: "parse" | "ocr" | "chunk" | "embed";
+        DocumentStage: "parse" | "ocr" | "figure" | "chunk" | "embed";
         /**
          * DocumentStatus
          * @enum {string}

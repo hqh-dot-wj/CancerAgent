@@ -76,6 +76,7 @@ STAGE_TASKS: Mapping[DocumentStage, str] = MappingProxyType(
     {
         DocumentStage.PARSE: task_names.PARSE_DOCUMENT,
         DocumentStage.OCR: task_names.OCR_SUBMIT_DOCUMENT,
+        DocumentStage.FIGURE: task_names.DESCRIBE_FIGURES,
         DocumentStage.CHUNK: task_names.CHUNK_DOCUMENT,
         DocumentStage.EMBED: task_names.EMBED_DOCUMENT,
     }

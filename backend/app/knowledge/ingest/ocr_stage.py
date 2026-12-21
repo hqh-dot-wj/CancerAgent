@@ -33,9 +33,9 @@ from app.core.storage import (
     parsed_markdown_key,
     parsed_ocr_key,
 )
-from app.knowledge import task_names
 from app.knowledge.enums import DocumentStage
 from app.knowledge.errors import DocumentErrorCode
+from app.knowledge.ingest.figure_store import next_stage_after
 from app.knowledge.ingest.ocr_gateway import (
     NO_ROUTE_REASON,
     GatewayRejectedError,
@@ -235,7 +235,10 @@ async def _to_chunk(
     report: Mapping[str, Any],
     state: OcrJobs,
 ) -> None:
-    """写 blocks.json、content.md（同解析阶段不走 OCR 时），凭租约进入分块，提交后投递。"""
+    """写 blocks.json、content.md（同解析阶段不走 OCR 时），凭租约推进，提交后投递。
+
+    本地页上留下的 FIGURE 块还在时先进 figure 阶段，否则直接分块。
+    """
     await write_object(
         ctx.storage,
         parsed_blocks_key(run.document_id),
@@ -249,13 +252,14 @@ async def _to_chunk(
         content_type=MARKDOWN_CONTENT_TYPE,
     )
     values = {"parse_report": dict(report), "ocr_jobs": state.dump()}
+    stage, task = next_stage_after(result.blocks)
     async with ctx.session_factory() as session:
-        if not await advance_stage(session, run.claim, DocumentStage.CHUNK, values=values):
+        if not await advance_stage(session, run.claim, stage, values=values):
             logger.info("文档 %s 的租约已失效，放弃 OCR 结果", run.claim.document_id)
             return
         await session.commit()
-    logger.info("文档 %s OCR 完成，进入分块阶段", run.claim.document_id)
-    await send_task(ctx.queue, task_names.CHUNK_DOCUMENT, run.claim.document_id)
+    logger.info("文档 %s OCR 完成，进入 %s 阶段", run.claim.document_id, stage)
+    await send_task(ctx.queue, task, run.claim.document_id)
 
 
 # ---------------------------------------------------------------- 提交

@@ -58,6 +58,8 @@ TASK_ROUTES: dict[str, dict[str, str]] = {
     "app.knowledge.tasks.retokenize_*": {"queue": QUEUE_INGEST_PARSE},
     "app.knowledge.tasks.embed_*": {"queue": QUEUE_INGEST_EMBED},
     "app.knowledge.tasks.ocr_*": {"queue": QUEUE_INGEST_OCR},
+    # 图片理解调外部视觉模型，和 OCR 共用队列与限流
+    "app.knowledge.tasks.describe_*": {"queue": QUEUE_INGEST_OCR},
     "*": {"queue": QUEUE_DEFAULT},
 }
 

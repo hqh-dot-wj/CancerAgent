@@ -9,6 +9,7 @@ from app.knowledge.ingest.parsing import BlockKind, ParsedDocument, ParseError, 
 from app.knowledge.ingest.parsing.ir import FigureSkip
 from app.knowledge.ingest.parsing.plugins import markdown as markdown_module
 from app.knowledge.ingest.parsing.plugins.markdown import MarkdownPlugin, markdown_table
+from tests.helpers.knowledge_parsing_samples import data_uri, digest, figure_image
 
 pytestmark = pytest.mark.unit
 
@@ -210,3 +211,26 @@ def test_alt_with_brackets_still_parses_as_image() -> None:
     assert [block.text for block in doc.blocks] == ["abc"]
     assert doc.figures is not None
     assert [note.skip for note in doc.figures] == [None]
+
+
+def test_figure_images_are_kept_only_when_asked() -> None:
+    chart, photo = figure_image(), figure_image(320, 240, color="seagreen")
+    source = (
+        f"# 标题\n\n![架构]({data_uri(chart)})\n\n![](https://x.example/a.png)\n\n"
+        f"<img src='{data_uri(photo)}'>\n\n段落 ![再次]({data_uri(chart)})\n\n"
+        f"![图标]({data_uri(figure_image(24, 24))})\n"  # 小图标：不留字节
+    )
+    plain = _parse(source)
+    kept = _parse(source, ParseLimits(figure_keep=5))
+    assert plain.figure_images == {}
+    assert kept.blocks == plain.blocks  # 留字节不改变块和登记结果
+    assert kept.figures == plain.figures
+    assert kept.figures is not None
+    assert [note.digest for note in kept.figures if note.skip is None] == [
+        digest(chart),
+        digest(photo),
+        digest(chart),
+    ]
+    assert kept.figure_images == {digest(chart): chart, digest(photo): photo}
+    assert list(kept.figure_images) == [digest(chart), digest(photo)]
+    assert _parse(source, ParseLimits(figure_keep=1)).figure_images == {digest(chart): chart}
