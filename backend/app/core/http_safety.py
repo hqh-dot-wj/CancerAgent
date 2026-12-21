@@ -71,6 +71,10 @@ _SENSITIVE_REDIRECT_HEADERS = frozenset(
     }
 )
 
+# aiter_bytes 读出的已是解压后的内容，这几个头描述的是原始编码后的响应体。
+# 重建响应时必须去掉，否则 httpx 会对已解压的内容再解一次压而报错
+_DECODED_BODY_STALE_HEADERS = frozenset({"content-encoding", "content-length", "transfer-encoding"})
+
 IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
 IPNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
 HostResolver = Callable[[str, int], Sequence[str]]
@@ -577,9 +581,14 @@ async def read_response_bounded(
             raise ResponseTooLargeError(len(buf) + len(chunk), max_response_bytes)
         buf.extend(chunk)
 
+    headers = [
+        (name, value)
+        for name, value in resp.headers.multi_items()
+        if name.lower() not in _DECODED_BODY_STALE_HEADERS
+    ]
     return httpx.Response(
         status_code=resp.status_code,
-        headers=resp.headers,
+        headers=headers,
         content=bytes(buf),
         request=resp.request,
     )

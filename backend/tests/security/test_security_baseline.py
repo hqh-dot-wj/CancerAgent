@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import gzip
 import ipaddress
 
 import httpx
@@ -279,6 +280,32 @@ async def test_redirect_strips_auth_headers_and_blocks_https_downgrade_and_bound
 
         with pytest.raises(ResponseTooLargeError):
             await client.request("GET", "https://huge.example.com/blob")
+
+
+@pytest.mark.security
+async def test_bounded_read_handles_gzip_body_and_bounds_decoded_size() -> None:
+    """上游返回 gzip 压缩体（百炼等云厂商的默认行为）时能正常读出；上限按解压后的大小计。"""
+    payload = b'{"data":[{"embedding":[0.1,0.2]}]}'
+    bomb = gzip.compress(b"0" * 4096)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = bomb if request.url.host == "bomb.example.com" else gzip.compress(payload)
+        return httpx.Response(200, content=body, headers={"Content-Encoding": "gzip"})
+
+    resolver = lambda _h, _p: ["93.184.216.34"]  # noqa: E731
+    async with SafeHttpClient(
+        max_response_bytes=512,
+        resolver=resolver,
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        resp = await client.request("POST", "https://api.example.com/v1/embeddings")
+        assert resp.content == payload
+        assert resp.json()["data"][0]["embedding"] == [0.1, 0.2]
+        assert "content-encoding" not in resp.headers
+
+        assert len(bomb) < 512
+        with pytest.raises(ResponseTooLargeError):
+            await client.request("POST", "https://bomb.example.com/v1/embeddings")
 
 
 @pytest.mark.security
