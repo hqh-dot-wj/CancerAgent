@@ -18,6 +18,7 @@ const RETRIEVAL = {
   vector_weight: 1,
   keyword_weight: 1,
   token_budget: 3000,
+  neighbor_window: 0,
 };
 
 function kb(overrides: Partial<KnowledgeBaseOut> = {}): KnowledgeBaseOut {
@@ -117,7 +118,12 @@ describe('settingsPatch', () => {
     form.retrieval_defaults = { ...form.retrieval_defaults, rerank_threshold: 0.3 };
     expect(settingsPatch(form, base)).toEqual({
       chunk_policy: { ...CHUNK_POLICY, chunk_max_chars: 800 },
-      retrieval_defaults: { ...RETRIEVAL, rerank_threshold: 0.3, max_vector_distance: null },
+      retrieval_defaults: {
+        ...RETRIEVAL,
+        rerank_threshold: 0.3,
+        max_vector_distance: null,
+        neighbor_window: 0,
+      },
     });
   });
 });

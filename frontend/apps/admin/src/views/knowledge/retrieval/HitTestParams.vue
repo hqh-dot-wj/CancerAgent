@@ -4,6 +4,7 @@ import {
   ElCollapseItem,
   ElForm,
   ElFormItem,
+  ElInput,
   ElInputNumber,
   ElSwitch,
 } from 'element-plus';
@@ -19,8 +20,8 @@ import {
 } from './retrievalOptions';
 
 /**
- * 「参数」折叠面板（默认收起）：每项为空时用知识库默认值，占位文字就是默认值；
- * 关掉重排后，重排模型、重排候选数、重排阈值不可改。
+ * 「参数」折叠面板（默认收起）：每项为空时用知识库默认值；
+ * 注意保持 rerank 开关在第一位，兼容测试按首个 .el-switch 切换重排。
  */
 const props = defineProps<{
   kb: KnowledgeBaseOut;
@@ -46,8 +47,6 @@ function lockedByRerank(spec: ParamSpec): boolean {
   return spec.rerankOnly && !overrides.value.rerank;
 }
 
-// 同一轮里连着改几项时（如输入后立即失焦），v-model 的值要等父组件重新渲染才更新；
-// 在这里记住最新的一份再合并，后一项不会盖掉前一项
 let latest = overrides.value;
 watch(overrides, (value) => {
   latest = value;
@@ -103,6 +102,41 @@ function setNumber(spec: ParamSpec, value: number | null | undefined): void {
             :value-on-clear="null"
             controls-position="right"
             @update:model-value="setNumber(spec, $event)"
+          />
+        </ElFormItem>
+        <ElFormItem :label="t('kbRetrieval.params.tags')">
+          <ElInput
+            :model-value="overrides.tags_text"
+            name="tags_text"
+            clearable
+            :aria-label="t('kbRetrieval.params.tags')"
+            @update:model-value="patch({ tags_text: String($event ?? '') })"
+          />
+        </ElFormItem>
+        <ElFormItem :label="t('kbRetrieval.params.include_expired')">
+          <ElSwitch
+            :model-value="overrides.include_expired"
+            name="include_expired"
+            :aria-label="t('kbRetrieval.params.include_expired')"
+            @update:model-value="patch({ include_expired: Boolean($event) })"
+          />
+        </ElFormItem>
+        <ElFormItem :label="t('kbRetrieval.params.rewrite_query')">
+          <ElSwitch
+            :model-value="overrides.rewrite_query"
+            name="rewrite_query"
+            :aria-label="t('kbRetrieval.params.rewrite_query')"
+            @update:model-value="patch({ rewrite_query: Boolean($event) })"
+          />
+        </ElFormItem>
+        <ElFormItem :label="t('kbRetrieval.params.query_model_or_route')">
+          <ModelTargetSelect
+            :model-value="overrides.query_model_or_route"
+            category="llm"
+            :placeholder="t('kbRetrieval.params.systemDefault')"
+            :aria-label="t('kbRetrieval.params.query_model_or_route')"
+            :disabled="!overrides.rewrite_query"
+            @update:model-value="patch({ query_model_or_route: $event })"
           />
         </ElFormItem>
       </ElForm>

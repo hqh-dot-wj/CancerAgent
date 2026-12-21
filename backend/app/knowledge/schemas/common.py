@@ -40,6 +40,7 @@ class RetrievalDefaults(BaseSchema):
     rerank_threshold: float | None = Field(None, ge=0, le=1)
     max_vector_distance: float | None = Field(None, gt=0, le=2)
     token_budget: int = Field(3000, ge=200, le=32000)
+    neighbor_window: int = Field(0, ge=0, le=3)
 
     def merged(self, options: RetrievalOptions | None) -> RetrievalDefaults:
         """本次调用的覆盖值优先；覆盖值里为空的字段沿用本对象的值。"""
@@ -63,5 +64,10 @@ class RetrievalOptions(BaseSchema):
     rerank_threshold: float | None = Field(None, ge=0, le=1)
     max_vector_distance: float | None = Field(None, gt=0, le=2)
     token_budget: int | None = Field(None, ge=200, le=32000)
+    neighbor_window: int | None = Field(None, ge=0, le=3)
     rerank_model_or_route: str | None = Field(None, min_length=1, max_length=128)
     rerank: bool = True
+    tags: list[str] | None = Field(default=None, max_length=20)
+    include_expired: bool | None = None
+    rewrite_query: bool | None = None
+    query_model_or_route: str | None = Field(None, min_length=1, max_length=128)

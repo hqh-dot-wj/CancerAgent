@@ -17,6 +17,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -31,10 +32,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, TimestampMixin, UUIDPrimaryKeyMixin, VersionedMixin
 from app.knowledge.enums import (
+    DocumentSourceType,
     DocumentStatus,
     EvalRunStatus,
     FigureMode,
     KnowledgeBaseStatus,
+    MissedQuerySource,
+    MissedQueryStatus,
     ParseMode,
 )
 
@@ -112,6 +116,7 @@ class DocumentTable(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __tablename__ = "kb_document"
     __table_args__ = (
         CheckConstraint(_in("status", DocumentStatus), name="status"),
+        CheckConstraint(_in("source_type", DocumentSourceType), name="source_type"),
         # figure 阶段（图片转文字）在迁移 0006 里先放开，F3 起由流水线使用
         CheckConstraint(
             "stage IS NULL OR stage IN ('parse', 'ocr', 'figure', 'chunk', 'embed')", name="stage"
@@ -124,6 +129,7 @@ class DocumentTable(Base, UUIDPrimaryKeyMixin, TimestampMixin):
             postgresql_where=text("status <> 'deleting'"),
         ),
         Index("ix_kb_document_kb_created", "kb_id", text("created_at DESC")),
+        Index("ix_kb_document_tags", "tags", postgresql_using="gin"),
         Index(
             "ix_kb_document_reconcile",
             "status",
@@ -156,6 +162,12 @@ class DocumentTable(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     uploaded_by: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_type: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=DocumentSourceType.FILE.value
+    )
+    source_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    tags: Mapped[list[str]] = mapped_column(ARRAY(String(64)), nullable=False, default=list)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ParagraphTable(Base, UUIDPrimaryKeyMixin):
@@ -180,6 +192,7 @@ class ParagraphTable(Base, UUIDPrimaryKeyMixin):
     page_start: Mapped[int | None] = mapped_column(Integer, nullable=True)
     page_end: Mapped[int | None] = mapped_column(Integer, nullable=True)
     token_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
 
 class ChunkTable(Base, UUIDPrimaryKeyMixin):
@@ -292,6 +305,7 @@ class TermTable(Base, UUIDPrimaryKeyMixin):
         nullable=False,
     )
     term: Mapped[str] = mapped_column(String(64), nullable=False)
+    synonyms: Mapped[list[str]] = mapped_column(ARRAY(String(64)), nullable=False, default=list)
     created_by: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -356,3 +370,39 @@ class EvalRunTable(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class MissedQueryTable(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """零命中与待优化问题回流池（knowledge-v2.md 第 1.4 节）。"""
+
+    __tablename__ = "kb_missed_query"
+    __table_args__ = (
+        CheckConstraint(_in("source", MissedQuerySource), name="source"),
+        CheckConstraint(_in("status", MissedQueryStatus), name="status"),
+        Index(
+            "uq_kb_missed_query_open",
+            "kb_id",
+            "query_norm",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+        ),
+        Index("ix_kb_missed_query_kb_status_seen", "kb_id", "status", text("last_seen_at DESC")),
+    )
+
+    kb_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("knowledge_base.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    query_norm: Mapped[str] = mapped_column(String(500), nullable=False)
+    query_text: Mapped[str] = mapped_column(String(500), nullable=False)
+    source: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=MissedQuerySource.RUNTIME.value
+    )
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=MissedQueryStatus.OPEN.value
+    )
+    hit_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    top_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    occurrences: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

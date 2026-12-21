@@ -21,7 +21,7 @@ from app.knowledge.api.bases import (
 )
 from app.knowledge.bases_service import KnowledgeContextDep
 from app.knowledge.deps import TaskQueueDep
-from app.knowledge.schemas.terms import TermOut, TermsAddIn
+from app.knowledge.schemas.terms import TermOut, TermsAddIn, TermUpdateIn
 
 TERMS_PATH = "/{kb_id}/terms"
 
@@ -50,7 +50,22 @@ async def add_terms_endpoint(
     queue: TaskQueueDep,
 ) -> list[TermOut]:
     """返回新增的项，已有的跳过；有一个不合法就整批 400 TERM_INVALID。"""
-    return await terms_service.add_terms(ctx, kb, data.terms, queue=queue)
+    return await terms_service.add_terms(
+        ctx, kb, data.terms, extra_synonyms=data.synonyms, queue=queue
+    )
+
+
+@router.patch(f"{TERMS_PATH}/{{term_id}}", response_model=TermOut)
+async def update_term_endpoint(
+    kb_id: str,
+    term_id: str,
+    data: TermUpdateIn,
+    *,
+    kb: EditableKb,
+    ctx: KnowledgeContextDep,
+    queue: TaskQueueDep,
+) -> TermOut:
+    return await terms_service.update_term(ctx, kb, term_id, data.synonyms, queue=queue)
 
 
 @router.delete(f"{TERMS_PATH}/{{term_id}}", status_code=HTTPStatus.NO_CONTENT)

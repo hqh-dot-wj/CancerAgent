@@ -2,12 +2,20 @@
 # Statuses, stages, failure reasons and API error codes come from locales/knowledge/; keys mirror zh-CN.yaml.
 kbDocuments:
   upload: Upload
+  importFaq: Import FAQ
+  importWeb: Import web page
   search: File name
   empty: No documents
+  expired: Expired
+  sourceType:
+    file: File
+    faq: FAQ
+    web: Web
   statusWithStage: '{status} · {stage}'
   separator: ', '
   fields:
     name: Name
+    tags: Tags
     status: Status
     enabled: Enabled
     pages: Pages
@@ -22,9 +30,14 @@ kbDocuments:
     reindex: Rebuild
     rechunk: Re-chunk
     reparse: Re-parse
+    refreshWeb: Refresh page
     delete: Delete
     view: View
     remove: Remove
+    edit: Edit
+    save: Save
+    addParagraph: Add paragraph
+    questions: Questions
   confirm:
     delete: Deleting removes the paragraphs, chunks and vectors of {name}. This cannot be undone.
     reparse: '{name} will be parsed again from the original file; scanned pages are sent to the OCR service again and may incur charges.'
@@ -35,6 +48,8 @@ kbDocuments:
     deleted: Deleted
     enabled: Enabled
     disabled: Disabled
+    saved: Saved
+    webUnchanged: Web page content unchanged
   queue:
     waiting: Waiting
     hashing: Fingerprinting
@@ -67,6 +82,33 @@ kbDocuments:
     pageRange: Pages {start}–{end}
     expand: Expand
     collapse: Collapse
+    sourceUrl: Source URL
+    expiresAt: Expires at
+    tagsPlaceholder: Press Enter to add tag
+    neverExpire: Never expires
+    paragraphTitlePath: Heading path (/ separated)
+    paragraphContent: Content
+    paragraphDeleteConfirm: Deleting removes this paragraph, its chunks and vectors.
+    questionCount: Questions {n}
+    questionsEmpty: No related questions
+    questionPlaceholder: Common user phrasings, one per line
+    addQuestions: Add questions
+    aiGenerate: AI generate
+    generateModel: Chat model
+  faqDialog:
+    title: Import FAQ items
+    docName: Document name
+    category: Category
+    question: Question
+    similar: Similar phrasings (comma-separated)
+    answer: Answer
+    addRow: Add item
+    submit: Import
+  webDialog:
+    title: Import web page
+    url: Web URL
+    name: Document name (optional)
+    submit: Fetch & import
   # Image counts in the parse report (parse_report.figures); parts are joined with " · ", reasons with separator.
   figures:
     found: '1 image | {n} images'

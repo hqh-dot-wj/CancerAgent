@@ -6,21 +6,23 @@ import EmptyState from '@/components/common/EmptyState.vue';
 import HitCard from './HitCard.vue';
 
 /**
- * 命中结果列表：命中测试页和用例弹窗的「找段落」共用。勾选状态由父组件管：
- * selected 是已选的段落 id，勾选、取消时 emit toggle；选满 limit 个后其余卡片不能再勾。
+ * 命中结果列表：命中测试页和用例弹窗的「找段落」共用。
  */
 const props = withDefaults(
   defineProps<{
     hits: readonly HitOut[];
     selectable?: boolean;
+    editable?: boolean;
     selected?: readonly string[];
     limit?: number;
   }>(),
-  { selectable: false, selected: () => [], limit: Number.POSITIVE_INFINITY },
+  { selectable: false, editable: false, selected: () => [], limit: Number.POSITIVE_INFINITY },
 );
 
 const emit = defineEmits<{
   toggle: [hit: HitOut, checked: boolean];
+  bindQuestion: [hit: HitOut];
+  editParagraph: [hit: HitOut];
 }>();
 
 const { t } = useI18n();
@@ -35,9 +37,12 @@ const full = computed(() => props.selected.length >= props.limit);
       <HitCard
         :hit="hit"
         :selectable="selectable"
+        :editable="editable"
         :checked="chosen.has(hit.paragraph_id)"
         :disabled="full"
         @update:checked="emit('toggle', hit, $event)"
+        @bind-question="emit('bindQuestion', $event)"
+        @edit-paragraph="emit('editParagraph', $event)"
       />
     </li>
   </ol>

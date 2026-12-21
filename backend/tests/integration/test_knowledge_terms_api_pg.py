@@ -154,3 +154,36 @@ async def test_remove_bumps_the_version_and_scopes_to_the_kb(
         assert missing.json()["code"] == "TERM_NOT_FOUND"
     assert await term_version(kapp, library.kb_id) == 2
     assert kapp.queue.sent == []
+
+
+async def test_inline_synonyms_and_patch_term(kapp: KnowledgeTestApp, library: Library) -> None:
+    created = await library.client.post(
+        library.terms_url, json={"terms": ["红冲 = 费用冲销, 红字冲销"]}
+    )
+    assert created.status_code == HTTPStatus.OK, created.text
+    [item] = created.json()
+    assert item["term"] == "红冲"
+    assert item["synonyms"] == ["费用冲销", "红字冲销"]
+    assert await term_version(kapp, library.kb_id) == 1
+    assert kapp.queue.take() == [library.retokenize()]
+
+    # 同义词未变时不升版本、不投递
+    noop = await library.client.patch(
+        f"{library.terms_url}/{item['id']}",
+        json={"synonyms": ["费用冲销", "红字冲销", "红冲"]},
+    )
+    assert noop.status_code == HTTPStatus.OK
+    assert await term_version(kapp, library.kb_id) == 1
+    assert kapp.queue.sent == []
+
+    # 更新同义词后版本 +1 并投递重算
+    updated = await library.client.patch(
+        f"{library.terms_url}/{item['id']}",
+        json={"synonyms": ["费用冲销单", "冲账"]},
+    )
+    assert updated.status_code == HTTPStatus.OK
+    assert updated.json()["synonyms"] == ["费用冲销单", "冲账"]
+    assert await term_version(kapp, library.kb_id) == 2
+    assert kapp.queue.take() == [library.retokenize()]
+    [audit] = await audit_rows(kapp.factory, "knowledge.term.update")
+    assert audit.summary["synonym_count"] == 2

@@ -12,6 +12,12 @@ export type DocumentOut = Schemas['DocumentOut'];
 export type DocumentDetailOut = Schemas['DocumentDetailOut'];
 export type DocumentStatus = Schemas['DocumentStatus'];
 export type DocumentStage = Schemas['DocumentStage'];
+export type DocumentSourceType = Schemas['DocumentSourceType'];
+export type DocumentUpdateIn = Schemas['DocumentUpdateIn'];
+export type FaqItemIn = Schemas['FaqItemIn'];
+export type FaqImportIn = Schemas['FaqImportIn'];
+export type WebImportIn = Schemas['WebImportIn'];
+export type WebRefreshOut = Schemas['WebRefreshOut'];
 export type ParagraphOut = Schemas['ParagraphOut'];
 export type UploadCreateIn = Schemas['UploadCreateIn'];
 export type UploadCreatedOut = Schemas['UploadCreatedOut'];
@@ -29,6 +35,8 @@ export type DocumentListQuery = NonNullable<
  */
 export const UPLOAD_EXTENSIONS: readonly string[] = [
   '.txt',
+  '.csv',
+  '.tsv',
   '.md',
   '.markdown',
   '.htm',
@@ -129,6 +137,32 @@ export function setDocumentEnabled(
 /** 返回 202，后台清理分块、向量和文件 */
 export async function deleteDocument(kbId: string, documentId: string): Promise<void> {
   await api.request<unknown>(documentPath(kbId, documentId), { method: 'DELETE' });
+}
+
+/** 在线更新文档标签或过期时间 */
+export function updateDocumentMeta(
+  kbId: string,
+  documentId: string,
+  body: DocumentUpdateIn,
+): Promise<DocumentOut> {
+  return api.request<DocumentOut>(documentPath(kbId, documentId), { method: 'PATCH', body });
+}
+
+/** 结构化直导 FAQ 问答表 */
+export function importFaq(kbId: string, body: FaqImportIn): Promise<DocumentOut> {
+  return api.request<DocumentOut>(kbPath(kbId, '/documents/faq'), { method: 'POST', body });
+}
+
+/** 受控抓取外部网页入库 */
+export function importWebPage(kbId: string, body: WebImportIn): Promise<DocumentOut> {
+  return api.request<DocumentOut>(kbPath(kbId, '/documents/web'), { method: 'POST', body });
+}
+
+/** 增量刷新网页来源：内容哈希未变时 changed=false，不重跑解析与向量 */
+export function refreshWebDocument(kbId: string, documentId: string): Promise<WebRefreshOut> {
+  return api.request<WebRefreshOut>(documentPath(kbId, documentId, '/refresh'), {
+    method: 'POST',
+  });
 }
 
 const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;

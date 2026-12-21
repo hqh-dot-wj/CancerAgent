@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ElTabPane, ElTabs, type TabPaneName } from 'element-plus';
-import { type Component, computed } from 'vue';
+import { type Component, computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute } from 'vue-router';
 import type { KnowledgeBaseOut } from '@/api/knowledge';
 import ResourceGrantPanel from '@/components/grant/ResourceGrantPanel.vue';
 import DocumentsTab from '../documents/DocumentsTab.vue';
@@ -9,13 +10,19 @@ import EvalTab from '../eval/EvalTab.vue';
 import HitTestTab from '../retrieval/HitTestTab.vue';
 import SettingsTab from '../settings/SettingsTab.vue';
 import SpacesTab from '../spaces/SpacesTab.vue';
-import { provideActiveTab, TAB_I18N, type KnowledgeTab, visibleTabs } from '../tabs';
+import {
+  type KnowledgeTab,
+  provideActiveTab,
+  provideDiagnoseBridge,
+  TAB_I18N,
+  visibleTabs,
+} from '../tabs';
 import TermsTab from '../terms/TermsTab.vue';
 import { useTabQuery } from './useTabQuery';
 
 /**
  * 详情页的页签：按 my_actions 只列能看到的；第一次打开才挂载，切走不卸载（lazy）。
- * 当前页签与 ?tab= 同步，并提供给各页签（useTabActive）；页签改了知识库时向上抛 changed。
+ * 当前页签与 ?tab= 同步，并提供给各页签（useTabActive）与跨页签逆向诊断桥（provideDiagnoseBridge）。
  */
 defineOptions({ name: 'KbTabs' });
 
@@ -27,7 +34,6 @@ const emit = defineEmits<{
   changed: [];
 }>();
 
-/** 内容页签的组件（契约见 ../tabs.ts）；授权页签单独接 ResourceGrantPanel */
 const TAB_COMPONENTS: Readonly<Partial<Record<KnowledgeTab, Component>>> = {
   documents: DocumentsTab,
   'hit-test': HitTestTab,
@@ -38,9 +44,23 @@ const TAB_COMPONENTS: Readonly<Partial<Record<KnowledgeTab, Component>>> = {
 };
 
 const { t } = useI18n();
+const route = useRoute();
 const tabs = computed(() => visibleTabs(props.kb));
 const active = useTabQuery(tabs);
 provideActiveTab(active);
+
+const initialQuery = typeof route.query.q === 'string' ? route.query.q.trim() || null : null;
+const pendingQuery = ref<string | null>(initialQuery);
+
+provideDiagnoseBridge({
+  pendingQuery,
+  diagnose(query: string) {
+    pendingQuery.value = query;
+    if (tabs.value.includes('hit-test')) {
+      active.value = 'hit-test';
+    }
+  },
+});
 
 function select(name: TabPaneName): void {
   active.value = tabs.value.find((tab) => tab === name);

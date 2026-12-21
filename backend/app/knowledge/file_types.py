@@ -14,6 +14,8 @@ __all__ = ["UPLOAD_EXTENSIONS", "extension_of"]
 UPLOAD_EXTENSIONS: frozenset[str] = frozenset(
     {
         ".txt",
+        ".csv",
+        ".tsv",
         ".md",
         ".markdown",
         ".htm",

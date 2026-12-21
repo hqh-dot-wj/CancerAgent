@@ -256,6 +256,58 @@
         "title": "BindingSubjectType",
         "type": "string"
       },
+      "CandidatePreviewOut": {
+        "description": "仅供具有 view 权限的后台命中测试「逆向诊断手术台」透视各候选分块内容与淘汰原因。",
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "document_name": {
+            "title": "Document Name",
+            "type": "string"
+          },
+          "paragraph_content": {
+            "title": "Paragraph Content",
+            "type": "string"
+          },
+          "paragraph_id": {
+            "title": "Paragraph Id",
+            "type": "string"
+          },
+          "snippet": {
+            "title": "Snippet",
+            "type": "string"
+          },
+          "source_type": {
+            "title": "Source Type",
+            "type": "integer"
+          },
+          "title_path": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Title Path",
+            "type": "array"
+          }
+        },
+        "required": [
+          "chunk_id",
+          "paragraph_id",
+          "document_id",
+          "document_name",
+          "title_path",
+          "source_type",
+          "snippet",
+          "paragraph_content"
+        ],
+        "title": "CandidatePreviewOut",
+        "type": "object"
+      },
       "CaseResultOut": {
         "properties": {
           "case_id": {
@@ -866,6 +918,58 @@
         "title": "CursorPage[MigrationOut]",
         "type": "object"
       },
+      "CursorPage_MissedQueryOut_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MissedQueryOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[MissedQueryOut]",
+        "type": "object"
+      },
       "CursorPage_ParagraphOut_": {
         "properties": {
           "has_more": {
@@ -1110,6 +1214,18 @@
             ],
             "title": "Error Detail"
           },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -1154,6 +1270,21 @@
             "title": "Size Bytes",
             "type": "integer"
           },
+          "source_type": {
+            "$ref": "#/components/schemas/DocumentSourceType",
+            "default": "file"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
           "stage": {
             "anyOf": [
               {
@@ -1166,6 +1297,13 @@
           },
           "status": {
             "$ref": "#/components/schemas/DocumentStatus"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
           },
           "updated_at": {
             "format": "date-time",
@@ -1259,6 +1397,18 @@
             ],
             "title": "Error Detail"
           },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -1294,6 +1444,21 @@
             "title": "Size Bytes",
             "type": "integer"
           },
+          "source_type": {
+            "$ref": "#/components/schemas/DocumentSourceType",
+            "default": "file"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
           "stage": {
             "anyOf": [
               {
@@ -1306,6 +1471,13 @@
           },
           "status": {
             "$ref": "#/components/schemas/DocumentStatus"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
           },
           "updated_at": {
             "format": "date-time",
@@ -1347,6 +1519,16 @@
         "title": "DocumentOut",
         "type": "object"
       },
+      "DocumentSourceType": {
+        "description": "file：预签名文件上传；faq：问答对结构化直导；web：受控网页抓取。",
+        "enum": [
+          "file",
+          "faq",
+          "web"
+        ],
+        "title": "DocumentSourceType",
+        "type": "string"
+      },
       "DocumentStage": {
         "description": "processing 时表示下一个或正在执行的阶段；failed 时表示失败的阶段。",
         "enum": [
@@ -1369,6 +1551,39 @@
         ],
         "title": "DocumentStatus",
         "type": "string"
+      },
+      "DocumentUpdateIn": {
+        "description": "在线更新文档的业务标签与过期时间；expires_at 显式传 null 表示清空过期时间。",
+        "properties": {
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          }
+        },
+        "title": "DocumentUpdateIn",
+        "type": "object"
       },
       "EmbeddingSpaceCreateIn": {
         "properties": {
@@ -1615,6 +1830,24 @@
           "updated_at"
         ],
         "title": "EvalCaseOut",
+        "type": "object"
+      },
+      "EvalCasesBatchIn": {
+        "properties": {
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/EvalCaseIn"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Cases",
+            "type": "array"
+          }
+        },
+        "required": [
+          "cases"
+        ],
+        "title": "EvalCasesBatchIn",
         "type": "object"
       },
       "EvalMetricsOut": {
@@ -1936,6 +2169,133 @@
         ],
         "title": "EvalRunStatus",
         "type": "string"
+      },
+      "EvalSynthesizeIn": {
+        "properties": {
+          "count": {
+            "default": 10,
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "model_or_route": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "title": "Model Or Route",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_or_route"
+        ],
+        "title": "EvalSynthesizeIn",
+        "type": "object"
+      },
+      "EvalSynthesizeOut": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/SynthesizedCaseOut"
+            },
+            "title": "Candidates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "candidates"
+        ],
+        "title": "EvalSynthesizeOut",
+        "type": "object"
+      },
+      "FaqImportIn": {
+        "properties": {
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FaqItemIn"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "items"
+        ],
+        "title": "FaqImportIn",
+        "type": "object"
+      },
+      "FaqItemIn": {
+        "properties": {
+          "answer": {
+            "maxLength": 16000,
+            "minLength": 1,
+            "title": "Answer",
+            "type": "string"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "question": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "similar_questions": {
+            "items": {
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 15,
+            "title": "Similar Questions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "question",
+          "answer"
+        ],
+        "title": "FaqItemIn",
+        "type": "object"
       },
       "FigureMode": {
         "description": "off：图片只计数；describe：调视觉模型把图片转成文字（knowledge-figures-v1.md 第 7 节）。",
@@ -2283,6 +2643,20 @@
             "title": "Content",
             "type": "string"
           },
+          "context_after": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Context After",
+            "type": "array"
+          },
+          "context_before": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Context Before",
+            "type": "array"
+          },
           "document_id": {
             "title": "Document Id",
             "type": "string"
@@ -2290,6 +2664,13 @@
           "document_name": {
             "title": "Document Name",
             "type": "string"
+          },
+          "matched_questions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Matched Questions",
+            "type": "array"
           },
           "page_end": {
             "anyOf": [
@@ -2405,6 +2786,13 @@
       },
       "HitTestOut": {
         "properties": {
+          "candidate_previews": {
+            "items": {
+              "$ref": "#/components/schemas/CandidatePreviewOut"
+            },
+            "title": "Candidate Previews",
+            "type": "array"
+          },
           "results": {
             "items": {
               "$ref": "#/components/schemas/HitOut"
@@ -3273,6 +3661,132 @@
         "title": "MigrationSwitchIn",
         "type": "object"
       },
+      "MissedQueryOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "hit_count": {
+            "title": "Hit Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "occurrences": {
+            "title": "Occurrences",
+            "type": "integer"
+          },
+          "query_text": {
+            "title": "Query Text",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/MissedQuerySource"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MissedQueryStatus"
+          },
+          "top_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top Score"
+          }
+        },
+        "required": [
+          "id",
+          "query_text",
+          "source",
+          "status",
+          "hit_count",
+          "top_score",
+          "occurrences",
+          "last_seen_at",
+          "created_at"
+        ],
+        "title": "MissedQueryOut",
+        "type": "object"
+      },
+      "MissedQueryRecordIn": {
+        "properties": {
+          "hit_count": {
+            "default": 0,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Hit Count",
+            "type": "integer"
+          },
+          "query": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/MissedQuerySource",
+            "default": "hit_test"
+          },
+          "top_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top Score"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "MissedQueryRecordIn",
+        "type": "object"
+      },
+      "MissedQuerySource": {
+        "enum": [
+          "runtime",
+          "hit_test"
+        ],
+        "title": "MissedQuerySource",
+        "type": "string"
+      },
+      "MissedQueryStatus": {
+        "enum": [
+          "open",
+          "resolved",
+          "ignored"
+        ],
+        "title": "MissedQueryStatus",
+        "type": "string"
+      },
+      "MissedQueryUpdateIn": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/MissedQueryStatus"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "MissedQueryUpdateIn",
+        "type": "object"
+      },
       "ModelCapability": {
         "description": "维度二：细粒度能力标签（供智能体绑定筛选、跨模型参数净化与升降级校验）。",
         "enum": [
@@ -3734,11 +4248,40 @@
         "title": "ModelTier",
         "type": "string"
       },
+      "ParagraphCreateIn": {
+        "properties": {
+          "content": {
+            "maxLength": 16000,
+            "title": "Content",
+            "type": "string"
+          },
+          "title_path": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Title Path",
+            "type": "array"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "title": "ParagraphCreateIn",
+        "type": "object"
+      },
       "ParagraphOut": {
         "properties": {
           "content": {
             "title": "Content",
             "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -3770,6 +4313,11 @@
             "title": "Position",
             "type": "integer"
           },
+          "question_count": {
+            "default": 0,
+            "title": "Question Count",
+            "type": "integer"
+          },
           "title_path": {
             "items": {
               "type": "string"
@@ -3792,6 +4340,150 @@
           "token_count"
         ],
         "title": "ParagraphOut",
+        "type": "object"
+      },
+      "ParagraphQuestionOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "paragraph_id": {
+            "title": "Paragraph Id",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "paragraph_id",
+          "question"
+        ],
+        "title": "ParagraphQuestionOut",
+        "type": "object"
+      },
+      "ParagraphQuestionsAddIn": {
+        "properties": {
+          "questions": {
+            "items": {
+              "maxLength": 300,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Questions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "questions"
+        ],
+        "title": "ParagraphQuestionsAddIn",
+        "type": "object"
+      },
+      "ParagraphQuestionsGenerateIn": {
+        "properties": {
+          "count": {
+            "default": 3,
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "model_or_route": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^\\S+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Or Route"
+          },
+          "save": {
+            "default": true,
+            "title": "Save",
+            "type": "boolean"
+          }
+        },
+        "title": "ParagraphQuestionsGenerateIn",
+        "type": "object"
+      },
+      "ParagraphQuestionsGeneratedOut": {
+        "properties": {
+          "questions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "saved": {
+            "items": {
+              "$ref": "#/components/schemas/ParagraphQuestionOut"
+            },
+            "title": "Saved",
+            "type": "array"
+          }
+        },
+        "required": [
+          "questions"
+        ],
+        "title": "ParagraphQuestionsGeneratedOut",
+        "type": "object"
+      },
+      "ParagraphUpdateIn": {
+        "description": "不传的字段不改；至少要传一个字段。",
+        "properties": {
+          "content": {
+            "anyOf": [
+              {
+                "maxLength": 16000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "title_path": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title Path"
+          }
+        },
+        "title": "ParagraphUpdateIn",
         "type": "object"
       },
       "ParseMode": {
@@ -4507,6 +5199,13 @@
             ],
             "title": "Max Vector Distance"
           },
+          "neighbor_window": {
+            "default": 0,
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Neighbor Window",
+            "type": "integer"
+          },
           "rerank_candidates": {
             "default": 40,
             "maximum": 100.0,
@@ -4575,6 +5274,17 @@
             ],
             "title": "Candidates Per Route"
           },
+          "include_expired": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Include Expired"
+          },
           "keyword_weight": {
             "anyOf": [
               {
@@ -4600,6 +5310,32 @@
               }
             ],
             "title": "Max Vector Distance"
+          },
+          "neighbor_window": {
+            "anyOf": [
+              {
+                "maximum": 3.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Neighbor Window"
+          },
+          "query_model_or_route": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Model Or Route"
           },
           "rerank": {
             "default": true,
@@ -4645,6 +5381,17 @@
             ],
             "title": "Rerank Threshold"
           },
+          "rewrite_query": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rewrite Query"
+          },
           "rrf_k": {
             "anyOf": [
               {
@@ -4657,6 +5404,21 @@
               }
             ],
             "title": "Rrf K"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
           },
           "token_budget": {
             "anyOf": [
@@ -4710,6 +5472,13 @@
             "title": "Candidates",
             "type": "array"
           },
+          "expanded_terms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Expanded Terms",
+            "type": "array"
+          },
           "options": {
             "$ref": "#/components/schemas/TraceOptionsOut"
           },
@@ -4729,6 +5498,13 @@
                 "type": "null"
               }
             ]
+          },
+          "rewritten_queries": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rewritten Queries",
+            "type": "array"
           },
           "routes": {
             "items": {
@@ -5018,8 +5794,49 @@
         "title": "SubjectType",
         "type": "string"
       },
+      "SynthesizedCaseOut": {
+        "properties": {
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "document_name": {
+            "title": "Document Name",
+            "type": "string"
+          },
+          "expected_paragraph_id": {
+            "title": "Expected Paragraph Id",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "snippet": {
+            "title": "Snippet",
+            "type": "string"
+          },
+          "title_path": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Title Path",
+            "type": "array"
+          }
+        },
+        "required": [
+          "question",
+          "expected_paragraph_id",
+          "document_id",
+          "document_name",
+          "title_path",
+          "snippet"
+        ],
+        "title": "SynthesizedCaseOut",
+        "type": "object"
+      },
       "TermOut": {
-        "description": "term 是规范化后的值（NFKC、casefold、空白合一），分词和查询都按它匹配。",
+        "description": "term 与 synonyms 都是规范化后的值（NFKC、casefold、空白合一），分词和查询都按它匹配。",
         "properties": {
           "created_at": {
             "format": "date-time",
@@ -5033,6 +5850,13 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "synonyms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Synonyms",
+            "type": "array"
           },
           "term": {
             "title": "Term",
@@ -5048,8 +5872,35 @@
         "title": "TermOut",
         "type": "object"
       },
-      "TermsAddIn": {
+      "TermUpdateIn": {
         "properties": {
+          "synonyms": {
+            "items": {
+              "maxLength": 256,
+              "type": "string"
+            },
+            "maxItems": 16,
+            "title": "Synonyms",
+            "type": "array"
+          }
+        },
+        "title": "TermUpdateIn",
+        "type": "object"
+      },
+      "TermsAddIn": {
+        "description": "支持纯字符串列表（也支持单行 '主词 = 同义词1, 同义词2' 简写），以及可选 synonyms 字典。",
+        "properties": {
+          "synonyms": {
+            "additionalProperties": {
+              "items": {
+                "maxLength": 256,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Synonyms",
+            "type": "object"
+          },
           "terms": {
             "items": {
               "maxLength": 256,
@@ -5120,6 +5971,11 @@
             "title": "Candidates Per Route",
             "type": "integer"
           },
+          "include_expired": {
+            "default": false,
+            "title": "Include Expired",
+            "type": "boolean"
+          },
           "keyword_weight": {
             "default": 1.0,
             "maximum": 5.0,
@@ -5139,6 +5995,13 @@
               }
             ],
             "title": "Max Vector Distance"
+          },
+          "neighbor_window": {
+            "default": 0,
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Neighbor Window",
+            "type": "integer"
           },
           "rerank": {
             "default": true,
@@ -5165,12 +6028,24 @@
             ],
             "title": "Rerank Threshold"
           },
+          "rewrite_query": {
+            "default": false,
+            "title": "Rewrite Query",
+            "type": "boolean"
+          },
           "rrf_k": {
             "default": 60,
             "maximum": 200.0,
             "minimum": 1.0,
             "title": "Rrf K",
             "type": "integer"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
           },
           "token_budget": {
             "default": 3000,
@@ -5754,6 +6629,70 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WebImportIn": {
+        "properties": {
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "url": {
+            "maxLength": 2048,
+            "minLength": 8,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "WebImportIn",
+        "type": "object"
+      },
+      "WebRefreshOut": {
+        "properties": {
+          "changed": {
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "document": {
+            "$ref": "#/components/schemas/DocumentOut"
+          }
+        },
+        "required": [
+          "document",
+          "changed"
+        ],
+        "title": "WebRefreshOut",
         "type": "object"
       }
     }
@@ -8167,6 +9106,58 @@
         ]
       }
     },
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/faq": {
+      "post": {
+        "operationId": "import_faq_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_faq_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FaqImportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Faq Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
     "/api/admin/v1/knowledge-bases/{kb_id}/documents/uploads": {
       "post": {
         "description": "建上传中的文档并返回直传表单；同库已有相同 sha256 的文档时 409，detail 带它的 id。",
@@ -8215,6 +9206,58 @@
           }
         },
         "summary": "Create Upload Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/web": {
+      "post": {
+        "operationId": "import_web_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_web_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebImportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Web Endpoint",
         "tags": [
           "knowledge"
         ]
@@ -8309,6 +9352,65 @@
           }
         },
         "summary": "Get Document Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "patch": {
+        "operationId": "update_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Document Endpoint",
         "tags": [
           "knowledge"
         ]
@@ -8543,6 +9645,505 @@
           }
         },
         "summary": "List Paragraphs Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "post": {
+        "operationId": "create_paragraph_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParagraphCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParagraphOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Paragraph Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/paragraphs/{paragraph_id}": {
+      "delete": {
+        "operationId": "delete_paragraph_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "paragraph_id",
+            "required": true,
+            "schema": {
+              "title": "Paragraph Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Paragraph Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "patch": {
+        "operationId": "update_paragraph_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "paragraph_id",
+            "required": true,
+            "schema": {
+              "title": "Paragraph Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParagraphUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParagraphOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Paragraph Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/paragraphs/{paragraph_id}/questions": {
+      "get": {
+        "operationId": "list_paragraph_questions_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__questions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "paragraph_id",
+            "required": true,
+            "schema": {
+              "title": "Paragraph Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ParagraphQuestionOut"
+                  },
+                  "title": "Response List Paragraph Questions Endpoint Api Admin V1 Knowledge Bases  Kb Id  Documents  Document Id  Paragraphs  Paragraph Id  Questions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Paragraph Questions Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "post": {
+        "operationId": "add_paragraph_questions_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__questions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "paragraph_id",
+            "required": true,
+            "schema": {
+              "title": "Paragraph Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParagraphQuestionsAddIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ParagraphQuestionOut"
+                  },
+                  "title": "Response Add Paragraph Questions Endpoint Api Admin V1 Knowledge Bases  Kb Id  Documents  Document Id  Paragraphs  Paragraph Id  Questions Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Paragraph Questions Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/paragraphs/{paragraph_id}/questions/generate": {
+      "post": {
+        "operationId": "generate_paragraph_questions_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__questions_generate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "paragraph_id",
+            "required": true,
+            "schema": {
+              "title": "Paragraph Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParagraphQuestionsGenerateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParagraphQuestionsGeneratedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Paragraph Questions Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/paragraphs/{paragraph_id}/questions/{chunk_id}": {
+      "delete": {
+        "operationId": "delete_paragraph_question_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__questions__chunk_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "paragraph_id",
+            "required": true,
+            "schema": {
+              "title": "Paragraph Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "chunk_id",
+            "required": true,
+            "schema": {
+              "title": "Chunk Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Paragraph Question Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/refresh": {
+      "post": {
+        "operationId": "refresh_web_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__refresh_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebRefreshOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Refresh Web Endpoint",
         "tags": [
           "knowledge"
         ]
@@ -8787,6 +10388,116 @@
           }
         },
         "summary": "Create Eval Case Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/eval-cases/batch": {
+      "post": {
+        "operationId": "batch_create_eval_cases_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_cases_batch_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Kb Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalCasesBatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EvalCaseOut"
+                  },
+                  "title": "Response Batch Create Eval Cases Endpoint Api Admin V1 Knowledge Bases  Kb Id  Eval Cases Batch Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Batch Create Eval Cases Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/eval-cases/synthesize": {
+      "post": {
+        "operationId": "synthesize_eval_cases_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_cases_synthesize_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Kb Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvalSynthesizeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalSynthesizeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Synthesize Eval Cases Endpoint",
         "tags": [
           "knowledge"
         ]
@@ -9142,6 +10853,245 @@
           }
         },
         "summary": "Hit Test Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/missed-queries": {
+      "get": {
+        "operationId": "list_missed_queries_endpoint_api_admin_v1_knowledge_bases__kb_id__missed_queries_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MissedQueryStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_MissedQueryOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Missed Queries Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "post": {
+        "operationId": "record_missed_query_endpoint_api_admin_v1_knowledge_bases__kb_id__missed_queries_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MissedQueryRecordIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissedQueryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Missed Query Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/missed-queries/{item_id}": {
+      "delete": {
+        "operationId": "delete_missed_query_endpoint_api_admin_v1_knowledge_bases__kb_id__missed_queries__item_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Missed Query Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "patch": {
+        "operationId": "update_missed_query_endpoint_api_admin_v1_knowledge_bases__kb_id__missed_queries__item_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MissedQueryUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissedQueryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Missed Query Endpoint",
         "tags": [
           "knowledge"
         ]
@@ -9881,6 +11831,65 @@
           }
         },
         "summary": "Remove Term Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "patch": {
+        "operationId": "update_term_endpoint_api_admin_v1_knowledge_bases__kb_id__terms__term_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "term_id",
+            "required": true,
+            "schema": {
+              "title": "Term Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TermUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TermOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Term Endpoint",
         "tags": [
           "knowledge"
         ]

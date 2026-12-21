@@ -29,6 +29,7 @@ from app.knowledge.schemas.bases import ReindexIn
 from app.knowledge.schemas.documents import (
     DocumentDetailOut,
     DocumentOut,
+    DocumentUpdateIn,
     ParagraphOut,
     UploadCreatedOut,
     UploadCreateIn,
@@ -93,6 +94,18 @@ async def get_document_endpoint(
     kb_id: str, document_id: str, *, kb: ViewableKb, session: DbSessionDep
 ) -> DocumentDetailOut:
     return await documents_service.get_document(session, kb, document_id)
+
+
+@router.patch(DOCUMENT_PATH, response_model=DocumentOut)
+async def update_document_endpoint(
+    kb_id: str,
+    document_id: str,
+    data: DocumentUpdateIn,
+    *,
+    kb: EditableKb,
+    ctx: KnowledgeContextDep,
+) -> DocumentOut:
+    return await documents_service.update_document_meta(ctx, kb, document_id, data)
 
 
 @router.get(f"{DOCUMENT_PATH}/paragraphs", response_model=CursorPage[ParagraphOut])

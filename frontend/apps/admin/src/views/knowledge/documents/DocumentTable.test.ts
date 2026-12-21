@@ -32,6 +32,8 @@ function doc(id: string, patch: Partial<DocumentOut> = {}): DocumentOut {
     error_code: null,
     error_detail: null,
     warnings: [],
+    source_type: 'file',
+    tags: [],
     uploaded_by: 'u-me',
     created_at: '2026-12-20T08:00:00Z',
     updated_at: '2026-12-20T08:00:00Z',

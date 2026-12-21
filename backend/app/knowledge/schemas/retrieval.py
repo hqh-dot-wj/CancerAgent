@@ -9,6 +9,7 @@ from app.knowledge.retrieval import RetrievalResult, RetrievedParagraph
 from app.knowledge.schemas.common import RetrievalDefaults, RetrievalOptions
 
 __all__ = [
+    "CandidatePreviewOut",
     "HitOut",
     "HitScoresOut",
     "HitTestIn",
@@ -21,6 +22,7 @@ __all__ = [
 ]
 
 QUERY_MAX_LENGTH = 500
+PREVIEW_SNIPPET_CHARS = 240
 
 
 class HitTestIn(BaseSchema):
@@ -45,6 +47,9 @@ class HitOut(BaseSchema):
     page_end: int | None
     chunk_ids: list[str]
     scores: HitScoresOut
+    context_before: list[str] = Field(default_factory=list)
+    context_after: list[str] = Field(default_factory=list)
+    matched_questions: list[str] = Field(default_factory=list)
 
     @classmethod
     def from_paragraph(cls, paragraph: RetrievedParagraph) -> HitOut:
@@ -62,6 +67,9 @@ class HitOut(BaseSchema):
                 rerank=paragraph.rerank_score,
                 vector_distance=paragraph.vector_distance,
             ),
+            context_before=list(paragraph.context_before),
+            context_after=list(paragraph.context_after),
+            matched_questions=list(paragraph.matched_questions),
         )
 
 
@@ -69,6 +77,9 @@ class TraceOptionsOut(RetrievalDefaults):
     """这次实际用到的检索参数（合并之后），rerank 为这次是否允许重排。"""
 
     rerank: bool = True
+    tags: list[str] = Field(default_factory=list)
+    include_expired: bool = False
+    rewrite_query: bool = False
 
 
 class TraceRouteOut(BaseSchema):
@@ -99,8 +110,23 @@ class TraceCandidateOut(BaseSchema):
     rerank: float | None
 
 
+class CandidatePreviewOut(BaseSchema):
+    """仅供具有 view 权限的后台命中测试「逆向诊断手术台」透视各候选分块内容与淘汰原因。"""
+
+    chunk_id: str
+    paragraph_id: str
+    document_id: str
+    document_name: str
+    title_path: list[str]
+    source_type: int
+    snippet: str
+    paragraph_content: str
+
+
 class RetrievalTraceOut(BaseSchema):
     query_terms: list[str]
+    expanded_terms: list[str] = Field(default_factory=list)
+    rewritten_queries: list[str] = Field(default_factory=list)
     options: TraceOptionsOut
     routes: list[TraceRouteOut]
     rerank: TraceRerankOut | None
@@ -111,10 +137,17 @@ class RetrievalTraceOut(BaseSchema):
 class HitTestOut(BaseSchema):
     results: list[HitOut]
     trace: RetrievalTraceOut
+    candidate_previews: list[CandidatePreviewOut] = Field(default_factory=list)
 
     @classmethod
-    def from_result(cls, result: RetrievalResult) -> HitTestOut:
+    def from_result(
+        cls,
+        result: RetrievalResult,
+        *,
+        previews: list[CandidatePreviewOut] | None = None,
+    ) -> HitTestOut:
         return cls(
             results=[HitOut.from_paragraph(paragraph) for paragraph in result.paragraphs],
             trace=RetrievalTraceOut.model_validate(result.trace.dump()),
+            candidate_previews=previews or [],
         )

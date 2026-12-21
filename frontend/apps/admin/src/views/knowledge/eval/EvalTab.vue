@@ -5,10 +5,10 @@ import { useCursorList } from '@/composables/useCursorList';
 import { type KnowledgeTabProps, useTabActive } from '../tabs';
 import EvalCaseSection from './EvalCaseSection.vue';
 import EvalRunSection from './EvalRunSection.vue';
+import MissedQueriesSection from './MissedQueriesSection.vue';
 
 /**
- * 评测页签（要 view）：上半部分是评测作业，下半部分是评测集。
- * 命中测试页签里「加入评测集」会新增用例：切回本页签时刷新一次评测集。
+ * 评测页签（要 view）：评测作业、评测集（含 AI 合成）、待优化问题回流池。
  */
 defineOptions({ name: 'KnowledgeEvalTab' });
 const props = defineProps<KnowledgeTabProps>();
@@ -28,6 +28,7 @@ watch(tabActive, (shown) => {
   <div class="eval-tab">
     <EvalRunSection :kb="kb" :case-total="cases.total" />
     <EvalCaseSection :kb="kb" :cases="cases" />
+    <MissedQueriesSection :kb="kb" />
   </div>
 </template>
 

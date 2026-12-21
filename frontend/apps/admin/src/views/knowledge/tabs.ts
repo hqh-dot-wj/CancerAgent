@@ -93,3 +93,19 @@ export function useTabActive(name: KnowledgeTab): ComputedRef<boolean> {
   const active = inject(ACTIVE_TAB_KEY, null);
   return computed(() => (active ? active.value === name : true));
 }
+
+export interface DiagnoseBridge {
+  pendingQuery: Ref<string | null>;
+  diagnose: (query: string) => void;
+}
+
+const DIAGNOSE_KEY: InjectionKey<DiagnoseBridge> = Symbol('admin:knowledge-diagnose-jump');
+
+/** 详情页页签容器提供：从待优化问题池一键跳到命中测试并带入问题执行逆向诊断 */
+export function provideDiagnoseBridge(bridge: DiagnoseBridge): void {
+  provide(DIAGNOSE_KEY, bridge);
+}
+
+export function useDiagnoseBridge(): DiagnoseBridge | null {
+  return inject(DIAGNOSE_KEY, null);
+}

@@ -33,6 +33,9 @@ class ChunkDetail:
     page_start: int | None
     page_end: int | None
     token_count: int
+    doc_version: int = 1
+    paragraph_position: int = 0
+    source_type: int = 0
 
 
 async def fetch_details(
@@ -55,6 +58,9 @@ async def fetch_details(
             paragraph.page_start,
             paragraph.page_end,
             paragraph.token_count,
+            paragraph.doc_version,
+            paragraph.position.label("paragraph_position"),
+            chunk.source_type,
             document.name.label("document_name"),
         )
         .join(paragraph, paragraph.id == chunk.paragraph_id)
@@ -76,6 +82,9 @@ async def fetch_details(
             page_start=row.page_start,
             page_end=row.page_end,
             token_count=row.token_count,
+            doc_version=row.doc_version,
+            paragraph_position=row.paragraph_position,
+            source_type=row.source_type,
         )
         for row in result.all()
     }

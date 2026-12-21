@@ -10,7 +10,7 @@ import { routeKind } from './hitFormat';
 
 type TraceRoute = RetrievalTraceOut['routes'][number];
 
-/** 执行详情（默认收起）：分词、各路召回、重排、总耗时 */
+/** 执行详情（默认收起）：分词、同义词展开、改写子查询、各路召回、重排、总耗时 */
 const props = defineProps<{
   trace: RetrievalTraceOut;
 }>();
@@ -20,6 +20,9 @@ const catalog = useModelCatalog();
 const open = ref<string[]>([]);
 
 const rerank = computed(() => props.trace.rerank ?? null);
+const expandedTerms = computed(() => props.trace.expanded_terms ?? []);
+const rewrittenQueries = computed(() => props.trace.rewritten_queries ?? []);
+
 const rerankModel = computed(() => {
   const current = rerank.value;
   if (!current) {
@@ -50,7 +53,6 @@ function spaceLabel(row: Partial<TraceRoute>): string {
     : catalog.spaceLabel(row.space_id);
 }
 
-/** 错误是错误码或异常类名：有对应文案时显示文案 */
 function errorLabel(code: string | null | undefined): string {
   if (!code) {
     return '';
@@ -70,6 +72,22 @@ function errorLabel(code: string | null | undefined): string {
               {{ term }}
             </ElTag>
             <template v-if="trace.query_terms.length === 0">{{ EMPTY_VALUE }}</template>
+          </dd>
+        </div>
+        <div v-if="expandedTerms.length > 0" class="trace-detail__fact">
+          <dt>{{ t('kbRetrieval.trace.expandedTerms') }}</dt>
+          <dd class="trace-detail__terms">
+            <ElTag v-for="term in expandedTerms" :key="term" size="small" type="success">
+              {{ term }}
+            </ElTag>
+          </dd>
+        </div>
+        <div v-if="rewrittenQueries.length > 0" class="trace-detail__fact">
+          <dt>{{ t('kbRetrieval.trace.rewrittenQueries') }}</dt>
+          <dd class="trace-detail__terms">
+            <ElTag v-for="q in rewrittenQueries" :key="q" size="small">
+              {{ q }}
+            </ElTag>
           </dd>
         </div>
         <div class="trace-detail__fact">

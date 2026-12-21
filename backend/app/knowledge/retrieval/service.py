@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from app.core.config import Settings
 from app.knowledge.errors import query_empty
 from app.knowledge.ports import ModelHubPort
+from app.knowledge.retrieval.assemble import build_paragraph, pick_paragraphs
 from app.knowledge.retrieval.candidates import (
     CandidateQuery,
     HnswSettings,
@@ -31,13 +32,10 @@ from app.knowledge.retrieval.candidates import (
 from app.knowledge.retrieval.details import ChunkDetail, fetch_details
 from app.knowledge.retrieval.fusion import (
     Fused,
-    ParagraphPick,
     RouteHit,
     apply_rerank,
     fuse,
-    group_paragraphs,
     route_paragraph_shas,
-    within_budget,
 )
 from app.knowledge.retrieval.layouts import LAYOUTS
 from app.knowledge.retrieval.models import (
@@ -46,6 +44,8 @@ from app.knowledge.retrieval.models import (
     RetrievalResult,
     RetrievedParagraph,
 )
+from app.knowledge.retrieval.neighbors import fetch_neighbors
+from app.knowledge.retrieval.query_rewrite import merged_query_terms, resolve_search_queries
 from app.knowledge.retrieval.rerank import call_rerank
 from app.knowledge.retrieval.scope import (
     RetrievalScope,
@@ -63,7 +63,8 @@ from app.knowledge.retrieval.trace import (
     vector_route,
 )
 from app.knowledge.schemas.common import RetrievalOptions
-from app.knowledge.text import build_tsquery, embed_text, query_lexemes, term_trie_for
+from app.knowledge.schemas.documents import normalize_document_tags
+from app.knowledge.text import TermTrie, build_tsquery, embed_text, term_trie_for
 from app.knowledge.vectors import SpaceLayout, vector_literal
 from app.model_hub.domain import AttributionContext, EmbedInputKind, EmbedRequest
 
@@ -150,10 +151,23 @@ class RetrievalService:
         query = request.query.strip()
         if not query:
             raise query_empty()
-        scope = await load_scope(self._session, request.kb_ids, request.options, space_override)
-        params = scope.params
-        trie = await term_trie_for(self._session, scope.term_versions)
-        hits, routes = await self._recall(scope, query, build_tsquery(query, trie), request)
+        scope = await load_scope(
+            self._session,
+            request.kb_ids,
+            request.options,
+            space_override,
+            principal=request.principal,
+        )
+        params, trie = scope.params, await term_trie_for(self._session, scope.term_versions)
+        queries, rewritten = await resolve_search_queries(
+            self._model_hub,
+            query=query,
+            history=request.history,
+            options=request.options,
+            attribution=request.attribution,
+        )
+        base_terms, extra_terms = merged_query_terms(queries, trie)
+        hits, routes = await self._recall_queries(scope, queries, trie, request)
         fused = fuse(
             hits,
             rrf_k=params.rrf_k,
@@ -162,20 +176,41 @@ class RetrievalService:
         )[: params.rerank_candidates]
         details = await fetch_details(self._session, [item.chunk_id for item in fused])
         head = [item for item in fused if item.chunk_id in details]
-        ranked = await self._rerank(scope, request, query=query, head=head, details=details)
-        budget = params.token_budget if apply_budget else None
-        trace = RetrievalTrace(
-            query_terms=query_lexemes(query, trie),
-            options=_options_used(scope, request.options),
-            routes=routes,
-            rerank=ranked.trace,
-            candidates=_candidate_traces(head, ranked.rerank_scores),
-            total_ms=_elapsed_ms(started),
+        rerank_q = rewritten[0] if len(rewritten) == 1 else query
+        ranked = await self._rerank(scope, request, query=rerank_q, head=head, details=details)
+        paragraphs = await self._finalize_paragraphs(
+            ranked.ordered,
+            details,
+            top_n=params.top_n,
+            budget=params.token_budget if apply_budget else None,
+            window=params.neighbor_window,
         )
-        paragraphs = _paragraphs(ranked.ordered, details, top_n=params.top_n, budget=budget)
+        trace = _make_trace(
+            (base_terms, extra_terms, rewritten),
+            _options_used(scope, request.options),
+            (routes, ranked, head),
+            _elapsed_ms(started),
+        )
         return RetrievalOutcome(
             result=RetrievalResult(paragraphs=paragraphs, trace=trace),
             route_paragraph_shas=route_paragraph_shas(hits),
+        )
+
+    async def _finalize_paragraphs(
+        self,
+        ordered: Sequence[Fused],
+        details: Mapping[uuid.UUID, ChunkDetail],
+        *,
+        top_n: int,
+        budget: int | None,
+        window: int,
+    ) -> tuple[RetrievedParagraph, ...]:
+        picks = pick_paragraphs(ordered, details, top_n=top_n, budget=budget)
+        neighbors = await fetch_neighbors(
+            self._session, [details[pick.best.chunk_id] for pick in picks], window=window
+        )
+        return tuple(
+            build_paragraph(pick, details, neighbors.get(pick.best.paragraph_id)) for pick in picks
         )
 
     @property
@@ -194,6 +229,41 @@ class RetrievalService:
 
     # ---------------------------------------------------------------- 召回
 
+    async def _recall_queries(
+        self,
+        scope: RetrievalScope,
+        queries: Sequence[str],
+        trie: TermTrie,
+        request: RetrievalRequest,
+    ) -> tuple[dict[str, list[RouteHit]], tuple[RouteTrace, ...]]:
+        """单查询保持原路名；多子查询时给第 2 条起的路名加 #i 后缀一并参与 RRF。"""
+        if len(queries) == 1:
+            q0 = queries[0]
+            return await self._recall(scope, q0, build_tsquery(q0, trie), request)
+        merged_hits: dict[str, list[RouteHit]] = {}
+        all_traces: list[RouteTrace] = []
+        for idx, sub_q in enumerate(queries):
+            hits, traces = await self._recall(scope, sub_q, build_tsquery(sub_q, trie), request)
+            suffix = "" if idx == 0 else f"#{idx + 1}"
+            for route_name, route_hits in hits.items():
+                merged_hits[f"{route_name}{suffix}"] = route_hits
+            for tr in traces:
+                all_traces.append(
+                    tr
+                    if not suffix
+                    else RouteTrace(
+                        route=f"{tr.route}{suffix}",
+                        candidates=tr.candidates,
+                        space_id=tr.space_id,
+                        kb_ids=tr.kb_ids,
+                        exact_scan=tr.exact_scan,
+                        embed_ms=tr.embed_ms,
+                        sql_ms=tr.sql_ms,
+                        error=tr.error,
+                    )
+                )
+        return merged_hits, tuple(all_traces)
+
     async def _recall(
         self,
         scope: RetrievalScope,
@@ -208,12 +278,17 @@ class RetrievalService:
         embedded = await asyncio.gather(
             *(self._embed(group, query, request.attribution) for group in scope.groups)
         )
+        opts = request.options
+        tags = tuple(normalize_document_tags(opts.tags)) if opts and opts.tags else ()
+        include_expired = bool(opts.include_expired) if opts is not None else False
         candidate_query = CandidateQuery(
             vector_routes=tuple(item.route for item in embedded if item.route is not None),
             keyword_kb_ids=scope.kb_ids,
             tsquery=tsquery if scope.kbs else None,
             limit=scope.params.candidates_per_route,
             max_distance=scope.params.max_vector_distance,
+            tags=tags,
+            include_expired=include_expired,
         )
         hnsw = HnswSettings(
             ef_search=self._settings.knowledge_hnsw_ef_search,
@@ -331,10 +406,36 @@ def _vector_trace(item: _Embedded, hits: Mapping[str, list[RouteHit]], sql_ms: f
 
 
 def _options_used(scope: RetrievalScope, options: RetrievalOptions | None) -> dict[str, Any]:
-    """实际用到的参数：合并后的检索参数，加上这次是否允许重排。"""
+    """实际用到的参数：合并后的检索参数，加上这次是否允许重排及过滤项。"""
     used = scope.params.model_dump(mode="json")
     used["rerank"] = options.rerank if options is not None else True
+    if options is not None and options.tags:
+        used["tags"] = normalize_document_tags(options.tags)
+    if options is not None and options.include_expired:
+        used["include_expired"] = True
+    if options is not None and options.rewrite_query:
+        used["rewrite_query"] = True
     return used
+
+
+def _make_trace(
+    terms_pack: tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]],
+    options: Mapping[str, Any],
+    rank_pack: tuple[tuple[RouteTrace, ...], _Ranked, Sequence[Fused]],
+    total_ms: float,
+) -> RetrievalTrace:
+    base_terms, extra_terms, rewritten = terms_pack
+    routes, ranked, head = rank_pack
+    return RetrievalTrace(
+        query_terms=base_terms,
+        expanded_terms=extra_terms,
+        rewritten_queries=rewritten,
+        options=options,
+        routes=routes,
+        rerank=ranked.trace,
+        candidates=_candidate_traces(head, ranked.rerank_scores),
+        total_ms=total_ms,
+    )
 
 
 def _candidate_traces(
@@ -349,38 +450,4 @@ def _candidate_traces(
             rerank=rerank_scores.get(item.chunk_id),
         )
         for item in head
-    )
-
-
-def _paragraphs(
-    ordered: Sequence[Fused],
-    details: Mapping[uuid.UUID, ChunkDetail],
-    *,
-    top_n: int,
-    budget: int | None,
-) -> tuple[RetrievedParagraph, ...]:
-    picks = group_paragraphs(ordered)[:top_n]
-    if budget is not None:
-        counts = [details[pick.best.chunk_id].token_count for pick in picks]
-        picks = picks[: within_budget(counts, budget)]
-    return tuple(_paragraph(pick, details[pick.best.chunk_id]) for pick in picks)
-
-
-def _paragraph(pick: ParagraphPick, detail: ChunkDetail) -> RetrievedParagraph:
-    best = pick.best
-    return RetrievedParagraph(
-        paragraph_id=detail.paragraph_id,
-        kb_id=detail.kb_id,
-        document_id=detail.document_id,
-        document_name=detail.document_name,
-        title_path=detail.title_path,
-        content=detail.paragraph_content,
-        page_start=detail.page_start,
-        page_end=detail.page_end,
-        chunk_ids=pick.chunk_ids,
-        rrf_score=best.rrf,
-        rerank_score=best.rerank,
-        vector_distance=best.distance,
-        token_count=detail.token_count,
-        content_sha=detail.paragraph_sha,
     )

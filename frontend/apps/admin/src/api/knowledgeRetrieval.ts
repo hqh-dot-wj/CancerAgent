@@ -13,10 +13,17 @@ export type HitTestIn = Schemas['HitTestIn'];
 export type HitTestOut = Schemas['HitTestOut'];
 export type HitOut = Schemas['HitOut'];
 export type RetrievalTraceOut = Schemas['RetrievalTraceOut'];
+export type CandidatePreviewOut = Schemas['CandidatePreviewOut'];
 
 /** 评测用例：stale_paragraph_ids 是期望段落里已失效的（文档被删或重建） */
 export type EvalCaseOut = Schemas['EvalCaseOut'];
 export type EvalCaseIn = Schemas['EvalCaseIn'];
+export type EvalSynthesizeIn = Schemas['EvalSynthesizeIn'];
+export type EvalSynthesizeOut = Schemas['EvalSynthesizeOut'];
+export type SynthesizedCaseOut = Schemas['SynthesizedCaseOut'];
+export type MissedQueryOut = Schemas['MissedQueryOut'];
+export type MissedQueryRecordIn = Schemas['MissedQueryRecordIn'];
+export type MissedQueryStatus = Schemas['MissedQueryStatus'];
 /** 评测作业详情：结束后 metrics、report 才有值 */
 export type EvalRunOut = Schemas['EvalRunOut'];
 /** 作业列表项：不带逐条结果 */
@@ -75,6 +82,63 @@ export function updateEvalCase(
 
 export async function deleteEvalCase(kbId: string, caseId: string): Promise<void> {
   await api.request<unknown>(casePath(kbId, caseId), { method: 'DELETE' });
+}
+
+/** 按文档均匀抽样段落，调对话模型合成候选评测题 */
+export function synthesizeEvalCases(
+  kbId: string,
+  body: EvalSynthesizeIn,
+): Promise<EvalSynthesizeOut> {
+  return api.request<EvalSynthesizeOut>(kbPath(kbId, '/eval-cases/synthesize'), {
+    method: 'POST',
+    body,
+  });
+}
+
+/** 批量保存勾选审核通过的评测用例 */
+export function batchCreateEvalCases(kbId: string, cases: EvalCaseIn[]): Promise<EvalCaseOut[]> {
+  return api.request<EvalCaseOut[]>(kbPath(kbId, '/eval-cases/batch'), {
+    method: 'POST',
+    body: { cases },
+  });
+}
+
+// ---------------------------------------------------------------- 待优化问题回流池
+
+export async function listMissedQueries(
+  kbId: string,
+  query: { status?: MissedQueryStatus; cursor?: string } = {},
+  signal?: AbortSignal,
+): Promise<CursorPage<MissedQueryOut>> {
+  const page = await api.request<Schemas['CursorPage_MissedQueryOut_']>(
+    kbPath(kbId, '/missed-queries'),
+    { query, signal },
+  );
+  return toCursorPage(page);
+}
+
+export function recordMissedQuery(
+  kbId: string,
+  body: MissedQueryRecordIn,
+): Promise<MissedQueryOut> {
+  return api.request<MissedQueryOut>(kbPath(kbId, '/missed-queries'), { method: 'POST', body });
+}
+
+export function updateMissedQueryStatus(
+  kbId: string,
+  itemId: string,
+  status: MissedQueryStatus,
+): Promise<MissedQueryOut> {
+  return api.request<MissedQueryOut>(
+    kbPath(kbId, `/missed-queries/${encodeURIComponent(itemId)}`),
+    { method: 'PATCH', body: { status } },
+  );
+}
+
+export async function deleteMissedQuery(kbId: string, itemId: string): Promise<void> {
+  await api.request<unknown>(kbPath(kbId, `/missed-queries/${encodeURIComponent(itemId)}`), {
+    method: 'DELETE',
+  });
 }
 
 // ---------------------------------------------------------------- 评测作业（异步）

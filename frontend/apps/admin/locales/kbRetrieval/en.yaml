@@ -15,6 +15,11 @@ kbRetrieval:
     rerank_candidates: Rerank candidates
     rerank_threshold: Rerank threshold
     max_vector_distance: Max vector distance
+    neighbor_window: Neighbor window
+    tags: Tag filter (comma-separated)
+    include_expired: Include expired
+    rewrite_query: Query rewrite / split
+    query_model_or_route: Rewrite model
     unlimited: No limit
     systemDefault: Default
   hit:
@@ -26,13 +31,43 @@ kbRetrieval:
     select: Select
     addToEval: Add to evaluation set
     added: Added to evaluation set
+    recordMissed: Mark for tuning
+    recordedMissed: Added to tuning pool
+    contextBefore: Preceding context
+    contextAfter: Following context
+    matchedQuestion: Matched question
+    bindQuestion: Bind current query
+    boundQuestion: Related question bound
+    editParagraph: Edit inline
     scores:
       rrf: RRF
       rerank: Rerank
       distance: Distance
+  reverse:
+    title: Reverse Diagnosis Funnel (Result → Source)
+    stageOutput: 5. Output
+    stageRerank: 4. Rerank & Cutoff
+    stageFusion: 3. RRF Fusion
+    stageRecall: 2. Recall & Terms
+    stageSource: 1. Source & Patch
+    droppedByThreshold: Cutoff {n}
+    applyThreshold: Apply threshold & replay
+    saveAsKbDefault: Save as KB defaults
+    savedKbDefault: Saved default retrieval parameters
+    addSynonymFor: Add synonym
+    bindToTarget: Bind query to paragraph
+    candidateStatus:
+      kept: Kept
+      filtered: Threshold cutoff
+      cut: Top-N cut
+    sourceKind:
+      body: Body chunk
+      question: Related question
   trace:
     title: Execution details
     terms: Terms
+    expandedTerms: Synonym expansion
+    rewrittenQueries: Rewritten queries
     routes: Routes
     route: Route
     space: Space
@@ -85,5 +120,28 @@ kbRetrieval:
     keyword: Keyword
     find: Find paragraphs
     save: Save
+    synthesize: AI synthesize
+    synthesizeTitle: AI Synthesize Eval Cases
+    synthesizeModel: Chat model
+    synthesizeCount: Sample count
+    synthesizeStart: Generate candidates
+    synthesizeSave: Save selected ({n})
+    synthesizedSaved: Saved {n} eval cases
+  missed:
+    title: Tuning Pool (Missed Queries)
+    empty: No missed queries
+    query: Query
+    occurrences: Count
+    hitCount: Hits
+    topScore: Top score
+    status: Status
+    lastSeen: Last seen
+    diagnose: Reverse diagnose
+    resolve: Resolve
+    ignore: Ignore
+    statuses:
+      open: Open
+      resolved: Resolved
+      ignored: Ignored
 errors:
   EVAL_FAILED: Evaluation failed

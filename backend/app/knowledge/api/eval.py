@@ -17,8 +17,8 @@ from app.core.pagination import CursorPage
 from app.iam.deps import AuditSinkDep, DbSessionDep, PrincipalDep
 from app.iam.permissions import ResourceType
 from app.iam.resource_deps import AuthorizedResource, require_resource
-from app.knowledge import eval_service
-from app.knowledge.deps import TaskQueueDep
+from app.knowledge import eval_service, eval_synthesize
+from app.knowledge.deps import ModelHubPortDep, TaskQueueDep
 from app.knowledge.eval_service import EvalContext
 from app.knowledge.schemas.eval import (
     EvalCaseIn,
@@ -26,6 +26,11 @@ from app.knowledge.schemas.eval import (
     EvalRunBriefOut,
     EvalRunIn,
     EvalRunOut,
+)
+from app.knowledge.schemas.eval_v2 import (
+    EvalCasesBatchIn,
+    EvalSynthesizeIn,
+    EvalSynthesizeOut,
 )
 
 router = APIRouter()
@@ -78,6 +83,31 @@ async def create_eval_case_endpoint(
     kb_id: KbIdPath, data: EvalCaseIn, *, ctx: EditContextDep
 ) -> EvalCaseOut:
     return await eval_service.create_eval_case(ctx, data)
+
+
+@router.post(
+    "/{kb_id}/eval-cases/batch", response_model=list[EvalCaseOut], status_code=HTTPStatus.CREATED
+)
+async def batch_create_eval_cases_endpoint(
+    kb_id: KbIdPath, data: EvalCasesBatchIn, *, ctx: EditContextDep
+) -> list[EvalCaseOut]:
+    return await eval_synthesize.batch_create_eval_cases(ctx, data.cases)
+
+
+@router.post("/{kb_id}/eval-cases/synthesize", response_model=EvalSynthesizeOut)
+async def synthesize_eval_cases_endpoint(
+    kb_id: KbIdPath,
+    data: EvalSynthesizeIn,
+    *,
+    kb: EditableDep,
+    principal: PrincipalDep,
+    session: DbSessionDep,
+    model_hub: ModelHubPortDep,
+) -> EvalSynthesizeOut:
+    kb_uuid = uuid.UUID(kb.ref.resource_id)
+    return await eval_synthesize.synthesize_eval_candidates(
+        session, model_hub, kb_id=kb_uuid, user_id=principal.user_id, data=data
+    )
 
 
 @router.put("/{kb_id}/eval-cases/{case_id}", response_model=EvalCaseOut)

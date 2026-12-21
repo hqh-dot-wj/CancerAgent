@@ -17,7 +17,13 @@ from app.iam.permissions import ResourceType
 from app.iam.resource_deps import AuthorizedResource, require_resource
 from app.knowledge.deps import KnowledgeSettingsDep, ModelHubPortDep
 from app.knowledge.retrieval import RetrievalRequest, RetrievalService, knowledge_attribution
-from app.knowledge.schemas.retrieval import HitTestIn, HitTestOut
+from app.knowledge.retrieval.details import fetch_details
+from app.knowledge.schemas.retrieval import (
+    PREVIEW_SNIPPET_CHARS,
+    CandidatePreviewOut,
+    HitTestIn,
+    HitTestOut,
+)
 
 router = APIRouter()
 
@@ -48,4 +54,20 @@ async def hit_test_endpoint(
         attribution=knowledge_attribution(principal.user_id),
     )
     result = await RetrievalService(session, model_hub, settings).retrieve(request)
-    return HitTestOut.from_result(result)
+    candidate_ids = [item.chunk_id for item in result.trace.candidates]
+    details = await fetch_details(session, candidate_ids)
+    previews = [
+        CandidatePreviewOut(
+            chunk_id=str(cid),
+            paragraph_id=str(details[cid].paragraph_id),
+            document_id=str(details[cid].document_id),
+            document_name=details[cid].document_name,
+            title_path=list(details[cid].title_path),
+            source_type=details[cid].source_type,
+            snippet=details[cid].chunk_content[:PREVIEW_SNIPPET_CHARS],
+            paragraph_content=details[cid].paragraph_content,
+        )
+        for cid in candidate_ids
+        if cid in details
+    ]
+    return HitTestOut.from_result(result, previews=previews)

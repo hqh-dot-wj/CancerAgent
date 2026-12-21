@@ -13,7 +13,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -93,15 +94,33 @@ class VersionRows:
     chunks: list[dict[str, Any]] = field(default_factory=list)
 
 
+@dataclass(frozen=True, slots=True)
+class ParagraphCarryOver:
+    """文档重建时按段落 content_sha 从旧版本继承的人工设置：启停状态与关联问题。"""
+
+    enabled: bool = True
+    questions: tuple[str, ...] = ()
+
+
 class _RowBuilder:
-    def __init__(self, target: VersionTarget, policy: ChunkPolicy, terms: TermTrie) -> None:
+    def __init__(
+        self,
+        target: VersionTarget,
+        policy: ChunkPolicy,
+        terms: TermTrie,
+        carry_over: Mapping[str, ParagraphCarryOver] | None = None,
+    ) -> None:
         self._target = target
         self._policy = policy
         self._terms = terms
+        self._carry_over = carry_over or {}
         self.rows = VersionRows()
 
     def add(self, draft: ParagraphDraft) -> None:
         paragraph_id = uuid7()
+        sha = paragraph_sha(draft.content)
+        carried = self._carry_over.get(sha)
+        para_enabled = carried.enabled if carried is not None else True
         self.rows.paragraphs.append(
             {
                 "id": paragraph_id,
@@ -111,17 +130,29 @@ class _RowBuilder:
                 "position": len(self.rows.paragraphs),
                 "title_path": list(draft.title_path),
                 "content": draft.content,
-                "content_sha": paragraph_sha(draft.content),
+                "content_sha": sha,
                 "page_start": draft.page_start,
                 "page_end": draft.page_end,
                 "token_count": estimate_text_tokens(draft.content),
+                "enabled": para_enabled,
             }
         )
         for content in build_chunks(draft, self._policy):
-            self.rows.chunks.append(self._chunk(paragraph_id, draft.title_path, content))
+            self.rows.chunks.append(
+                self._chunk(paragraph_id, draft.title_path, content, ChunkSourceType.BODY)
+            )
+        if carried is not None:
+            for question in carried.questions:
+                self.rows.chunks.append(
+                    self._chunk(paragraph_id, draft.title_path, question, ChunkSourceType.QUESTION)
+                )
 
     def _chunk(
-        self, paragraph_id: uuid.UUID, title_path: Sequence[str], content: str
+        self,
+        paragraph_id: uuid.UUID,
+        title_path: Sequence[str],
+        content: str,
+        source_type: ChunkSourceType = ChunkSourceType.BODY,
     ) -> dict[str, Any]:
         return {
             "id": uuid7(),
@@ -130,7 +161,7 @@ class _RowBuilder:
             "paragraph_id": paragraph_id,
             "doc_version": self._target.version,
             "position": len(self.rows.chunks),
-            "source_type": ChunkSourceType.BODY.value,
+            "source_type": source_type.value,
             "content": content,
             "content_sha": sha256_hex(embed_text(title_path, content)),
             "tsv": build_tsvector(title_path, content, self._terms),
@@ -141,10 +172,15 @@ class _RowBuilder:
 
 
 def build_version_rows(
-    target: VersionTarget, blocks: Sequence[Block], policy: ChunkPolicy, terms: TermTrie
+    target: VersionTarget,
+    blocks: Sequence[Block],
+    policy: ChunkPolicy,
+    terms: TermTrie,
+    *,
+    carry_over: Mapping[str, ParagraphCarryOver] | None = None,
 ) -> VersionRows:
     """清洗 → 分段 → 分块 → tsv 与 content_sha。纯计算，在线程里跑（jieba 分词是 CPU 活）。"""
-    builder = _RowBuilder(target, policy, terms)
+    builder = _RowBuilder(target, policy, terms, carry_over)
     for draft in build_paragraphs(clean(blocks), policy):
         builder.add(draft)
     return builder.rows
@@ -164,6 +200,42 @@ class _Inputs:
     target: VersionTarget
     policy: ChunkPolicy
     terms: TermTrie
+    carry_over: dict[str, ParagraphCarryOver]
+
+
+async def _load_carry_over(
+    session: AsyncSession, document_id: uuid.UUID, active_version: int
+) -> dict[str, ParagraphCarryOver]:
+    """读取当前在线版本段落的人工启停与关联问题，供重建后按 content_sha 继承。"""
+    if active_version <= 0:
+        return {}
+    para, chunk = ParagraphTable, ChunkTable
+    p_stmt = select(para.id, para.content_sha, para.enabled).where(
+        para.document_id == document_id, para.doc_version == active_version
+    )
+    p_rows = (await session.execute(p_stmt)).all()
+    if not p_rows:
+        return {}
+    q_stmt = (
+        select(chunk.paragraph_id, chunk.content)
+        .where(
+            chunk.document_id == document_id,
+            chunk.doc_version == active_version,
+            chunk.source_type == ChunkSourceType.QUESTION.value,
+        )
+        .order_by(chunk.position)
+    )
+    q_rows = (await session.execute(q_stmt)).all()
+    questions_by_pid: dict[uuid.UUID, list[str]] = defaultdict(list)
+    for pid, q_text in q_rows:
+        if q_text not in questions_by_pid[pid]:
+            questions_by_pid[pid].append(q_text)
+    carried: dict[str, ParagraphCarryOver] = {}
+    for pid, sha, enabled in p_rows:
+        qs = tuple(questions_by_pid.get(pid, ()))
+        if not enabled or qs:
+            carried[sha] = ParagraphCarryOver(enabled=enabled, questions=qs)
+    return carried
 
 
 async def _load_inputs(ctx: KnowledgeWorkerContext, claim: StageClaim) -> _Inputs | None:
@@ -179,8 +251,9 @@ async def _load_inputs(ctx: KnowledgeWorkerContext, claim: StageClaim) -> _Input
             return None
         active_version, term_version, chunk_policy = row
         terms = await term_trie_for(session, {claim.kb_id: term_version})
+        carry_over = await _load_carry_over(session, claim.document_id, active_version)
     target = VersionTarget(claim.document_id, claim.kb_id, active_version + 1, term_version)
-    return _Inputs(target, _policy(chunk_policy), terms)
+    return _Inputs(target, _policy(chunk_policy), terms, carry_over)
 
 
 async def run_chunk_stage(ctx: KnowledgeWorkerContext, document_id: uuid.UUID) -> None:
@@ -235,7 +308,9 @@ async def _chunk(ctx: KnowledgeWorkerContext, claim: StageClaim) -> None:
     raw = await read_object(ctx.storage, key, missing="解析结果不存在，请重新解析")
     blocks = await _with_figures(ctx, document_id, _decode(raw))
     rows = await asyncio.to_thread(
-        build_version_rows, inputs.target, blocks, inputs.policy, inputs.terms
+        lambda: build_version_rows(
+            inputs.target, blocks, inputs.policy, inputs.terms, carry_over=inputs.carry_over
+        )
     )
     if not rows.chunks:
         raise StageFailure(DocumentErrorCode.EMPTY_DOCUMENT, "文档里没有可入库的文字")

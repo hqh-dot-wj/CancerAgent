@@ -15,6 +15,11 @@ kbRetrieval:
     rerank_candidates: 重排候选数
     rerank_threshold: 重排阈值
     max_vector_distance: 最大向量距离
+    neighbor_window: 前后邻段窗口
+    tags: 标签过滤（逗号分隔）
+    include_expired: 包含过期文档
+    rewrite_query: 问题改写/拆解
+    query_model_or_route: 改写模型
     unlimited: 不限
     systemDefault: 默认
   hit:
@@ -26,13 +31,43 @@ kbRetrieval:
     select: 选中
     addToEval: 加入评测集
     added: 已加入评测集
+    recordMissed: 记入待优化
+    recordedMissed: 已记入待优化池
+    contextBefore: 上文邻段
+    contextAfter: 下文邻段
+    matchedQuestion: 命中关联问法
+    bindQuestion: 绑定当前问法
+    boundQuestion: 已绑定关联问法
+    editParagraph: 在线纠偏
     scores:
       rrf: RRF
       rerank: 重排
       distance: 距离
+  reverse:
+    title: 逆向诊断漏斗（从结果倒查源头）
+    stageOutput: 5. 输出段落
+    stageRerank: 4. 重排与阈值
+    stageFusion: 3. RRF 融合
+    stageRecall: 2. 双路召回与分词
+    stageSource: 1. 源分块与反向补丁
+    droppedByThreshold: 阈值过滤 {n}
+    applyThreshold: 设为重排阈值并重跑
+    saveAsKbDefault: 存为库默认参数
+    savedKbDefault: 已更新知识库默认检索参数
+    addSynonymFor: 补同义词
+    bindToTarget: 反向绑定问法到段落
+    candidateStatus:
+      kept: 命中输出
+      filtered: 阈值淘汰
+      cut: 条数截断
+    sourceKind:
+      body: 正文块
+      question: 关联问法
   trace:
     title: 执行详情
     terms: 分词
+    expandedTerms: 同义词展开
+    rewrittenQueries: 改写子查询
     routes: 各路
     route: 路
     space: 空间
@@ -85,5 +120,28 @@ kbRetrieval:
     keyword: 关键词
     find: 找段落
     save: 保存
+    synthesize: AI 合成用例
+    synthesizeTitle: AI 抽样合成评测集
+    synthesizeModel: 对话模型
+    synthesizeCount: 抽样题数
+    synthesizeStart: 生成候选题
+    synthesizeSave: 保存选中（{n}）
+    synthesizedSaved: 已保存 {n} 条评测用例
+  missed:
+    title: 待优化问题池
+    empty: 暂无待优化问题
+    query: 问题
+    occurrences: 次数
+    hitCount: 命中数
+    topScore: 最高分
+    status: 状态
+    lastSeen: 最近出现
+    diagnose: 逆向诊断
+    resolve: 标为已解决
+    ignore: 忽略
+    statuses:
+      open: 待优化
+      resolved: 已解决
+      ignored: 已忽略
 errors:
   EVAL_FAILED: 评测出错

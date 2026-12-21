@@ -18,6 +18,7 @@ from fastapi import APIRouter, FastAPI
 from app.core.config import Settings
 from app.core.errors import register_error_handlers
 from app.knowledge.api import eval as eval_api
+from app.knowledge.api import missed as missed_api
 from app.knowledge.api import retrieval as retrieval_api
 from app.knowledge.router import KNOWLEDGE_API_PREFIX
 from tests.helpers.iam_app import IamTestApp, LoggedIn, attach_iam_test_state
@@ -27,6 +28,7 @@ pytestmark = pytest.mark.security
 
 CASE_ID = str(uuid.uuid4())
 RUN_ID = str(uuid.uuid4())
+ITEM_ID = str(uuid.uuid4())
 
 
 @dataclass(frozen=True)
@@ -36,27 +38,39 @@ class RouteCase:
     action: str
 
     def url(self, kb_id: str = KB_ID) -> str:
-        path = self.template.format(kb_id=kb_id, case_id=CASE_ID, run_id=RUN_ID)
+        path = self.template.format(kb_id=kb_id, case_id=CASE_ID, run_id=RUN_ID, item_id=ITEM_ID)
         return KNOWLEDGE_API_PREFIX + path
 
 
 HIT_TEST = RouteCase("POST", "/{kb_id}/hit-test", "view")
 LIST_CASES = RouteCase("GET", "/{kb_id}/eval-cases", "view")
 CREATE_CASE = RouteCase("POST", "/{kb_id}/eval-cases", "edit")
+BATCH_CASES = RouteCase("POST", "/{kb_id}/eval-cases/batch", "edit")
+SYNTH_CASES = RouteCase("POST", "/{kb_id}/eval-cases/synthesize", "edit")
 UPDATE_CASE = RouteCase("PUT", "/{kb_id}/eval-cases/{case_id}", "edit")
 DELETE_CASE = RouteCase("DELETE", "/{kb_id}/eval-cases/{case_id}", "edit")
 RUN_EVAL = RouteCase("POST", "/{kb_id}/eval-runs", "edit")
 LIST_RUNS = RouteCase("GET", "/{kb_id}/eval-runs", "view")
 GET_RUN = RouteCase("GET", "/{kb_id}/eval-runs/{run_id}", "view")
+LIST_MISSED = RouteCase("GET", "/{kb_id}/missed-queries", "view")
+RECORD_MISSED = RouteCase("POST", "/{kb_id}/missed-queries", "edit")
+UPDATE_MISSED = RouteCase("PATCH", "/{kb_id}/missed-queries/{item_id}", "edit")
+DELETE_MISSED = RouteCase("DELETE", "/{kb_id}/missed-queries/{item_id}", "edit")
 ALL = (
     HIT_TEST,
     LIST_CASES,
     CREATE_CASE,
+    BATCH_CASES,
+    SYNTH_CASES,
     UPDATE_CASE,
     DELETE_CASE,
     RUN_EVAL,
     LIST_RUNS,
     GET_RUN,
+    LIST_MISSED,
+    RECORD_MISSED,
+    UPDATE_MISSED,
+    DELETE_MISSED,
 )
 EDIT_ONLY = tuple(case for case in ALL if case.action == "edit")
 
@@ -64,7 +78,7 @@ EDIT_ONLY = tuple(case for case in ALL if case.action == "edit")
 @pytest.fixture
 async def harness(test_settings: Settings) -> AsyncIterator[IamTestApp]:
     router = APIRouter()
-    for module in (retrieval_api, eval_api):
+    for module in (retrieval_api, eval_api, missed_api):
         router.include_router(module.router, prefix=KNOWLEDGE_API_PREFIX)
     app = FastAPI()
     register_error_handlers(app)

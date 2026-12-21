@@ -147,3 +147,59 @@ def eval_run_active(existing_id: str) -> AppError:
 
 def eval_run_not_found() -> AppError:
     return not_found(code="EVAL_RUN_NOT_FOUND", title="评测作业不存在")
+
+
+def paragraph_not_found() -> AppError:
+    return not_found(code="PARAGRAPH_NOT_FOUND", title="段落不存在")
+
+
+def question_not_found() -> AppError:
+    return not_found(code="PARAGRAPH_QUESTION_NOT_FOUND", title="关联问题不存在")
+
+
+def missed_query_not_found() -> AppError:
+    return not_found(code="MISSED_QUERY_NOT_FOUND", title="待优化问题不存在")
+
+
+def last_paragraph_protected() -> AppError:
+    return conflict("LAST_PARAGRAPH_PROTECTED", "文档至少要保留一个段落，如需移除请直接删除文档")
+
+
+def paragraph_content_empty() -> AppError:
+    return bad_request("PARAGRAPH_CONTENT_EMPTY", "段落正文不能为空")
+
+
+def question_invalid(detail: str) -> AppError:
+    return bad_request("PARAGRAPH_QUESTION_INVALID", "关联问题不合法", detail)
+
+
+def tag_invalid(detail: str) -> AppError:
+    return bad_request("DOCUMENT_TAG_INVALID", "文档标签不合法", detail)
+
+
+def faq_items_invalid(detail: str) -> AppError:
+    return bad_request("FAQ_ITEMS_INVALID", "问答对数据不合法", detail)
+
+
+def web_requires_external_parse() -> AppError:
+    return bad_request(
+        "WEB_REQUIRES_EXTERNAL_PARSE",
+        "网页导入需要开启允许外发或外部抓取",
+        "请先在知识库设置中打开「允许外发解析」再抓取外部网页",
+    )
+
+
+def web_source_required() -> AppError:
+    return conflict("DOCUMENT_NOT_WEB_SOURCE", "只有网页导入的文档支持刷新来源网页")
+
+
+def web_fetch_failed(detail: str) -> AppError:
+    return bad_request("WEB_FETCH_FAILED", "抓取网页失败", detail)
+
+
+def model_target_required() -> AppError:
+    return bad_request("MODEL_TARGET_REQUIRED", "请选择用于生成的对话模型或路由")
+
+
+def synthesize_no_paragraphs() -> AppError:
+    return conflict("SYNTHESIZE_NO_PARAGRAPHS", "知识库里还没有可用于生成评测题的已就绪段落")

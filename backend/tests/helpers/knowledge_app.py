@@ -35,11 +35,21 @@ from app.iam.ports import BindingRecord, GrantRecord, NewRole, NewUser, UserReco
 from app.iam.repo import SqlAlchemyIamStore
 from app.iam.resources import ResourceRegistry
 from app.iam.sessions import RedisSessionStore
-from app.knowledge.deps import get_model_hub_port, get_object_storage, get_task_queue
+from app.knowledge.deps import (
+    get_model_hub_port,
+    get_object_storage,
+    get_task_queue,
+    get_web_fetcher,
+)
 from app.knowledge.resources import register_knowledge_resources
 from app.knowledge.router import KNOWLEDGE_API_PREFIX
 from tests.conftest import FakeAsyncRedis
-from tests.helpers.knowledge_fakes import FakeModelHub, FakeObjectStorage, RecordingTaskQueue
+from tests.helpers.knowledge_fakes import (
+    FakeModelHub,
+    FakeObjectStorage,
+    FakeWebFetcher,
+    RecordingTaskQueue,
+)
 
 
 @dataclass
@@ -51,6 +61,7 @@ class KnowledgeTestApp:
     model_hub: FakeModelHub
     storage: FakeObjectStorage
     queue: RecordingTaskQueue
+    web_fetcher: FakeWebFetcher = field(default_factory=FakeWebFetcher)
     clients: list[httpx.AsyncClient] = field(default_factory=list)
 
     async def login(self, user: UserRecord) -> httpx.AsyncClient:
@@ -104,6 +115,7 @@ def build_knowledge_app(
     app.dependency_overrides[get_model_hub_port] = lambda: harness.model_hub
     app.dependency_overrides[get_object_storage] = lambda: harness.storage
     app.dependency_overrides[get_task_queue] = lambda: harness.queue
+    app.dependency_overrides[get_web_fetcher] = lambda: harness.web_fetcher
     return harness
 
 

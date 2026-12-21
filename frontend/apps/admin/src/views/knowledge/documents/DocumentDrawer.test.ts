@@ -35,6 +35,8 @@ function detail(patch: Partial<DocumentDetailOut> = {}): DocumentDetailOut {
     error_code: null,
     error_detail: null,
     warnings: [],
+    source_type: 'file',
+    tags: [],
     uploaded_by: 'u-alice',
     created_at: '2026-12-20T08:00:00Z',
     updated_at: '2026-12-20T08:00:00Z',
@@ -54,6 +56,8 @@ function paragraph(id: string, patch: Partial<ParagraphOut> = {}): ParagraphOut 
     page_start: null,
     page_end: null,
     token_count: 10,
+    enabled: true,
+    question_count: 0,
     ...patch,
   };
 }

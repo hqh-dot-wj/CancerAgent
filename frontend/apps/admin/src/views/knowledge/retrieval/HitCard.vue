@@ -1,26 +1,28 @@
 <script setup lang="ts">
-import { ElButton, ElCheckbox } from 'element-plus';
+import { ElButton, ElCheckbox, ElTag } from 'element-plus';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { HitOut } from '@/api/knowledgeRetrieval';
 import { hitScores, pageRange, titlePath } from './hitFormat';
 
 /**
- * 一条命中：标题路径、文档名和页码、正文（超过 6 行折叠）、分数（没有的不显示）。
- * selectable 时左侧有勾选框；disabled 只挡住还没勾上的（到上限时）。
+ * 一条命中：标题路径、文档名和页码、命中关联问法、上下邻段、正文（超过 6 行折叠）、分数与原地治理动作。
  */
 const props = withDefaults(
   defineProps<{
     hit: HitOut;
     selectable?: boolean;
+    editable?: boolean;
     checked?: boolean;
     disabled?: boolean;
   }>(),
-  { selectable: false, checked: false, disabled: false },
+  { selectable: false, editable: false, checked: false, disabled: false },
 );
 
 const emit = defineEmits<{
   'update:checked': [checked: boolean];
+  bindQuestion: [hit: HitOut];
+  editParagraph: [hit: HitOut];
 }>();
 
 const { t } = useI18n();
@@ -30,6 +32,10 @@ const overflowing = ref(false);
 
 const title = computed(() => titlePath(props.hit));
 const scores = computed(() => hitScores(props.hit.scores));
+const matchedQuestions = computed(() => props.hit.matched_questions ?? []);
+const contextBefore = computed(() => props.hit.context_before ?? []);
+const contextAfter = computed(() => props.hit.context_after ?? []);
+
 const pages = computed(() => {
   const range = pageRange(props.hit);
   if (!range) {
@@ -40,7 +46,6 @@ const pages = computed(() => {
     : t('kbRetrieval.hit.pages', { start: range.start, end: range.end });
 });
 
-/** 折叠状态下正文被截断了才给「展开」 */
 async function measure(): Promise<void> {
   expanded.value = false;
   await nextTick();
@@ -69,16 +74,43 @@ watch(() => props.hit.content, measure);
           {{ hit.document_name }}<template v-if="pages"> · {{ pages }}</template>
         </span>
       </header>
+      <div v-if="matchedQuestions.length > 0" class="hit-card__questions">
+        <ElTag v-for="q in matchedQuestions" :key="q" size="small" type="success">
+          {{ t('kbRetrieval.hit.matchedQuestion') }}: {{ q }}
+        </ElTag>
+      </div>
+      <div v-if="contextBefore.length > 0" class="hit-card__neighbor">
+        <span class="hit-card__neighbor-label">{{ t('kbRetrieval.hit.contextBefore') }}</span>
+        <p v-for="(txt, idx) in contextBefore" :key="idx" class="hit-card__neighbor-text">
+          {{ txt }}
+        </p>
+      </div>
       <p ref="contentRef" class="hit-card__content" :class="{ 'is-clamped': !expanded }">
         {{ hit.content }}
       </p>
       <ElButton v-if="overflowing" link type="primary" size="small" @click="expanded = !expanded">
         {{ expanded ? t('kbRetrieval.hit.collapse') : t('kbRetrieval.hit.expand') }}
       </ElButton>
-      <div class="hit-card__scores">
-        <span v-for="score in scores" :key="score.kind" class="hit-card__score">
-          {{ t(`kbRetrieval.hit.scores.${score.kind}`) }} {{ score.value }}
-        </span>
+      <div v-if="contextAfter.length > 0" class="hit-card__neighbor">
+        <span class="hit-card__neighbor-label">{{ t('kbRetrieval.hit.contextAfter') }}</span>
+        <p v-for="(txt, idx) in contextAfter" :key="idx" class="hit-card__neighbor-text">
+          {{ txt }}
+        </p>
+      </div>
+      <div class="hit-card__foot">
+        <div class="hit-card__scores">
+          <span v-for="score in scores" :key="score.kind" class="hit-card__score">
+            {{ t(`kbRetrieval.hit.scores.${score.kind}`) }} {{ score.value }}
+          </span>
+        </div>
+        <div v-if="editable" class="hit-card__actions">
+          <ElButton link type="primary" size="small" @click="emit('bindQuestion', hit)">
+            {{ t('kbRetrieval.hit.bindQuestion') }}
+          </ElButton>
+          <ElButton link type="primary" size="small" @click="emit('editParagraph', hit)">
+            {{ t('kbRetrieval.hit.editParagraph') }}
+          </ElButton>
+        </div>
       </div>
     </div>
   </article>
@@ -127,6 +159,33 @@ watch(() => props.hit.content, measure);
     color: var(--ap-text-secondary);
   }
 
+  &__questions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  &__neighbor {
+    width: 100%;
+    padding: 6px 10px;
+    background-color: var(--el-fill-color-lighter);
+    border-left: 2px solid var(--el-border-color);
+    border-radius: 4px;
+  }
+
+  &__neighbor-label {
+    font-size: 11px;
+    color: var(--ap-text-secondary);
+  }
+
+  &__neighbor-text {
+    margin: 2px 0 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--ap-text-secondary);
+    white-space: pre-wrap;
+  }
+
   &__content {
     margin: 0;
     font-size: 14px;
@@ -143,6 +202,15 @@ watch(() => props.hit.content, measure);
     }
   }
 
+  &__foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+  }
+
   &__scores {
     display: flex;
     flex-wrap: wrap;
@@ -150,6 +218,15 @@ watch(() => props.hit.content, measure);
     font-size: 12px;
     font-variant-numeric: tabular-nums;
     color: var(--ap-text-secondary);
+  }
+
+  &__actions {
+    display: inline-flex;
+    gap: 8px;
+
+    :deep(.el-button + .el-button) {
+      margin-left: 0;
+    }
   }
 }
 </style>

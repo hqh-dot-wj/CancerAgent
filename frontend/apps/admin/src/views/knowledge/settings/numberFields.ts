@@ -20,6 +20,8 @@ export interface NumberField<K extends string> {
   precision?: number;
   /** 可以留空（表示不限） */
   nullable?: boolean;
+  /** 源数据缺省该字段时的回退默认值 */
+  defaultValue?: number;
 }
 
 export interface NumberRange {
@@ -45,6 +47,7 @@ const DISTANCE_MIN = 0.01;
 const TOKEN_BUDGET_MIN = 200;
 const TOKEN_BUDGET_MAX = 32000;
 const TOKEN_BUDGET_STEP = 100;
+const NEIGHBOR_WINDOW_MAX = 3;
 const PARAGRAPH_MIN = 200;
 const PARAGRAPH_MAX = 8000;
 const CHUNK_MIN_MIN = 20;
@@ -96,6 +99,14 @@ export const RETRIEVAL_FIELDS: readonly NumberField<RetrievalKey>[] = [
     max: TOKEN_BUDGET_MAX,
     step: TOKEN_BUDGET_STEP,
     precision: INTEGER,
+  },
+  {
+    key: 'neighbor_window',
+    min: 0,
+    max: NEIGHBOR_WINDOW_MAX,
+    step: 1,
+    precision: INTEGER,
+    defaultValue: 0,
   },
 ];
 

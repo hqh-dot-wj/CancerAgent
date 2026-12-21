@@ -125,6 +125,8 @@ class RetrievalTrace:
     """options 是这次实际用到的参数（合并之后的值）；rerank 为空表示这次没有重排。"""
 
     query_terms: tuple[str, ...] = ()
+    expanded_terms: tuple[str, ...] = ()
+    rewritten_queries: tuple[str, ...] = ()
     options: Mapping[str, Any] = field(default_factory=dict)
     routes: tuple[RouteTrace, ...] = ()
     rerank: RerankTrace | None = None
@@ -134,6 +136,8 @@ class RetrievalTrace:
     def dump(self) -> dict[str, Any]:
         return {
             "query_terms": list(self.query_terms),
+            "expanded_terms": list(self.expanded_terms),
+            "rewritten_queries": list(self.rewritten_queries),
             "options": dict(self.options),
             "routes": [route.dump() for route in self.routes],
             "rerank": self.rerank.dump() if self.rerank is not None else None,

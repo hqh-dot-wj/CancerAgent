@@ -4,16 +4,16 @@ import { kbAllows, type KnowledgeTabProps, useTabActive } from '../tabs';
 import DocumentDrawer from './DocumentDrawer.vue';
 import DocumentTable from './DocumentTable.vue';
 import DocumentToolbar from './DocumentToolbar.vue';
+import FaqImportDialog from './FaqImportDialog.vue';
 import FileDropZone from './FileDropZone.vue';
 import UploadQueue from './UploadQueue.vue';
 import { useDocumentList } from './useDocumentList';
 import { useUploadQueue } from './useUploadQueue';
+import WebImportDialog from './WebImportDialog.vue';
 
 /**
- * 知识库详情页的「文档」页签（docs/design/admin-knowledge-v1.md 第 4.3 节）：
- * 筛选 + 上传（要 edit，可多选或拖进表格）→ 上传队列 → 文档表，点行打开详情抽屉。
- * 本页有会自己变化的行且页签显示时轮询；有文档走到终态、或上传、启停、删除成功时 emit('changed')，
- * 让详情页刷新文档数、分块数。
+ * 知识库详情页的「文档」页签：
+ * 筛选 + 上传 / 导入问答 / 导入网页（要 edit）→ 上传队列 → 文档表，点行打开详情抽屉。
  */
 defineOptions({ name: 'KnowledgeDocumentsTab' });
 
@@ -40,6 +40,8 @@ const queue = useUploadQueue({ kbId: () => props.kb.id, onSubmitted: onChanged }
 
 const drawerOpen = ref(false);
 const currentId = ref<string>();
+const faqOpen = ref(false);
+const webOpen = ref(false);
 
 function openDocument(documentId: string): void {
   currentId.value = documentId;
@@ -49,7 +51,14 @@ function openDocument(documentId: string): void {
 
 <template>
   <div class="documents-tab">
-    <DocumentToolbar v-model="filters" :uploadable="editable" @pick="queue.add" />
+    <DocumentToolbar
+      v-model="filters"
+      :uploadable="editable"
+      :allow-external="kb.allow_external_parse"
+      @pick="queue.add"
+      @import-faq="faqOpen = true"
+      @import-web="webOpen = true"
+    />
     <UploadQueue
       v-if="queue.tasks.length > 0"
       :tasks="queue.tasks"
@@ -67,6 +76,15 @@ function openDocument(documentId: string): void {
         @changed="onChanged"
       />
     </FileDropZone>
-    <DocumentDrawer v-if="currentId" v-model="drawerOpen" :kb-id="kb.id" :document-id="currentId" />
+    <DocumentDrawer
+      v-if="currentId"
+      v-model="drawerOpen"
+      :kb-id="kb.id"
+      :document-id="currentId"
+      :editable="editable"
+      @changed="onChanged"
+    />
+    <FaqImportDialog v-if="editable" v-model="faqOpen" :kb-id="kb.id" @imported="onChanged" />
+    <WebImportDialog v-if="editable" v-model="webOpen" :kb-id="kb.id" @imported="onChanged" />
   </div>
 </template>

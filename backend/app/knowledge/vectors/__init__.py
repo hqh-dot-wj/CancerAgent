@@ -14,6 +14,7 @@ from app.knowledge.vectors.writer import (
     delete_space_vectors,
     missing_chunks,
     set_document_vectors_enabled,
+    set_paragraph_vectors_enabled,
     write_vectors,
 )
 
@@ -27,6 +28,7 @@ __all__ = [
     "partition_name",
     "query_cast",
     "set_document_vectors_enabled",
+    "set_paragraph_vectors_enabled",
     "vector_expr",
     "vector_literal",
     "write_vectors",

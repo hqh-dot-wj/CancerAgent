@@ -17,6 +17,8 @@ from dataclasses import dataclass, field, replace
 from itertools import count
 
 from app.core.storage import ObjectHead, ObjectNotFoundError, PresignedPost, StoredObjectInfo
+from app.knowledge.errors import file_too_large, web_fetch_failed
+from app.knowledge.ports import FetchedWebPage
 from app.knowledge.text.normalize import fold
 from app.model_hub.domain import (
     AsyncJobStatus,
@@ -336,3 +338,23 @@ class RecordingTaskQueue:
         """取出并清空已投递的任务。"""
         taken, self.sent = self.sent, []
         return taken
+
+
+@dataclass
+class FakeWebFetcher:
+    pages: dict[str, FetchedWebPage] = field(default_factory=dict)
+    fetched_urls: list[str] = field(default_factory=list)
+
+    def set_html(self, url: str, html: str, *, content_type: str = "text/html") -> None:
+        self.pages[url] = FetchedWebPage(
+            final_url=url, content_type=content_type, body=html.encode("utf-8")
+        )
+
+    async def fetch(self, url: str, *, max_bytes: int) -> FetchedWebPage:
+        self.fetched_urls.append(url)
+        page = self.pages.get(url)
+        if page is None:
+            raise web_fetch_failed(f"fake page not registered: {url}")
+        if len(page.body) > max_bytes:
+            raise file_too_large(max_bytes)
+        return page

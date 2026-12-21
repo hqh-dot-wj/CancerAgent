@@ -43,6 +43,7 @@ EXPECTED_GUARDS = {
     ("POST", "/{kb_id}/documents/uploads"): "resource:knowledge_base:edit",
     ("GET", "/{kb_id}/documents"): "resource:knowledge_base:view",
     ("GET", DOCUMENT): "resource:knowledge_base:view",
+    ("PATCH", DOCUMENT): "resource:knowledge_base:edit",
     ("GET", f"{DOCUMENT}/paragraphs"): "resource:knowledge_base:view",
     ("POST", f"{DOCUMENT}/complete"): "resource:knowledge_base:edit",
     ("POST", f"{DOCUMENT}/retry"): "resource:knowledge_base:edit",
@@ -52,6 +53,7 @@ EXPECTED_GUARDS = {
     ("DELETE", DOCUMENT): "resource:knowledge_base:edit",
     ("GET", "/{kb_id}/terms"): "resource:knowledge_base:view",
     ("POST", "/{kb_id}/terms"): "resource:knowledge_base:edit",
+    ("PATCH", "/{kb_id}/terms/{term_id}"): "resource:knowledge_base:edit",
     ("DELETE", "/{kb_id}/terms/{term_id}"): "resource:knowledge_base:edit",
 }
 

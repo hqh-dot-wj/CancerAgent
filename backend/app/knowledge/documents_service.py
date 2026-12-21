@@ -48,7 +48,7 @@ from app.knowledge.bases_service import (
     time_cursor,
 )
 from app.knowledge.counts import refresh_kb_counts_after_commit
-from app.knowledge.enums import DocumentStage, DocumentStatus
+from app.knowledge.enums import ChunkSourceType, DocumentStage, DocumentStatus
 from app.knowledge.errors import (
     document_duplicate,
     document_not_found,
@@ -62,10 +62,12 @@ from app.knowledge.ports import ObjectStorage, TaskQueue
 from app.knowledge.schemas.documents import (
     DocumentDetailOut,
     DocumentOut,
+    DocumentUpdateIn,
     ParagraphOut,
     UploadCreatedOut,
     UploadCreateIn,
     UploadTicketOut,
+    normalize_document_tags,
 )
 from app.knowledge.tables import ChunkTable, DocumentTable, ParagraphTable
 from app.knowledge.vectors import set_document_vectors_enabled
@@ -350,8 +352,23 @@ async def list_paragraphs(
     rows = list((await session.execute(stmt)).scalars().all())
     page = rows[:limit]
     has_more = len(rows) > limit
+    q_counts: dict[uuid.UUID, int] = {}
+    if page:
+        q_stmt = (
+            select(ChunkTable.paragraph_id, func.count())
+            .where(
+                ChunkTable.paragraph_id.in_([item.id for item in page]),
+                ChunkTable.source_type == ChunkSourceType.QUESTION.value,
+            )
+            .group_by(ChunkTable.paragraph_id)
+        )
+        q_rows = (await session.execute(q_stmt)).all()
+        q_counts = {pid: int(cnt) for pid, cnt in q_rows}
     return CursorPage(
-        items=[ParagraphOut.from_row(paragraph) for paragraph in page],
+        items=[
+            ParagraphOut.from_row(paragraph, question_count=q_counts.get(paragraph.id, 0))
+            for paragraph in page
+        ],
         next_cursor=_position_cursor(page[-1]) if has_more else None,
         has_more=has_more,
         total=total,
@@ -426,6 +443,32 @@ async def set_document_enabled(
     action = "knowledge.document.enable" if enabled else "knowledge.document.disable"
     await record_kb_event(ctx, action, resource.ref, {"document_id": str(row.id)})
     await refresh_kb_counts_after_commit(ctx.session, row.kb_id)
+    return DocumentOut.from_row(row)
+
+
+async def update_document_meta(
+    ctx: KnowledgeContext,
+    resource: AuthorizedResource,
+    document_id: str,
+    data: DocumentUpdateIn,
+) -> DocumentOut:
+    """更新文档的业务标签或过期时间；无需重建分块与向量，检索立即按新元数据过滤。"""
+    tags = normalize_document_tags(data.tags) if data.tags is not None else None
+    row = await lock_document(ctx.session, kb_id_of(resource), document_id)
+    if row.status == _DELETING:
+        raise document_state_conflict("文档正在删除")
+    changed: list[str] = []
+    if tags is not None and list(row.tags or ()) != tags:
+        row.tags = tags
+        changed.append("tags")
+    if "expires_at" in data.model_fields_set and row.expires_at != data.expires_at:
+        row.expires_at = data.expires_at
+        changed.append("expires_at")
+    if changed:
+        row.updated_at = utcnow()
+        await ctx.session.flush()
+        summary = {"document_id": str(row.id), "fields": changed}
+        await record_kb_event(ctx, "knowledge.document.update", resource.ref, summary)
     return DocumentOut.from_row(row)
 
 

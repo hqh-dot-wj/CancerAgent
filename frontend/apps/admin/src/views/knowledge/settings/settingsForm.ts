@@ -50,7 +50,13 @@ function valuesOf<K extends string>(
   source: Partial<Record<K, number | null>>,
   fields: readonly NumberField<K>[],
 ): NumberValues<K> {
-  const entries = fields.map((field) => [field.key, source[field.key] ?? null] as const);
+  const entries = fields.map(
+    (field) =>
+      [
+        field.key,
+        source[field.key] === undefined ? (field.defaultValue ?? null) : source[field.key],
+      ] as const,
+  );
   return Object.fromEntries(entries) as NumberValues<K>;
 }
 

@@ -11,6 +11,12 @@ venv/
 .coverage
 coverage.xml
 htmlcov/
+# 本地起 celery beat 时 -s 指定的调度文件（Python 3.13 的 shelve 存成 SQLite，带 -shm、-wal）
+.scratch-celerybeat-schedule*
+# 不带 -s 起 beat 时的默认调度文件
+celerybeat-schedule*
+# 知识库私有样本，见 docs/design/knowledge-figures-v1.md 第 8.3 节
+backend/.local-corpus/
 
 # Node / Frontend
 node_modules/

@@ -20,6 +20,7 @@ from app.knowledge.text.normalize import fold, is_word
 
 __all__ = [
     "EMPTY_TRIE",
+    "MAX_SYNONYMS_PER_TERM",
     "MAX_TERM_CHARS",
     "TermTrie",
     "TermTrieCache",
@@ -28,7 +29,9 @@ __all__ = [
 ]
 
 MAX_TERM_CHARS = 64
+MAX_SYNONYMS_PER_TERM = 16
 TRIE_CACHE_SIZE = 256
+_MIN_GROUP_SIZE = 2
 
 type _Node = dict[str, _Node]
 _END = ""  # 子节点的键都是单个字符，空串不会和它们冲突
@@ -61,13 +64,54 @@ def _inside_ascii_word(text: str, boundary: int) -> bool:
     )
 
 
+def _build_equivalents(groups: Iterable[Sequence[str]]) -> dict[str, tuple[str, ...]]:
+    """把多组同义词按连通分量合并为等价类（A=B 且 B=C 时，A/B/C 互为同义词）。"""
+    adj: dict[str, set[str]] = defaultdict(set)
+    for raw_group in groups:
+        cleaned = [item for item in dict.fromkeys(raw_group) if item]
+        if len(cleaned) < _MIN_GROUP_SIZE:
+            continue
+        first = cleaned[0]
+        for other in cleaned[1:]:
+            adj[first].add(other)
+            adj[other].add(first)
+    visited: set[str] = set()
+    equivalents: dict[str, tuple[str, ...]] = {}
+    for seed in sorted(adj):
+        if seed in visited:
+            continue
+        stack = [seed]
+        component: set[str] = set()
+        while stack:
+            curr = stack.pop()
+            if curr in component:
+                continue
+            component.add(curr)
+            stack.extend(adj[curr] - component)
+        visited |= component
+        ordered = tuple(sorted(component))
+        for member in ordered:
+            equivalents[member] = ordered
+    return equivalents
+
+
 class TermTrie:
-    """不可变的术语前缀树。术语应已经过 normalize_term。"""
+    """不可变的术语前缀树与同义词等价表。术语和同义词均应已经过 normalize_term。"""
 
-    __slots__ = ("_root", "terms")
+    __slots__ = ("_equivalents", "_root", "terms")
 
-    def __init__(self, terms: Iterable[str] = ()) -> None:
-        self.terms: frozenset[str] = frozenset(term for term in terms if term)
+    def __init__(
+        self,
+        terms: Iterable[str] = (),
+        *,
+        synonym_groups: Iterable[Sequence[str]] = (),
+    ) -> None:
+        groups = [tuple(group) for group in synonym_groups]
+        all_words = set(term for term in terms if term)
+        for group in groups:
+            all_words.update(word for word in group if word)
+        self.terms: frozenset[str] = frozenset(all_words)
+        self._equivalents: dict[str, tuple[str, ...]] = _build_equivalents(groups)
         self._root: _Node = {}
         for term in self.terms:
             self._insert(term)
@@ -81,15 +125,24 @@ class TermTrie:
     def __len__(self) -> int:
         return len(self.terms)
 
+    def expand(self, token: str) -> tuple[str, ...]:
+        """返回 token 及其同义词（token 本身排第一，其余按字典序）；无同义词时只返回 (token,)。"""
+        group = self._equivalents.get(token)
+        if group is None:
+            return (token,)
+        return (token, *(item for item in group if item != token))
+
     @classmethod
     def union(cls, tries: Sequence[TermTrie]) -> TermTrie:
-        """查询时用参与检索的所有库的术语并集。"""
+        """查询时用参与检索的所有库的术语与同义词并集。"""
         non_empty = [trie for trie in tries if trie.terms]
         if not non_empty:
             return EMPTY_TRIE
         if len(non_empty) == 1:
             return non_empty[0]
-        return cls(frozenset().union(*(trie.terms for trie in non_empty)))
+        merged_terms = frozenset().union(*(trie.terms for trie in non_empty))
+        groups = [group for trie in non_empty for group in set(trie._equivalents.values())]
+        return cls(merged_terms, synonym_groups=groups)
 
     def longest_match(self, text: str, start: int) -> int:
         """从 start 起能匹配的最长术语的结束位置；匹配不到时返回 start。"""
@@ -157,20 +210,32 @@ _DEFAULT_CACHE = TermTrieCache()
 async def _load_tries(
     session: AsyncSession, kb_ids: Sequence[uuid.UUID]
 ) -> dict[tuple[uuid.UUID, int], TermTrie]:
-    """版本号和术语在同一条语句里读：缓存键和内容出自同一个快照。"""
+    """版本号、术语和同义词在同一条语句里读：缓存键和内容出自同一个快照。"""
     stmt = (
-        select(KnowledgeBaseTable.id, KnowledgeBaseTable.term_version, TermTable.term)
+        select(
+            KnowledgeBaseTable.id,
+            KnowledgeBaseTable.term_version,
+            TermTable.term,
+            TermTable.synonyms,
+        )
         .select_from(KnowledgeBaseTable)
         .outerjoin(TermTable, TermTable.kb_id == KnowledgeBaseTable.id)
         .where(KnowledgeBaseTable.id.in_(kb_ids))
     )
     rows = (await session.execute(stmt)).all()
-    grouped: dict[tuple[uuid.UUID, int], list[str]] = defaultdict(list)
-    for kb_id, version, term in rows:
-        bucket = grouped[(kb_id, version)]
+    grouped_terms: dict[tuple[uuid.UUID, int], list[str]] = defaultdict(list)
+    grouped_syns: dict[tuple[uuid.UUID, int], list[tuple[str, ...]]] = defaultdict(list)
+    for kb_id, version, term, synonyms in rows:
+        key = (kb_id, version)
+        bucket = grouped_terms[key]
         if term is not None:
             bucket.append(term)
-    return {key: TermTrie(terms) for key, terms in grouped.items()}
+            if synonyms:
+                grouped_syns[key].append((term, *synonyms))
+    return {
+        key: TermTrie(terms, synonym_groups=grouped_syns.get(key, ()))
+        for key, terms in grouped_terms.items()
+    }
 
 
 async def term_trie_for(

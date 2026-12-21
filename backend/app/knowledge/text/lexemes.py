@@ -12,9 +12,11 @@ from app.knowledge.text.analyzer import ANALYZER, Analyzer
 from app.knowledge.text.terms import EMPTY_TRIE, TermTrie
 
 __all__ = [
+    "MAX_EXPANDED_TERMS",
     "MAX_QUERY_TERMS",
     "build_tsquery",
     "build_tsvector",
+    "expanded_query_lexemes",
     "query_lexemes",
     "quote_lexeme",
 ]
@@ -24,7 +26,14 @@ MAX_POSITION = 16383
 MAX_POSITIONS_PER_LEXEME = 256
 MAX_LEXEME_BYTES = 2047
 MAX_QUERY_TERMS = 32
+MAX_EXPANDED_TERMS = 48
 TITLE_WEIGHT = "A"
+
+# 只在查询侧过滤的口语壳词（不影响索引词表与 ANALYZER_VERSION）：
+# 仅当句中还存在其他实义词且该词不是用户显式登记的术语时才剔除，避免长问句 OR 召回全库噪音
+_QUERY_FILLERS: frozenset[str] = frozenset(
+    {"一下", "告诉", "帮我", "帮忙", "麻烦", "请问一下", "想知道", "请问下"}
+)
 
 
 def quote_lexeme(token: str) -> str:
@@ -73,8 +82,30 @@ def query_lexemes(
     analyzer: Analyzer = ANALYZER,
 ) -> tuple[str, ...]:
     """查询分词去重后的前 MAX_QUERY_TERMS 个词，执行详情里的 query_terms 就是它。"""
-    unique = dict.fromkeys(token for token in analyzer.tokens(query, terms) if _fits(token))
-    return tuple(unique)[:MAX_QUERY_TERMS]
+    unique = list(dict.fromkeys(token for token in analyzer.tokens(query, terms) if _fits(token)))
+    substantive = [token for token in unique if token not in _QUERY_FILLERS or token in terms.terms]
+    chosen = substantive if substantive else unique
+    return tuple(chosen)[:MAX_QUERY_TERMS]
+
+
+def expanded_query_lexemes(
+    query: str,
+    terms: TermTrie = EMPTY_TRIE,
+    *,
+    analyzer: Analyzer = ANALYZER,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """返回 (基础查询词, 同义词额外展开词)，供检索拼 tsquery 与记入 RetrievalTrace。"""
+    base = query_lexemes(query, terms, analyzer=analyzer)
+    base_set = set(base)
+    extra: dict[str, None] = {}
+    for token in base:
+        for syn in terms.expand(token):
+            if syn not in base_set and _fits(syn):
+                extra[syn] = None
+            if len(base) + len(extra) >= MAX_EXPANDED_TERMS:
+                break
+    limit = max(0, MAX_EXPANDED_TERMS - len(base))
+    return base, tuple(extra)[:limit]
 
 
 def build_tsquery(
@@ -83,8 +114,9 @@ def build_tsquery(
     *,
     analyzer: Analyzer = ANALYZER,
 ) -> str | None:
-    """词之间用 | 连接；没有词时返回 None，检索就跳过关键词路。"""
-    lexemes = query_lexemes(query, terms, analyzer=analyzer)
+    """词与展开的同义词之间用 | 连接；没有词时返回 None，检索就跳过关键词路。"""
+    base, extra = expanded_query_lexemes(query, terms, analyzer=analyzer)
+    lexemes = (*base, *extra)
     if not lexemes:
         return None
     return " | ".join(quote_lexeme(token) for token in lexemes)

@@ -10,17 +10,22 @@ import { DOCUMENT_STATUSES } from './documentFormat';
 import type { DocumentFilters } from './useDocumentList';
 
 /**
- * 文档页签的工具栏：左侧状态、文件名筛选（每次变化给出新对象）；右侧「上传」（要 edit），
- * 点开系统的文件选择，可多选，只列能上传的扩展名。
+ * 文档页签的工具栏：左侧状态、文件名筛选（每次变化给出新对象）；右侧「上传」「导入问答」「导入网页」（要 edit）。
  */
-defineProps<{
-  uploadable: boolean;
-}>();
+withDefaults(
+  defineProps<{
+    uploadable: boolean;
+    allowExternal?: boolean;
+  }>(),
+  { allowExternal: false },
+);
 
 const model = defineModel<DocumentFilters>({ required: true });
 
 const emit = defineEmits<{
   pick: [files: File[]];
+  importFaq: [];
+  importWeb: [];
 }>();
 
 /** 与后端列表接口 q 的上限一致 */
@@ -82,6 +87,17 @@ function onPicked(): void {
       @clear="search.flush('')"
     />
     <template v-if="uploadable" #actions>
+      <ElButton plain @click="emit('importFaq')">
+        {{ t('kbDocuments.importFaq') }}
+      </ElButton>
+      <ElButton
+        plain
+        :disabled="!allowExternal"
+        :title="!allowExternal ? t('kbBases.externalParseHint') : undefined"
+        @click="emit('importWeb')"
+      >
+        {{ t('kbDocuments.importWeb') }}
+      </ElButton>
       <ElButton type="primary" :icon="Upload" @click="picker?.click()">
         {{ t('kbDocuments.upload') }}
       </ElButton>

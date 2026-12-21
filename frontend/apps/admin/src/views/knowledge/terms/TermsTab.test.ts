@@ -6,6 +6,7 @@ import {
   listTerms,
   removeTerm,
   type TermOut,
+  updateTermSynonyms,
 } from '@/api/knowledge';
 import {
   findByText,
@@ -22,6 +23,7 @@ vi.mock('@/api/knowledge', async (original) => ({
   ...(await original<typeof import('@/api/knowledge')>()),
   listTerms: vi.fn(),
   addTerms: vi.fn(),
+  updateTermSynonyms: vi.fn(),
   removeTerm: vi.fn(),
 }));
 
@@ -31,8 +33,14 @@ function kb(actions: string[], status: KnowledgeBaseOut['status'] = 'active'): K
   return { id: 'kb1', name: '制度库', status, my_actions: actions } as KnowledgeBaseOut;
 }
 
-function term(id: string, value: string, createdBy = ME_ID): TermOut {
-  return { id, term: value, created_by: createdBy, created_at: '2026-12-02T08:00:00Z' };
+function term(id: string, value: string, createdBy = ME_ID, synonyms: string[] = []): TermOut {
+  return {
+    id,
+    term: value,
+    synonyms,
+    created_by: createdBy,
+    created_at: '2026-12-02T08:00:00Z',
+  };
 }
 
 function page(items: TermOut[]) {
@@ -147,5 +155,30 @@ describe('TermsTab', () => {
     expect(box.textContent).toContain('删除后，检索时不再把「rrf」当作一个词。');
     [...box.querySelectorAll<HTMLButtonElement>('.el-message-box__btns button')].at(-1)?.click();
     await vi.waitFor(() => expect(removeTerm).toHaveBeenCalledWith('kb1', 't1'));
+  });
+
+  it('edits synonyms of an existing term and reloads the list', async () => {
+    vi.mocked(listTerms).mockResolvedValue(page([term('t1', '红冲', ME_ID, ['冲销'])]));
+    vi.mocked(updateTermSynonyms).mockResolvedValue(
+      term('t1', '红冲', ME_ID, ['费用冲销', '红字冲销']),
+    );
+    const { root } = mount(TermsTab, { kb: kb(EDITOR) });
+    await flush();
+    expect(root.textContent).toContain('冲销');
+
+    [...root.querySelectorAll('button')]
+      .find((btn) => btn.textContent?.trim() === '同义词')
+      ?.click();
+    await flush();
+    const box = document.querySelector<HTMLTextAreaElement>(
+      'textarea[name="synonyms"]',
+    ) as HTMLTextAreaElement;
+    expect(box.value).toBe('冲销');
+    typeInto(box, '费用冲销, 红字冲销');
+    await flush();
+    findByText('保存')?.click();
+    await vi.waitFor(() =>
+      expect(updateTermSynonyms).toHaveBeenCalledWith('kb1', 't1', ['费用冲销', '红字冲销']),
+    );
   });
 });

@@ -13,6 +13,7 @@ import { useI18n } from 'vue-i18n';
 import {
   deleteDocument,
   type DocumentOut,
+  refreshWebDocument,
   reindexDocument,
   retryDocument,
 } from '@/api/knowledgeDocuments';
@@ -22,8 +23,7 @@ import { confirmed } from '@/components/common/confirm';
 
 /**
  * 文档行的操作（要 edit，没有时由表格不渲染这一列），按状态出现：
- * 失败的「重试」；已就绪的「重建」（重新分块 / 重新解析）；删除中以外的「删除」。
- * 点击不冒泡到行，不会顺带打开详情。
+ * 网页来源在就绪/失败时可「刷新网页」；失败的「重试」；已就绪的「重建」；删除中以外的「删除」。
  */
 const props = defineProps<{
   kbId: string;
@@ -42,6 +42,10 @@ const { t } = useI18n();
 const running = ref(false);
 const status = computed(() => props.document.status);
 const deletable = computed(() => status.value !== undefined && status.value !== 'deleting');
+const refreshableWeb = computed(
+  () =>
+    props.document.source_type === 'web' && (status.value === 'ready' || status.value === 'failed'),
+);
 
 async function run(action: (kbId: string, documentId: string) => Promise<unknown>): Promise<void> {
   const id = props.document.id;
@@ -60,14 +64,31 @@ async function run(action: (kbId: string, documentId: string) => Promise<unknown
   }
 }
 
+async function refreshWeb(): Promise<void> {
+  const id = props.document.id;
+  if (!id) {
+    return;
+  }
+  running.value = true;
+  try {
+    const result = await refreshWebDocument(props.kbId, id);
+    if (result.changed) {
+      ElMessage.success(t('kbDocuments.toast.queued'));
+      emit('changed');
+    } else {
+      ElMessage.info(t('kbDocuments.toast.webUnchanged'));
+    }
+  } catch (error) {
+    showProblem(error);
+  } finally {
+    running.value = false;
+  }
+}
+
 function isReindexCommand(command: unknown): command is ReindexCommand {
   return command === 'rechunk' || command === 'reparse';
 }
 
-/**
- * 重新解析可能再次调用外部 OCR、产生费用，先确认；开了图片理解时还会把图片交给视觉模型，
- * 确认框里一并写明（已识别过的沿用原描述，不再计费）。重新分块只在本地算，不确认。
- */
 async function reparseConfirmed(): Promise<boolean> {
   const label = t('kbDocuments.actions.reparse');
   const named = { name: props.document.name ?? '' };
@@ -97,6 +118,9 @@ async function remove(): Promise<void> {
 
 <template>
   <div class="document-actions" @click.stop>
+    <ElButton v-if="refreshableWeb" link type="primary" :loading="running" @click="refreshWeb">
+      {{ t('kbDocuments.actions.refreshWeb') }}
+    </ElButton>
     <ElButton
       v-if="status === 'failed'"
       link

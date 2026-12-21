@@ -50,6 +50,7 @@ kbBases:
       rerank_threshold: 重排阈值
       max_vector_distance: 最大向量距离
       token_budget: Token 预算
+      neighbor_window: 前后邻段窗口
     chunk:
       paragraph_max_chars: 段落最大字数
       chunk_min_chars: 分块最小字数
@@ -60,6 +61,7 @@ kbBases:
     input: 术语
     placeholder: |-
       混合检索
+      红冲 = 费用冲销, 红字冲销
       向量数据库，RRF
     submit: 添加
     submitCount: 添加 {n} 个
@@ -68,10 +70,14 @@ kbBases:
     addedSkipped: 新增 {n} 个，{skipped} 个已有
     empty: 暂无术语
     me: 我
+    editSynonyms: 同义词
+    synonymsPlaceholder: 一行一个或用逗号分隔
+    savedSynonyms: 已保存
     delete: 删除
     deleteConfirm: 删除后，检索时不再把「{term}」当作一个词。
     fields:
       term: 术语
+      synonyms: 同义词
       createdBy: 添加人
       createdAt: 时间
       actions: 操作

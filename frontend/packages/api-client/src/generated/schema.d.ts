@@ -528,6 +528,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/faq": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Faq Endpoint */
+        post: operations["import_faq_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_faq_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/knowledge-bases/{kb_id}/documents/uploads": {
         parameters: {
             query?: never;
@@ -542,6 +559,23 @@ export interface paths {
          * @description 建上传中的文档并返回直传表单；同库已有相同 sha256 的文档时 409，detail 带它的 id。
          */
         post: operations["create_upload_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/web": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Web Endpoint */
+        post: operations["import_web_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_web_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -566,7 +600,8 @@ export interface paths {
         delete: operations["delete_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update Document Endpoint */
+        patch: operations["update_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__patch"];
         trace?: never;
     };
     "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/complete": {
@@ -636,7 +671,95 @@ export interface paths {
          */
         get: operations["list_paragraphs_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs_get"];
         put?: never;
+        /** Create Paragraph Endpoint */
+        post: operations["create_paragraph_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/paragraphs/{paragraph_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
         post?: never;
+        /** Delete Paragraph Endpoint */
+        delete: operations["delete_paragraph_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Paragraph Endpoint */
+        patch: operations["update_paragraph_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__patch"];
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/paragraphs/{paragraph_id}/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Paragraph Questions Endpoint */
+        get: operations["list_paragraph_questions_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__questions_get"];
+        put?: never;
+        /** Add Paragraph Questions Endpoint */
+        post: operations["add_paragraph_questions_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__questions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/paragraphs/{paragraph_id}/questions/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Paragraph Questions Endpoint */
+        post: operations["generate_paragraph_questions_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__questions_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/paragraphs/{paragraph_id}/questions/{chunk_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Paragraph Question Endpoint */
+        delete: operations["delete_paragraph_question_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__questions__chunk_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Web Endpoint */
+        post: operations["refresh_web_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__refresh_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -698,6 +821,40 @@ export interface paths {
         put?: never;
         /** Create Eval Case Endpoint */
         post: operations["create_eval_case_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_cases_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/eval-cases/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Batch Create Eval Cases Endpoint */
+        post: operations["batch_create_eval_cases_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_cases_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/eval-cases/synthesize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Synthesize Eval Cases Endpoint */
+        post: operations["synthesize_eval_cases_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_cases_synthesize_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -781,6 +938,42 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/missed-queries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Missed Queries Endpoint */
+        get: operations["list_missed_queries_endpoint_api_admin_v1_knowledge_bases__kb_id__missed_queries_get"];
+        put?: never;
+        /** Record Missed Query Endpoint */
+        post: operations["record_missed_query_endpoint_api_admin_v1_knowledge_bases__kb_id__missed_queries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/missed-queries/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Missed Query Endpoint */
+        delete: operations["delete_missed_query_endpoint_api_admin_v1_knowledge_bases__kb_id__missed_queries__item_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Missed Query Endpoint */
+        patch: operations["update_missed_query_endpoint_api_admin_v1_knowledge_bases__kb_id__missed_queries__item_id__patch"];
         trace?: never;
     };
     "/api/admin/v1/knowledge-bases/{kb_id}/reindex": {
@@ -979,7 +1172,8 @@ export interface paths {
         delete: operations["remove_term_endpoint_api_admin_v1_knowledge_bases__kb_id__terms__term_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update Term Endpoint */
+        patch: operations["update_term_endpoint_api_admin_v1_knowledge_bases__kb_id__terms__term_id__patch"];
         trace?: never;
     };
     "/api/admin/v1/model-hub/embedding-spaces": {
@@ -1374,6 +1568,28 @@ export interface components {
          * @enum {string}
          */
         BindingSubjectType: "user" | "group";
+        /**
+         * CandidatePreviewOut
+         * @description 仅供具有 view 权限的后台命中测试「逆向诊断手术台」透视各候选分块内容与淘汰原因。
+         */
+        CandidatePreviewOut: {
+            /** Chunk Id */
+            chunk_id: string;
+            /** Document Id */
+            document_id: string;
+            /** Document Name */
+            document_name: string;
+            /** Paragraph Content */
+            paragraph_content: string;
+            /** Paragraph Id */
+            paragraph_id: string;
+            /** Snippet */
+            snippet: string;
+            /** Source Type */
+            source_type: number;
+            /** Title Path */
+            title_path: string[];
+        };
         /** CaseResultOut */
         CaseResultOut: {
             /** Case Id */
@@ -1666,6 +1882,33 @@ export interface components {
              */
             total_capped: boolean;
         };
+        /** CursorPage[MissedQueryOut] */
+        CursorPage_MissedQueryOut_: {
+            /**
+             * Has More
+             * @description 是否还有更多记录
+             * @default false
+             */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["MissedQueryOut"][];
+            /**
+             * Next Cursor
+             * @description 下一页游标，无更多数据时为 null
+             */
+            next_cursor?: string | null;
+            /**
+             * Total
+             * @description 符合条件的总数，最多数到 10000
+             */
+            total?: number | null;
+            /**
+             * Total Capped
+             * @description 总数超过上限时为 true
+             * @default false
+             */
+            total_capped: boolean;
+        };
         /** CursorPage[ParagraphOut] */
         CursorPage_ParagraphOut_: {
             /**
@@ -1789,6 +2032,8 @@ export interface components {
             error_code: string | null;
             /** Error Detail */
             error_detail: string | null;
+            /** Expires At */
+            expires_at?: string | null;
             /** Id */
             id: string;
             /** Kb Id */
@@ -1809,8 +2054,14 @@ export interface components {
             sha256: string;
             /** Size Bytes */
             size_bytes: number;
+            /** @default file */
+            source_type: components["schemas"]["DocumentSourceType"];
+            /** Source Url */
+            source_url?: string | null;
             stage: components["schemas"]["DocumentStage"] | null;
             status: components["schemas"]["DocumentStatus"];
+            /** Tags */
+            tags?: string[];
             /**
              * Updated At
              * Format: date-time
@@ -1843,6 +2094,8 @@ export interface components {
             error_code: string | null;
             /** Error Detail */
             error_detail: string | null;
+            /** Expires At */
+            expires_at?: string | null;
             /** Id */
             id: string;
             /** Kb Id */
@@ -1857,8 +2110,14 @@ export interface components {
             sha256: string;
             /** Size Bytes */
             size_bytes: number;
+            /** @default file */
+            source_type: components["schemas"]["DocumentSourceType"];
+            /** Source Url */
+            source_url?: string | null;
             stage: components["schemas"]["DocumentStage"] | null;
             status: components["schemas"]["DocumentStatus"];
+            /** Tags */
+            tags?: string[];
             /**
              * Updated At
              * Format: date-time
@@ -1870,6 +2129,12 @@ export interface components {
             warnings: string[];
         };
         /**
+         * DocumentSourceType
+         * @description file：预签名文件上传；faq：问答对结构化直导；web：受控网页抓取。
+         * @enum {string}
+         */
+        DocumentSourceType: "file" | "faq" | "web";
+        /**
          * DocumentStage
          * @description processing 时表示下一个或正在执行的阶段；failed 时表示失败的阶段。
          * @enum {string}
@@ -1880,6 +2145,16 @@ export interface components {
          * @enum {string}
          */
         DocumentStatus: "uploading" | "processing" | "ready" | "failed" | "deleting";
+        /**
+         * DocumentUpdateIn
+         * @description 在线更新文档的业务标签与过期时间；expires_at 显式传 null 表示清空过期时间。
+         */
+        DocumentUpdateIn: {
+            /** Expires At */
+            expires_at?: string | null;
+            /** Tags */
+            tags?: string[] | null;
+        };
         /** EmbeddingSpaceCreateIn */
         EmbeddingSpaceCreateIn: {
             /**
@@ -1990,6 +2265,11 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** EvalCasesBatchIn */
+        EvalCasesBatchIn: {
+            /** Cases */
+            cases: components["schemas"]["EvalCaseIn"][];
         };
         /**
          * EvalMetricsOut
@@ -2103,6 +2383,43 @@ export interface components {
          * @enum {string}
          */
         EvalRunStatus: "queued" | "running" | "succeeded" | "failed";
+        /** EvalSynthesizeIn */
+        EvalSynthesizeIn: {
+            /**
+             * Count
+             * @default 10
+             */
+            count: number;
+            /** Model Or Route */
+            model_or_route: string;
+        };
+        /** EvalSynthesizeOut */
+        EvalSynthesizeOut: {
+            /** Candidates */
+            candidates: components["schemas"]["SynthesizedCaseOut"][];
+        };
+        /** FaqImportIn */
+        FaqImportIn: {
+            /** Expires At */
+            expires_at?: string | null;
+            /** Items */
+            items: components["schemas"]["FaqItemIn"][];
+            /** Name */
+            name: string;
+            /** Tags */
+            tags?: string[];
+        };
+        /** FaqItemIn */
+        FaqItemIn: {
+            /** Answer */
+            answer: string;
+            /** Category */
+            category?: string | null;
+            /** Question */
+            question: string;
+            /** Similar Questions */
+            similar_questions?: string[];
+        };
         /**
          * FigureMode
          * @description off：图片只计数；describe：调视觉模型把图片转成文字（knowledge-figures-v1.md 第 7 节）。
@@ -2231,10 +2548,16 @@ export interface components {
             chunk_ids: string[];
             /** Content */
             content: string;
+            /** Context After */
+            context_after?: string[];
+            /** Context Before */
+            context_before?: string[];
             /** Document Id */
             document_id: string;
             /** Document Name */
             document_name: string;
+            /** Matched Questions */
+            matched_questions?: string[];
             /** Page End */
             page_end: number | null;
             /** Page Start */
@@ -2262,6 +2585,8 @@ export interface components {
         };
         /** HitTestOut */
         HitTestOut: {
+            /** Candidate Previews */
+            candidate_previews?: components["schemas"]["CandidatePreviewOut"][];
             /** Results */
             results: components["schemas"]["HitOut"][];
             trace: components["schemas"]["RetrievalTraceOut"];
@@ -2540,6 +2865,59 @@ export interface components {
             /** Force Reason */
             force_reason?: string | null;
         };
+        /** MissedQueryOut */
+        MissedQueryOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Hit Count */
+            hit_count: number;
+            /** Id */
+            id: string;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+            /** Occurrences */
+            occurrences: number;
+            /** Query Text */
+            query_text: string;
+            source: components["schemas"]["MissedQuerySource"];
+            status: components["schemas"]["MissedQueryStatus"];
+            /** Top Score */
+            top_score: number | null;
+        };
+        /** MissedQueryRecordIn */
+        MissedQueryRecordIn: {
+            /**
+             * Hit Count
+             * @default 0
+             */
+            hit_count: number;
+            /** Query */
+            query: string;
+            /** @default hit_test */
+            source: components["schemas"]["MissedQuerySource"];
+            /** Top Score */
+            top_score?: number | null;
+        };
+        /**
+         * MissedQuerySource
+         * @enum {string}
+         */
+        MissedQuerySource: "runtime" | "hit_test";
+        /**
+         * MissedQueryStatus
+         * @enum {string}
+         */
+        MissedQueryStatus: "open" | "resolved" | "ignored";
+        /** MissedQueryUpdateIn */
+        MissedQueryUpdateIn: {
+            status: components["schemas"]["MissedQueryStatus"];
+        };
         /**
          * ModelCapability
          * @description 维度二：细粒度能力标签（供智能体绑定筛选、跨模型参数净化与升降级校验）。
@@ -2704,10 +3082,22 @@ export interface components {
          * @enum {string}
          */
         ModelTier: "flagship" | "balanced" | "economy";
+        /** ParagraphCreateIn */
+        ParagraphCreateIn: {
+            /** Content */
+            content: string;
+            /** Title Path */
+            title_path?: string[];
+        };
         /** ParagraphOut */
         ParagraphOut: {
             /** Content */
             content: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
             /** Id */
             id: string;
             /** Page End */
@@ -2716,10 +3106,63 @@ export interface components {
             page_start: number | null;
             /** Position */
             position: number;
+            /**
+             * Question Count
+             * @default 0
+             */
+            question_count: number;
             /** Title Path */
             title_path: string[];
             /** Token Count */
             token_count: number;
+        };
+        /** ParagraphQuestionOut */
+        ParagraphQuestionOut: {
+            /** Id */
+            id: string;
+            /** Paragraph Id */
+            paragraph_id: string;
+            /** Question */
+            question: string;
+        };
+        /** ParagraphQuestionsAddIn */
+        ParagraphQuestionsAddIn: {
+            /** Questions */
+            questions: string[];
+        };
+        /** ParagraphQuestionsGenerateIn */
+        ParagraphQuestionsGenerateIn: {
+            /**
+             * Count
+             * @default 3
+             */
+            count: number;
+            /** Model Or Route */
+            model_or_route?: string | null;
+            /**
+             * Save
+             * @default true
+             */
+            save: boolean;
+        };
+        /** ParagraphQuestionsGeneratedOut */
+        ParagraphQuestionsGeneratedOut: {
+            /** Questions */
+            questions: string[];
+            /** Saved */
+            saved?: components["schemas"]["ParagraphQuestionOut"][];
+        };
+        /**
+         * ParagraphUpdateIn
+         * @description 不传的字段不改；至少要传一个字段。
+         */
+        ParagraphUpdateIn: {
+            /** Content */
+            content?: string | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Title Path */
+            title_path?: string[] | null;
         };
         /**
          * ParseMode
@@ -2986,6 +3429,11 @@ export interface components {
             /** Max Vector Distance */
             max_vector_distance?: number | null;
             /**
+             * Neighbor Window
+             * @default 0
+             */
+            neighbor_window: number;
+            /**
              * Rerank Candidates
              * @default 40
              */
@@ -3020,10 +3468,16 @@ export interface components {
         RetrievalOptions: {
             /** Candidates Per Route */
             candidates_per_route?: number | null;
+            /** Include Expired */
+            include_expired?: boolean | null;
             /** Keyword Weight */
             keyword_weight?: number | null;
             /** Max Vector Distance */
             max_vector_distance?: number | null;
+            /** Neighbor Window */
+            neighbor_window?: number | null;
+            /** Query Model Or Route */
+            query_model_or_route?: string | null;
             /**
              * Rerank
              * @default true
@@ -3035,8 +3489,12 @@ export interface components {
             rerank_model_or_route?: string | null;
             /** Rerank Threshold */
             rerank_threshold?: number | null;
+            /** Rewrite Query */
+            rewrite_query?: boolean | null;
             /** Rrf K */
             rrf_k?: number | null;
+            /** Tags */
+            tags?: string[] | null;
             /** Token Budget */
             token_budget?: number | null;
             /** Top N */
@@ -3048,10 +3506,14 @@ export interface components {
         RetrievalTraceOut: {
             /** Candidates */
             candidates: components["schemas"]["TraceCandidateOut"][];
+            /** Expanded Terms */
+            expanded_terms?: string[];
             options: components["schemas"]["TraceOptionsOut"];
             /** Query Terms */
             query_terms: string[];
             rerank: components["schemas"]["TraceRerankOut"] | null;
+            /** Rewritten Queries */
+            rewritten_queries?: string[];
             /** Routes */
             routes: components["schemas"]["TraceRouteOut"][];
             /** Total Ms */
@@ -3166,9 +3628,24 @@ export interface components {
          * @enum {string}
          */
         SubjectType: "user" | "group" | "everyone";
+        /** SynthesizedCaseOut */
+        SynthesizedCaseOut: {
+            /** Document Id */
+            document_id: string;
+            /** Document Name */
+            document_name: string;
+            /** Expected Paragraph Id */
+            expected_paragraph_id: string;
+            /** Question */
+            question: string;
+            /** Snippet */
+            snippet: string;
+            /** Title Path */
+            title_path: string[];
+        };
         /**
          * TermOut
-         * @description term 是规范化后的值（NFKC、casefold、空白合一），分词和查询都按它匹配。
+         * @description term 与 synonyms 都是规范化后的值（NFKC、casefold、空白合一），分词和查询都按它匹配。
          */
         TermOut: {
             /**
@@ -3180,11 +3657,25 @@ export interface components {
             created_by: string;
             /** Id */
             id: string;
+            /** Synonyms */
+            synonyms?: string[];
             /** Term */
             term: string;
         };
-        /** TermsAddIn */
+        /** TermUpdateIn */
+        TermUpdateIn: {
+            /** Synonyms */
+            synonyms?: string[];
+        };
+        /**
+         * TermsAddIn
+         * @description 支持纯字符串列表（也支持单行 '主词 = 同义词1, 同义词2' 简写），以及可选 synonyms 字典。
+         */
         TermsAddIn: {
+            /** Synonyms */
+            synonyms?: {
+                [key: string]: string[];
+            };
             /** Terms */
             terms: string[];
         };
@@ -3214,12 +3705,22 @@ export interface components {
              */
             candidates_per_route: number;
             /**
+             * Include Expired
+             * @default false
+             */
+            include_expired: boolean;
+            /**
              * Keyword Weight
              * @default 1
              */
             keyword_weight: number;
             /** Max Vector Distance */
             max_vector_distance?: number | null;
+            /**
+             * Neighbor Window
+             * @default 0
+             */
+            neighbor_window: number;
             /**
              * Rerank
              * @default true
@@ -3233,10 +3734,17 @@ export interface components {
             /** Rerank Threshold */
             rerank_threshold?: number | null;
             /**
+             * Rewrite Query
+             * @default false
+             */
+            rewrite_query: boolean;
+            /**
              * Rrf K
              * @default 60
              */
             rrf_k: number;
+            /** Tags */
+            tags?: string[];
             /**
              * Token Budget
              * @default 3000
@@ -3431,6 +3939,23 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** WebImportIn */
+        WebImportIn: {
+            /** Expires At */
+            expires_at?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Tags */
+            tags?: string[];
+            /** Url */
+            url: string;
+        };
+        /** WebRefreshOut */
+        WebRefreshOut: {
+            /** Changed */
+            changed: boolean;
+            document: components["schemas"]["DocumentOut"];
         };
     };
     responses: never;
@@ -4759,6 +5284,41 @@ export interface operations {
             };
         };
     };
+    import_faq_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_faq_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FaqImportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_upload_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_uploads_post: {
         parameters: {
             query?: never;
@@ -4781,6 +5341,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UploadCreatedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_web_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_web_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebImportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
                 };
             };
             /** @description Validation Error */
@@ -4844,6 +5439,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -4987,6 +5618,281 @@ export interface operations {
             };
         };
     };
+    create_paragraph_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParagraphCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParagraphOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_paragraph_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+                paragraph_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_paragraph_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+                paragraph_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParagraphUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParagraphOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_paragraph_questions_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__questions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+                paragraph_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParagraphQuestionOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_paragraph_questions_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__questions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+                paragraph_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParagraphQuestionsAddIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParagraphQuestionOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_paragraph_questions_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__questions_generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+                paragraph_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParagraphQuestionsGenerateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParagraphQuestionsGeneratedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_paragraph_question_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__questions__chunk_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+                paragraph_id: string;
+                chunk_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_web_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebRefreshOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     reindex_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__reindex_post: {
         parameters: {
             query?: never;
@@ -5111,6 +6017,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvalCaseOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batch_create_eval_cases_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_cases_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalCasesBatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalCaseOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    synthesize_eval_cases_endpoint_api_admin_v1_knowledge_bases__kb_id__eval_cases_synthesize_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalSynthesizeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalSynthesizeOut"];
                 };
             };
             /** @description Validation Error */
@@ -5322,6 +6298,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HitTestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_missed_queries_endpoint_api_admin_v1_knowledge_bases__kb_id__missed_queries_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["MissedQueryStatus"] | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPage_MissedQueryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_missed_query_endpoint_api_admin_v1_knowledge_bases__kb_id__missed_queries_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MissedQueryRecordIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissedQueryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_missed_query_endpoint_api_admin_v1_knowledge_bases__kb_id__missed_queries__item_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_missed_query_endpoint_api_admin_v1_knowledge_bases__kb_id__missed_queries__item_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MissedQueryUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissedQueryOut"];
                 };
             };
             /** @description Validation Error */
@@ -5776,6 +6888,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_term_endpoint_api_admin_v1_knowledge_bases__kb_id__terms__term_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                term_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TermUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TermOut"];
+                };
             };
             /** @description Validation Error */
             422: {

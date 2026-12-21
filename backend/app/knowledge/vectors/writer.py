@@ -27,6 +27,7 @@ __all__ = [
     "delete_space_vectors",
     "missing_chunks",
     "set_document_vectors_enabled",
+    "set_paragraph_vectors_enabled",
     "write_vectors",
 ]
 
@@ -177,15 +178,44 @@ async def delete_space_vectors(
     return result.rowcount
 
 
+_DISABLE_CHUNKS_SQL = """
+UPDATE kb_chunk SET enabled = false
+WHERE document_id = :document_id AND doc_version = :doc_version AND enabled
+"""
+
 _ENABLE_CHUNKS_SQL = """
-UPDATE kb_chunk SET enabled = :enabled
-WHERE document_id = :document_id AND doc_version = :doc_version AND enabled <> :enabled
+UPDATE kb_chunk AS c SET enabled = true
+FROM kb_paragraph AS p
+WHERE c.paragraph_id = p.id
+  AND c.document_id = :document_id AND c.doc_version = :doc_version
+  AND p.enabled AND NOT c.enabled
+"""
+
+_DISABLE_VECTORS_SQL = """
+UPDATE kb_chunk_vector SET enabled = false
+WHERE enabled AND chunk_id IN (
+  SELECT id FROM kb_chunk WHERE document_id = :document_id AND doc_version = :doc_version
+)
 """
 
 _ENABLE_VECTORS_SQL = """
+UPDATE kb_chunk_vector SET enabled = true
+WHERE NOT enabled AND chunk_id IN (
+  SELECT c.id FROM kb_chunk AS c
+  JOIN kb_paragraph AS p ON p.id = c.paragraph_id
+  WHERE c.document_id = :document_id AND c.doc_version = :doc_version AND p.enabled
+)
+"""
+
+_PARAGRAPH_CHUNKS_ENABLE_SQL = """
+UPDATE kb_chunk SET enabled = :enabled
+WHERE paragraph_id = :paragraph_id AND enabled <> :enabled
+"""
+
+_PARAGRAPH_VECTORS_ENABLE_SQL = """
 UPDATE kb_chunk_vector SET enabled = :enabled
 WHERE enabled <> :enabled AND chunk_id IN (
-  SELECT id FROM kb_chunk WHERE document_id = :document_id AND doc_version = :doc_version
+  SELECT id FROM kb_chunk WHERE paragraph_id = :paragraph_id
 )
 """
 
@@ -197,10 +227,25 @@ async def set_document_vectors_enabled(
     doc_version: int,
     enabled: bool,
 ) -> None:
-    """把这个文档某个版本的分块，以及它们在所有空间里的向量，一起改成 enabled。
+    """把这个文档某个版本的分块，以及它们在所有空间里的向量，按文档与段落的启停状态更新。
 
     调用方应已锁住文档行（FOR UPDATE）：收尾、启用、停用都是文档级变更。
+    启用文档时，被单独停用的段落（p.enabled = false）仍保持停用。
     """
-    params = {"document_id": document_id, "doc_version": doc_version, "enabled": enabled}
-    await session.execute(text(_ENABLE_CHUNKS_SQL), params)
-    await session.execute(text(_ENABLE_VECTORS_SQL), params)
+    params = {"document_id": document_id, "doc_version": doc_version}
+    chunks_sql = _ENABLE_CHUNKS_SQL if enabled else _DISABLE_CHUNKS_SQL
+    vectors_sql = _ENABLE_VECTORS_SQL if enabled else _DISABLE_VECTORS_SQL
+    await session.execute(text(chunks_sql), params)
+    await session.execute(text(vectors_sql), params)
+
+
+async def set_paragraph_vectors_enabled(
+    session: AsyncSession,
+    *,
+    paragraph_id: uuid.UUID,
+    enabled: bool,
+) -> None:
+    """把单个段落下的分块及其在所有向量空间中的向量一起改成 enabled。"""
+    params = {"paragraph_id": paragraph_id, "enabled": enabled}
+    await session.execute(text(_PARAGRAPH_CHUNKS_ENABLE_SQL), params)
+    await session.execute(text(_PARAGRAPH_VECTORS_ENABLE_SQL), params)

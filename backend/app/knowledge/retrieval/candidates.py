@@ -22,12 +22,14 @@ from sqlalchemy import (
     Float,
     Integer,
     Select,
+    SQLColumnExpression,
     String,
     Text,
     bindparam,
     func,
     literal,
     literal_column,
+    or_,
     select,
     text,
     union_all,
@@ -83,6 +85,8 @@ class CandidateQuery:
     tsquery: str | None  # 没有检索词时为空，跳过关键词路
     limit: int
     max_distance: float | None
+    tags: tuple[str, ...] = ()
+    include_expired: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,24 +99,30 @@ def _vector_param(index: int) -> str:
     return f"q{index}"
 
 
-def _visible(stmt: _Branch, chunk_id: ColumnElement[Any]) -> _Branch:
-    """候选回表核对可检索性：同一空间里的别的库、停用或删除中的文档、旧版本分块都排除在外。
+def _visible(stmt: _Branch, chunk_id: ColumnElement[Any], query: CandidateQuery) -> _Branch:
+    """候选回表核对可检索性：别的库、停用段落/文档、删除中、旧版本、已过期或标签不匹配的排除在外。
 
     顺带取段落的 content_sha，评测按它判定命中。
     """
     chunk, document, kb = ChunkTable, DocumentTable, KnowledgeBaseTable
+    conditions: list[SQLColumnExpression[bool]] = [
+        chunk.enabled,
+        ParagraphTable.enabled,
+        chunk.doc_version == document.active_version,
+        document.enabled,
+        document.status != DocumentStatus.DELETING.value,
+        kb.status == KnowledgeBaseStatus.ACTIVE.value,
+    ]
+    if not query.include_expired:
+        conditions.append(or_(document.expires_at.is_(None), document.expires_at > func.now()))
+    if query.tags:
+        conditions.append(document.tags.overlap(list(query.tags)))
     return (
         stmt.join(chunk, chunk.id == chunk_id)
         .join(ParagraphTable, ParagraphTable.id == chunk.paragraph_id)
         .join(document, document.id == chunk.document_id)
         .join(kb, kb.id == chunk.kb_id)
-        .where(
-            chunk.enabled,
-            chunk.doc_version == document.active_version,
-            document.enabled,
-            document.status != DocumentStatus.DELETING.value,
-            kb.status == KnowledgeBaseStatus.ACTIVE.value,
-        )
+        .where(*conditions)
     )
 
 
@@ -139,7 +149,7 @@ def _vector_branch(index: int, route: VectorRoute, query: CandidateQuery) -> _Br
         ParagraphTable.content_sha.label("paragraph_sha"),
         nearest.c.dist.label("score"),
     ).select_from(nearest)
-    branch = _visible(branch, nearest.c.chunk_id)
+    branch = _visible(branch, nearest.c.chunk_id, query)
     if query.max_distance is not None:
         branch = branch.where(nearest.c.dist <= query.max_distance)
     return branch
@@ -168,7 +178,7 @@ def _keyword_branch(query: CandidateQuery) -> _Branch:
         ParagraphTable.content_sha.label("paragraph_sha"),
         matched.c.score,
     ).select_from(matched)
-    return _visible(branch, matched.c.chunk_id)
+    return _visible(branch, matched.c.chunk_id, query)
 
 
 def build_statement(query: CandidateQuery) -> tuple[_Statement, dict[str, Any]] | None:

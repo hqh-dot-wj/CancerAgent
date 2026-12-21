@@ -5,7 +5,12 @@
 
 from app.knowledge.text.analyzer import ANALYZER, ANALYZER_VERSION, Analyzer
 from app.knowledge.text.embed_text import embed_text, paragraph_sha
-from app.knowledge.text.lexemes import build_tsquery, build_tsvector, query_lexemes
+from app.knowledge.text.lexemes import (
+    build_tsquery,
+    build_tsvector,
+    expanded_query_lexemes,
+    query_lexemes,
+)
 from app.knowledge.text.normalize import fold
 from app.knowledge.text.terms import (
     EMPTY_TRIE,
@@ -25,6 +30,7 @@ __all__ = [
     "build_tsquery",
     "build_tsvector",
     "embed_text",
+    "expanded_query_lexemes",
     "paragraph_sha",
     "fold",
     "normalize_term",

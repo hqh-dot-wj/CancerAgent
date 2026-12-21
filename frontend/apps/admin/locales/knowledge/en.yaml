@@ -85,3 +85,16 @@ errors:
   EVAL_RUN_NOT_FOUND: Evaluation run not found
   TERM_NOT_FOUND: Term not found
   SPACE_MIGRATION_NOT_FOUND: Migration not found
+  PARAGRAPH_NOT_FOUND: Paragraph not found
+  PARAGRAPH_QUESTION_NOT_FOUND: Related question not found
+  MISSED_QUERY_NOT_FOUND: Missed query not found
+  LAST_PARAGRAPH_PROTECTED: A document must keep at least one paragraph
+  PARAGRAPH_CONTENT_EMPTY: Paragraph content cannot be empty
+  PARAGRAPH_QUESTION_INVALID: Invalid related question
+  DOCUMENT_TAG_INVALID: Invalid document tag
+  FAQ_ITEMS_INVALID: Invalid FAQ items
+  WEB_REQUIRES_EXTERNAL_PARSE: Web import requires external parsing to be enabled
+  DOCUMENT_NOT_WEB_SOURCE: Only web-imported documents can refresh their source URL
+  WEB_FETCH_FAILED: Failed to fetch web page
+  MODEL_TARGET_REQUIRED: Select a chat model
+  SYNTHESIZE_NO_PARAGRAPHS: No ready paragraphs available to synthesize questions

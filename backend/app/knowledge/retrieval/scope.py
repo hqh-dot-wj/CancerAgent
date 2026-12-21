@@ -12,9 +12,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import String, cast, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.iam.permissions import ResourceType
+from app.iam.principal import Principal
+from app.iam.visibility import visible_condition
 from app.knowledge.enums import KnowledgeBaseStatus
 from app.knowledge.schemas.common import RetrievalDefaults, RetrievalOptions
 from app.knowledge.tables import KnowledgeBaseTable
@@ -87,12 +90,24 @@ async def load_scope(
     kb_ids: Sequence[uuid.UUID],
     options: RetrievalOptions | None,
     space_override: Mapping[uuid.UUID, int] | None = None,
+    *,
+    principal: Principal | None = None,
 ) -> RetrievalScope:
-    """不存在或删除中的库直接不参与；参数合并顺序：本次覆盖值 > 第一个库的默认值 > 代码默认值。"""
+    """不存在、删除中或（给出 principal 时）无权访问的受控知识库直接不参与检索。"""
     wanted = list(dict.fromkeys(kb_ids))
     if not wanted:
         return RetrievalScope(kbs=(), params=_CODE_DEFAULTS.merged(options))
     kb = KnowledgeBaseTable
+    conditions = [kb.id.in_(wanted), kb.status == KnowledgeBaseStatus.ACTIVE.value]
+    if principal is not None:
+        can_use = visible_condition(
+            principal,
+            ResourceType.KNOWLEDGE_BASE,
+            id_column=cast(kb.id, String),
+            owner_column=kb.owner_id,
+            action="use",
+        )
+        conditions.append(or_(~kb.access_controlled, can_use))
     stmt = select(
         kb.id,
         kb.space_id,
@@ -100,7 +115,7 @@ async def load_scope(
         kb.chunk_count,
         kb.retrieval_defaults,
         kb.rerank_model_or_route,
-    ).where(kb.id.in_(wanted), kb.status == KnowledgeBaseStatus.ACTIVE.value)
+    ).where(*conditions)
     result = await session.execute(stmt)
     rows = {row.id: row for row in result.all()}
     ordered = [rows[kb_id] for kb_id in wanted if kb_id in rows]

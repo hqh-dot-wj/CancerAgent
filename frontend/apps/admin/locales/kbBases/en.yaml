@@ -51,6 +51,7 @@ kbBases:
       rerank_threshold: Rerank threshold
       max_vector_distance: Max vector distance
       token_budget: Token budget
+      neighbor_window: Neighbor window
     chunk:
       paragraph_max_chars: Max paragraph chars
       chunk_min_chars: Min chunk chars
@@ -61,6 +62,7 @@ kbBases:
     input: Terms
     placeholder: |-
       hybrid search
+      PTO = paid leave, annual leave
       vector database, RRF
     submit: Add
     submitCount: Add {n}
@@ -69,10 +71,14 @@ kbBases:
     addedSkipped: '{n} added, {skipped} already present'
     empty: No terms
     me: Me
+    editSynonyms: Synonyms
+    synonymsPlaceholder: One per line or comma-separated
+    savedSynonyms: Saved
     delete: Delete
     deleteConfirm: Search will no longer treat "{term}" as one word.
     fields:
       term: Term
+      synonyms: Synonyms
       createdBy: Added by
       createdAt: Time
       actions: Actions

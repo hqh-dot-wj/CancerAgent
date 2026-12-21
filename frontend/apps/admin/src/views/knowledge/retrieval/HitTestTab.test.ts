@@ -70,6 +70,10 @@ const TRACE: RetrievalTraceOut = {
     rerank_threshold: null,
     max_vector_distance: null,
     token_budget: 3000,
+    neighbor_window: 0,
+    tags: [],
+    include_expired: false,
+    rewrite_query: false,
   },
   routes: [
     {

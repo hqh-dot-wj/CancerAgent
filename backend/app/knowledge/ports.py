@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
 from app.core.storage import ObjectHead, PresignedPost, StoredObjectInfo
@@ -23,7 +24,18 @@ from app.model_hub.domain import (
 )
 from app.model_hub.schemas import EmbeddingSpaceOut
 
-__all__ = ["ModelHubPort", "ObjectStorage", "TaskQueue"]
+__all__ = ["FetchedWebPage", "ModelHubPort", "ObjectStorage", "TaskQueue", "WebFetcher"]
+
+
+@dataclass(frozen=True, slots=True)
+class FetchedWebPage:
+    final_url: str
+    content_type: str
+    body: bytes
+
+
+class WebFetcher(Protocol):
+    async def fetch(self, url: str, *, max_bytes: int) -> FetchedWebPage: ...
 
 
 class ModelHubPort(Protocol):

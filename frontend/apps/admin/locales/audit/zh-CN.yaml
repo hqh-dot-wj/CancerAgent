@@ -106,20 +106,39 @@ audit:
       document:
         upload: 上传文档
         complete: 提交文档
+        update: 更新文档元数据
+        import_faq: 导入问答表
+        import_web: 导入网页文档
+        refresh_web: 刷新网页文档
         retry: 重试文档
         reindex: 重建文档
         enable: 启用文档
         disable: 停用文档
         delete: 删除文档
+      paragraph:
+        create: 新增段落
+        update: 编辑段落
+        enable: 启用段落
+        disable: 停用段落
+        delete: 删除段落
+        question:
+          add: 绑定关联问题
+          remove: 移除关联问题
       term:
         add: 添加术语
+        update: 更新术语同义词
         remove: 删除术语
       eval_case:
         create: 新建评测用例
+        batch_create: 批量新建评测用例
         update: 修改评测用例
         delete: 删除评测用例
       eval:
         run: 运行评测
+      missed_query:
+        record: 登记待优化问题
+        update: 更新待优化问题状态
+        delete: 删除待优化问题
       space_migration:
         start: 发起换向量模型
         switch: 切换向量空间

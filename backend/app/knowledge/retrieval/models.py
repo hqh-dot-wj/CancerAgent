@@ -6,6 +6,7 @@ import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from app.iam.principal import Principal
 from app.knowledge.retrieval.trace import RetrievalTrace
 from app.knowledge.schemas.common import RetrievalOptions
 from app.model_hub.domain import AttributionContext, DataResidency
@@ -30,12 +31,14 @@ def knowledge_attribution(user_id: str | None = None) -> AttributionContext:
 
 @dataclass(frozen=True, slots=True)
 class RetrievalRequest:
-    """权限由调用方负责：这里的 kb_ids 都当作已经核对过可检索。"""
+    """传入 principal 时，对 access_controlled=true 的知识库按 IAM use 权限求交过滤。"""
 
     kb_ids: tuple[uuid.UUID, ...]
     query: str
     options: RetrievalOptions | None = None
     attribution: AttributionContext = field(default_factory=knowledge_attribution)
+    principal: Principal | None = None
+    history: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +62,9 @@ class RetrievedParagraph:
     vector_distance: float | None
     token_count: int
     content_sha: str
+    context_before: tuple[str, ...] = ()
+    context_after: tuple[str, ...] = ()
+    matched_questions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

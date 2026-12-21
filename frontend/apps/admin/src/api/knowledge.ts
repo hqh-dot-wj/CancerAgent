@@ -94,6 +94,18 @@ export function addTerms(kbId: string, terms: string[]): Promise<TermOut[]> {
   return api.request<TermOut[]>(kbPath(kbId, '/terms'), { method: 'POST', body: { terms } });
 }
 
+/** 要 edit；更新单条术语的同义词列表 */
+export function updateTermSynonyms(
+  kbId: string,
+  termId: string,
+  synonyms: string[],
+): Promise<TermOut> {
+  return api.request<TermOut>(kbPath(kbId, `/terms/${encodeURIComponent(termId)}`), {
+    method: 'PATCH',
+    body: { synonyms },
+  });
+}
+
 export async function removeTerm(kbId: string, termId: string): Promise<void> {
   await api.request<unknown>(kbPath(kbId, `/terms/${encodeURIComponent(termId)}`), {
     method: 'DELETE',

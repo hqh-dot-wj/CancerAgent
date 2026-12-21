@@ -106,20 +106,39 @@ audit:
       document:
         upload: Upload document
         complete: Submit document
+        update: Update document metadata
+        import_faq: Import FAQ sheet
+        import_web: Import web page
+        refresh_web: Refresh web page
         retry: Retry document
         reindex: Rebuild document
         enable: Enable document
         disable: Disable document
         delete: Delete document
+      paragraph:
+        create: Create paragraph
+        update: Edit paragraph
+        enable: Enable paragraph
+        disable: Disable paragraph
+        delete: Delete paragraph
+        question:
+          add: Bind related questions
+          remove: Remove related question
       term:
         add: Add terms
+        update: Update term synonyms
         remove: Remove term
       eval_case:
         create: Create eval case
+        batch_create: Batch create eval cases
         update: Update eval case
         delete: Delete eval case
       eval:
         run: Run evaluation
+      missed_query:
+        record: Record missed query
+        update: Update missed query status
+        delete: Delete missed query
       space_migration:
         start: Start embedding migration
         switch: Switch embedding space

@@ -33,8 +33,11 @@ MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "migrations"
 PREVIOUS_REVISION = "20261220_0002"
 BEFORE_EVAL_RUNS_REVISION = "20261221_0004"
 BEFORE_FIGURES_REVISION = "20261221_0005"
+BEFORE_V2_REVISION = "20261221_0006"
 FIGURE_COLUMNS = {"figure_mode", "figure_model_or_route", "figure_max_per_document"}
+V2_DOCUMENT_COLUMNS = {"source_type", "source_url", "tags", "expires_at"}
 EVAL_RUN_TABLE = "kb_eval_run"
+MISSED_QUERY_TABLE = "kb_missed_query"
 KNOWLEDGE_TABLES = frozenset(
     {
         "knowledge_base",
@@ -46,6 +49,7 @@ KNOWLEDGE_TABLES = frozenset(
         "kb_term",
         "kb_eval_case",
         EVAL_RUN_TABLE,
+        MISSED_QUERY_TABLE,
     }
 )
 
@@ -166,7 +170,7 @@ def test_downgrade_drops_tables_and_partitions(alembic_config: Config, engine: E
 def test_eval_runs_downgrade_and_upgrade(alembic_config: Config, engine: Engine) -> None:
     command.upgrade(alembic_config, "head")
     command.downgrade(alembic_config, BEFORE_EVAL_RUNS_REVISION)
-    assert _knowledge_tables_in(engine) == KNOWLEDGE_TABLES - {EVAL_RUN_TABLE}
+    assert _knowledge_tables_in(engine) == KNOWLEDGE_TABLES - {EVAL_RUN_TABLE, MISSED_QUERY_TABLE}
     command.upgrade(alembic_config, "head")
     assert _knowledge_tables_in(engine) == KNOWLEDGE_TABLES
     expected = _model_names(Base.metadata.tables[EVAL_RUN_TABLE])
@@ -190,7 +194,7 @@ def test_figure_settings_downgrade_and_upgrade(alembic_config: Config, engine: E
             ),
             {"id": kb_id},
         )
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, BEFORE_V2_REVISION)
     with engine.begin() as conn:
         row = conn.execute(
             text(
@@ -220,3 +224,59 @@ def test_figure_settings_downgrade_and_upgrade(alembic_config: Config, engine: E
     assert _kb_columns(engine) >= FIGURE_COLUMNS
     expected = _model_names(Base.metadata.tables["knowledge_base"])
     assert _database_names(engine, "knowledge_base") == expected
+
+
+def test_v2_downgrade_and_upgrade(alembic_config: Config, engine: Engine) -> None:
+    command.upgrade(alembic_config, BEFORE_V2_REVISION)
+    kb_id, doc_id, para_id, term_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO knowledge_base (id, name, owner_id, status, space_id, parse_mode, "
+                "allow_external_parse, figure_mode, figure_max_per_document, chunk_policy, "
+                "retrieval_defaults, access_controlled, term_version, chunk_count, "
+                "document_count) VALUES (:id, '老库', 'u_1', 'active', 1, 'auto', false, 'off', "
+                "50, '{}', '{}', false, 0, 0, 1)"
+            ),
+            {"id": kb_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO kb_document (id, kb_id, name, mime_type, size_bytes, sha256, "
+                "storage_key, status, enabled, active_version, parse_report, attempts, "
+                "uploaded_by) VALUES (:id, :kb, 'a.txt', 'text/plain', 5, repeat('1', 64), "
+                "'k', 'ready', true, 1, '{}', 0, 'u_1')"
+            ),
+            {"id": doc_id, "kb": kb_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO kb_paragraph (id, kb_id, document_id, doc_version, position, "
+                "title_path, content, content_sha, token_count) "
+                "VALUES (:id, :kb, :doc, 1, 0, '{}', '正文', repeat('2', 64), 2)"
+            ),
+            {"id": para_id, "kb": kb_id, "doc": doc_id},
+        )
+        term_sql = "INSERT INTO kb_term (id, kb_id, term, created_by) VALUES (:id, :kb, 't', 'u_1')"
+        conn.execute(text(term_sql), {"id": term_id, "kb": kb_id})
+    command.upgrade(alembic_config, "head")
+    with engine.connect() as conn:
+        doc_row = conn.execute(
+            text("SELECT source_type, tags, expires_at FROM kb_document WHERE id = :id"),
+            {"id": doc_id},
+        ).one()
+        para_enabled = conn.execute(
+            text("SELECT enabled FROM kb_paragraph WHERE id = :id"), {"id": para_id}
+        ).scalar_one()
+        synonyms = conn.execute(
+            text("SELECT synonyms FROM kb_term WHERE id = :id"), {"id": term_id}
+        ).scalar_one()
+    assert tuple(doc_row) == ("file", [], None)
+    assert para_enabled is True
+    assert synonyms == []
+    command.downgrade(alembic_config, BEFORE_V2_REVISION)
+    doc_cols = {str(c["name"]) for c in inspect(engine).get_columns("kb_document")}
+    assert doc_cols.isdisjoint(V2_DOCUMENT_COLUMNS)
+    assert MISSED_QUERY_TABLE not in inspect(engine).get_table_names()
+    command.upgrade(alembic_config, "head")
+    assert _schema_diff(engine) == []

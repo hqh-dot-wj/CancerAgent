@@ -21,6 +21,7 @@ pytestmark = pytest.mark.security
 
 LIST = RouteCase("GET", "/{kb_id}/terms", "view")
 ADD = RouteCase("POST", "/{kb_id}/terms", "edit")
+UPDATE = RouteCase("PATCH", "/{kb_id}/terms/{term_id}", "edit")
 REMOVE = RouteCase("DELETE", "/{kb_id}/terms/{term_id}", "edit")
 
 
@@ -36,7 +37,7 @@ async def harness(test_settings: Settings) -> AsyncIterator[IamTestApp]:
 async def test_term_routes_reject_by_level(harness: IamTestApp) -> None:
     actors = await seed_actors(harness)
     anonymous = harness.client()
-    for case in (LIST, ADD, REMOVE):
+    for case in (LIST, ADD, UPDATE, REMOVE):
         response = await anonymous.request(case.method, case.url())
         assert response.status_code == HTTPStatus.UNAUTHORIZED, case
         await assert_rejected(actors.stranger, case, HTTPStatus.NOT_FOUND, "RESOURCE_NOT_FOUND")
@@ -44,5 +45,5 @@ async def test_term_routes_reject_by_level(harness: IamTestApp) -> None:
             actors.owner, case, HTTPStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", kb_id=UNKNOWN_KB_ID
         )
         await assert_rejected(actors.manager, case, HTTPStatus.FORBIDDEN, "PERMISSION_DENIED")
-    for case in (ADD, REMOVE):
+    for case in (ADD, UPDATE, REMOVE):
         await assert_rejected(actors.viewer, case, HTTPStatus.FORBIDDEN, "PERMISSION_DENIED")

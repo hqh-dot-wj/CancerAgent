@@ -11,8 +11,9 @@ import StatusTag from '@/components/common/StatusTag.vue';
 import type { CursorList } from '@/composables/useCursorList';
 import { kbAllows } from '../tabs';
 import EvalCaseDialog from './EvalCaseDialog.vue';
+import EvalSynthesizeDialog from './EvalSynthesizeDialog.vue';
 
-/** 评测集：用例表格；有 edit 时可以新建（到上限不可点）、编辑、删除 */
+/** 评测集：用例表格；有 edit 时可以 AI 抽样合成、新建（到上限不可点）、编辑、删除 */
 const props = defineProps<{
   kb: KnowledgeBaseOut;
   cases: CursorList<EvalCaseOut>;
@@ -21,7 +22,9 @@ const props = defineProps<{
 const { t } = useI18n();
 const editable = computed(() => kbAllows(props.kb, 'edit'));
 const full = computed(() => props.cases.total >= EVAL_CASES_MAX);
+const remainingQuota = computed(() => Math.max(0, EVAL_CASES_MAX - props.cases.total));
 const dialogOpen = ref(false);
+const synthesizeOpen = ref(false);
 const editing = shallowRef<EvalCaseOut>();
 
 function staleCount(row: Partial<EvalCaseOut>): number {
@@ -54,6 +57,9 @@ async function remove(row: EvalCaseOut): Promise<void> {
       <h3 class="eval-cases__title">{{ t('kbRetrieval.cases.title') }}</h3>
       <div v-if="editable" class="eval-cases__actions">
         <span v-if="full" class="eval-cases__limit">{{ t('kbRetrieval.cases.limitReached') }}</span>
+        <ElButton plain :disabled="full" @click="synthesizeOpen = true">
+          {{ t('kbRetrieval.cases.synthesize') }}
+        </ElButton>
         <ElButton type="primary" :disabled="full" @click="openCreate">
           {{ t('kbRetrieval.cases.create') }}
         </ElButton>
@@ -106,6 +112,13 @@ async function remove(row: EvalCaseOut): Promise<void> {
       :kb-id="kb.id"
       :eval-case="editing"
       @saved="onSaved"
+    />
+    <EvalSynthesizeDialog
+      v-if="editable"
+      v-model="synthesizeOpen"
+      :kb-id="kb.id"
+      :remaining-quota="remainingQuota"
+      @saved="cases.reset()"
     />
   </section>
 </template>

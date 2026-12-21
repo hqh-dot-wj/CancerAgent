@@ -9,26 +9,34 @@ import {
 } from 'element-plus';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { type DocumentDetailOut, getDocument } from '@/api/knowledgeDocuments';
+import { type DocumentDetailOut, type DocumentOut, getDocument } from '@/api/knowledgeDocuments';
 import { problemMessage } from '@/api/problem';
 import EmptyState from '@/components/common/EmptyState.vue';
 import { useLatestLoad } from '@/composables/useLatestLoad';
+import DocumentMetaBar from './DocumentMetaBar.vue';
 import DocumentStatusTag from './DocumentStatusTag.vue';
 import { parseSummary, shaPrefix, type Translator, warningText } from './documentFormat';
 import ParagraphList from './ParagraphList.vue';
 import { REPORT_COLUMNS, reportItems } from './reportItems';
 
 /**
- * 文档详情：标题是文件名，旁边是状态；下面依次是基本信息（指纹前 12 位、上传人、版本）、
- * 解析报告（页数、OCR 与图片识别的模型和花费、图片统计、告警，没有可展示的项时不显示）和段落列表。
- * 每次打开都重新拉详情。
+ * 文档详情：标题是文件名，旁边是状态；下面依次是基本信息、来源/标签/过期时间治理、
+ * 解析报告和段落列表（editable 为真且文档已就绪时可在线治理段落）。
  */
-const props = defineProps<{
-  kbId: string;
-  documentId: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    kbId: string;
+    documentId: string;
+    editable?: boolean;
+  }>(),
+  { editable: false },
+);
 
 const visible = defineModel<boolean>({ required: true });
+
+const emit = defineEmits<{
+  changed: [];
+}>();
 
 const { t } = useI18n();
 const translator: Translator = { t: (key, named) => t(key, named) };
@@ -36,6 +44,7 @@ const detail = shallowRef<DocumentDetailOut>();
 const load = useLatestLoad();
 const report = computed(() => parseSummary(detail.value?.parse_report));
 const items = computed(() => (report.value ? reportItems(report.value, translator) : []));
+const canEditParagraphs = computed(() => props.editable && detail.value?.status === 'ready');
 
 function reload(): Promise<void> {
   return load.run(
@@ -44,6 +53,13 @@ function reload(): Promise<void> {
       detail.value = next;
     },
   );
+}
+
+function onMetaUpdated(updated: DocumentOut): void {
+  if (detail.value) {
+    detail.value = { ...detail.value, ...updated };
+  }
+  emit('changed');
 }
 
 watch(
@@ -60,7 +76,6 @@ watch(
 
 <template>
   <ElDrawer v-model="visible" size="720px" append-to-body destroy-on-close>
-    <!-- 抽屉的 aria-labelledby 指向 titleId：文件名就是抽屉的可访问名称 -->
     <template #header="{ titleId }">
       <div class="document-drawer__title">
         <h2 :id="titleId" class="document-drawer__name">{{ detail?.name ?? '' }}</h2>
@@ -83,6 +98,12 @@ watch(
             {{ detail.active_version }}
           </ElDescriptionsItem>
         </ElDescriptions>
+        <DocumentMetaBar
+          :kb-id="kbId"
+          :detail="detail"
+          :editable="editable"
+          @updated="onMetaUpdated"
+        />
         <section v-if="report" class="document-drawer__section">
           <h3 class="document-drawer__heading">{{ t('kbDocuments.detail.report') }}</h3>
           <ElDescriptions :column="REPORT_COLUMNS" border>
@@ -114,7 +135,13 @@ watch(
         </section>
         <section class="document-drawer__section">
           <h3 class="document-drawer__heading">{{ t('kbDocuments.detail.paragraphs') }}</h3>
-          <ParagraphList :key="documentId" :kb-id="kbId" :document-id="documentId" />
+          <ParagraphList
+            :key="documentId"
+            :kb-id="kbId"
+            :document-id="documentId"
+            :editable="canEditParagraphs"
+            @changed="emit('changed')"
+          />
         </section>
       </template>
     </div>

@@ -10,6 +10,7 @@ import {
   getEvalRun,
   listEvalCases,
   listEvalRuns,
+  listMissedQueries,
   submitEvalRun,
 } from '@/api/knowledgeRetrieval';
 import type { CursorPage } from '@/composables/useCursorList';
@@ -24,6 +25,7 @@ vi.mock('@/api/knowledgeRetrieval', async (original) => ({
   getEvalRun: vi.fn(),
   submitEvalRun: vi.fn(),
   listEvalCases: vi.fn(),
+  listMissedQueries: vi.fn(),
   hitTest: vi.fn(),
 }));
 
@@ -136,6 +138,8 @@ describe('EvalTab runs', () => {
     vi.mocked(submitEvalRun).mockReset();
     vi.mocked(listEvalCases).mockReset();
     vi.mocked(listEvalCases).mockResolvedValue(page([evalCase('case1', '年假有几天')]));
+    vi.mocked(listMissedQueries).mockReset();
+    vi.mocked(listMissedQueries).mockResolvedValue(page([]));
   });
 
   afterEach(() => {

@@ -2,12 +2,20 @@
 # 文档状态、处理阶段、失败原因和接口错误码用 locales/knowledge/ 的共用文案，这里不再写；en.yaml 键要一一对应。
 kbDocuments:
   upload: 上传
+  importFaq: 导入问答
+  importWeb: 导入网页
   search: 文件名
   empty: 暂无文档
+  expired: 已过期
+  sourceType:
+    file: 文件
+    faq: 问答
+    web: 网页
   statusWithStage: '{status} · {stage}'
   separator: 、
   fields:
     name: 名称
+    tags: 标签
     status: 状态
     enabled: 启用
     pages: 页数
@@ -22,9 +30,14 @@ kbDocuments:
     reindex: 重建
     rechunk: 重新分块
     reparse: 重新解析
+    refreshWeb: 刷新网页
     delete: 删除
     view: 查看
     remove: 移除
+    edit: 编辑
+    save: 保存
+    addParagraph: 新增段落
+    questions: 关联问题
   confirm:
     delete: 删除后，{name} 的段落、分块和向量都会清除，不能恢复。
     reparse: 会从原文件重新解析 {name}，扫描页会再次发给 OCR 服务，可能产生费用。
@@ -35,6 +48,8 @@ kbDocuments:
     deleted: 已删除
     enabled: 已启用
     disabled: 已停用
+    saved: 已保存
+    webUnchanged: 网页内容无变化
   queue:
     waiting: 等待中
     hashing: 计算指纹
@@ -67,6 +82,33 @@ kbDocuments:
     pageRange: 第 {start}–{end} 页
     expand: 展开
     collapse: 收起
+    sourceUrl: 来源地址
+    expiresAt: 过期时间
+    tagsPlaceholder: 输入标签回车添加
+    neverExpire: 永不过期
+    paragraphTitlePath: 标题路径（用 / 分隔）
+    paragraphContent: 正文
+    paragraphDeleteConfirm: 删除后该段及其分块、向量将一并移除。
+    questionCount: 关联问题 {n}
+    questionsEmpty: 暂无关联问题
+    questionPlaceholder: 输入用户常见问法，一行一条
+    addQuestions: 添加问法
+    aiGenerate: AI 生成
+    generateModel: 对话模型
+  faqDialog:
+    title: 导入问答对
+    docName: 文档名称
+    category: 分类
+    question: 标准问题
+    similar: 相似问法（逗号分隔）
+    answer: 标准答案
+    addRow: 添加一条
+    submit: 导入
+  webDialog:
+    title: 导入网页
+    url: 网页地址
+    name: 文档名称（选填）
+    submit: 抓取入库
   # 解析报告里的图片统计（parse_report.figures），各部分用「 · 」连接，原因之间用 separator
   figures:
     found: '{n} 处'

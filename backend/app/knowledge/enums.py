@@ -33,6 +33,14 @@ class DocumentStatus(StrEnum):
     DELETING = "deleting"
 
 
+class DocumentSourceType(StrEnum):
+    """file：预签名文件上传；faq：问答对结构化直导；web：受控网页抓取。"""
+
+    FILE = "file"
+    FAQ = "faq"
+    WEB = "web"
+
+
 class DocumentStage(StrEnum):
     """processing 时表示下一个或正在执行的阶段；failed 时表示失败的阶段。"""
 
@@ -80,5 +88,16 @@ FINISHED_EVAL_RUN_STATUSES: tuple[EvalRunStatus, ...] = (
 
 class ChunkSourceType(IntEnum):
     BODY = 0
-    QUESTION = 1  # 预留：关联问题
-    IMAGE_CAPTION = 2  # 预留：图片描述
+    QUESTION = 1  # 关联问题
+    IMAGE_CAPTION = 2  # 预留：独立图片描述
+
+
+class MissedQuerySource(StrEnum):
+    RUNTIME = "runtime"
+    HIT_TEST = "hit_test"
+
+
+class MissedQueryStatus(StrEnum):
+    OPEN = "open"
+    RESOLVED = "resolved"
+    IGNORED = "ignored"

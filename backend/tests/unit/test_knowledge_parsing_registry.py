@@ -32,7 +32,19 @@ MARKDOWN = "# 标题\n\n正文".encode()
 
 
 def test_all_builtin_extensions_are_registered() -> None:
-    documents = {".txt", ".md", ".markdown", ".html", ".htm", ".docx", ".xlsx", ".pptx", ".pdf"}
+    documents = {
+        ".txt",
+        ".csv",
+        ".tsv",
+        ".md",
+        ".markdown",
+        ".html",
+        ".htm",
+        ".docx",
+        ".xlsx",
+        ".pptx",
+        ".pdf",
+    }
     assert supported_extensions() == documents | IMAGE_EXTENSIONS
 
 

@@ -1,36 +1,42 @@
 <script setup lang="ts">
 import { ElButton, ElInput, ElMessage, vLoading } from 'element-plus';
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { updateKnowledgeBase } from '@/api/knowledge';
+import type { ParagraphOut } from '@/api/knowledgeDocuments';
 import {
   createEvalCase,
   EVAL_CASE_PARAGRAPHS_MAX,
-  hitTest,
   type HitOut,
+  hitTest,
   type HitTestOut,
   QUERY_MAX_LENGTH,
+  recordMissedQuery,
 } from '@/api/knowledgeRetrieval';
 import { showProblem } from '@/api/problem';
 import { useLatestLoad } from '@/composables/useLatestLoad';
-import { kbAllows, type KnowledgeTabProps } from '../tabs';
+import ParagraphEditDialog from '../documents/ParagraphEditDialog.vue';
+import { kbAllows, type KnowledgeTabProps, useDiagnoseBridge } from '../tabs';
+import BindQuestionDialog from './BindQuestionDialog.vue';
 import HitResults from './HitResults.vue';
 import HitTestParams from './HitTestParams.vue';
-import { buildOptions, emptyOverrides } from './retrievalOptions';
+import ReverseDiagnosisPanel from './ReverseDiagnosisPanel.vue';
+import { buildOptions, emptyOverrides, mergeIntoDefaults, PARAM_SPECS } from './retrievalOptions';
 import TraceDetail from './TraceDetail.vue';
 
 /**
- * 命中测试页签（要 view）：用真实检索链路跑一次，列出命中段落和执行详情。
- * 回车执行、Shift+回车换行；有 edit 时可以勾选段落，用这次的问题建评测用例。
+ * 命中测试与逆向诊断手术台（要 view）：
+ * 用真实检索链路跑一次，渲染五级逆向诊断漏斗、命中段落和执行详情；
+ * 有 edit 时支持原地调阈值固化、补同义词、反向绑定问法、段落在线纠偏、记入待优化池和加入评测集。
  */
 defineOptions({ name: 'KnowledgeHitTestTab' });
 const props = defineProps<KnowledgeTabProps>();
-defineEmits<{ changed: [] }>();
+const emit = defineEmits<{ changed: [] }>();
 
 const QUERY_MAX_ROWS = 6;
 const QUERY_ROWS = { minRows: 2, maxRows: QUERY_MAX_ROWS };
 
 interface Outcome {
-  /** 这次检索用的问题：「加入评测集」用它，不用输入框里改过的 */
   query: string;
   result: HitTestOut;
 }
@@ -41,10 +47,20 @@ const overrides = ref(emptyOverrides());
 const outcome = shallowRef<Outcome>();
 const selected = ref<string[]>([]);
 const adding = ref(false);
+const savingDefaults = ref(false);
+const bindOpen = ref(false);
+const bindPreset = ref<{ documentId: string; paragraphId: string } | null>(null);
+const editParagraphOpen = ref(false);
+const editingDocId = ref('');
+const editingParagraph = ref<ParagraphOut | null>(null);
 const load = useLatestLoad({ onError: showProblem });
+const diagnoseBridge = useDiagnoseBridge();
 
 const editable = computed(() => kbAllows(props.kb, 'edit'));
 const trimmed = computed(() => query.value.trim());
+const hasNumericOverride = computed(() =>
+  PARAM_SPECS.some((spec) => overrides.value[spec.key] !== null),
+);
 
 function search(): Promise<void> {
   const text = trimmed.value;
@@ -61,7 +77,20 @@ function search(): Promise<void> {
   );
 }
 
-/** 回车执行；Shift+回车换行，输入法选词时的回车不算 */
+if (diagnoseBridge) {
+  watch(
+    diagnoseBridge.pendingQuery,
+    (incoming) => {
+      if (incoming) {
+        query.value = incoming;
+        diagnoseBridge.pendingQuery.value = null;
+        void search();
+      }
+    },
+    { immediate: true },
+  );
+}
+
 function onEnter(event: Event): void {
   const key = event as KeyboardEvent;
   if (key.shiftKey || key.isComposing) {
@@ -95,6 +124,75 @@ async function addToEval(): Promise<void> {
     adding.value = false;
   }
 }
+
+function applyThreshold(threshold: number): void {
+  overrides.value = { ...overrides.value, rerank: true, rerank_threshold: threshold };
+  void search();
+}
+
+async function saveDefaults(): Promise<void> {
+  if (savingDefaults.value) {
+    return;
+  }
+  savingDefaults.value = true;
+  try {
+    await updateKnowledgeBase(props.kb.id, {
+      retrieval_defaults: mergeIntoDefaults(props.kb.retrieval_defaults, overrides.value),
+    });
+    ElMessage.success(t('kbRetrieval.reverse.savedKbDefault'));
+    emit('changed');
+  } catch (error) {
+    showProblem(error);
+  } finally {
+    savingDefaults.value = false;
+  }
+}
+
+function openBindFromPanel(): void {
+  bindPreset.value = null;
+  bindOpen.value = true;
+}
+
+function openBindFromCard(hit: HitOut): void {
+  bindPreset.value = { documentId: hit.document_id, paragraphId: hit.paragraph_id };
+  bindOpen.value = true;
+}
+
+function openEditFromCard(hit: HitOut): void {
+  editingDocId.value = hit.document_id;
+  editingParagraph.value = {
+    id: hit.paragraph_id,
+    position: 0,
+    title_path: hit.title_path,
+    content: hit.content,
+    page_start: hit.page_start ?? null,
+    page_end: hit.page_end ?? null,
+    token_count: 0,
+    enabled: true,
+    question_count: hit.matched_questions?.length ?? 0,
+  };
+  editParagraphOpen.value = true;
+}
+
+async function recordMissed(): Promise<void> {
+  const current = outcome.value;
+  if (!current) {
+    return;
+  }
+  const topHit = current.result.results[0];
+  const topScore = topHit ? (topHit.scores.rerank ?? topHit.scores.rrf) : null;
+  try {
+    await recordMissedQuery(props.kb.id, {
+      query: current.query,
+      hit_count: current.result.results.length,
+      top_score: topScore,
+      source: 'hit_test',
+    });
+    ElMessage.success(t('kbRetrieval.hit.recordedMissed'));
+  } catch (error) {
+    showProblem(error);
+  }
+}
 </script>
 
 <template>
@@ -117,6 +215,19 @@ async function addToEval(): Promise<void> {
     </div>
     <HitTestParams v-model="overrides" :kb="kb" />
     <div v-if="outcome" v-loading="load.loading" class="hit-test__outcome">
+      <ReverseDiagnosisPanel
+        :kb-id="kb.id"
+        :query="outcome.query"
+        :outcome="outcome.result"
+        :editable="editable"
+        :can-save-defaults="hasNumericOverride"
+        :saving-defaults="savingDefaults"
+        @apply-threshold="applyThreshold"
+        @save-defaults="saveDefaults"
+        @open-bind-question="openBindFromPanel"
+        @record-missed="recordMissed"
+        @rerun="search"
+      />
       <div v-if="editable && selected.length > 0" class="hit-test__selection">
         <ElButton type="primary" plain :loading="adding" @click="addToEval">
           {{ t('kbRetrieval.hit.addToEval') }}
@@ -125,12 +236,31 @@ async function addToEval(): Promise<void> {
       <HitResults
         :hits="outcome.result.results"
         :selectable="editable"
+        :editable="editable"
         :selected="selected"
         :limit="EVAL_CASE_PARAGRAPHS_MAX"
         @toggle="toggle"
+        @bind-question="openBindFromCard"
+        @edit-paragraph="openEditFromCard"
       />
       <TraceDetail :trace="outcome.result.trace" />
     </div>
+    <BindQuestionDialog
+      v-if="editable"
+      v-model="bindOpen"
+      :kb-id="kb.id"
+      :initial-question="outcome?.query ?? trimmed"
+      :preset-target="bindPreset"
+      @bound="search"
+    />
+    <ParagraphEditDialog
+      v-if="editable && editingDocId"
+      v-model="editParagraphOpen"
+      :kb-id="kb.id"
+      :document-id="editingDocId"
+      :paragraph="editingParagraph"
+      @saved="search"
+    />
   </div>
 </template>
 

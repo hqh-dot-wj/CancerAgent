@@ -179,6 +179,8 @@
     - 警告：已知告警码（`figures_not_described`、`figures_unreadable`、`figures_failed`、`figures_rejected`、`ocr_skipped_pages`、`ocr_rejected`）翻成文案，其余原样显示。
   - 段落列表：游标分页，每段显示标题路径、页码、正文（超过 6 行折叠）。
 
+v2 扩展见 [knowledge-v2.md](knowledge-v2.md) 第 2.1、2.2、5.3、5.4 节。
+
 ### 4.4 命中测试（FK3）
 
 - **输入区**：
@@ -196,6 +198,8 @@
   - 总耗时。
 - 空结果：「没有命中」。`QUERY_EMPTY` 在前端拦掉：问题为空时按钮不可点。
 
+v2 扩展见 [knowledge-v2.md](knowledge-v2.md) 第 2.4、5.7 节。
+
 ### 4.5 评测（FK3）
 
 - **上半部分：评测作业**
@@ -211,10 +215,14 @@
     - 最多 20 个。
   - 用例上限 100 条：到上限时「新建用例」不可点，旁边显示「已达上限」。
 
+v2 扩展见 [knowledge-v2.md](knowledge-v2.md) 第 2.4、5.6 节。
+
 ### 4.6 术语（FK1）
 
 - 「添加术语」：多行输入，一行一个，或用逗号、顿号分隔；去重、去空后提交，一次最多 200 个。提交后显示「新增 N 个」，已有的跳过。
 - 表格：术语、添加人、时间；行操作删除。
+
+v2 扩展见 [knowledge-v2.md](knowledge-v2.md) 第 2.3、5.2 节。
 
 ### 4.7 设置（FK1）
 
