@@ -30,7 +30,18 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, TimestampMixin, UUIDPrimaryKeyMixin, VersionedMixin
-from app.knowledge.enums import DocumentStatus, EvalRunStatus, KnowledgeBaseStatus, ParseMode
+from app.knowledge.enums import (
+    DocumentStatus,
+    EvalRunStatus,
+    FigureMode,
+    KnowledgeBaseStatus,
+    ParseMode,
+)
+
+# 每份文档最多处理的图片数：默认值与上下限（knowledge-figures-v1.md 第 7 节）
+FIGURE_MAX_DEFAULT = 50
+FIGURE_MAX_LOWER = 1
+FIGURE_MAX_UPPER = 500
 
 
 def _in(column: str, values: type[StrEnum]) -> str:
@@ -44,6 +55,16 @@ class KnowledgeBaseTable(Base, UUIDPrimaryKeyMixin, TimestampMixin, VersionedMix
     __table_args__ = (
         CheckConstraint(_in("status", KnowledgeBaseStatus), name="status"),
         CheckConstraint(_in("parse_mode", ParseMode), name="parse_mode"),
+        CheckConstraint(_in("figure_mode", FigureMode), name="figure_mode"),
+        CheckConstraint(
+            f"figure_max_per_document BETWEEN {FIGURE_MAX_LOWER} AND {FIGURE_MAX_UPPER}",
+            name="figure_max",
+        ),
+        # 图片要发给外部模型：开图片理解必须先允许外发解析
+        CheckConstraint(
+            f"figure_mode = '{FigureMode.OFF.value}' OR allow_external_parse",
+            name="figure_external",
+        ),
         CheckConstraint(
             "pending_space_id IS NULL OR pending_space_id <> space_id", name="pending_space"
         ),
@@ -71,6 +92,13 @@ class KnowledgeBaseTable(Base, UUIDPrimaryKeyMixin, TimestampMixin, VersionedMix
     allow_external_parse: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     ocr_model_or_route: Mapped[str | None] = mapped_column(String(128), nullable=True)
     rerank_model_or_route: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    figure_mode: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=FigureMode.OFF.value
+    )
+    figure_model_or_route: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    figure_max_per_document: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=FIGURE_MAX_DEFAULT
+    )
     chunk_policy: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     retrieval_defaults: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     access_controlled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -84,8 +112,9 @@ class DocumentTable(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __tablename__ = "kb_document"
     __table_args__ = (
         CheckConstraint(_in("status", DocumentStatus), name="status"),
+        # figure 阶段（图片转文字）在迁移 0006 里先放开，F3 起由流水线使用
         CheckConstraint(
-            "stage IS NULL OR stage IN ('parse', 'ocr', 'chunk', 'embed')", name="stage"
+            "stage IS NULL OR stage IN ('parse', 'ocr', 'figure', 'chunk', 'embed')", name="stage"
         ),
         Index(
             "uq_kb_document_kb_sha256_alive",

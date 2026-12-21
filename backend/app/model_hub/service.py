@@ -58,6 +58,7 @@ from app.model_hub.repo import (
     SqlAlchemyModelHubRepository,
 )
 from app.model_hub.routing import CredentialPoolManager, SelfHostedClusterManager
+from app.model_hub.routing.capabilities import target_supports_vision
 from app.model_hub.schemas import (
     ConnectivityTestOut,
     CredentialCreateIn,
@@ -161,6 +162,10 @@ class ModelHubService:
         if self._doc_jobs is None:
             raise RuntimeError("未装配文档解析作业编排（用 build_db_model_hub_service 构造门面）")
         return self._doc_jobs
+
+    async def supports_vision(self, target: str) -> bool:
+        """模型 id 或路由别名按配置能否看图：本身带 vision，或配了视觉升级模型。保存设置时用。"""
+        return await target_supports_vision(self._store, target)
 
     async def get_embedding_space(self, space_id: int) -> EmbeddingSpaceOut | None:
         """向量空间创建后不可修改，调用方可以按 id 长期缓存。"""

@@ -503,7 +503,7 @@ export interface paths {
         head?: never;
         /**
          * Update Knowledge Base Endpoint
-         * @description 改了分块策略不会自动重建，要重建时调 reindex。
+         * @description 改了分块策略、图片设置都不会自动重建，要重建时调 reindex。
          */
         patch: operations["update_knowledge_base_endpoint_api_admin_v1_knowledge_bases__kb_id__patch"];
         trace?: never;
@@ -2098,6 +2098,12 @@ export interface components {
          */
         EvalRunStatus: "queued" | "running" | "succeeded" | "failed";
         /**
+         * FigureMode
+         * @description off：图片只计数；describe：调视觉模型把图片转成文字（knowledge-figures-v1.md 第 7 节）。
+         * @enum {string}
+         */
+        FigureMode: "off" | "describe";
+        /**
          * GrantIn
          * @description 新增或修改一个主体的授权；全员的 subject_id 固定为 '*'。
          */
@@ -2268,6 +2274,8 @@ export interface components {
         /**
          * KnowledgeBaseCreateIn
          * @description allow_external_parse 不传时取配置 KNOWLEDGE_DEFAULT_ALLOW_EXTERNAL_PARSE。
+         *
+         *     figure_mode 为 describe 时要求（按默认值补齐后的）allow_external_parse 为 true，由服务层判断。
          */
         KnowledgeBaseCreateIn: {
             /**
@@ -2280,6 +2288,15 @@ export interface components {
             chunk_policy?: components["schemas"]["ChunkPolicy"];
             /** Description */
             description?: string | null;
+            /**
+             * Figure Max Per Document
+             * @default 50
+             */
+            figure_max_per_document: number;
+            /** @default off */
+            figure_mode: components["schemas"]["FigureMode"];
+            /** Figure Model Or Route */
+            figure_model_or_route?: string | null;
             /** Name */
             name: string;
             /** Ocr Model Or Route */
@@ -2313,6 +2330,11 @@ export interface components {
             description: string | null;
             /** Document Count */
             document_count: number;
+            /** Figure Max Per Document */
+            figure_max_per_document: number;
+            figure_mode: components["schemas"]["FigureMode"];
+            /** Figure Model Or Route */
+            figure_model_or_route: string | null;
             /** Id */
             id: string;
             /** My Actions */
@@ -2347,7 +2369,7 @@ export interface components {
         KnowledgeBaseStatus: "active" | "deleting";
         /**
          * KnowledgeBaseUpdateIn
-         * @description 不传的字段不改。description、ocr_model_or_route、rerank_model_or_route 显式传 null 表示清空。
+         * @description 不传的字段不改。NULLABLE_UPDATE_FIELDS 里的字段显式传 null 表示清空。
          *
          *     向量空间不在这里改：换模型走迁移接口（第 9 节）。
          */
@@ -2359,6 +2381,11 @@ export interface components {
             chunk_policy?: components["schemas"]["ChunkPolicy"] | null;
             /** Description */
             description?: string | null;
+            /** Figure Max Per Document */
+            figure_max_per_document?: number | null;
+            figure_mode?: components["schemas"]["FigureMode"] | null;
+            /** Figure Model Or Route */
+            figure_model_or_route?: string | null;
             /** Name */
             name?: string | null;
             /** Ocr Model Or Route */

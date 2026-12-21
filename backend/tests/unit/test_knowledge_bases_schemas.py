@@ -23,7 +23,7 @@ from app.knowledge.bases_service import (
     restart_values,
     time_cursor,
 )
-from app.knowledge.enums import DocumentStage, ParseMode
+from app.knowledge.enums import DocumentStage, FigureMode, ParseMode
 from app.knowledge.schemas.bases import (
     KnowledgeBaseCreateIn,
     KnowledgeBaseOut,
@@ -47,6 +47,8 @@ def test_create_in_defaults_and_normalization() -> None:
     assert data.allow_external_parse is None  # 不传时由服务取配置
     assert data.chunk_policy == ChunkPolicy.model_validate({})
     assert data.retrieval_defaults.top_n == 5
+    assert (data.figure_mode, data.figure_model_or_route) == (FigureMode.OFF, None)
+    assert data.figure_max_per_document == 50
     multiline = KnowledgeBaseCreateIn(name="库", space_id=1, description="第一行\r\n第二行")
     assert multiline.description == "第一行\n第二行"
 
@@ -60,6 +62,10 @@ def test_create_in_defaults_and_normalization() -> None:
         {"name": "库", "space_id": 2**31},
         {"name": "库", "space_id": 1, "ocr_model_or_route": "@ocr route"},
         {"name": "库", "space_id": 1, "parse_mode": "cloud"},
+        {"name": "库", "space_id": 1, "figure_mode": "ocr"},
+        {"name": "库", "space_id": 1, "figure_max_per_document": 0},
+        {"name": "库", "space_id": 1, "figure_max_per_document": 501},
+        {"name": "库", "space_id": 1, "figure_model_or_route": "qwen vl"},
         {
             "name": "库",
             "space_id": 1,
@@ -90,6 +96,17 @@ def test_update_in_null_semantics_and_column_values() -> None:
     assert values["chunk_policy"]["overlap_sentences"] == 1  # 策略整体替换，未给的字段取默认值
     assert values["description"] is None
     assert KnowledgeBaseUpdateIn.model_validate({}).column_values() == {}
+    figure = KnowledgeBaseUpdateIn.model_validate(
+        {"figure_mode": "describe", "figure_model_or_route": None, "figure_max_per_document": 8}
+    )
+    assert figure.column_values() == {
+        "figure_mode": "describe",
+        "figure_model_or_route": None,
+        "figure_max_per_document": 8,
+    }
+    for field in ("figure_mode", "figure_max_per_document"):
+        with pytest.raises(ValidationError, match=field):
+            KnowledgeBaseUpdateIn.model_validate({field: None})
 
 
 def test_out_from_row_fills_policy_defaults_and_sorts_actions() -> None:
@@ -107,6 +124,9 @@ def test_out_from_row_fills_policy_defaults_and_sorts_actions() -> None:
         allow_external_parse=False,
         ocr_model_or_route=None,
         rerank_model_or_route="@rerank",
+        figure_mode="describe",
+        figure_model_or_route="@vision",
+        figure_max_per_document=20,
         chunk_policy={"chunk_max_chars": 900},
         retrieval_defaults={},
         access_controlled=True,
@@ -118,6 +138,8 @@ def test_out_from_row_fills_policy_defaults_and_sorts_actions() -> None:
     out = KnowledgeBaseOut.from_row(row, {"view", "edit", "delete"})
     assert out.id == str(kb_id)
     assert out.parse_mode is ParseMode.LOCAL
+    assert (out.figure_mode, out.figure_model_or_route) == (FigureMode.DESCRIBE, "@vision")
+    assert out.figure_max_per_document == 20
     assert out.chunk_policy.chunk_max_chars == 900
     assert out.chunk_policy.paragraph_max_chars == 1500
     assert out.retrieval_defaults.rrf_k == 60

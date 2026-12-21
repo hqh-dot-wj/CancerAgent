@@ -95,6 +95,7 @@ async def test_create_returns_the_row_builds_the_partition_and_audits(
         "space_id": SPACE_ID,
         "parse_mode": "auto",
         "allow_external_parse": False,
+        "figure_mode": "off",
     }
 
 

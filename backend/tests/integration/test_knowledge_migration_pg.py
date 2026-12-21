@@ -1,9 +1,10 @@
-"""迁移测试：知识库表的升级、降级与 ORM 元数据一致（20261221_0003、评测作业表 20261221_0005）。
+"""迁移测试：知识库表的升级、降级与 ORM 元数据一致（0003 建表、0005 评测作业、0006 图片设置）。
 
 - upgrade head 后，知识库表和 ORM 元数据无差异（compare_metadata），约束、索引名一致；
 - 向量父表是按 space_id 的 LIST 分区表，应用建的分区不影响迁移；
 - downgrade 到上一版本删掉全部知识库表（连同分区），再升级仍然成功；
-- 评测作业表单独降级、再升级：只增删 kb_eval_run，其余知识库表不动。
+- 评测作业表单独降级、再升级：只增删 kb_eval_run，其余知识库表不动；
+- 图片设置单独降级、再升级：老库补成 off、50，停在 figure 阶段的文档降级后改记成 chunk。
 
 写法同 test_iam_migration_pg.py：同一容器里另建空库，Selector 事件循环驱动 env.py 的 asyncio.run。
 """
@@ -31,6 +32,8 @@ pytestmark = pytest.mark.integration
 MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "migrations"
 PREVIOUS_REVISION = "20261220_0002"
 BEFORE_EVAL_RUNS_REVISION = "20261221_0004"
+BEFORE_FIGURES_REVISION = "20261221_0005"
+FIGURE_COLUMNS = {"figure_mode", "figure_model_or_route", "figure_max_per_document"}
 EVAL_RUN_TABLE = "kb_eval_run"
 KNOWLEDGE_TABLES = frozenset(
     {
@@ -168,3 +171,52 @@ def test_eval_runs_downgrade_and_upgrade(alembic_config: Config, engine: Engine)
     assert _knowledge_tables_in(engine) == KNOWLEDGE_TABLES
     expected = _model_names(Base.metadata.tables[EVAL_RUN_TABLE])
     assert _database_names(engine, EVAL_RUN_TABLE) == expected
+
+
+def _kb_columns(engine: Engine) -> set[str]:
+    return {str(column["name"]) for column in inspect(engine).get_columns("knowledge_base")}
+
+
+def test_figure_settings_downgrade_and_upgrade(alembic_config: Config, engine: Engine) -> None:
+    command.upgrade(alembic_config, BEFORE_FIGURES_REVISION)
+    kb_id, doc_id = uuid.uuid4(), uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO knowledge_base (id, name, owner_id, status, space_id, parse_mode, "
+                "allow_external_parse, chunk_policy, retrieval_defaults, access_controlled, "
+                "term_version, chunk_count, document_count) VALUES (:id, '老库', 'u_1', 'active', "
+                "1, 'auto', false, '{}', '{}', false, 0, 0, 0)"
+            ),
+            {"id": kb_id},
+        )
+    command.upgrade(alembic_config, "head")
+    with engine.begin() as conn:
+        row = conn.execute(
+            text(
+                "SELECT figure_mode, figure_model_or_route, figure_max_per_document "
+                "FROM knowledge_base WHERE id = :id"
+            ),
+            {"id": kb_id},
+        ).one()
+        assert tuple(row) == ("off", None, 50)
+        conn.execute(
+            text(
+                "INSERT INTO kb_document (id, kb_id, name, mime_type, size_bytes, sha256, "
+                "storage_key, status, stage, enabled, active_version, parse_report, attempts, "
+                "uploaded_by) VALUES (:id, :kb, 'a.pdf', 'application/pdf', 1, repeat('0', 64), "
+                "'k', 'processing', 'figure', true, 0, '{}', 0, 'u_1')"
+            ),
+            {"id": doc_id, "kb": kb_id},
+        )
+    command.downgrade(alembic_config, BEFORE_FIGURES_REVISION)
+    assert _kb_columns(engine).isdisjoint(FIGURE_COLUMNS)
+    with engine.connect() as conn:
+        stage = conn.execute(
+            text("SELECT stage FROM kb_document WHERE id = :id"), {"id": doc_id}
+        ).scalar_one()
+    assert stage == "chunk"
+    command.upgrade(alembic_config, "head")
+    assert _kb_columns(engine) >= FIGURE_COLUMNS
+    expected = _model_names(Base.metadata.tables["knowledge_base"])
+    assert _database_names(engine, "knowledge_base") == expected

@@ -5,7 +5,7 @@
 1. **图片理解**：把文档里的截图、流程图、图表转成文字，放回图片原来的位置，和上下文一起分块、检索。
 2. **解析质量看得见、可回归**：每份文档的解析报告给出噪音、图片的统计和告警；仓库里放一套样本，改规则时离线对比。
 
-F1（图片计数，不调模型）已实现，见第 3、4、8 节；F2 起待实施。第 11 节的待定项 1、3 已确定。
+F1（图片计数，不调模型）已实现，见第 3、4、8 节；F2（知识库的图片理解设置与校验）已实现，见第 7 节；F3 起待实施。第 11 节的待定项 1、3 已确定。
 
 ## 0 现状与结论
 
@@ -194,7 +194,7 @@ async def chat(self, request: ChatRequest) -> ChatResponse: ...
 
 ### 5.2 请求
 
-- 模型：知识库的 `figure_model_or_route`（模型或路由别名）。保存设置时校验它带 `vision` 能力，不带的报 `FIGURE_MODEL_NOT_VISION`。
+- 模型：知识库的 `figure_model_or_route`（模型或路由别名），为空时取配置 `KNOWLEDGE_FIGURE_DEFAULT_ROUTE`。保存设置时校验能看图，规则见第 7 节。
 - 每张图一次调用，一个任务里最多并发 4 个。`temperature=0`，`max_output_tokens=1024`。
 - 给模型的上下文：图片前一个标题、相邻的图注、前后各 200 字正文。上下文能让描述用上文档里的叫法，例如「对标账号」「草稿箱」。
 - 提示词放在 `ingest/figures/prompt.py`，带版本号 `FIGURE_PROMPT_VERSION`。要求输出 JSON：
@@ -262,10 +262,20 @@ chunk 阶段把 FIGURE 块换成一段文字：
 | 字段 | 类型 | 默认 | 说明 |
 | --- | --- | --- | --- |
 | `figure_mode` | `off` \| `describe` | `off` | 开了才有 figure 阶段 |
-| `figure_model_or_route` | ModelRef，可空 | 空 | 空时取配置 `KNOWLEDGE_DEFAULT_FIGURE_MODEL` |
+| `figure_model_or_route` | ModelRef，可空 | 空 | 空时取配置 `KNOWLEDGE_FIGURE_DEFAULT_ROUTE` |
 | `figure_max_per_document` | int，1–500 | 50 | 每份文档最多处理的图片数 |
 
-- `figure_mode=describe` 要求 `allow_external_parse=true`：图片会发给外部模型，和 OCR 外发同一个开关。开关关着时保存报 `FIGURE_REQUIRES_EXTERNAL_PARSE`。网关的驻留检查照旧把最后一关。
+- `figure_mode=describe` 要求 `allow_external_parse=true`：图片会发给外部模型，和 OCR 外发同一个开关。开关关着时保存报 `FIGURE_REQUIRES_EXTERNAL_PARSE`；库里另有 CHECK `ck_knowledge_base_figure_external` 兜底。网关的驻留检查照旧把最后一关。
+- 模型取库上填的，没填取配置 `KNOWLEDGE_FIGURE_DEFAULT_ROUTE`；两处都空报 `FIGURE_MODEL_REQUIRED`。
+- 能看图的判断在模型中心 `ModelHubService.supports_vision`（`app/model_hub/routing/capabilities.py`）。只看目录配置：
+  - 主模型（路由取主模型）是启用的对话模型，且带 `vision`；
+  - 或者它配了视觉升级模型，升级模型启用且带 `vision`（和调用时路由引擎第 0 层的升级一致）；
+  - 不看供应商此刻是否可用、驻留等级，那些在调用时判断。不满足报 `FIGURE_MODEL_NOT_VISION`。
+- 校验时机（`app/knowledge/figure_settings.py`）：
+  - 新建时整体校验，外发开关按配置补齐默认值之后再判断；
+  - 更新时只有 `figure_mode`、`figure_model_or_route`、`allow_external_parse` 变了才校验，按改完之后的值判断。这样模型后来被停用的库，仍能改名字、改数量上限；
+  - 更新被拒时记一条 `knowledge.base.update` 的失败审计，带错误码。
+- 这三项和外发开关一样，要知识库的 `edit` 动作才能改（`tests/security/test_knowledge_bases_guards.py`、`tests/integration/test_knowledge_figure_settings_pg.py`）。
 - 改了这三项，只对之后解析的文档生效；已有文档要点「重新解析」。管理后台的确认弹窗里写明「会重新调用视觉模型，产生费用」。
 - 管理后台的知识库设置页加一个分组：开关、模型选择（只列带 `vision` 能力的）、数量上限（数字输入框，min 1、max 500）。按界面规范不写说明句，约束交给控件。
 
@@ -318,23 +328,23 @@ F3 起再加：`described`、`decorative`、`failed`、`model`、`tokens_in`、`
 
 ## 9 配置（前缀 `KNOWLEDGE_`）
 
-F1 的上限是 `ingest/parsing/figures.py` 里的模块常量（`MAX_FIGURE_BYTES`、`MAX_FIGURE_PIXELS`、`MAX_INSPECTED`）；F2 起改成下面的配置项。
+F2 只加了 `FIGURE_DEFAULT_ROUTE`。F1 的上限仍是 `ingest/parsing/figures.py` 里的模块常量（`MAX_FIGURE_BYTES`、`MAX_FIGURE_PIXELS`、`MAX_INSPECTED`），F3 接入取图和调用时，和其余几项一起改成配置。
 
-| 名称 | 默认 |
-| --- | --- |
-| `DEFAULT_FIGURE_MODEL` | 空 |
-| `FIGURE_MAX_PIXELS` | 40000000 |
-| `FIGURE_MAX_BYTES` | 10485760 |
-| `FIGURE_MAX_EXTRACT` | 500 |
-| `FIGURE_TIMEOUT_SECONDS` | 1800 |
-| `FIGURE_CONCURRENCY` | 4 |
+| 名称 | 默认 | 状态 |
+| --- | --- | --- |
+| `FIGURE_DEFAULT_ROUTE` | 空 | F2 已加 |
+| `FIGURE_MAX_PIXELS` | 40000000 | F3 |
+| `FIGURE_MAX_BYTES` | 10485760 | F3 |
+| `FIGURE_MAX_EXTRACT` | 500 | F3 |
+| `FIGURE_TIMEOUT_SECONDS` | 1800 | F3 |
+| `FIGURE_CONCURRENCY` | 4 | F3 |
 
 ## 10 代码归属与实施顺序
 
 | 步骤 | 内容 | 验收 |
 | --- | --- | --- |
 | F1（已完成） | `ir.FigureNote`、`parsing/figures.py`（判断、登记、重复图、报告与告警）；md、html、docx、pptx、pdf 插件登记图片；解析报告的 `figures` 与两条告警；文档详情显示图片统计 | 各格式的图片位置、分类有单测；文本块与 F1 之前完全一致，只多统计和告警 |
-| F2 | 迁移：`figure` 阶段、知识库三列；设置接口与校验；`make gen-api` | 安全测试覆盖新字段的权限；外发开关关着时拒绝开启 |
+| F2（已完成） | 迁移 0006：`figure` 阶段（只放开取值，`DocumentStage` 和任务在 F3 加）、知识库三列与 CHECK；设置接口与校验、`supports_vision`；`make gen-api`，新建表单带上默认值 | 安全测试覆盖新字段的权限；外发开关关着时拒绝开启 |
 | F3 | 块结构 FIGURE 与 `blocks.json` v2；取图、缩放、存图；`figures/prompt.py`、`describe_figures` 任务、`figures.json`；chunk 阶段插回 | 回放录制的模型回包，三类图片（截图、流程图、图表）的描述进入正确位置的检索块；单张失败不影响文档 |
 | F4 | OCR 结果的图片区域裁剪 | 实测坐标换算后，研报 PDF 的图表页能被描述 |
 | F5 | 管理后台：知识库设置分组、文档列表的告警图标（列表接口加告警摘要）、解析报告里的识别花费 | 组件测试；中英文 i18n 键一致 |
@@ -345,7 +355,7 @@ F1 不调任何外部模型，可以先单独上线：先让「丢了多少图�
 ## 11 待定
 
 1. **默认开关**（已定）：`figure_mode` 默认 `off`，按知识库手动打开，避免意外花费。
-2. **默认模型**：现有预设只有 `qwen-vl-max`。要不要在百炼预设里补 `qwen3-vl-plus`（更新，32K 内输入更便宜，输出更贵）？
+2. **默认模型**：现有预设只有 `qwen-vl-max`。要不要在百炼预设里补 `qwen3-vl-plus`（更新，32K 内输入更便宜，输出更贵）？F2 没有写死默认模型：`KNOWLEDGE_FIGURE_DEFAULT_ROUTE` 默认空，开图片理解时要么在库上选模型，要么部署时配这一项，所以这一条不挡 F3。
 3. **远程图片**：公众号文章另存的 md 里，图片多是 `https://mmbiz.qpic.cn/…` 这样的远程地址。要拉取的话，走 `SafeHttpClient`（已有防 SSRF 和体积上限），再加域名白名单。（已定）v1 先不拉，计入 `linked`；提示用户「另存为 PDF」。
 4. **百度 `analysis_chart`**：用真实统计图测一次 PaddleOCR-VL 的图表解析。效果够好的话，走 OCR 的 PDF 里的图表可以省掉视觉模型调用。
 5. **OCR 坐标**：`position` 与页面渲染尺寸、`display_size_ratio` 的换算要实测后再写死。

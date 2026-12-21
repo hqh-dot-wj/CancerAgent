@@ -1920,6 +1920,15 @@
         "title": "EvalRunStatus",
         "type": "string"
       },
+      "FigureMode": {
+        "description": "off：图片只计数；describe：调视觉模型把图片转成文字（knowledge-figures-v1.md 第 7 节）。",
+        "enum": [
+          "off",
+          "describe"
+        ],
+        "title": "FigureMode",
+        "type": "string"
+      },
       "GrantIn": {
         "description": "新增或修改一个主体的授权；全员的 subject_id 固定为 '*'。",
         "properties": {
@@ -2421,7 +2430,7 @@
         "type": "object"
       },
       "KnowledgeBaseCreateIn": {
-        "description": "allow_external_parse 不传时取配置 KNOWLEDGE_DEFAULT_ALLOW_EXTERNAL_PARSE。",
+        "description": "allow_external_parse 不传时取配置 KNOWLEDGE_DEFAULT_ALLOW_EXTERNAL_PARSE。\n\nfigure_mode 为 describe 时要求（按默认值补齐后的）allow_external_parse 为 true，由服务层判断。",
         "properties": {
           "access_controlled": {
             "default": false,
@@ -2453,6 +2462,31 @@
               }
             ],
             "title": "Description"
+          },
+          "figure_max_per_document": {
+            "default": 50,
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Figure Max Per Document",
+            "type": "integer"
+          },
+          "figure_mode": {
+            "$ref": "#/components/schemas/FigureMode",
+            "default": "off"
+          },
+          "figure_model_or_route": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^\\S+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Figure Model Or Route"
           },
           "name": {
             "maxLength": 128,
@@ -2546,6 +2580,24 @@
           "document_count": {
             "title": "Document Count",
             "type": "integer"
+          },
+          "figure_max_per_document": {
+            "title": "Figure Max Per Document",
+            "type": "integer"
+          },
+          "figure_mode": {
+            "$ref": "#/components/schemas/FigureMode"
+          },
+          "figure_model_or_route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Figure Model Or Route"
           },
           "id": {
             "title": "Id",
@@ -2642,6 +2694,9 @@
           "allow_external_parse",
           "ocr_model_or_route",
           "rerank_model_or_route",
+          "figure_mode",
+          "figure_model_or_route",
+          "figure_max_per_document",
           "chunk_policy",
           "retrieval_defaults",
           "access_controlled",
@@ -2663,7 +2718,7 @@
         "type": "string"
       },
       "KnowledgeBaseUpdateIn": {
-        "description": "不传的字段不改。description、ocr_model_or_route、rerank_model_or_route 显式传 null 表示清空。\n\n向量空间不在这里改：换模型走迁移接口（第 9 节）。",
+        "description": "不传的字段不改。NULLABLE_UPDATE_FIELDS 里的字段显式传 null 表示清空。\n\n向量空间不在这里改：换模型走迁移接口（第 9 节）。",
         "properties": {
           "access_controlled": {
             "anyOf": [
@@ -2708,6 +2763,43 @@
               }
             ],
             "title": "Description"
+          },
+          "figure_max_per_document": {
+            "anyOf": [
+              {
+                "maximum": 500.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Figure Max Per Document"
+          },
+          "figure_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FigureMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "figure_model_or_route": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^\\S+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Figure Model Or Route"
           },
           "name": {
             "anyOf": [
@@ -7903,7 +7995,7 @@
         ]
       },
       "patch": {
-        "description": "改了分块策略不会自动重建，要重建时调 reindex。",
+        "description": "改了分块策略、图片设置都不会自动重建，要重建时调 reindex。",
         "operationId": "update_knowledge_base_endpoint_api_admin_v1_knowledge_bases__kb_id__patch",
         "parameters": [
           {

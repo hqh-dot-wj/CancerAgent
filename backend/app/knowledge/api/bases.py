@@ -88,10 +88,15 @@ async def get_knowledge_base_endpoint(
 
 @router.patch("/{kb_id}", response_model=KnowledgeBaseOut)
 async def update_knowledge_base_endpoint(
-    kb_id: str, data: KnowledgeBaseUpdateIn, *, kb: EditableKb, ctx: KnowledgeContextDep
+    kb_id: str,
+    data: KnowledgeBaseUpdateIn,
+    *,
+    kb: EditableKb,
+    ctx: KnowledgeContextDep,
+    model_hub: ModelHubPortDep,
 ) -> KnowledgeBaseOut:
-    """改了分块策略不会自动重建，要重建时调 reindex。"""
-    return await bases_service.update_knowledge_base(ctx, kb, data)
+    """改了分块策略、图片设置都不会自动重建，要重建时调 reindex。"""
+    return await bases_service.update_knowledge_base(ctx, kb, data, model_hub=model_hub)
 
 
 @router.delete("/{kb_id}", status_code=HTTPStatus.ACCEPTED, response_class=Response)

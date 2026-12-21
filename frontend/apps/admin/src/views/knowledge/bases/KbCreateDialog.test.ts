@@ -107,6 +107,8 @@ describe('KbCreateDialog', () => {
       ocr_model_or_route: 'ocr1',
       rerank_model_or_route: null,
       access_controlled: false,
+      figure_mode: 'off',
+      figure_max_per_document: 50,
     });
     expect(onCreated).toHaveBeenCalledWith(created);
     expect(props.modelValue).toBe(false);

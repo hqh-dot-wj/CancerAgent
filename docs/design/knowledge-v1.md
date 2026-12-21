@@ -112,6 +112,9 @@ M1 的测试用 `tests/{contract,unit}/test_model_hub_doc_jobs_*.py`。测试替
 | allow_external_parse | bool | |
 | ocr_model_or_route | varchar(128) null | 为空时用配置 `KNOWLEDGE_OCR_DEFAULT_ROUTE`；那里也为空，就是没有 OCR |
 | rerank_model_or_route | varchar(128) null | 为空时用配置 `KNOWLEDGE_RERANK_DEFAULT_ROUTE`；那里也为空，就不重排 |
+| figure_mode | varchar(16) | `off` / `describe`，默认 `off`；不为 `off` 时库里 CHECK 要求 `allow_external_parse`（knowledge-figures-v1.md 第 7 节） |
+| figure_model_or_route | varchar(128) null | 图片理解用的视觉模型；为空时用配置 `KNOWLEDGE_FIGURE_DEFAULT_ROUTE` |
+| figure_max_per_document | int | 1–500，默认 50 |
 | chunk_policy | jsonb | `ChunkPolicy` |
 | retrieval_defaults | jsonb | `RetrievalDefaults` |
 | access_controlled | bool | 给前台检索用，本期只存不用 |
@@ -139,7 +142,7 @@ M1 的测试用 `tests/{contract,unit}/test_model_hub_doc_jobs_*.py`。测试替
 | sha256 | varchar(64) | 上传时客户端声明；解析时核对，不一致就失败，错误码 `CHECKSUM_MISMATCH` |
 | storage_key | varchar(512) | `raw/{kb_id}/{document_id}/{filename}` |
 | status | varchar(16) | `uploading` / `processing` / `ready` / `failed` / `deleting` |
-| stage | varchar(16) null | `parse` / `ocr` / `chunk` / `embed`。状态是 processing 时，表示下一个或正在执行的阶段；状态是 failed 时，表示失败的阶段 |
+| stage | varchar(16) null | `parse` / `ocr` / `figure` / `chunk` / `embed`（`figure` 由迁移 0006 放开，F3 起使用）。状态是 processing 时，表示下一个或正在执行的阶段；状态是 failed 时，表示失败的阶段 |
 | enabled | bool | 用户意图，默认 true |
 | active_version | int | 正在提供检索的版本，0 表示还没有 |
 | build_version | int null | 正在构建的版本 |
@@ -1099,7 +1102,7 @@ WHERE kb.id = :kb AND kb.space_id = :from AND kb.pending_space_id = :to
 | 方法 | 路径 | 守卫 | 请求 | 响应 |
 | --- | --- | --- | --- | --- |
 | GET | `` | 登录；按 `visible_condition`（管理列表口径）过滤 | q（匹配名称）、cursor、limit | `CursorPage[KnowledgeBaseOut]` |
-| POST | `` | `knowledge.create` | `KnowledgeBaseCreateIn{name, description?, space_id, parse_mode?, allow_external_parse?, ocr_model_or_route?, rerank_model_or_route?, chunk_policy?, retrieval_defaults?, access_controlled?}` | 201 `KnowledgeBaseOut` |
+| POST | `` | `knowledge.create` | `KnowledgeBaseCreateIn{name, description?, space_id, parse_mode?, allow_external_parse?, ocr_model_or_route?, rerank_model_or_route?, figure_mode?, figure_model_or_route?, figure_max_per_document?, chunk_policy?, retrieval_defaults?, access_controlled?}` | 201 `KnowledgeBaseOut` |
 | GET | `/{kb_id}` | view | — | `KnowledgeBaseOut` |
 | PATCH | `/{kb_id}` | edit | `KnowledgeBaseUpdateIn`：除 space_id 外的可改字段 | `KnowledgeBaseOut` |
 | DELETE | `/{kb_id}` | delete | — | 202 |
@@ -1110,6 +1113,7 @@ WHERE kb.id = :kb AND kb.space_id = :from AND kb.pending_space_id = :to
 - 基本信息：id、name、description、owner_id、status；
 - 空间：space_id、pending_space_id、previous_space_id；
 - 解析与检索设置：parse_mode、allow_external_parse、ocr_model_or_route、rerank_model_or_route、chunk_policy、retrieval_defaults、access_controlled；
+- 图片理解设置：figure_mode、figure_model_or_route、figure_max_per_document；
 - 统计：document_count、chunk_count；
 - 时间：created_at、updated_at；
 - my_actions。
@@ -1195,6 +1199,7 @@ WHERE kb.id = :kb AND kb.space_id = :from AND kb.pending_space_id = :to
 | --- | --- | --- |
 | `DOCUMENT_NOT_FOUND`、`EVAL_CASE_NOT_FOUND`、`TERM_NOT_FOUND`、`SPACE_MIGRATION_NOT_FOUND` | 404 | |
 | `EMBEDDING_SPACE_NOT_FOUND` | 400 | 新建或迁移时指定的空间不存在 |
+| `FIGURE_REQUIRES_EXTERNAL_PARSE`、`FIGURE_MODEL_REQUIRED`、`FIGURE_MODEL_NOT_VISION` | 400 | 开图片理解时校验（knowledge-figures-v1.md 第 7 节）；更新被拒记一条失败审计 |
 | `UNSUPPORTED_FILE_TYPE`、`FILE_TOO_LARGE` | 400 | 上传时校验 |
 | `DOCUMENT_DUPLICATE` | 409 | 同库已有相同 sha256 |
 | `UPLOAD_INCOMPLETE` | 409 | complete 时对象不存在或大小不符 |
@@ -1233,6 +1238,7 @@ WHERE kb.id = :kb AND kb.space_id = :from AND kb.pending_space_id = :to
 | `KNOWLEDGE_OCR_POLL_SECONDS` | 10 | |
 | `KNOWLEDGE_OCR_TIMEOUT_SECONDS` | 3600 | |
 | `KNOWLEDGE_RERANK_DEFAULT_ROUTE` | 空 | 例如 `@rerank`，指向 qwen3-rerank |
+| `KNOWLEDGE_FIGURE_DEFAULT_ROUTE` | 空 | 知识库没填图片理解模型时用它；也为空时开图片理解必须在库上填模型 |
 | `KNOWLEDGE_LEASE_SECONDS` | 300 | |
 | `KNOWLEDGE_SPACE_RETENTION_DAYS` | 7 | |
 | `KNOWLEDGE_EXACT_SCAN_THRESHOLD` | 10000 | |

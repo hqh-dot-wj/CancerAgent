@@ -47,6 +47,25 @@ def embedding_space_not_found(space_id: int) -> AppError:
     return bad_request("EMBEDDING_SPACE_NOT_FOUND", "向量空间不存在", f"找不到向量空间 {space_id}")
 
 
+def figure_requires_external_parse() -> AppError:
+    return bad_request(
+        "FIGURE_REQUIRES_EXTERNAL_PARSE",
+        "开启图片理解需要允许外发解析",
+        "图片会发给外部视觉模型：先打开「允许外发解析」，或把图片理解关掉",
+    )
+
+
+def figure_model_required() -> AppError:
+    detail = "知识库没填模型，也没有配置默认模型"
+    return bad_request("FIGURE_MODEL_REQUIRED", "开启图片理解需要选择视觉模型", detail)
+
+
+def figure_model_not_vision(target: str) -> AppError:
+    return bad_request(
+        "FIGURE_MODEL_NOT_VISION", "图片理解模型不能识别图片", f"{target} 不是可用的视觉模型"
+    )
+
+
 def unsupported_file_type(filename: str) -> AppError:
     return bad_request("UNSUPPORTED_FILE_TYPE", "不支持的文件类型", f"不支持的文件：{filename}")
 

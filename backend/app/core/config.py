@@ -140,6 +140,8 @@ class Settings(BaseSettings):
     knowledge_ocr_poll_seconds: int = Field(default=10, ge=1, le=600)
     knowledge_ocr_timeout_seconds: int = Field(default=3600, ge=60, le=86400)
     knowledge_rerank_default_route: str = Field(default="", max_length=128)
+    # 知识库没填图片理解模型时用它（knowledge-figures-v1.md 第 9 节）；为空时开启图片理解必须填模型
+    knowledge_figure_default_route: str = Field(default="", max_length=128)
     knowledge_lease_seconds: int = Field(default=300, ge=30, le=3600)
     knowledge_space_retention_days: int = Field(default=7, ge=0, le=90)
     knowledge_exact_scan_threshold: int = Field(default=10000, ge=0)

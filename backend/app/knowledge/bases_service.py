@@ -51,6 +51,7 @@ from app.knowledge import task_names
 from app.knowledge.deps import KnowledgeSettingsDep
 from app.knowledge.enums import DocumentStage, DocumentStatus, KnowledgeBaseStatus
 from app.knowledge.errors import embedding_space_not_found, knowledge_base_deleting
+from app.knowledge.figure_settings import figure_create_error, figure_update_error
 from app.knowledge.ports import ModelHubPort, TaskQueue
 from app.knowledge.schemas.bases import (
     KnowledgeBaseCreateIn,
@@ -88,6 +89,9 @@ _SCALAR_FIELDS = frozenset(
         "access_controlled",
         "ocr_model_or_route",
         "rerank_model_or_route",
+        "figure_mode",
+        "figure_model_or_route",
+        "figure_max_per_document",
     }
 )
 
@@ -352,14 +356,17 @@ async def list_knowledge_bases(
 async def create_knowledge_base(
     ctx: KnowledgeContext, data: KnowledgeBaseCreateIn, *, model_hub: ModelHubPort
 ) -> KnowledgeBaseOut:
+    allow_external = data.allow_external_parse
+    if allow_external is None:
+        allow_external = ctx.settings.knowledge_default_allow_external_parse
+    figure_error = await figure_create_error(data, allow_external, ctx.settings, model_hub)
+    if figure_error is not None:
+        raise figure_error
     space = await model_hub.get_embedding_space(data.space_id)
     if space is None:
         raise embedding_space_not_found(data.space_id)
     # 在业务写之前建好分区：DDL 会短暂锁住父表，和后面的写同一个事务、尽快提交
     await ensure_space_partition(ctx.session, SpaceLayout.from_space(space))
-    allow_external = data.allow_external_parse
-    if allow_external is None:
-        allow_external = ctx.settings.knowledge_default_allow_external_parse
     row = KnowledgeBaseTable(
         id=uuid7(),
         name=data.name,
@@ -371,6 +378,9 @@ async def create_knowledge_base(
         allow_external_parse=allow_external,
         ocr_model_or_route=data.ocr_model_or_route,
         rerank_model_or_route=data.rerank_model_or_route,
+        figure_mode=data.figure_mode.value,
+        figure_model_or_route=data.figure_model_or_route,
+        figure_max_per_document=data.figure_max_per_document,
         chunk_policy=data.chunk_policy.model_dump(mode="json"),
         retrieval_defaults=data.retrieval_defaults.model_dump(mode="json"),
         access_controlled=data.access_controlled,
@@ -385,6 +395,7 @@ async def create_knowledge_base(
         "space_id": row.space_id,
         "parse_mode": row.parse_mode,
         "allow_external_parse": allow_external,
+        "figure_mode": row.figure_mode,
     }
     await record_kb_event(ctx, "knowledge.base.create", ref, summary)
     return KnowledgeBaseOut.from_row(row, allowed_actions(ctx.principal, ref, None))
@@ -410,13 +421,21 @@ def _update_summary(row: KnowledgeBaseTable, changed: Mapping[str, Any]) -> dict
 
 
 async def update_knowledge_base(
-    ctx: KnowledgeContext, resource: AuthorizedResource, data: KnowledgeBaseUpdateIn
+    ctx: KnowledgeContext,
+    resource: AuthorizedResource,
+    data: KnowledgeBaseUpdateIn,
+    *,
+    model_hub: ModelHubPort,
 ) -> KnowledgeBaseOut:
-    """只写真正变了的字段；什么都没变时不写库、不记审计。"""
+    """只写真正变了的字段；什么都没变时不写库、不记审计。图片设置不合规时记一条失败审计。"""
     row = await lock_kb(ctx.session, kb_id_of(resource), exclusive=True)
     changed = {
         name: value for name, value in data.column_values().items() if getattr(row, name) != value
     }
+    figure_error = await figure_update_error(row, changed, ctx.settings, model_hub)
+    if figure_error is not None:
+        event = kb_event(ctx, "knowledge.base.update", kb_ref(row), _update_summary(row, changed))
+        raise await reject(ctx, figure_error, event)
     if changed:
         summary = _update_summary(row, changed)
         for name, value in changed.items():

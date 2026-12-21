@@ -52,8 +52,12 @@ export function descriptionValue(description: string): string | null {
   return description.trim() || null;
 }
 
+/** 每份文档最多处理的图片数，与后端默认值一致（knowledge-figures-v1.md 第 7 节） */
+const FIGURE_MAX_DEFAULT = 50;
+
 /**
  * 新建请求：显式带上「允许外发解析」，界面上开关的状态就是实际生效的值。
+ * 图片理解新建时一律关闭，在设置页签里打开。
  * 不允许外发时不带 OCR 模型（选了也用不上）。
  */
 export function createPayload(form: KbCreateForm): KnowledgeBaseCreateIn {
@@ -67,5 +71,7 @@ export function createPayload(form: KbCreateForm): KnowledgeBaseCreateIn {
     rerank_model_or_route: form.rerankModel,
     // 访问控制只在设置页签里改（knowledge-v1.md：本期只存不用），新建时取后端默认
     access_controlled: false,
+    figure_mode: 'off',
+    figure_max_per_document: FIGURE_MAX_DEFAULT,
   };
 }

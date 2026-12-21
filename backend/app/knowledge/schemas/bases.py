@@ -11,9 +11,14 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core.schemas import BaseSchema
 from app.iam.schemas.names import NAME_RULE, TEXT_RULE
-from app.knowledge.enums import KnowledgeBaseStatus, ParseMode
+from app.knowledge.enums import FigureMode, KnowledgeBaseStatus, ParseMode
 from app.knowledge.schemas.common import ChunkPolicy, RetrievalDefaults
-from app.knowledge.tables import KnowledgeBaseTable
+from app.knowledge.tables import (
+    FIGURE_MAX_DEFAULT,
+    FIGURE_MAX_LOWER,
+    FIGURE_MAX_UPPER,
+    KnowledgeBaseTable,
+)
 
 __all__ = [
     "KnowledgeBaseCreateIn",
@@ -35,8 +40,13 @@ ModelRef = Annotated[
     str, Field(min_length=1, max_length=MODEL_REF_MAX_LENGTH, pattern=r"^\S+$"), NAME_RULE
 ]
 
+# 每份文档最多处理的图片数（knowledge-figures-v1.md 第 7 节）
+FigureMax = Annotated[int, Field(ge=FIGURE_MAX_LOWER, le=FIGURE_MAX_UPPER)]
+
 # PATCH 里显式传 null 表示清空的字段；其余字段传 null 是请求写错了
-NULLABLE_UPDATE_FIELDS = frozenset({"description", "ocr_model_or_route", "rerank_model_or_route"})
+NULLABLE_UPDATE_FIELDS = frozenset(
+    {"description", "ocr_model_or_route", "rerank_model_or_route", "figure_model_or_route"}
+)
 
 
 def _blank_to_none(value: str | None) -> str | None:
@@ -54,7 +64,10 @@ def _column_value(value: object) -> object:
 
 
 class KnowledgeBaseCreateIn(BaseSchema):
-    """allow_external_parse 不传时取配置 KNOWLEDGE_DEFAULT_ALLOW_EXTERNAL_PARSE。"""
+    """allow_external_parse 不传时取配置 KNOWLEDGE_DEFAULT_ALLOW_EXTERNAL_PARSE。
+
+    figure_mode 为 describe 时要求（按默认值补齐后的）allow_external_parse 为 true，由服务层判断。
+    """
 
     name: KnowledgeBaseName
     description: KnowledgeBaseDescription | None = None
@@ -63,6 +76,9 @@ class KnowledgeBaseCreateIn(BaseSchema):
     allow_external_parse: bool | None = None
     ocr_model_or_route: ModelRef | None = None
     rerank_model_or_route: ModelRef | None = None
+    figure_mode: FigureMode = FigureMode.OFF
+    figure_model_or_route: ModelRef | None = None
+    figure_max_per_document: FigureMax = FIGURE_MAX_DEFAULT
     # 用 model_validate({}) 取默认值：common.py 的字段默认值按位置传给 Field，mypy 认不出来
     chunk_policy: ChunkPolicy = Field(default_factory=lambda: ChunkPolicy.model_validate({}))
     retrieval_defaults: RetrievalDefaults = Field(
@@ -77,7 +93,7 @@ class KnowledgeBaseCreateIn(BaseSchema):
 
 
 class KnowledgeBaseUpdateIn(BaseSchema):
-    """不传的字段不改。description、ocr_model_or_route、rerank_model_or_route 显式传 null 表示清空。
+    """不传的字段不改。NULLABLE_UPDATE_FIELDS 里的字段显式传 null 表示清空。
 
     向量空间不在这里改：换模型走迁移接口（第 9 节）。
     """
@@ -88,6 +104,9 @@ class KnowledgeBaseUpdateIn(BaseSchema):
     allow_external_parse: bool | None = None
     ocr_model_or_route: ModelRef | None = None
     rerank_model_or_route: ModelRef | None = None
+    figure_mode: FigureMode | None = None
+    figure_model_or_route: ModelRef | None = None
+    figure_max_per_document: FigureMax | None = None
     chunk_policy: ChunkPolicy | None = None
     retrieval_defaults: RetrievalDefaults | None = None
     access_controlled: bool | None = None
@@ -128,6 +147,9 @@ class KnowledgeBaseOut(BaseSchema):
     allow_external_parse: bool
     ocr_model_or_route: str | None
     rerank_model_or_route: str | None
+    figure_mode: FigureMode
+    figure_model_or_route: str | None
+    figure_max_per_document: int
     chunk_policy: ChunkPolicy
     retrieval_defaults: RetrievalDefaults
     access_controlled: bool
@@ -153,6 +175,9 @@ class KnowledgeBaseOut(BaseSchema):
             allow_external_parse=row.allow_external_parse,
             ocr_model_or_route=row.ocr_model_or_route,
             rerank_model_or_route=row.rerank_model_or_route,
+            figure_mode=FigureMode(row.figure_mode),
+            figure_model_or_route=row.figure_model_or_route,
+            figure_max_per_document=row.figure_max_per_document,
             chunk_policy=ChunkPolicy.model_validate(row.chunk_policy or {}),
             retrieval_defaults=RetrievalDefaults.model_validate(row.retrieval_defaults or {}),
             access_controlled=row.access_controlled,

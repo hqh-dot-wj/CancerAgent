@@ -18,6 +18,13 @@ class ParseMode(StrEnum):
     OCR = "ocr"
 
 
+class FigureMode(StrEnum):
+    """off：图片只计数；describe：调视觉模型把图片转成文字（knowledge-figures-v1.md 第 7 节）。"""
+
+    OFF = "off"
+    DESCRIBE = "describe"
+
+
 class DocumentStatus(StrEnum):
     UPLOADING = "uploading"
     PROCESSING = "processing"

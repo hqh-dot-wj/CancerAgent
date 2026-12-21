@@ -114,6 +114,23 @@ async def test_manage_any_cannot_read_or_edit(harness: IamTestApp) -> None:
         await assert_rejected(actors.manager, case, HTTPStatus.FORBIDDEN, "PERMISSION_DENIED")
 
 
+async def test_figure_settings_need_the_edit_action(harness: IamTestApp) -> None:
+    """图片理解会把图片发给外部模型、产生费用：带完整合法请求体也只有编辑级以上能改。"""
+    actors = await seed_actors(harness)
+    body = {
+        "allow_external_parse": True,
+        "figure_mode": "describe",
+        "figure_model_or_route": "@vision",
+        "figure_max_per_document": 9,
+    }
+    for who in (actors.viewer, actors.manager):
+        response = await who.client.patch(UPDATE.url(), json=body)
+        assert response.status_code == HTTPStatus.FORBIDDEN, response.text
+        assert response.json()["code"] == "PERMISSION_DENIED"
+    stranger = await actors.stranger.client.patch(UPDATE.url(), json=body)
+    assert stranger.status_code == HTTPStatus.NOT_FOUND
+
+
 async def test_create_requires_the_permission_code(harness: IamTestApp) -> None:
     actors = await seed_actors(harness)
     create = RouteCase("POST", COLLECTION_PATH, "")

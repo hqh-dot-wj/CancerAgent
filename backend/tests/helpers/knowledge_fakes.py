@@ -91,6 +91,7 @@ class FakeModelHub:
     ocr_handler: Callable[[DocumentParseJobRequest], tuple[ParsedLayoutBlock, ...]] = _default_ocr
     ocr_polls_before_done: int = 0  # 轮询几次之后才成功；0 表示第一次轮询就成功
     ocr_fail: bool = False
+    vision_targets: set[str] = field(default_factory=set)  # supports_vision 认作能看图的目标
     _jobs: dict[str, tuple[DocumentParseJobRequest, int]] = field(default_factory=dict)
     _ids: count[int] = field(default_factory=lambda: count(1))
 
@@ -120,6 +121,9 @@ class FakeModelHub:
 
     async def get_embedding_space(self, space_id: int) -> EmbeddingSpaceOut | None:
         return self.spaces.get(space_id)
+
+    async def supports_vision(self, target: str) -> bool:
+        return target in self.vision_targets
 
     async def embed(self, request: EmbedRequest) -> EmbedResponse:
         self.embed_calls.append(request)
