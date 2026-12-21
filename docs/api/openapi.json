@@ -1175,6 +1175,13 @@
           "uploaded_by": {
             "title": "Uploaded By",
             "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -1192,6 +1199,7 @@
           "page_count",
           "error_code",
           "error_detail",
+          "warnings",
           "uploaded_by",
           "created_at",
           "updated_at",
@@ -1203,7 +1211,7 @@
         "type": "object"
       },
       "DocumentOut": {
-        "description": "stage：processing 时是下一个或正在执行的阶段，failed 时是失败的阶段。",
+        "description": "stage：processing 时是下一个或正在执行的阶段，failed 时是失败的阶段。\n\nwarnings：parse_report.warnings 的告警码（如 figures_not_described:3），列表上据此显示告警图标。",
         "properties": {
           "active_version": {
             "title": "Active Version",
@@ -1307,6 +1315,13 @@
           "uploaded_by": {
             "title": "Uploaded By",
             "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -1324,6 +1339,7 @@
           "page_count",
           "error_code",
           "error_detail",
+          "warnings",
           "uploaded_by",
           "created_at",
           "updated_at"

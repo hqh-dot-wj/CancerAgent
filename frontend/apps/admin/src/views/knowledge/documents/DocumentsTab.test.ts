@@ -43,8 +43,12 @@ const EDITOR = ['view', 'use', 'edit'];
 const VIEWER = ['view', 'use'];
 const EXISTING = '0193f5d2-7c1e-7a00-8000-000000000001';
 
-function kb(actions: string[], status: KnowledgeBaseOut['status'] = 'active'): KnowledgeBaseOut {
-  return { id: 'kb1', name: '制度', status, my_actions: actions } as KnowledgeBaseOut;
+function kb(
+  actions: string[],
+  status: KnowledgeBaseOut['status'] = 'active',
+  extra: Partial<KnowledgeBaseOut> = {},
+): KnowledgeBaseOut {
+  return { id: 'kb1', name: '制度', status, my_actions: actions, ...extra } as KnowledgeBaseOut;
 }
 
 function doc(id: string, patch: Partial<DocumentOut> = {}): DocumentOut {
@@ -63,6 +67,7 @@ function doc(id: string, patch: Partial<DocumentOut> = {}): DocumentOut {
     page_count: 3,
     error_code: null,
     error_detail: null,
+    warnings: [],
     uploaded_by: 'u-me',
     created_at: '2026-12-20T08:00:00Z',
     updated_at: '2026-12-20T08:00:00Z',
@@ -215,7 +220,7 @@ describe('DocumentsTab', () => {
       page([doc('d-failed', { status: 'failed', stage: 'parse' }), doc('d-ready')]),
     );
     const onChanged = vi.fn();
-    mount(DocumentsTab, { kb: kb(EDITOR), onChanged });
+    mount(DocumentsTab, { kb: kb(EDITOR, 'active', { figure_mode: 'describe' }), onChanged });
     await flush();
 
     findByText('重试', 'button', rows()[0])?.click();
@@ -225,10 +230,11 @@ describe('DocumentsTab', () => {
     trigger?.click();
     await flush();
     menuItemOf(trigger, '重新解析')?.click();
-    // 重新解析可能再次调用 OCR、产生费用：先确认
+    // 重新解析可能再次调用 OCR、产生费用：先确认；库开了图片理解，还要提到视觉模型
     const box = await vi.waitFor(() => {
       const found = document.querySelector<HTMLElement>('.el-message-box');
       expect(found?.textContent).toContain('可能产生费用');
+      expect(found?.textContent).toContain('图片会发给视觉模型');
       return found as HTMLElement;
     });
     expect(reindexDocument).not.toHaveBeenCalled();

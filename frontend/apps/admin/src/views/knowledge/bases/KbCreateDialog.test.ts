@@ -21,6 +21,22 @@ vi.mock('@/api/modelHub', async (original) => ({
         display_name: '文档 OCR',
         model_name: 'vl',
       },
+      {
+        id: 'see1',
+        category: 'llm',
+        status: 'enabled',
+        capabilities: ['text', 'vision'],
+        display_name: '看图',
+        model_name: 'qwen-vl-max',
+      },
+      {
+        id: 'chat1',
+        category: 'llm',
+        status: 'enabled',
+        capabilities: ['text'],
+        display_name: '对话',
+        model_name: 'qwen-max',
+      },
     ] as ModelOut[],
   listRoutes: async () => [],
   listEmbeddingSpaces: async () =>
@@ -73,6 +89,23 @@ function submitButton(): HTMLButtonElement | undefined {
   return findByText('新建知识库') as HTMLButtonElement | undefined;
 }
 
+async function toggle(name: string): Promise<void> {
+  field(name).closest<HTMLElement>('.el-switch')?.click();
+  await flush();
+}
+
+/** 填好名称和空间，打开外发解析和图片理解 */
+async function fillWithFigures(): Promise<void> {
+  typeInto(field('name'), '制度库');
+  await choose('向量空间', '通用向量 · 1024 · vector');
+  await toggle('allow_external_parse');
+  await toggle('figure_mode');
+}
+
+function payload(): unknown {
+  return vi.mocked(createKnowledgeBase).mock.calls[0]?.[0];
+}
+
 describe('KbCreateDialog', () => {
   beforeEach(() => {
     vi.mocked(createKnowledgeBase).mockReset();
@@ -108,6 +141,7 @@ describe('KbCreateDialog', () => {
       rerank_model_or_route: null,
       access_controlled: false,
       figure_mode: 'off',
+      figure_model_or_route: null,
       figure_max_per_document: 50,
     });
     expect(onCreated).toHaveBeenCalledWith(created);
@@ -119,6 +153,78 @@ describe('KbCreateDialog', () => {
     await flush();
     expect(document.body.textContent).toContain('开启后，扫描页会发给所选的 OCR 服务');
     expect(document.querySelector('[aria-label="OCR 模型"]')).toBeNull();
+    expect(document.querySelector('[name="figure_mode"]')).toBeNull();
+  });
+
+  it('creates with image understanding, offering only models that can read images', async () => {
+    vi.mocked(createKnowledgeBase).mockResolvedValue(created);
+    open();
+    await flush();
+    await fillWithFigures();
+    expect(document.body.textContent).toContain(
+      '开启后，文档里的图片会发给外部视觉模型识别，产生费用',
+    );
+    document
+      .querySelector<HTMLElement>('[aria-label="视觉模型"]')
+      ?.closest<HTMLElement>('.el-select__wrapper')
+      ?.click();
+    await flush();
+    const options = [...document.querySelectorAll('.el-select-dropdown__item')].map((item) =>
+      item.textContent?.trim(),
+    );
+    expect(options).toContain('看图 · qwen-vl-max');
+    expect(options).not.toContain('对话 · qwen-max');
+    await choose('视觉模型', '看图 · qwen-vl-max');
+    typeInto(field('figure_max_per_document'), '80');
+    await flush();
+    submitButton()?.click();
+    await flush();
+
+    expect(payload()).toMatchObject({
+      allow_external_parse: true,
+      figure_mode: 'describe',
+      figure_model_or_route: 'see1',
+      figure_max_per_document: 80,
+    });
+  });
+
+  it('turns image understanding off when external parsing is turned off', async () => {
+    vi.mocked(createKnowledgeBase).mockResolvedValue(created);
+    open();
+    await flush();
+    await fillWithFigures();
+    await toggle('allow_external_parse');
+    expect(document.querySelector('[name="figure_mode"]')).toBeNull();
+    submitButton()?.click();
+    await flush();
+
+    expect(payload()).toMatchObject({
+      allow_external_parse: false,
+      figure_mode: 'off',
+      figure_model_or_route: null,
+    });
+  });
+
+  it('puts a vision model rejection under the vision model', async () => {
+    vi.mocked(createKnowledgeBase).mockRejectedValue(
+      new ProblemDetailError({
+        type: 'about:blank',
+        title: '开启图片理解需要选择视觉模型',
+        status: 400,
+        code: 'FIGURE_MODEL_REQUIRED',
+      }),
+    );
+    open();
+    await flush();
+    await fillWithFigures();
+    submitButton()?.click();
+    await flush();
+    const item = document.querySelector('[aria-label="视觉模型"]')?.closest('.el-form-item');
+    await vi.waitFor(() =>
+      expect(item?.querySelector('.el-form-item__error')?.textContent?.trim()).toBe(
+        '没有配置默认视觉模型，需要选择一个',
+      ),
+    );
   });
 
   it('checks the name before creating', async () => {

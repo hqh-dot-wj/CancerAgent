@@ -218,6 +218,9 @@ class ParsedLayoutBlock:
     kind: LayoutKind
     text: str  # 表格为 Markdown，图片为图注或空串
     level: int = 0  # 标题层级；上游给不出时为 1
+    # 图片块在页面上的位置 (x0, y0, x1, y1)：原点在左上角，按页宽、页高换算成 0–1 的比例。
+    # 只有上游同时给了坐标和页面尺寸的图片块才有，其余为 None
+    region: tuple[float, float, float, float] | None = None
 
 
 @dataclass(frozen=True, slots=True)

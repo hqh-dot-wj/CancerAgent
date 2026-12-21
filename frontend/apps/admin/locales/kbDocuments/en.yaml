@@ -28,6 +28,8 @@ kbDocuments:
   confirm:
     delete: Deleting removes the paragraphs, chunks and vectors of {name}. This cannot be undone.
     reparse: '{name} will be parsed again from the original file; scanned pages are sent to the OCR service again and may incur charges.'
+    # Used when the knowledge base describes images; with the same model, images already recognized (decorative ones included) are not sent again.
+    reparseFigures: "{name} will be parsed again from the original file; scanned pages are sent to the OCR service again and images to the vision model, which may incur charges. Unless the model has changed, images already recognized keep their descriptions and aren't billed again."
   toast:
     queued: Submitted
     deleted: Deleted
@@ -52,6 +54,12 @@ kbDocuments:
     pagesLocal: Local pages
     pagesOcr: OCR pages
     figures: Images
+    ocrModel: OCR model
+    ocrCost: OCR cost
+    figureModel: Image recognition model
+    figureCost: Image recognition cost
+    # Unit for costs; trailing zeros are already stripped from amount.
+    cny: '{amount} CNY'
     warnings: Warnings
     paragraphs: Paragraphs
     paragraphsEmpty: No paragraphs

@@ -1,5 +1,7 @@
+import { ProblemDetailError } from '@agent-platform/api-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type KnowledgeBaseOut, reindexKnowledgeBase, updateKnowledgeBase } from '@/api/knowledge';
+import type { ModelOut } from '@/api/modelHub';
 import { findByText, flush, mount, typeInto, unmountAll } from '@/testing';
 import SettingsTab from './SettingsTab.vue';
 
@@ -11,7 +13,17 @@ vi.mock('@/api/knowledge', async (original) => ({
 
 vi.mock('@/api/modelHub', async (original) => ({
   ...(await original<typeof import('@/api/modelHub')>()),
-  listModels: async () => [],
+  listModels: async () =>
+    [
+      {
+        id: 'see1',
+        category: 'llm',
+        status: 'enabled',
+        capabilities: ['text', 'vision'],
+        display_name: '看图',
+        model_name: 'qwen-vl-max',
+      },
+    ] as ModelOut[],
   listRoutes: async () => [],
   listEmbeddingSpaces: async () => [],
 }));
@@ -33,6 +45,9 @@ function kb(overrides: Partial<KnowledgeBaseOut> = {}): KnowledgeBaseOut {
     parse_mode: 'auto',
     allow_external_parse: false,
     ocr_model_or_route: null,
+    figure_mode: 'off',
+    figure_model_or_route: null,
+    figure_max_per_document: 50,
     rerank_model_or_route: null,
     chunk_policy: CHUNK_POLICY,
     retrieval_defaults: {
@@ -65,6 +80,19 @@ function open(current = kb()) {
   const mounted = mount(SettingsTab, { kb: current, onChanged }, { permissions: ['model.read'] });
   return { ...mounted, onChanged };
 }
+
+async function toggle(name: string): Promise<void> {
+  input(name).closest<HTMLElement>('.el-switch')?.click();
+  await flush();
+}
+
+function rejectWith(code: string, title: string): void {
+  vi.mocked(updateKnowledgeBase).mockRejectedValue(
+    new ProblemDetailError({ type: 'about:blank', title, status: 400, code }),
+  );
+}
+
+const WITH_FIGURES = { allow_external_parse: true, figure_mode: 'describe' } as const;
 
 async function confirmBox(): Promise<string> {
   const box = await vi.waitFor(() => {
@@ -148,6 +176,66 @@ describe('SettingsTab', () => {
     await flush();
     expect(input('name').value).toBe('新名字');
     expect(input('description').value).toBe('别处改过');
+  });
+
+  it('offers image understanding only with external parsing, and saves its changes', async () => {
+    open(kb({ allow_external_parse: true }));
+    await flush();
+    await toggle('figure_mode');
+    document
+      .querySelector<HTMLElement>('[aria-label="视觉模型"]')
+      ?.closest<HTMLElement>('.el-select__wrapper')
+      ?.click();
+    await flush();
+    findByText('看图 · qwen-vl-max', '.el-select-dropdown__item')?.click();
+    typeInto(input('figure_max_per_document'), '80');
+    await flush();
+    saveButton()?.click();
+    await flush();
+
+    expect(updateKnowledgeBase).toHaveBeenCalledWith('kb1', {
+      figure_mode: 'describe',
+      figure_model_or_route: 'see1',
+      figure_max_per_document: 80,
+    });
+  });
+
+  it('turns image understanding off together with external parsing', async () => {
+    open(kb({ ...WITH_FIGURES, figure_model_or_route: 'see1' }));
+    await flush();
+    await toggle('allow_external_parse');
+    expect(document.querySelector('[name="figure_mode"]')).toBeNull();
+    saveButton()?.click();
+    await flush();
+
+    expect(updateKnowledgeBase).toHaveBeenCalledWith('kb1', {
+      allow_external_parse: false,
+      figure_mode: 'off',
+    });
+  });
+
+  it('puts a vision model rejection under the vision model, other rejections in a message', async () => {
+    rejectWith('FIGURE_MODEL_NOT_VISION', '图片理解模型不能识别图片');
+    open(kb({ ...WITH_FIGURES }));
+    await flush();
+    typeInto(input('figure_max_per_document'), '60');
+    await flush();
+    saveButton()?.click();
+    const item = document.querySelector('[aria-label="视觉模型"]')?.closest('.el-form-item');
+    await vi.waitFor(() =>
+      expect(item?.querySelector('.el-form-item__error')?.textContent?.trim()).toBe(
+        '所选模型不能识别图片',
+      ),
+    );
+
+    rejectWith('FIGURE_REQUIRES_EXTERNAL_PARSE', '开启图片理解需要允许外发解析');
+    saveButton()?.click();
+    await vi.waitFor(() =>
+      expect(document.querySelector('.el-message')?.textContent).toContain(
+        '开启图片理解需要允许外发解析',
+      ),
+    );
+    await vi.waitFor(() => expect(item?.querySelector('.el-form-item__error')).toBeNull());
   });
 
   it('is read-only while the knowledge base is being deleted', async () => {

@@ -97,13 +97,25 @@ export interface FigureStats {
   outcome?: FigureOutcome;
 }
 
+/** 一项外部识别（OCR、图片识别）用到的模型和花费 */
+export interface ModelSpend {
+  /** 用到几个模型（主备、降级）时后端用逗号连起来 */
+  model?: string;
+  /** 元 */
+  costCny?: number;
+}
+
 /** parse_report 里界面要展示的几项（knowledge-v1.md 第 4.6 节）；字段都可能缺省 */
 export interface ParseSummary {
   pagesTotal?: number;
   pagesLocal?: number;
   pagesOcr?: number;
+  /** ocr_model、ocr_cost_cny；没走 OCR 时缺省 */
+  ocr?: ModelSpend;
   /** 没有 figures 键（这种格式不统计图片、或是旧文档）或一张图都没有时缺省 */
   figures?: FigureStats;
+  /** figures.model、figures.cost_cny（这一轮新调用的花费）；没进图片识别阶段时缺省 */
+  figureSpend?: ModelSpend;
   warnings: string[];
 }
 
@@ -135,7 +147,30 @@ function total(reasons: readonly FigureReason[]): number {
   return reasons.reduce((sum, item) => sum + item.count, 0);
 }
 
-/** 以 described 判断图片理解跑没跑过；decorative、failed 缺省按 0。模型、用量、花费这里不取 */
+function textOf(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' ? value : undefined;
+}
+
+function amountOf(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+/**
+ * 模型名只认非空字符串，花费只认非负数。解析阶段没走 OCR 时也记 ocr_cost_cny: 0，
+ * 所以花费只在有模型或不为 0 时算数；两样都没有时返回 undefined。
+ */
+function spendOf(model: unknown, cost: unknown): ModelSpend | undefined {
+  const name = textOf(model);
+  const amount = amountOf(cost);
+  const costCny = name !== undefined || amount ? amount : undefined;
+  return name === undefined && costCny === undefined ? undefined : { model: name, costCny };
+}
+
+function figureSpendOf(value: unknown): ModelSpend | undefined {
+  return isRecord(value) ? spendOf(value.model, value.cost_cny) : undefined;
+}
+
+/** 以 described 判断图片理解跑没跑过；decorative、failed 缺省按 0。模型和花费由 figureSpendOf 取，用量不取 */
 function outcomeOf(value: Record<string, unknown>): FigureOutcome | undefined {
   const described = countOf(value.described);
   if (described === undefined) {
@@ -177,10 +212,19 @@ export function parseSummary(
     pagesTotal: numberField(report, 'pages_total'),
     pagesLocal: numberField(report, 'pages_local'),
     pagesOcr: numberField(report, 'pages_ocr'),
+    ocr: spendOf(report.ocr_model, report.ocr_cost_cny),
     figures: figureStats(report.figures),
+    figureSpend: figureSpendOf(report.figures),
     warnings: warnings.filter((item): item is string => typeof item === 'string'),
   };
-  const values = [summary.pagesTotal, summary.pagesLocal, summary.pagesOcr, summary.figures];
+  const values = [
+    summary.pagesTotal,
+    summary.pagesLocal,
+    summary.pagesOcr,
+    summary.ocr,
+    summary.figures,
+    summary.figureSpend,
+  ];
   const empty = values.every((value) => value === undefined) && summary.warnings.length === 0;
   return empty ? undefined : summary;
 }

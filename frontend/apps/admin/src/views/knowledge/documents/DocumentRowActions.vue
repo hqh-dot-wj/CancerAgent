@@ -28,6 +28,8 @@ import { confirmed } from '@/components/common/confirm';
 const props = defineProps<{
   kbId: string;
   document: Partial<DocumentOut>;
+  /** 知识库开了图片理解（figure_mode 为 describe） */
+  describesFigures?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -62,14 +64,17 @@ function isReindexCommand(command: unknown): command is ReindexCommand {
   return command === 'rechunk' || command === 'reparse';
 }
 
-/** 重新解析可能再次调用外部 OCR、产生费用，先确认；重新分块只在本地算，不确认 */
+/**
+ * 重新解析可能再次调用外部 OCR、产生费用，先确认；开了图片理解时还会把图片交给视觉模型，
+ * 确认框里一并写明（已识别过的沿用原描述，不再计费）。重新分块只在本地算，不确认。
+ */
 async function reparseConfirmed(): Promise<boolean> {
   const label = t('kbDocuments.actions.reparse');
-  return confirmed({
-    title: label,
-    message: t('kbDocuments.confirm.reparse', { name: props.document.name ?? '' }),
-    confirmText: label,
-  });
+  const named = { name: props.document.name ?? '' };
+  const message = props.describesFigures
+    ? t('kbDocuments.confirm.reparseFigures', named)
+    : t('kbDocuments.confirm.reparse', named);
+  return confirmed({ title: label, message, confirmText: label });
 }
 
 async function onReindex(command: unknown): Promise<void> {

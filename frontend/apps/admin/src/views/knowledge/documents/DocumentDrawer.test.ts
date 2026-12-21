@@ -34,6 +34,7 @@ function detail(patch: Partial<DocumentDetailOut> = {}): DocumentDetailOut {
     page_count: 12,
     error_code: null,
     error_detail: null,
+    warnings: [],
     uploaded_by: 'u-alice',
     created_at: '2026-12-20T08:00:00Z',
     updated_at: '2026-12-20T08:00:00Z',
@@ -63,6 +64,15 @@ function page<T>(items: T[]): CursorPage<T> {
 
 function drawer(): HTMLElement {
   return document.querySelector('.el-drawer') as HTMLElement;
+}
+
+/** 解析报告里某个标签对应的值 */
+function valueOf(root: HTMLElement, label: string): string | undefined {
+  return findByText(
+    label,
+    '.el-descriptions__label',
+    root,
+  )?.nextElementSibling?.textContent?.trim();
 }
 
 async function open(): Promise<HTMLElement> {
@@ -101,6 +111,8 @@ describe('DocumentDrawer', () => {
           pages_total: 12,
           pages_local: 10,
           pages_ocr: 2,
+          ocr_model: 'paddle-vl-parser',
+          ocr_cost_cny: 0.32,
           warnings: ['ocr_skipped_pages:3,7'],
         },
       }),
@@ -108,11 +120,31 @@ describe('DocumentDrawer', () => {
     const root = await open();
 
     expect(root.textContent).toContain('解析报告');
-    expect(root.textContent).toContain('总页数');
-    expect(root.textContent).toContain('本地页数');
-    expect(root.textContent).toContain('OCR 页数');
+    expect(valueOf(root, '总页数')).toBe('12');
+    expect(valueOf(root, '本地页数')).toBe('10');
+    expect(valueOf(root, 'OCR 页数')).toBe('2');
+    expect(valueOf(root, 'OCR 模型')).toBe('paddle-vl-parser');
+    expect(valueOf(root, 'OCR 花费')).toBe('0.32 元');
     expect(root.textContent).toContain('第 3、7 页未识别');
     expect(root.textContent).not.toContain('图片');
+  });
+
+  it('leaves out the OCR model and cost when nothing went to OCR', async () => {
+    vi.mocked(getDocument).mockResolvedValue(
+      detail({
+        parse_report: {
+          pages_total: 3,
+          pages_local: 3,
+          pages_ocr: 0,
+          ocr_model: null,
+          ocr_cost_cny: 0,
+        },
+      }),
+    );
+    const root = await open();
+    expect(valueOf(root, 'OCR 页数')).toBe('0');
+    expect(root.textContent).not.toContain('OCR 模型');
+    expect(root.textContent).not.toContain('OCR 花费');
   });
 
   it('counts figures and translates the warnings about them', async () => {
@@ -153,7 +185,7 @@ describe('DocumentDrawer', () => {
     expect(root.textContent).not.toContain('总页数');
   });
 
-  it('counts what image recognition made of the figures and leaves out model and cost', async () => {
+  it('counts what image recognition made of the figures, with its model and cost', async () => {
     vi.mocked(getDocument).mockResolvedValue(
       detail({
         parse_report: {
@@ -185,8 +217,11 @@ describe('DocumentDrawer', () => {
       tag.textContent?.trim(),
     );
     expect(tags).toEqual(['1 处图片未识别', '1 处图片识别失败', '1 处图片未取到']);
-    expect(root.textContent).not.toContain('qwen-vl-max');
-    expect(root.textContent).not.toContain('0.0024');
+    expect(valueOf(root, '图片识别模型')).toBe('qwen-vl-max');
+    expect(valueOf(root, '图片识别花费')).toBe('0.0024 元');
+    // 用量不显示：花费已经说明了要付多少钱
+    expect(root.textContent).not.toContain('812');
+    expect(root.textContent).not.toContain('260');
   });
 
   it('names the reason when the gateway turned image recognition away', async () => {
@@ -201,8 +236,9 @@ describe('DocumentDrawer', () => {
     );
     const root = await open();
 
-    const label = findByText('图片', '.el-descriptions__label', root);
-    expect(label?.nextElementSibling?.textContent?.trim()).toBe('2 处 · 未识别 2');
+    expect(valueOf(root, '图片')).toBe('2 处 · 未识别 2');
+    expect(root.textContent).not.toContain('图片识别模型');
+    expect(root.textContent).not.toContain('图片识别花费');
     expect(root.querySelector('.document-drawer__warnings')?.textContent?.trim()).toBe(
       '图片识别不可用：MODEL_DATA_SOVEREIGNTY_VIOLATION',
     );

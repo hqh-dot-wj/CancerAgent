@@ -76,6 +76,32 @@ describe('settingsPatch', () => {
     });
   });
 
+  it('reads the image understanding settings and sends only what changed', () => {
+    const base = kb({
+      allow_external_parse: true,
+      figure_mode: 'describe',
+      figure_model_or_route: '@vision',
+      figure_max_per_document: 120,
+    });
+    const form = settingsFormOf(base);
+    expect(form).toMatchObject({
+      figure_mode: 'describe',
+      figure_model_or_route: '@vision',
+      figure_max_per_document: 120,
+    });
+    expect(settingsPatch(form, base)).toEqual({});
+
+    form.figure_max_per_document = 30;
+    expect(settingsPatch(form, base)).toEqual({ figure_max_per_document: 30 });
+    form.figure_model_or_route = null;
+    form.figure_mode = 'off';
+    expect(settingsPatch(form, base)).toEqual({
+      figure_mode: 'off',
+      figure_model_or_route: null,
+      figure_max_per_document: 30,
+    });
+  });
+
   it('clears the description with null and ignores whitespace-only edits', () => {
     const base = kb({ description: '旧描述' });
     const form = settingsFormOf(base);

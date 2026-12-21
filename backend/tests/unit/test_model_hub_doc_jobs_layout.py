@@ -1,4 +1,4 @@
-"""百度结果 JSON 归一化：类型映射表、标题层级、表格 Markdown、页序号与异常结构。"""
+"""百度结果 JSON 归一化：类型映射表、标题层级、表格 Markdown、页序号、图片区域与异常结构。"""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ from app.model_hub.adapters.baidu_doc_layout import BaiduResultFormatError, norm
 from app.model_hub.domain import LayoutKind, ParsedLayoutBlock
 
 pytestmark = pytest.mark.unit
+
+A4_META = {"page_width": 595, "page_height": 842}
 
 _EXPECTED_KINDS = {
     "doc_title": LayoutKind.TITLE,
@@ -32,8 +34,9 @@ _EXPECTED_KINDS = {
     "vision_footnote": LayoutKind.CAPTION,
     "image": LayoutKind.IMAGE,
     "chart": LayoutKind.IMAGE,
-    "header_image": LayoutKind.IMAGE,
-    "footer_image": LayoutKind.IMAGE,
+    # 页眉页脚里的 logo 一类：和页眉页脚一起丢掉，不当正文图裁
+    "header_image": LayoutKind.HEADER,
+    "footer_image": LayoutKind.FOOTER,
     "header": LayoutKind.HEADER,
     "footer": LayoutKind.FOOTER,
     "number": LayoutKind.FOOTER,
@@ -112,6 +115,99 @@ def test_page_index_prefers_page_num_and_falls_back_to_position() -> None:
     blocks, pages = normalize_baidu_result(document)
     assert pages == len(document["pages"])
     assert [(b.page_index, b.text) for b in blocks] == [(0, "甲"), (1, "乙"), (2, "丙"), (7, "丁")]
+
+
+# ---------------------------------------------------------------- 图片区域
+
+
+def _regions(layouts: list[dict[str, Any]], **page: Any) -> list[tuple[float, ...] | None]:
+    blocks, _ = normalize_baidu_result({"pages": [_page(layouts, **page)]})
+    return [block.region for block in blocks]
+
+
+def test_image_and_chart_regions_are_page_ratios() -> None:
+    layouts = [
+        {"type": "chart", "text": "", "position": [119, 421, 357, 210.5]},
+        {"type": "image", "text": "", "position": [0, 0, 595, 842]},
+        {"type": "text", "text": "正文不带区域", "position": [0, 0, 595, 100]},
+    ]
+    assert _regions(layouts, meta=A4_META) == [(0.2, 0.5, 0.8, 0.75), (0.0, 0.0, 1.0, 1.0), None]
+
+
+def test_region_units_follow_meta_not_points() -> None:
+    """单位只看 meta：上游按像素给坐标、meta 也是像素时，比例不变。"""
+    layout = {"type": "image", "text": "", "position": [238, 842, 714, 421]}
+    assert _regions([layout], meta={"page_width": 1190, "page_height": 1684}) == [
+        (0.2, 0.5, 0.8, 0.75)
+    ]
+
+
+@pytest.mark.parametrize(
+    "meta",
+    [
+        None,
+        [],
+        {},
+        {"page_width": 595},
+        {"page_width": 0, "page_height": 842},
+        {"page_width": -595, "page_height": 842},
+        {"page_width": "595", "page_height": "842"},
+        {"page_width": True, "page_height": 842},
+        {"page_width": float("nan"), "page_height": 842},
+        {"page_width": float("inf"), "page_height": 842},
+    ],
+)
+def test_image_without_usable_meta_keeps_block_without_region(meta: object) -> None:
+    layout = {"type": "image", "text": "", "position": [119, 421, 357, 210.5]}
+    extra = {} if meta is None else {"meta": meta}
+    blocks, _ = normalize_baidu_result({"pages": [_page([layout], **extra)]})
+    assert blocks == (ParsedLayoutBlock(0, LayoutKind.IMAGE, ""),)
+
+
+@pytest.mark.parametrize(
+    "position",
+    [
+        None,
+        "0,0,10,10",
+        [1, 2, 3],
+        [1, 2, 3, 4, 5],
+        [1, 2, "3", 4],
+        [1, None, 3, 4],
+        [1, True, 3, 4],
+    ],
+)
+def test_malformed_position_gives_no_region(position: object) -> None:
+    assert _regions([{"type": "image", "text": "", "position": position}], meta=A4_META) == [None]
+
+
+def test_region_is_clamped_to_the_page() -> None:
+    layout = {"type": "image", "text": "", "position": [-59.5, 800, 1190, 100]}
+    [region] = _regions([layout], meta=A4_META)
+    assert region == pytest.approx((0.0, 800 / 842, 1.0, 1.0))
+
+
+@pytest.mark.parametrize(
+    "position",
+    [
+        [100, 100, 0, 50],  # 宽为 0
+        [100, 100, 50, 0],  # 高为 0
+        [100, 100, -50, 50],  # 宽为负
+        [700, 100, 50, 50],  # 整块在页面右边之外，夹完宽为 0
+        [100, -200, 50, 100],  # 整块在页面上边之外
+    ],
+)
+def test_zero_area_region_is_none(position: list[float]) -> None:
+    assert _regions([{"type": "image", "text": "", "position": position}], meta=A4_META) == [None]
+
+
+def test_header_and_footer_images_are_dropped_not_cropped() -> None:
+    layouts = [
+        {"type": "header_image", "text": "", "position": [0, 0, 100, 40]},
+        {"type": "footer_image", "text": "", "position": [0, 800, 100, 40]},
+        {"type": "image", "text": "", "position": [119, 421, 357, 210.5]},
+    ]
+    blocks, _ = normalize_baidu_result({"pages": [_page(layouts, meta=A4_META)]})
+    assert blocks == (ParsedLayoutBlock(0, LayoutKind.IMAGE, "", region=(0.2, 0.5, 0.8, 0.75)),)
 
 
 @pytest.mark.parametrize("document", [None, [], {"pages": None}, {"pages": {"0": {}}}, {}])

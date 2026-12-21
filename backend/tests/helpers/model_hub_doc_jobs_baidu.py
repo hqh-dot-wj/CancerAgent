@@ -44,6 +44,9 @@ RESULT_URL = (
 )
 PAGE_PRICE_CNY = 0.05
 PDF_BYTES = b"%PDF-1.7\n%test-document\n" + bytes(range(64))
+# PADDLE_RESULT 第 2 页那张图：在 595×842 的页上，按比例正好是 (0.2, 0.5, 0.8, 0.75)
+IMAGE_POSITION = [119, 421, 357, 210.5]
+IMAGE_REGION = (0.2, 0.5, 0.8, 0.75)
 SECRETS = (TOKEN, TOKEN_2, API_KEY, SECRET_KEY, RESULT_SIGNATURE)
 
 
@@ -142,11 +145,18 @@ PADDLE_RESULT: dict[str, Any] = {
         {
             "page_id": "page-1",
             "page_num": 1,
+            # 页面宽高（官方示例是 595×842）；layouts[].position 是 [x, y, w, h]，左上角加宽高
+            "meta": {"page_width": 595, "page_height": 842},
             "layouts": [
                 {"layout_id": "p1-layout-0", "type": "paragraph_title", "text": "二、成本"},
                 {"layout_id": "p1-layout-1", "type": "display_formula", "text": "C = F + V"},
                 {"layout_id": "p1-layout-2", "type": "algorithm", "text": "for i in rows: sum"},
-                {"layout_id": "p1-layout-3", "type": "image", "text": ""},
+                {
+                    "layout_id": "p1-layout-3",
+                    "type": "image",
+                    "text": "",
+                    "position": IMAGE_POSITION,
+                },
                 {"layout_id": "p1-layout-4", "type": "figure_title", "text": "图 1 成本趋势"},
                 {"layout_id": "p1-layout-5", "type": "seal", "text": "财务专用章"},
                 {"layout_id": "p1-layout-6", "type": "footnote", "text": "注：未经审计"},

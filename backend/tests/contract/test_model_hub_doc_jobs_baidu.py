@@ -27,6 +27,7 @@ from app.model_hub.domain import (
 from tests.helpers.http_recorder import ReplayTransport
 from tests.helpers.model_hub_doc_jobs_baidu import (
     BASE,
+    IMAGE_REGION,
     PADDLE,
     PADDLE_RESULT,
     PAGE_PRICE_CNY,
@@ -120,7 +121,7 @@ async def test_paddle_vl_submit_poll_success_replay() -> None:
         ParsedLayoutBlock(1, LayoutKind.TITLE, "二、成本", level=2),
         ParsedLayoutBlock(1, LayoutKind.FORMULA, "C = F + V"),
         ParsedLayoutBlock(1, LayoutKind.CODE, "for i in rows: sum"),
-        ParsedLayoutBlock(1, LayoutKind.IMAGE, ""),
+        ParsedLayoutBlock(1, LayoutKind.IMAGE, "", region=IMAGE_REGION),
         ParsedLayoutBlock(1, LayoutKind.CAPTION, "图 1 成本趋势"),
         ParsedLayoutBlock(1, LayoutKind.OTHER, "财务专用章"),
         ParsedLayoutBlock(1, LayoutKind.FOOTER, "注：未经审计"),

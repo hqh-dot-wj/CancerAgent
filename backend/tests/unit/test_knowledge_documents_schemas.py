@@ -79,8 +79,48 @@ def test_document_out_from_row() -> None:
     assert (out.id, out.kb_id) == (str(document_id), str(kb_id))
     assert out.status is DocumentStatus.FAILED and out.stage is DocumentStage.EMBED
     assert "storage_key" not in out.model_dump()  # 内部对象键不对外
+    assert out.warnings == []
     row.stage = None
     assert DocumentOut.from_row(row).stage is None
+
+
+@pytest.mark.parametrize(
+    ("report", "expected"),
+    [
+        (
+            {"warnings": ["figures_failed:1", "ocr_skipped_pages:3,7"]},
+            ["figures_failed:1", "ocr_skipped_pages:3,7"],
+        ),
+        # 只收非空字符串，其余项丢掉，顺序不变
+        (
+            {"warnings": [3, "figures_unreadable:2", None, "", {"code": "x"}]},
+            ["figures_unreadable:2"],
+        ),
+        ({"warnings": "figures_failed:1"}, []),
+        ({"warnings": None}, []),
+        ({"plugin": "text"}, []),
+        ({}, []),
+    ],
+)
+def test_document_out_carries_report_warnings(
+    report: dict[str, object], expected: list[str]
+) -> None:
+    row = DocumentTable(
+        id=uuid.uuid4(),
+        kb_id=uuid.uuid4(),
+        name="手册.pdf",
+        mime_type="application/pdf",
+        size_bytes=12,
+        sha256=SHA.lower(),
+        status="ready",
+        enabled=True,
+        active_version=1,
+        parse_report=report,
+        uploaded_by="u_1",
+        created_at=NOW,
+        updated_at=NOW,
+    )
+    assert DocumentOut.from_row(row).warnings == expected
 
 
 def test_paragraph_out_from_row() -> None:

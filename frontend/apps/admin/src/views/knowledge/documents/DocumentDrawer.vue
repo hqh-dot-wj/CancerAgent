@@ -14,18 +14,14 @@ import { problemMessage } from '@/api/problem';
 import EmptyState from '@/components/common/EmptyState.vue';
 import { useLatestLoad } from '@/composables/useLatestLoad';
 import DocumentStatusTag from './DocumentStatusTag.vue';
-import {
-  figuresText,
-  parseSummary,
-  shaPrefix,
-  type Translator,
-  warningText,
-} from './documentFormat';
+import { parseSummary, shaPrefix, type Translator, warningText } from './documentFormat';
 import ParagraphList from './ParagraphList.vue';
+import { REPORT_COLUMNS, reportItems } from './reportItems';
 
 /**
  * 文档详情：标题是文件名，旁边是状态；下面依次是基本信息（指纹前 12 位、上传人、版本）、
- * 解析报告（页数、图片统计、告警，没有可展示的项时不显示）和段落列表。每次打开都重新拉详情。
+ * 解析报告（页数、OCR 与图片识别的模型和花费、图片统计、告警，没有可展示的项时不显示）和段落列表。
+ * 每次打开都重新拉详情。
  */
 const props = defineProps<{
   kbId: string;
@@ -34,14 +30,12 @@ const props = defineProps<{
 
 const visible = defineModel<boolean>({ required: true });
 
-/** 解析报告一行放三项：总页数、本地页数、OCR 页数；图片和告警各占一整行 */
-const REPORT_COLUMNS = 3;
-
 const { t } = useI18n();
 const translator: Translator = { t: (key, named) => t(key, named) };
 const detail = shallowRef<DocumentDetailOut>();
 const load = useLatestLoad();
 const report = computed(() => parseSummary(detail.value?.parse_report));
+const items = computed(() => (report.value ? reportItems(report.value, translator) : []));
 
 function reload(): Promise<void> {
   return load.run(
@@ -93,29 +87,12 @@ watch(
           <h3 class="document-drawer__heading">{{ t('kbDocuments.detail.report') }}</h3>
           <ElDescriptions :column="REPORT_COLUMNS" border>
             <ElDescriptionsItem
-              v-if="report.pagesTotal !== undefined"
-              :label="t('kbDocuments.detail.pagesTotal')"
+              v-for="item in items"
+              :key="item.key"
+              :label="item.label"
+              :span="item.span"
             >
-              {{ report.pagesTotal }}
-            </ElDescriptionsItem>
-            <ElDescriptionsItem
-              v-if="report.pagesLocal !== undefined"
-              :label="t('kbDocuments.detail.pagesLocal')"
-            >
-              {{ report.pagesLocal }}
-            </ElDescriptionsItem>
-            <ElDescriptionsItem
-              v-if="report.pagesOcr !== undefined"
-              :label="t('kbDocuments.detail.pagesOcr')"
-            >
-              {{ report.pagesOcr }}
-            </ElDescriptionsItem>
-            <ElDescriptionsItem
-              v-if="report.figures"
-              :label="t('kbDocuments.detail.figures')"
-              :span="REPORT_COLUMNS"
-            >
-              {{ figuresText(report.figures, translator) }}
+              {{ item.value }}
             </ElDescriptionsItem>
             <ElDescriptionsItem
               v-if="report.warnings.length > 0"

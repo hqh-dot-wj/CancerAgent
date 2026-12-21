@@ -497,6 +497,8 @@ class ParsedLayoutBlock:
     kind: LayoutKind
     text: str              # 表格是 Markdown；图片是图注或空串
     level: int = 0         # 标题层级；上游给不出时为 1
+    region: tuple[float, float, float, float] | None = None
+    # 只有图片区域有：(x0, y0, x1, y1)，左上角原点的 0–1 比例；百度按 position ÷ meta 页宽高换算
 
 @dataclass(frozen=True, slots=True)
 class DocumentParseJobRequest:
@@ -571,9 +573,9 @@ async def poll_document_parse_job(self, handle: DocumentParseJobHandle) -> Docum
   | `display_formula`、`equation` | FORMULA |
   | `algorithm` | CODE |
   | `figure_title`、`image_caption`、`table_caption`、`image_footnote`、`vision_footnote` | CAPTION |
-  | `image`、`chart`、`header_image`、`footer_image` | IMAGE |
-  | `header` | HEADER |
-  | `footer`、`number`、`page_number`、`footnote`、`page_footnote` | FOOTER |
+  | `image`、`chart` | IMAGE，带 `region`（`position` 的 `[x, y, w, h]` 除以 `pages[].meta.page_width/page_height`；缺了就是 None） |
+  | `header`、`header_image` | HEADER |
+  | `footer`、`footer_image`、`number`、`page_number`、`footnote`、`page_footnote` | FOOTER |
   | `seal` 及未知类型 | OTHER |
 
 - **限制**：单个作业不超过 500 页（驱动不解析 PDF，靠 K5 按 100 页拆分保证），base64 后的 `file_data` 不超过 50 MiB（超过 413 `DOC_PARSE_FILE_TOO_LARGE`，空文件 400 `DOC_PARSE_FILE_EMPTY`）。QPS：个人认证 2，企业认证 5，按 2 配。
@@ -609,9 +611,9 @@ async def poll_document_parse_job(self, handle: DocumentParseJobHandle) -> Docum
    - 句柄连同页映射（作业内页序号 → 原文页码）写进 `ocr_jobs`。
 2. **`ocr_poll_document`**：
    - 轮询所有未完成的作业，间隔 `KNOWLEDGE_OCR_POLL_SECONDS = 10`，用 Celery countdown 重新投递自己；
-   - 每完成一个作业，就把归一化结果写到 `parsed/{doc}/ocr/{n}.json`；
+   - 每完成一个作业，就把归一化结果写到 `parsed/{doc}/ocr/{n}.json`；图片区域另记在它的 report 的 `figure_regions` 里（`[{"i": 作业内块序号, "p": 原文页码, "r": [x0, y0, x1, y1]}]`），不管开没开图片理解都记；
    - 全部完成后，与 `local.json` 按页合并：
-     - HEADER、FOOTER、OTHER、IMAGE 丢掉，CAPTION 保留；
+     - HEADER、FOOTER、OTHER 丢掉，CAPTION 保留；IMAGE 在没开图片理解时丢掉，开了时按 `figure_regions` 裁图、放 FIGURE 块（`ingest/ocr_figures.py`，见 knowledge-figures-v1.md 第 3.1 节）；
      - TITLE 转为 HEADING，其余按同名的 BlockKind 映射；
    - 合并结果写入 `blocks.json`；本地页上还有 FIGURE 块时进入 figure 阶段，否则进入分块阶段。
 3. **失败**：

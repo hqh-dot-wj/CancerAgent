@@ -6,11 +6,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from types import MappingProxyType
 from typing import Any
 
-from app.knowledge.ingest.parsing import Block, BlockKind, ParsedDocument
+from app.knowledge.ingest.figures.crops import FigureRegion, dump_regions, load_regions
+from app.knowledge.ingest.parsing import Block, BlockKind, ParsedDocument, dump_blocks, load_blocks
 from app.knowledge.ingest.parsing.ir import MAX_HEADING_LEVEL
 from app.knowledge.ingest.parsing.planner import skipped_pages_warning
 from app.knowledge.ingest.parsing.plugins import pdf
@@ -18,9 +20,12 @@ from app.model_hub.domain import LayoutKind, ParsedLayoutBlock
 
 __all__ = [
     "OCR_JOB_MAX_BYTES",
+    "REGIONS_KEY",
     "REJECTED_WARNING",
+    "JobOutput",
     "JobPiece",
     "OcrJobTooLargeError",
+    "dump_job_output",
     "fallback_document",
     "fallback_report",
     "fit_job",
@@ -28,6 +33,8 @@ __all__ = [
     "is_timed_out",
     "iter_job_pieces",
     "job_blocks",
+    "job_output",
+    "load_job_output",
     "merge_pages",
     "ocr_report",
     "page_groups",
@@ -38,11 +45,13 @@ __all__ = [
 # 单个作业的原始字节上限：base64 之后约 40 MiB，低于网关 50 MiB 的上限，留出表单开销
 OCR_JOB_MAX_BYTES = 30 * 1024 * 1024
 REJECTED_WARNING = "ocr_rejected"
+REGIONS_KEY = "figure_regions"  # ocr/{n}.json 的 report 里记图片区域的键
 
 type JobPiece = tuple[tuple[int, ...], bytes]
 type PieceBuilder = Callable[[tuple[int, ...]], bytes]
 
-# HEADER、FOOTER、OTHER、IMAGE 不在表里：页眉页脚、页码、印章、图片本身都不进正文
+# HEADER、FOOTER、OTHER、IMAGE 不在表里：页眉页脚、页码、印章、图片本身都不成文字块；
+# 图片的位置另记成 FigureRegion，开了图片理解时合并阶段按它裁图（ocr_figures.py）
 _KINDS: Mapping[LayoutKind, BlockKind] = MappingProxyType(
     {
         LayoutKind.TITLE: BlockKind.HEADING,
@@ -120,13 +129,50 @@ def _to_block(item: ParsedLayoutBlock, page: int) -> Block | None:
     return Block(kind, text, level, page)
 
 
-def job_blocks(pages: Sequence[int], layout: Iterable[ParsedLayoutBlock]) -> tuple[Block, ...]:
-    """作业内页序号换成原文页码。上游给出越界的页序号时就近归到首页或末页，不丢文字。"""
+@dataclass(frozen=True, slots=True)
+class JobOutput:
+    """一个 OCR 作业归一后的结果：块的页码已换成原文页码；regions 是版面里的图片，位置按本作业
+    的块序号记，合并时裁图用（ingest/ocr_figures.py）。"""
+
+    blocks: tuple[Block, ...]
+    regions: tuple[FigureRegion, ...] = ()
+
+
+def job_output(pages: Sequence[int], layout: Iterable[ParsedLayoutBlock]) -> JobOutput:
+    """作业内页序号换成原文页码。上游给出越界的页序号时就近归到首页或末页，不丢文字。
+
+    IMAGE 本身不成块，只记下它在第几个块之前、在哪一页、区域在哪。
+    """
     if not pages:
-        return ()
+        return JobOutput(())
     last = len(pages) - 1
-    mapped = (_to_block(item, pages[min(max(item.page_index, 0), last)]) for item in layout)
-    return tuple(block for block in mapped if block is not None)
+    blocks: list[Block] = []
+    regions: list[FigureRegion] = []
+    for item in layout:
+        page = pages[min(max(item.page_index, 0), last)]
+        if item.kind is LayoutKind.IMAGE:
+            regions.append(FigureRegion(len(blocks), page, item.region))
+        block = _to_block(item, page)
+        if block is not None:
+            blocks.append(block)
+    return JobOutput(tuple(blocks), tuple(regions))
+
+
+def job_blocks(pages: Sequence[int], layout: Iterable[ParsedLayoutBlock]) -> tuple[Block, ...]:
+    return job_output(pages, layout).blocks
+
+
+def dump_job_output(output: JobOutput, pages: Sequence[int], report: Mapping[str, Any]) -> bytes:
+    """ocr/{n}.json：blocks.json 同一格式；有图片区域时 report 里多一项 REGIONS_KEY。"""
+    doc = ParsedDocument(output.blocks, len(pages), tuple(pages))
+    regions = {REGIONS_KEY: dump_regions(output.regions)} if output.regions else {}
+    return dump_blocks(doc, {**report, **regions})
+
+
+def load_job_output(raw: bytes) -> JobOutput:
+    """读 ocr/{n}.json；F4 之前写的结果没有图片区域。格式不对时抛 ValueError。"""
+    doc, report = load_blocks(raw)
+    return JobOutput(doc.blocks, load_regions(report.get(REGIONS_KEY)))
 
 
 def _page_key(block: Block) -> int:

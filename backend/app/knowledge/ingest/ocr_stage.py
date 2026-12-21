@@ -6,7 +6,8 @@
   逐个提交，每拿到一个句柄就凭租约落库；全部送出后放开租约并保留到下次轮询（巡检在那之前不补投），
   投递轮询任务。
 - 都送出去了：逐个轮询没完成的作业，每次都凭租约写回刷新后的句柄；成功的作业先把归一化结果写进
-  parsed/{doc}/ocr/{n}.json 再落库。全部成功就和 local.json 按页合并，进入分块。
+  parsed/{doc}/ocr/{n}.json 再落库。全部成功就和 local.json 按页合并（开了图片理解时先裁出 OCR
+  页上的图，见 ocr_figures.py），进入分块。
 - 任一作业失败：OCR_FAILED；本轮第一次提交起超过 knowledge_ocr_timeout_seconds：OCR_TIMEOUT。
 - 可重试的错误（错误分类见 ocr_gateway.py）：这次调用已经有进展时不算失败，落库后等下一轮；
   没有进展才交给 Celery 重试。
@@ -36,6 +37,7 @@ from app.core.storage import (
 from app.knowledge.enums import DocumentStage
 from app.knowledge.errors import DocumentErrorCode
 from app.knowledge.ingest.figure_store import next_stage_after
+from app.knowledge.ingest.ocr_figures import OcrFigureSource, merge_with_figures
 from app.knowledge.ingest.ocr_gateway import (
     NO_ROUTE_REASON,
     GatewayRejectedError,
@@ -45,22 +47,23 @@ from app.knowledge.ingest.ocr_gateway import (
 from app.knowledge.ingest.ocr_lease import commit_state, save_state, wait_and_poll
 from app.knowledge.ingest.ocr_merge import (
     OCR_JOB_MAX_BYTES,
+    JobOutput,
     JobPiece,
     OcrJobTooLargeError,
+    dump_job_output,
     fallback_document,
     fallback_report,
     has_text,
     is_timed_out,
     iter_job_pieces,
-    job_blocks,
-    merge_pages,
+    job_output,
+    load_job_output,
     ocr_report,
     page_groups,
     piece_builder,
 )
 from app.knowledge.ingest.ocr_state import OcrJob, OcrJobs
 from app.knowledge.ingest.parsing import (
-    Block,
     ParsedDocument,
     ParseError,
     dump_blocks,
@@ -354,12 +357,13 @@ async def _reject(ctx: KnowledgeWorkerContext, run: _Run, state: OcrJobs, reason
 async def _store_result(
     ctx: KnowledgeWorkerContext, run: _Run, job: OcrJob, result: DocumentParseJobResult
 ) -> None:
-    """归一化结果写进 ocr/{n}.json：blocks.json 同一格式，页码已换成原文页码。"""
-    blocks = job_blocks(job.pages, result.blocks)
-    doc = ParsedDocument(blocks, len(job.pages), job.pages)
+    """归一化结果写进 ocr/{n}.json：blocks.json 同一格式，页码已换成原文页码；版面里的图片区域
+    另记一项，合并时裁图用。"""
+    output = job_output(job.pages, result.blocks)
     report = {"model": result.handle.model_name, "cost_cny": result.handle.cost_cny}
     key = parsed_ocr_key(run.document_id, job.n)
-    await write_object(ctx.storage, key, dump_blocks(doc, report), content_type=JSON_CONTENT_TYPE)
+    raw = dump_job_output(output, job.pages, report)
+    await write_object(ctx.storage, key, raw, content_type=JSON_CONTENT_TYPE)
 
 
 async def _poll_one(
@@ -439,20 +443,23 @@ async def _poll_round(ctx: KnowledgeWorkerContext, run: _Run, state: OcrJobs) ->
 # ---------------------------------------------------------------- 合并
 
 
-def _decode_result(raw: bytes) -> tuple[Block, ...]:
+def _decode_result(raw: bytes) -> JobOutput:
     try:
-        doc, _ = load_blocks(raw)
+        return load_job_output(raw)
     except ValueError as exc:
         raise StageFailure(DocumentErrorCode.OCR_FAILED, "OCR 结果已损坏，请重新解析") from exc
-    return doc.blocks
 
 
 async def _finish(ctx: KnowledgeWorkerContext, run: _Run, state: OcrJobs) -> None:
-    """各作业的结果一起读回来（不逐个等），和 local.json 按页合并。"""
+    """各作业的结果一起读回来（不逐个等），和 local.json 按页合并；图片见 ocr_figures.py。"""
     keys = [parsed_ocr_key(run.document_id, job.n) for job in state.ordered()]
     missing = "OCR 结果不存在，请重新解析"
     raws = await asyncio.gather(*(read_object(ctx.storage, key, missing=missing) for key in keys))
-    ocr_blocks = [block for raw in raws for block in _decode_result(raw)]
-    merged = merge_pages(run.local, ocr_blocks)
+    outputs = [_decode_result(raw) for raw in raws]
     report = ocr_report(run.source.report, model=state.model_names(), cost_cny=state.cost_cny())
+    source = run.source
+    figures = OcrFigureSource(
+        run.claim.document_id, source.name, source.storage_key, run.whole_file
+    )
+    merged, report = await merge_with_figures(ctx, figures, run.local, outputs, report=report)
     await _to_chunk(ctx, run, merged, report=report, state=state)

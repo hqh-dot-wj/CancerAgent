@@ -1818,10 +1818,14 @@ export interface components {
             updated_at: string;
             /** Uploaded By */
             uploaded_by: string;
+            /** Warnings */
+            warnings: string[];
         };
         /**
          * DocumentOut
          * @description stage：processing 时是下一个或正在执行的阶段，failed 时是失败的阶段。
+         *
+         *     warnings：parse_report.warnings 的告警码（如 figures_not_described:3），列表上据此显示告警图标。
          */
         DocumentOut: {
             /** Active Version */
@@ -1862,6 +1866,8 @@ export interface components {
             updated_at: string;
             /** Uploaded By */
             uploaded_by: string;
+            /** Warnings */
+            warnings: string[];
         };
         /**
          * DocumentStage

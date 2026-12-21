@@ -1,6 +1,7 @@
 # Knowledge base list, creation, detail frame, settings and terms tab messages (FK1).
-# Only kbBases and errors at the top level; keys must match zh-CN.yaml. Statuses, tab names and
-# error codes come from locales/knowledge/.
+# Only kbBases and errors at the top level; keys must match zh-CN.yaml. Statuses and tab names come
+# from locales/knowledge/; so do most error codes, only the three image understanding ones of the
+# knowledge base settings live here (F5).
 kbBases:
   create: New knowledge base
   search: Name
@@ -18,9 +19,14 @@ kbBases:
     parseMode: Parse mode
     allowExternalParse: Allow external parsing
     ocrModel: OCR model
+    figureMode: Image understanding
+    figureModel: Vision model
+    figureMax: Max per document
     rerankModel: Rerank model
     accessControlled: Access control
   externalParseHint: When on, scanned pages are sent to the selected OCR service
+  figureHint: When on, images in documents are sent to an external vision model, which incurs charges
+  figureUnit: images
   delete: Delete
   deleteConfirm: Deleting "{name}" removes its documents, chunks and vectors. This cannot be undone.
   deleteQueued: Deletion started
@@ -70,3 +76,7 @@ kbBases:
       createdBy: Added by
       createdAt: Time
       actions: Actions
+errors:
+  FIGURE_REQUIRES_EXTERNAL_PARSE: Image understanding requires external parsing to be allowed
+  FIGURE_MODEL_REQUIRED: No default vision model is configured; choose one
+  FIGURE_MODEL_NOT_VISION: The selected model cannot read images

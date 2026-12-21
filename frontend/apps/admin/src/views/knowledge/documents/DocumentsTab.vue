@@ -24,6 +24,7 @@ const emit = defineEmits<{
 }>();
 
 const editable = computed(() => kbAllows(props.kb, 'edit'));
+const describesFigures = computed(() => props.kb.figure_mode === 'describe');
 const { filters, list } = useDocumentList({
   kbId: () => props.kb.id,
   active: useTabActive('documents'),
@@ -61,6 +62,7 @@ function openDocument(documentId: string): void {
         :kb-id="kb.id"
         :list="list"
         :editable="editable"
+        :describes-figures="describesFigures"
         @open="openDocument"
         @changed="onChanged"
       />

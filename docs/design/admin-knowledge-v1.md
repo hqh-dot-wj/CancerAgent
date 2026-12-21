@@ -160,21 +160,23 @@
   - 名称；
   - 状态：
     - 已就绪 success；
-    - 处理中 primary，后面接阶段短词：解析、OCR、分块、向量化；
+    - 处理中 primary，后面接阶段短词：解析、OCR、图片识别、分块、向量化；
     - 失败 danger，悬停显示错误码文案和 `error_detail`；
     - 上传中、删除中 info；
+    - 有告警（`DocumentOut.warnings` 非空）时状态后面接一个告警图标，悬停或聚焦时逐条列出翻译后的告警（`DocumentWarnings.vue`），不加文字；
   - 启用：开关，要 `edit`，只有 ready 的行可切换；
   - 页数、大小（KB / MB）、更新时间。
 - **行操作**，按状态出现：
   - 重试：failed；
-  - 重建：ready，下拉两项「重新分块」「重新解析」；
+  - 重建：ready，下拉两项「重新分块」「重新解析」；知识库开了图片理解时，重新解析的确认框换一句：图片会再发给视觉模型，模型没换时已识别的沿用原描述、不再计费；
   - 删除：要 `edit`，用 `ConfirmAction`。
 - **刷新**：本页有 uploading、processing、deleting 的行时轮询（第 0 节）。有文档进入终态时 emit `changed`，让读数更新。
 - **详情抽屉**：点行打开。
   - 基本信息：sha256 前 12 位、上传人、版本。
-  - 解析报告（`parse_report`）：只展示总页数、本地页数、OCR 页数、图片统计、警告列表；没有就不显示这一块。
-    - 图片：只在有 `figures` 且 `found > 0` 时出现一行，如「14 处 · 待识别 3 · 已过滤 10 · 未取到 1（占位图 1）」，为 0 的部分不显示，只有「未取到」展开原因；
-    - 警告：已知告警码（`figures_not_described`、`figures_unreadable`、`ocr_skipped_pages`、`ocr_rejected`）翻成文案，其余原样显示。
+  - 解析报告（`parse_report`）：只展示总页数、本地页数、OCR 页数、OCR 模型与花费、图片统计、图片识别模型与花费、警告列表；没有就不显示这一块。每行最后一格占满剩下的列（`reportItems.ts`），免得 ElDescriptions 把下一格压窄塞进上一行。
+    - 图片：只在有 `figures` 且 `found > 0` 时出现一行，如「14 处 · 待识别 3 · 已过滤 10 · 未取到 1（占位图 1）」，为 0 的部分不显示，只有「未取到」展开原因。跑过图片识别（有 `described`）时「待识别」换成「已识别 / 识别失败 / 未识别」，装饰图并进「已过滤」；
+    - 模型与花费：OCR 看 `ocr_model`、`ocr_cost_cny`，图片识别看 `figures.model`、`figures.cost_cny`；只在有模型或花费不为 0 时出现，金额最多 6 位小数，单位「元」。图片识别有模型、花费为 0 表示这一轮全部沿用了旧描述。不显示 tokens；
+    - 警告：已知告警码（`figures_not_described`、`figures_unreadable`、`figures_failed`、`figures_rejected`、`ocr_skipped_pages`、`ocr_rejected`）翻成文案，其余原样显示。
   - 段落列表：游标分页，每段显示标题路径、页码、正文（超过 6 行折叠）。
 
 ### 4.4 命中测试（FK3）

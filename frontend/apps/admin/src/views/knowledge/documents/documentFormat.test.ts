@@ -125,7 +125,7 @@ describe('documentFormat', () => {
     ).toEqual({ found: 2, content: 0, filtered: 0, unreadable: [] });
   });
 
-  it('reads what image recognition did once it has run, and nothing about cost', () => {
+  it('reads what image recognition did once it has run, and its model and cost apart', () => {
     const summary = parseSummary({
       figures: {
         found: 14,
@@ -148,10 +148,27 @@ describe('documentFormat', () => {
       unreadable: [{ reason: 'placeholder', count: 1 }],
       outcome: { described: 3, decorative: 1, failed: 1 },
     });
+    expect(summary?.figureSpend).toStrictEqual({ model: 'qwen-vl-max', costCny: 0.0024 });
     // decorative、failed 缺省按 0
     expect(
       parseSummary({ figures: { found: 2, content: 2, described: 0 } })?.figures?.outcome,
     ).toEqual({ described: 0, decorative: 0, failed: 0 });
+  });
+
+  it('reads a model and a cost only when there is something to show', () => {
+    const ocr = (model: unknown, cost: unknown) =>
+      parseSummary({ pages_total: 1, ocr_model: model, ocr_cost_cny: cost })?.ocr;
+    expect(ocr('paddle-vl-parser', 0.32)).toEqual({ model: 'paddle-vl-parser', costCny: 0.32 });
+    // 解析阶段没走 OCR 也记 ocr_cost_cny: 0
+    expect(ocr(null, 0)).toBeUndefined();
+    // 退回本地：没有模型，已经花掉的照记
+    expect(ocr(null, 0.12)).toEqual({ model: undefined, costCny: 0.12 });
+    expect(ocr('paddle-vl-parser', 0)).toEqual({ model: 'paddle-vl-parser', costCny: 0 });
+    expect(ocr('', -1)).toBeUndefined();
+    expect(ocr(' ', Number.NaN)).toBeUndefined();
+    expect(ocr(3, '0.32')).toBeUndefined();
+    // 只有花费也算一项，解析报告照样显示
+    expect(parseSummary({ ocr_model: null, ocr_cost_cny: 0.12 })).toBeDefined();
   });
 
   it('treats the figures as not yet recognized without a usable described count', () => {

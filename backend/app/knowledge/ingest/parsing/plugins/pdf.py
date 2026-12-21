@@ -1,6 +1,7 @@
 """PDF 插件：pypdfium2 逐页取文本层；取不出文字的页记进 ocr_pages，送不送 OCR 由解析计划决定。
 
-另外给 OCR 阶段提供按页切出子 PDF（build_sub_pdf）和取页数（page_count）。
+另外给 OCR 阶段提供按页切出子 PDF（build_sub_pdf）、取页数（page_count）和按页渲染
+（render_pages，裁 OCR 页上的图片区域用）。
 PDFium 不是线程安全的，本模块对它的调用都放在同一把锁里；文档、页对象用完立即 close，
 不等垃圾回收，几千页的文件也不会把内存攒满。
 有文字层的页登记页上的图片对象（含 Form XObject 里的），排在这一页的文字块之后；
@@ -13,19 +14,20 @@ import io
 import logging
 import re
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Generator, Iterator, Sequence
 from contextlib import closing, contextmanager
 from typing import Any
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
+from PIL import Image
 
 from app.knowledge.errors import DocumentErrorCode
 from app.knowledge.ingest.parsing.figures import FigureCollector, classify_size
 from app.knowledge.ingest.parsing.ir import Block, BlockKind, FigureSkip, ParsedDocument
 from app.knowledge.ingest.parsing.limits import ParseError, ParseLimits, TextBudget
 
-__all__ = ["MIN_TEXT_CHARS", "PdfPlugin", "build_sub_pdf", "page_count"]
+__all__ = ["MIN_TEXT_CHARS", "PdfPlugin", "build_sub_pdf", "page_count", "render_pages"]
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +82,35 @@ def build_sub_pdf(data: bytes, pages: Sequence[int]) -> bytes:
         except pdfium.PdfiumError as exc:
             logger.warning("PDF 拆页失败", exc_info=True)
             raise ParseError(DocumentErrorCode.PARSE_FAILED, "无法拆分这个 PDF 文件") from exc
+
+
+def render_pages(
+    data: bytes, pages: Sequence[int], *, scale: float, max_side: int
+) -> Generator[tuple[int, Image.Image | None]]:
+    """按 pages 的顺序逐页渲染成 RGB 图（页码从 1 开始），裁 OCR 页上的图片区域用。
+
+    倍率固定为 scale，页面长边超过 max_side 像素时整页按比例缩小：只取决于页面尺寸（已按
+    /Rotate 转正），同一文件每次渲染出同样的像素。迭代期间一直持有 PDFium 的锁：调用方在同一个
+    线程里处理完一页再取下一页，中途不调本模块的其他函数，用完 close。某一页渲染出错时给 None。
+    页码越界抛 ValueError，打不开抛 ParseError。
+    """
+    with _PDFIUM_LOCK, _opened(data) as pdf:
+        _check_page_numbers(pages, len(pdf))
+        for number in pages:
+            yield number, _render_page(pdf, number, scale=scale, max_side=max_side)
+
+
+def _render_page(pdf: Any, number: int, *, scale: float, max_side: int) -> Image.Image | None:
+    try:
+        with closing(pdf[number - 1]) as page:
+            width, height = page.get_size()
+            factor = min(scale, max_side / max(width, height, 1))
+            with closing(page.render(scale=factor)) as bitmap:
+                image: Image.Image = bitmap.to_pil()
+                return image.convert("RGB")  # 拷一份：位图关掉之后照样能用
+    except Exception:  # 页面内容和原文件一样不可信，PDFium、Pillow 报什么错都有可能
+        logger.warning("PDF 第 %d 页渲染失败", number, exc_info=True)
+        return None
 
 
 @contextmanager

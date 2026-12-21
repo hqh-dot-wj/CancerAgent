@@ -5,7 +5,7 @@ import type {
   ParseMode,
   RetrievalDefaults,
 } from '@/api/knowledge';
-import { descriptionValue } from '../bases/kbForm';
+import { descriptionValue, type FigureMode } from '../bases/kbForm';
 import {
   CHUNK_FIELDS,
   type ChunkKey,
@@ -25,17 +25,24 @@ export interface SettingsForm {
   parse_mode: ParseMode;
   allow_external_parse: boolean;
   ocr_model_or_route: string | null;
+  figure_mode: FigureMode;
+  figure_model_or_route: string | null;
+  /** 输入框清空时回到默认值，不会是 null（后端不收 null） */
+  figure_max_per_document: number;
   rerank_model_or_route: string | null;
   retrieval_defaults: NumberValues<RetrievalKey>;
   chunk_policy: NumberValues<ChunkKey>;
 }
 
-/** 不用比较内部结构、相等就是没改的字段 */
+/** 不用比较内部结构、相等就是没改的字段；可空的模型清空时提交 null */
 const SCALAR_KEYS = [
   'access_controlled',
   'parse_mode',
   'allow_external_parse',
   'ocr_model_or_route',
+  'figure_mode',
+  'figure_model_or_route',
+  'figure_max_per_document',
   'rerank_model_or_route',
 ] as const;
 
@@ -55,6 +62,9 @@ export function settingsFormOf(kb: KnowledgeBaseOut): SettingsForm {
     parse_mode: kb.parse_mode,
     allow_external_parse: kb.allow_external_parse,
     ocr_model_or_route: kb.ocr_model_or_route,
+    figure_mode: kb.figure_mode,
+    figure_model_or_route: kb.figure_model_or_route,
+    figure_max_per_document: kb.figure_max_per_document,
     rerank_model_or_route: kb.rerank_model_or_route,
     retrieval_defaults: valuesOf(kb.retrieval_defaults, RETRIEVAL_FIELDS),
     chunk_policy: valuesOf(kb.chunk_policy, CHUNK_FIELDS),

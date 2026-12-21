@@ -8,10 +8,12 @@ import { problemMessage } from '@/api/problem';
 import HiddenSubmit from '@/components/common/HiddenSubmit.vue';
 import ModelTargetSelect from '@/components/model/ModelTargetSelect.vue';
 import SpaceSelect from '@/components/model/SpaceSelect.vue';
+import KbFigureFields from './KbFigureFields.vue';
 import KbParseFields from './KbParseFields.vue';
 import {
   createPayload,
   emptyCreateForm,
+  isFigureModelProblem,
   KB_DESCRIPTION_MAX_LENGTH,
   KB_NAME_MAX_LENGTH,
   kbTextErrors,
@@ -29,7 +31,7 @@ const emit = defineEmits<{
 }>();
 
 function noErrors() {
-  return { name: '', description: '', space: '' };
+  return { name: '', description: '', space: '', figureModel: '' };
 }
 
 const { t } = useI18n();
@@ -45,10 +47,14 @@ function validate(): boolean {
   return errors.name === '' && errors.description === '';
 }
 
-/** 空间不存在挂在空间下面，其余错误放表单底部 */
+/** 空间不存在挂在空间下面，视觉模型不合格挂在视觉模型下面，其余错误放表单底部 */
 function showFailure(failure: unknown): void {
   if (problemCode(failure) === SPACE_NOT_FOUND) {
     errors.space = problemMessage(failure);
+    return;
+  }
+  if (isFigureModelProblem(failure)) {
+    errors.figureModel = problemMessage(failure);
     return;
   }
   formError.value = problemMessage(failure);
@@ -60,6 +66,7 @@ async function submit(): Promise<void> {
   }
   submitting.value = true;
   formError.value = '';
+  errors.figureModel = '';
   try {
     const created = await createKnowledgeBase(createPayload(form));
     visible.value = false;
@@ -118,6 +125,14 @@ function reset(): void {
         v-model:parse-mode="form.parseMode"
         v-model:allow-external="form.allowExternalParse"
         v-model:ocr-model="form.ocrModel"
+      />
+      <KbFigureFields
+        v-model:figure-mode="form.figureMode"
+        v-model:figure-model="form.figureModel"
+        v-model:figure-max="form.figureMax"
+        :allow-external="form.allowExternalParse"
+        :model-error="errors.figureModel"
+        @update:figure-model="errors.figureModel = ''"
       />
       <ElFormItem :label="t('kbBases.fields.rerankModel')">
         <ModelTargetSelect

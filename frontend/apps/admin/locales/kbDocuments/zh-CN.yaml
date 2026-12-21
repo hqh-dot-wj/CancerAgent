@@ -28,6 +28,8 @@ kbDocuments:
   confirm:
     delete: 删除后，{name} 的段落、分块和向量都会清除，不能恢复。
     reparse: 会从原文件重新解析 {name}，扫描页会再次发给 OCR 服务，可能产生费用。
+    # 知识库开了图片理解时用这一条；没换模型时，已识别过的图片（含装饰图）沿用原描述，不再调用
+    reparseFigures: 会从原文件重新解析 {name}，扫描页会再次发给 OCR 服务，图片会发给视觉模型，可能产生费用；模型没换时，已识别过的图片沿用原描述，不再计费。
   toast:
     queued: 已提交
     deleted: 已删除
@@ -52,6 +54,12 @@ kbDocuments:
     pagesLocal: 本地页数
     pagesOcr: OCR 页数
     figures: 图片
+    ocrModel: OCR 模型
+    ocrCost: OCR 花费
+    figureModel: 图片识别模型
+    figureCost: 图片识别花费
+    # 花费的单位，amount 已去掉末尾多余的 0
+    cny: '{amount} 元'
     warnings: 警告
     paragraphs: 段落
     paragraphsEmpty: 暂无段落

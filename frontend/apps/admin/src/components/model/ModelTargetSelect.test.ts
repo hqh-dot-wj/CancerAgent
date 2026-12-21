@@ -14,12 +14,48 @@ vi.mock('@/api/modelHub', async (original) => ({
   listEmbeddingSpaces: (...args: unknown[]) => listEmbeddingSpaces(...args),
 }));
 
-function model(id: string, category: ModelOut['category'], status = 'enabled'): ModelOut {
-  return { id, category, status, display_name: `名${id}`, model_name: `m-${id}` } as ModelOut;
+function model(
+  id: string,
+  category: ModelOut['category'],
+  status = 'enabled',
+  extra: Partial<ModelOut> = {},
+): ModelOut {
+  return {
+    id,
+    category,
+    status,
+    display_name: `名${id}`,
+    model_name: `m-${id}`,
+    ...extra,
+  } as ModelOut;
 }
 
-function route(alias: string, category: ModelRouteOut['category']): ModelRouteOut {
-  return { id: alias, alias, category, status: 'enabled' } as ModelRouteOut;
+function route(alias: string, category: ModelRouteOut['category'], primary = ''): ModelRouteOut {
+  return {
+    id: alias,
+    alias,
+    category,
+    status: 'enabled',
+    primary_model_id: primary,
+  } as ModelRouteOut;
+}
+
+/** 看图的几种情况：自身带 vision、靠视觉升级模型、升级模型停用、只能读文字 */
+function visionCatalog(): void {
+  const TEXT: ModelOut['capabilities'] = ['text'];
+  const VISION: ModelOut['capabilities'] = ['text', 'vision'];
+  listModels.mockResolvedValue([
+    model('vl', 'llm', 'enabled', { capabilities: VISION }),
+    model('up', 'llm', 'enabled', { capabilities: TEXT, vision_upgrade_model_id: 'vl' }),
+    model('off-up', 'llm', 'enabled', { capabilities: TEXT, vision_upgrade_model_id: 'vl-off' }),
+    model('vl-off', 'llm', 'disabled', { capabilities: VISION }),
+    model('txt', 'llm', 'enabled', { capabilities: TEXT }),
+  ]);
+  listRoutes.mockResolvedValue([
+    route('@see', 'llm', 'up'),
+    route('@chat', 'llm', 'txt'),
+    route('@gone', 'llm', 'missing'),
+  ]);
 }
 
 function optionTexts(): string[] {
@@ -72,6 +108,30 @@ describe('ModelTargetSelect', () => {
     await open();
     expect(groupTitles()).toEqual(['路由', '模型']);
     expect(optionTexts()).toEqual(['@rerank', '名r1 · m-r1']);
+  });
+
+  it('lists only targets with the capability, counting the vision upgrade like the backend', async () => {
+    visionCatalog();
+    mount(
+      ModelTargetSelect,
+      { modelValue: null, category: 'llm', capability: 'vision' },
+      { permissions: ['model.read'] },
+    );
+    await flush();
+    await open();
+    expect(optionTexts()).toEqual(['@see', '名vl · m-vl', '名up · m-up']);
+  });
+
+  it('does not filter by capability unless asked', async () => {
+    visionCatalog();
+    mount(
+      ModelTargetSelect,
+      { modelValue: null, category: 'llm' },
+      { permissions: ['model.read'] },
+    );
+    await flush();
+    await open();
+    expect(optionTexts()).toHaveLength(7);
   });
 
   it('shows a value that is no longer in the catalog as it is', async () => {

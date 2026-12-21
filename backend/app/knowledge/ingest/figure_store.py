@@ -2,6 +2,7 @@
 
 - store_figures：解析阶段把要识别的图处理好（缩放、去元数据、转 PNG/JPEG），存进
   parsed/{doc}/figures/{sha256}；送 OCR 的页上的图不存，那些页的块会被 OCR 结果替换；
+- save_figures：处理并存图的公共部分，OCR 合并时存裁出来的图也用它（ingest/ocr_figures.py）；
 - next_stage_after：块序列里有 FIGURE 块就先进 figure 阶段，否则直接分块。
 """
 
@@ -23,7 +24,7 @@ from app.knowledge.ingest.parsing.planner import ParseDecision
 from app.knowledge.ingest.stages import write_object
 from app.knowledge.runtime import KnowledgeWorkerContext
 
-__all__ = ["next_stage_after", "store_figures", "wanted_figures"]
+__all__ = ["next_stage_after", "save_figures", "store_figures", "wanted_figures"]
 
 logger = logging.getLogger(__name__)
 
@@ -44,13 +45,11 @@ def wanted_figures(
     return list(wanted)
 
 
-def _normalize_all(
-    images: Mapping[str, bytes], digests: Iterable[str], max_pixels: int
-) -> dict[str, NormalizedImage]:
+def _normalize_all(images: Mapping[str, bytes], max_pixels: int) -> dict[str, NormalizedImage]:
     """CPU 活，在线程里跑；处理不了的图（解不开、超像素）跳过，原处的 FIGURE 块也不放。"""
     result: dict[str, NormalizedImage] = {}
-    for digest in digests:
-        normalized = _normalize_one(images[digest], max_pixels)
+    for digest, data in images.items():
+        normalized = _normalize_one(data, max_pixels)
         if normalized is not None:
             result[digest] = normalized
     return result
@@ -65,6 +64,24 @@ def _normalize_one(data: bytes, max_pixels: int) -> NormalizedImage | None:
         return None
 
 
+async def save_figures(
+    ctx: KnowledgeWorkerContext, document_id: str, images: Mapping[str, bytes]
+) -> frozenset[str]:
+    """images 的键是原始字节的 sha256。处理好再存（处理在线程里、写对象并发），返回存好的摘要。"""
+    if not images:
+        return frozenset()
+    max_pixels = ctx.settings.knowledge_figure_max_pixels
+    normalized = await asyncio.to_thread(_normalize_all, images, max_pixels)
+
+    async def put(item: tuple[str, NormalizedImage]) -> None:
+        digest, image = item
+        key = parsed_figure_key(document_id, digest)
+        await write_object(ctx.storage, key, image.data, content_type=image.mime_type)
+
+    await gather_bounded(normalized.items(), put, concurrency=STORE_CONCURRENCY)
+    return frozenset(normalized)
+
+
 async def store_figures(
     ctx: KnowledgeWorkerContext,
     document_id: str,
@@ -75,16 +92,8 @@ async def store_figures(
     if not parsed.figure_images or decision.whole_file:
         return frozenset()
     digests = wanted_figures(parsed.figures or (), parsed.figure_images, decision.ocr_pages)
-    max_pixels = ctx.settings.knowledge_figure_max_pixels
-    normalized = await asyncio.to_thread(_normalize_all, parsed.figure_images, digests, max_pixels)
-
-    async def put(item: tuple[str, NormalizedImage]) -> None:
-        digest, image = item
-        key = parsed_figure_key(document_id, digest)
-        await write_object(ctx.storage, key, image.data, content_type=image.mime_type)
-
-    await gather_bounded(normalized.items(), put, concurrency=STORE_CONCURRENCY)
-    return frozenset(normalized)
+    images = {digest: parsed.figure_images[digest] for digest in digests}
+    return await save_figures(ctx, document_id, images)
 
 
 def next_stage_after(blocks: Iterable[Block]) -> tuple[DocumentStage, str]:

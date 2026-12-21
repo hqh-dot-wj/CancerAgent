@@ -8,13 +8,16 @@ import type { CursorList } from '@/composables/useCursorList';
 import DocumentEnabledSwitch from './DocumentEnabledSwitch.vue';
 import DocumentRowActions from './DocumentRowActions.vue';
 import DocumentStatusTag from './DocumentStatusTag.vue';
+import DocumentWarnings from './DocumentWarnings.vue';
 import { formatSize } from './documentFormat';
 
-/** 文档表：点行打开详情抽屉；有 edit 时可启停、并出现操作列 */
+/** 文档表：点行打开详情抽屉；状态后面有告警时跟一个告警图标；有 edit 时可启停、并出现操作列 */
 defineProps<{
   kbId: string;
   list: CursorList<DocumentOut>;
   editable: boolean;
+  /** 知识库开了图片理解：重新解析的确认框要提到视觉模型的费用 */
+  describesFigures: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -41,7 +44,10 @@ const { t } = useI18n();
       <!-- @vue-generic {DocumentOut} -->
       <ElTableColumn :label="t('kbDocuments.fields.status')" min-width="150">
         <template #default="{ row }">
-          <DocumentStatusTag :document="row" />
+          <span class="document-table__status">
+            <DocumentStatusTag :document="row" />
+            <DocumentWarnings :warnings="row.warnings" />
+          </span>
         </template>
       </ElTableColumn>
       <!-- @vue-generic {DocumentOut} -->
@@ -75,7 +81,12 @@ const { t } = useI18n();
         fixed="right"
       >
         <template #default="{ row }">
-          <DocumentRowActions :kb-id="kbId" :document="row" @changed="emit('changed')" />
+          <DocumentRowActions
+            :kb-id="kbId"
+            :document="row"
+            :describes-figures="describesFigures"
+            @changed="emit('changed')"
+          />
         </template>
       </ElTableColumn>
     </CursorTable>
@@ -86,6 +97,12 @@ const { t } = useI18n();
 .document-table {
   :deep(.el-table__row) {
     cursor: pointer;
+  }
+
+  &__status {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
   }
 }
 </style>

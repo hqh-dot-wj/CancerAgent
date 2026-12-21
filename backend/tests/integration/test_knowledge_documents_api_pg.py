@@ -263,7 +263,31 @@ async def test_detail_counts_the_active_version_only(
     body = response.json()
     assert (body["paragraph_count"], body["chunk_count"]) == (len(CONTENTS), len(CONTENTS))
     assert body["parse_report"] == {"pages": 1}
+    assert body["warnings"] == []
     assert "storage_key" not in body
+
+
+async def test_list_and_detail_carry_report_warnings(
+    kapp: KnowledgeTestApp, library: Library
+) -> None:
+    """列表不返回 parse_report，只带它的告警码：非字符串项丢掉，没有告警时是空列表。"""
+    quiet = await seed_in(kapp.factory, library.kb_id, name="说明.txt")
+    noisy = await seed_in(kapp.factory, library.kb_id, name="研报.pdf")
+    report = {"figures": {"found": 3}, "warnings": ["figures_not_described:3", 7, None]}
+    async with kapp.factory() as session:
+        await session.execute(
+            update(DocumentTable).where(DocumentTable.id == noisy.id).values(parse_report=report)
+        )
+        await session.commit()
+    response = await library.client.get(kb_url(library.kb_id, "documents"))
+    assert response.status_code == HTTPStatus.OK, response.text
+    items = {item["id"]: item for item in response.json()["items"]}
+    assert items[str(noisy.id)]["warnings"] == ["figures_not_described:3"]
+    assert items[str(quiet.id)]["warnings"] == []
+    assert all("parse_report" not in item for item in items.values())
+    detail = (await library.client.get(kb_url(library.kb_id, "documents", noisy.id))).json()
+    assert detail["warnings"] == ["figures_not_described:3"]
+    assert detail["parse_report"] == report
 
 
 async def test_documents_outside_the_kb_are_404(kapp: KnowledgeTestApp, library: Library) -> None:

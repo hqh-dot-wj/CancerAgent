@@ -34,6 +34,7 @@ __all__ = [
     "NOT_DESCRIBED_WARNING",
     "UNREADABLE_WARNING",
     "FigureCollector",
+    "add_figure_stats",
     "classify_image",
     "classify_size",
     "data_uri_bytes",
@@ -41,6 +42,8 @@ __all__ = [
     "figure_warnings",
     "image_source",
     "insert_figure_blocks",
+    "refresh_figure_warnings",
+    "stats_warnings",
 ]
 
 # 单独调用判断函数时的默认上限；插件经 FigureCollector 按 ParseLimits 里的配置判断
@@ -62,6 +65,8 @@ _WEBP_TAG_AT = slice(8, 12)  # RIFF 头：4 字节标识、4 字节长度，接�
 
 NOT_DESCRIBED_WARNING = "figures_not_described"
 UNREADABLE_WARNING = "figures_unreadable"
+_NOT_DESCRIBED_PREFIX = f"{NOT_DESCRIBED_WARNING}:"
+_OWN_WARNING_PREFIXES = (_NOT_DESCRIBED_PREFIX, f"{UNREADABLE_WARNING}:")
 
 FILTERED_SKIPS = (FigureSkip.SMALL, FigureSkip.THIN, FigureSkip.BLANK, FigureSkip.REPEATED)
 _UNREADABLE_SKIPS = tuple(skip for skip in FigureSkip if skip not in FILTERED_SKIPS)
@@ -314,13 +319,62 @@ def figure_report(notes: Iterable[FigureNote]) -> dict[str, Any]:
     }
 
 
-def figure_warnings(notes: Iterable[FigureNote]) -> tuple[str, ...]:
-    """有内容但没识别的图、没取到的图，各给一条告警，数字是出现的处数。"""
-    report = figure_report(notes)
-    unreadable = sum(report["unreadable"].values())
+def _count(stats: object, key: str) -> int:
+    value = stats.get(key) if isinstance(stats, Mapping) else None
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def _add_counts(
+    base: object, extra: Mapping[str, int], skips: Iterable[FigureSkip]
+) -> dict[str, int]:
+    added = {skip.value: _count(base, skip.value) + extra.get(skip.value, 0) for skip in skips}
+    return {code: count for code, count in added.items() if count}
+
+
+def add_figure_stats(base: object, notes: Iterable[FigureNote]) -> dict[str, Any]:
+    """在已有的 parse_report.figures 上加上 notes 的统计（OCR 页上的图片区域）；base 不是统计
+    （如 None：图片文件、整份送 OCR 时本地统计作废）时只算 notes。"""
+    extra = figure_report(notes)
+    if not isinstance(base, Mapping):
+        return extra
+    return {
+        **base,
+        "found": _count(base, "found") + extra["found"],
+        "content": _count(base, "content") + extra["content"],
+        "filtered": _add_counts(base.get("filtered"), extra["filtered"], FILTERED_SKIPS),
+        "unreadable": _add_counts(base.get("unreadable"), extra["unreadable"], _UNREADABLE_SKIPS),
+    }
+
+
+def stats_warnings(stats: Mapping[str, Any]) -> tuple[str, ...]:
+    """按 parse_report.figures 出告警：有内容但没识别的、没取到的图各一条，数字是处数。"""
+    content = _count(stats, "content")
+    unreadable_counts = stats.get("unreadable")
+    unreadable = sum(_count(unreadable_counts, skip.value) for skip in _UNREADABLE_SKIPS)
     warnings: list[str] = []
-    if report["content"]:
-        warnings.append(f"{NOT_DESCRIBED_WARNING}:{report['content']}")
+    if content:
+        warnings.append(f"{NOT_DESCRIBED_WARNING}:{content}")
     if unreadable:
         warnings.append(f"{UNREADABLE_WARNING}:{unreadable}")
     return tuple(warnings)
+
+
+def figure_warnings(notes: Iterable[FigureNote]) -> tuple[str, ...]:
+    """有内容但没识别的图、没取到的图，各给一条告警，数字是出现的处数。"""
+    return stats_warnings(figure_report(notes))
+
+
+def refresh_figure_warnings(
+    warnings: Iterable[str], stats: Mapping[str, Any], *, describing: bool
+) -> tuple[str, ...]:
+    """去掉已有的两条图片告警，按 stats 重算。
+
+    describing：有图交给 figure 阶段识别时，「未识别」由那个阶段按结果算，这里不加。
+    """
+    kept = [code for code in warnings if not code.startswith(_OWN_WARNING_PREFIXES)]
+    added = [
+        code
+        for code in stats_warnings(stats)
+        if not (describing and code.startswith(_NOT_DESCRIBED_PREFIX))
+    ]
+    return (*kept, *added)

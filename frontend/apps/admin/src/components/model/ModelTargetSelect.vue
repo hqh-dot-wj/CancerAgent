@@ -2,26 +2,35 @@
 import { ElOption, ElOptionGroup, ElSelect } from 'element-plus';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { ModelCategory } from '@/api/modelHub';
+import type { ModelCapability, ModelCategory, ModelOut, ModelRouteOut } from '@/api/modelHub';
+import { modelSupports, routeSupports } from './capability';
 import { useModelCatalog } from './useModelCatalog';
 
 defineOptions({ name: 'ModelTargetSelect' });
 
 /**
  * 选「模型或路由」：值是模型 id 或 @别名，null 表示不指定（用配置的默认值）。
- * 只列 category 相同且启用的；路由在前、模型在后。当前值不在选项里（被删、没有 model.read）时照样显示原文。
+ * 只列 category 相同且启用的；给了 capability 时只列有这项能力的（规则见 capability.ts）。
+ * 路由在前、模型在后。当前值不在选项里（被删、没有 model.read）时照样显示原文。
  * @example <ModelTargetSelect v-model="form.rerank_model_or_route" category="rerank" :placeholder="t('…')" />
  */
 const props = withDefaults(
   defineProps<{
     category: ModelCategory;
+    capability?: ModelCapability;
     placeholder?: string;
     /** 读屏读到的名称，默认同 placeholder */
     ariaLabel?: string;
     disabled?: boolean;
     clearable?: boolean;
   }>(),
-  { placeholder: undefined, ariaLabel: undefined, disabled: false, clearable: true },
+  {
+    capability: undefined,
+    placeholder: undefined,
+    ariaLabel: undefined,
+    disabled: false,
+    clearable: true,
+  },
 );
 
 const model = defineModel<string | null>({ required: true });
@@ -34,15 +43,27 @@ interface Choice {
 const { t } = useI18n();
 const catalog = useModelCatalog();
 
+function routeCapable(route: ModelRouteOut): boolean {
+  const { capability } = props;
+  return capability === undefined || routeSupports(route, capability, catalog.models);
+}
+
+function modelCapable(item: ModelOut): boolean {
+  const { capability } = props;
+  return capability === undefined || modelSupports(item, capability, catalog.models);
+}
+
 const routeChoices = computed<Choice[]>(() =>
   catalog.routes
     .filter((route) => route.category === props.category && route.status === 'enabled')
+    .filter(routeCapable)
     .map((route) => ({ value: route.alias, label: route.alias })),
 );
 
 const modelChoices = computed<Choice[]>(() =>
   catalog.models
     .filter((item) => item.category === props.category && item.status === 'enabled')
+    .filter(modelCapable)
     .map((item) => ({ value: item.id, label: `${item.display_name} · ${item.model_name}` })),
 );
 

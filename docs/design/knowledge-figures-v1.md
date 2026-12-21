@@ -5,7 +5,7 @@
 1. **图片理解**：把文档里的截图、流程图、图表转成文字，放回图片原来的位置，和上下文一起分块、检索。
 2. **解析质量看得见、可回归**：每份文档的解析报告给出噪音、图片的统计和告警；仓库里放一套样本，改规则时离线对比。
 
-F1（图片计数，不调模型）已实现，见第 3、4、8 节；F2（知识库的图片理解设置与校验）已实现，见第 7 节；F3（取图、调视觉模型、插回原文）已实现，见第 1、2、3.3、5、6 节；F4 起待实施。第 11 节的待定项 1、3 已确定。
+F1（图片计数，不调模型）已实现，见第 3、4、8 节；F2（知识库的图片理解设置与校验）已实现，见第 7 节；F3（取图、调视觉模型、插回原文）已实现，见第 1、2、3.3、5、6 节；F4（OCR 版面里的图片区域裁剪）、F5（管理后台）已实现，见第 3.1、7、8 节；F6 待实施。第 11 节的待定项 1、3 已确定。
 
 ## 0 现状与结论
 
@@ -120,20 +120,20 @@ F1 已实现的登记方式（只计数分类，不存图）。「位置」是 `
 | html | `<img>`，含标题、表格里的。懒加载页面先读 `data-src`、`data-original`、`data-lazy-src`、`data-actualsrc`，再读 `src`：src 往往只是占位图 | 同上 |
 | docx | 正文段落和表格（含嵌套表格）里的 `a:blip`（`r:embed`）和 VML `v:imagedata`（`r:id`，没有时读 `o:relid`），按关系取到图片部件。只有 `r:link` 或关系指向外部的记 `linked`，关系找不到的记 `broken`。`mc:Fallback` 里的跳过：Word 会在 `mc:Choice` 和 `mc:Fallback` 里各写一份同一张图 | 所在段落、表格之后 |
 | pptx | 组合形状展开后的图片形状（含占位符图片），取 `image.blob`。外链图片记 `linked`，关系不对的记 `broken` | 所在形状的文字块之后；页码是幻灯片序号 |
-| PDF（本地解析） | 有文字层的页上的图片对象，含 Form XObject 里的。先看像素尺寸，能下结论的不取字节；否则用 `PdfImage.extract` 取出（JPEG 原样，其余重新编码成 PNG）。取图出错的记 `broken`，每页记一条日志，不影响整份 PDF | 这一页文字块之后（F4 再按纵坐标排进页内） |
-| OCR 结果（F4） | 版面里的 image、chart 区域，按 `position` 从本页渲染图上裁下来 | 版面顺序 |
-| 单张图片文件（F4） | 整张图本身，作为第一个块；OCR 出的文字跟在后面 | 第 1 页开头 |
+| PDF（本地解析） | 有文字层的页上的图片对象，含 Form XObject 里的。先看像素尺寸，能下结论的不取字节；否则用 `PdfImage.extract` 取出（JPEG 原样，其余重新编码成 PNG）。取图出错的记 `broken`，每页记一条日志，不影响整份 PDF | 这一页文字块之后。按纵坐标排进页内没做：本地文字块是整页文字按空行切的，没有纵坐标，要重建段落才行，会改变所有 PDF 的分段 |
+| OCR 结果（F4） | 只在开了图片理解时：版面里的 image、chart 区域（`header_image`、`footer_image` 归页眉页脚，不裁），按 `region` 比例从本页渲染图上裁下来。渲染 2 倍（144 DPI），整页长边超过 4096 像素时缩小；裁出的图长边超过 2048 先缩小，存成 PNG。之后和本地图走同一套判断（小图、细条、空白、重复、检查上限）。没有区域、原文件打不开、渲染出错的记 `broken` | 版面顺序 |
+| 单张图片文件（F4） | 只在开了图片理解时：整张图本身（摘要是原文件的 sha256），作为第一个块；OCR 出的文字跟在后面，版面里的图片区域不另裁、不计数 | 第 1 页开头 |
 | xlsx、txt | 不取。Excel 图表的数据本来就在单元格里 | — |
 
 F1 数不到的：
 
-- PDF 里用线条、形状直接画出来的矢量图表不是图片对象；扫描页（`ocr_pages`）本身就是一张图，交给 OCR。这两种到 F4 按 OCR 版面区域统计。
+- PDF 里用线条、形状直接画出来的矢量图表不是图片对象；扫描页（`ocr_pages`）本身就是一张图，交给 OCR。F4 起，送 OCR 的页上的图按 OCR 版面区域统计、裁剪；有文字层、走本地解析的页上的矢量图表仍然看不到（研报里很常见，见第 11 节第 5 条）。
 - Word、PPT 的原生图表（`c:chart`）不登记：数据在图表的 XML 里，以后直接转表格，不需要视觉模型。
 - 页眉页脚里的图不登记（现在也不解析页眉页脚）。
 
 其他约定：
 
-- OCR 的 `position` 是百度渲染页面时的像素坐标，和 `display_size_ratio` 的关系要实测后定换算（第 11 节）。不下载百度返回的 `images[].data_url`：多一次外部请求，链接也会过期。
+- OCR 的 `position` 是 `[x, y, w, h]`，左上角为原点，单位和 `pages[].meta.page_width/page_height` 一致；按这两项换成 0–1 的比例，再到自己渲染的页上裁（2026-12-21 实测，见第 11 节第 5 条）。不用 `display_size_ratio`，也不下载百度返回的 `images[].data_url`：多一次外部请求，链接也会过期。
 - 远程图片、相对路径：v1 不取，记 `linked`。
 
 ### 3.2 安全
@@ -154,7 +154,8 @@ F1 不存图，只算 sha256。
 
 - 只在知识库开了图片理解（且允许外发）时存。插件按 `ParseLimits.figure_keep`（= `figure_max_per_document`）留下有内容的图的原始字节：按文档顺序、不同的图最多这么多张，另有 256 MiB 的总字节上限；被判为重复出现的不留。
 - 存的是送模型前处理过的版本（第 3.2 节最后一条，`ingest/figures/images.normalize_image`），处理不了的图（解不开、超像素）不存，原处也不放 FIGURE 块。
-- 对象键：`parsed/{doc}/figures/{sha256}`（`app/core/storage.parsed_figure_key`），不带扩展名，格式靠魔数分辨（只有 PNG、JPEG）。sha256 按原始字节算，和 `FigureNote.digest` 一致。
+- 对象键：`parsed/{doc}/figures/{sha256}`（`app/core/storage.parsed_figure_key`），不带扩展名，格式靠魔数分辨（只有 PNG、JPEG）。sha256 按原始字节算，和 `FigureNote.digest` 一致；OCR 区域裁出的图按裁出的 PNG 字节算（渲染参数固定，同一文件重新解析摘要不变；pypdfium2、Pillow 升级可能让摘要变化，变了就重新描述一次）。
+- OCR 裁图在全部作业完成、合并时做（上限、重复图、统计都要看整份文档），原文件只下载一次。留图名额 = `figure_max_per_document` − 本地页已存的不同图数，按页序分给新裁的图；超出的不存、不放块，仍计入「有内容」。
 - 描述写在 `parsed/{doc}/figures.json`（`parsed_figures_key`）。
 - 删除文档时随 `parsed/{doc}/` 前缀一起删，不用另外处理。
 
@@ -293,7 +294,10 @@ chunk 阶段把 FIGURE 块换成一段文字：
   - 更新被拒时记一条 `knowledge.base.update` 的失败审计，带错误码。
 - 这三项和外发开关一样，要知识库的 `edit` 动作才能改（`tests/security/test_knowledge_bases_guards.py`、`tests/integration/test_knowledge_figure_settings_pg.py`）。
 - 改了这三项，只对之后解析的文档生效；已有文档要点「重新解析」。管理后台的确认弹窗里写明「会重新调用视觉模型，产生费用」。
-- 管理后台的知识库设置页加一个分组：开关、模型选择（只列带 `vision` 能力的）、数量上限（数字输入框，min 1、max 500）。按界面规范不写说明句，约束交给控件。
+- 管理后台（F5，`views/knowledge/bases/KbFigureFields.vue`）：新建弹窗和设置页签的「解析」区块里，紧跟 OCR 模型放三项：开关、视觉模型、每份文档最多识别张数（数字输入框，min 1、max 500，单位「张」）。不单独起一个带标题的分组：它受同一区块里的外发开关控制，标题也会和开关名重复。
+  - 外发开关关着时这三项不出现；外发一关，图片理解同时回到 `off`，一起提交。
+  - 视觉模型用 `ModelTargetSelect` 的 `capability="vision"` 过滤，判断规则和后端 `target_supports_vision` 一致（`components/model/capability.ts`）；不选时用默认路由。
+  - 开关旁一句短提示：图片会发给外部视觉模型，产生费用。三种拒绝码有对应文案。
 
 ## 8 解析质量
 
@@ -309,9 +313,10 @@ F1 已有：
 
 - 数的是「出现了几处」：同一张图出现两次算两处。`found` = `content` + `filtered` 各项 + `unreadable` 各项；为 0 的原因不出现。
 - 插件统计了图片才有 `figures`：txt、xlsx、图片文件没有这一项，F1 之前解析的文档也没有。
-- 解析阶段写入，OCR 阶段原样保留。图片理解关着时也统计：这样能看出「这份文档有 3 处图没进知识库」。
+- 解析阶段写入。图片理解关着时也统计：这样能看出「这份文档有 3 处图没进知识库」。
+- OCR 阶段：没开图片理解时原样保留（送 OCR 的页上的图不计数）；开了时，部分页送 OCR 的把 OCR 区域的统计加进来，整份送 OCR 的改用 OCR 这边的统计，避免重复计数；两条图片告警按新统计重算。单张图片文件开了图片理解后也有 `figures`。
 
-F3 已加（figure 阶段收尾时写，按「处」计数，花费是这一轮新调用的）：`described`、`decorative`、`failed`、`model`、`tokens_in`、`tokens_out`、`cost_cny`。没进 figure 阶段的文档没有这几项。管理后台在有 `described` 时把「待识别」换成「已识别 / 识别失败 / 未识别」，装饰图并进「已过滤」；模型和花费的显示放到 F5。
+F3 已加（figure 阶段收尾时写，按「处」计数，花费是这一轮新调用的）：`described`、`decorative`、`failed`、`model`、`tokens_in`、`tokens_out`、`cost_cny`。没进 figure 阶段的文档没有这几项。管理后台在有 `described` 时把「待识别」换成「已识别 / 识别失败 / 未识别」，装饰图并进「已过滤」；F5 起文档详情显示识别模型和花费（不显示 tokens），见 admin-knowledge-v1.md 第 4.3 节。
 
 另加清洗统计（待做）：
 
@@ -326,12 +331,12 @@ F3 已加（figure 阶段收尾时写，按「处」计数，花费是这一轮�
 | 告警码 | 条件 | 状态 |
 | --- | --- | --- |
 | `figures_not_described:<n>` | 有 n 处有内容的图没有识别。开了图片理解时解析阶段不出，由 figure 阶段按结果算（有内容的 − 已识别 − 装饰图）：超出上限、超时、被拒、失败、送 OCR 的页上的图都算 | F1 已有，F3 改 |
-| `figures_unreadable:<n>` | 有 n 处图没取到（`unreadable` 各项之和） | F1 已有 |
+| `figures_unreadable:<n>` | 有 n 处图没取到（`unreadable` 各项之和）；F4 起含没有区域、渲染失败的 OCR 图 | F1 已有 |
 | `figures_failed:<n>`、`figures_rejected:<码>` | 见第 5.3 节 | F3 已有 |
 | `noise_high:<百分比>` | 清洗去掉的字符超过 30% | 待做 |
 
 - 图片告警并进解析结果的 `warnings`（`parse_stage.with_figure_warnings`），解析计划、OCR 合并、OCR 退回本地都沿用它，不会丢。
-- 管理后台（F1 已做）：文档详情的解析报告里显示图片统计，告警码按 i18n 翻成短句（「3 处图片未识别」）。文档列表上的告警图标放到 F5：列表接口现在不返回 `parse_report`。
+- 管理后台：文档详情的解析报告里显示图片统计，告警码按 i18n 翻成短句（「3 处图片未识别」）。F5 起文档接口（`DocumentOut`，列表、详情等）带 `warnings`（取 `parse_report.warnings` 里的非空字符串），列表上有告警的行在状态后面显示告警图标，悬停列出告警。
 
 ### 8.3 样本库与回归
 
@@ -364,8 +369,8 @@ F2 加了 `FIGURE_DEFAULT_ROUTE`，F3 加了其余几项：F1 的上限从模块
 | F1（已完成） | `ir.FigureNote`、`parsing/figures.py`（判断、登记、重复图、报告与告警）；md、html、docx、pptx、pdf 插件登记图片；解析报告的 `figures` 与两条告警；文档详情显示图片统计 | 各格式的图片位置、分类有单测；文本块与 F1 之前完全一致，只多统计和告警 |
 | F2（已完成） | 迁移 0006：`figure` 阶段（只放开取值，`DocumentStage` 和任务在 F3 加）、知识库三列与 CHECK；设置接口与校验、`supports_vision`；`make gen-api`，新建表单带上默认值 | 安全测试覆盖新字段的权限；外发开关关着时拒绝开启 |
 | F3（已完成） | 块结构 FIGURE 与 `blocks.json` v2；取图、缩放、存图；`figures/prompt.py`、`describe_figures` 任务、`figures.json`；chunk 阶段插回；OCR 之后有 FIGURE 块时进 figure 阶段；管理后台的阶段名、失败原因、识别统计与两条新告警 | 回放录制的模型回包，三类图片（截图、流程图、图表）的描述进入正确位置的检索块；单张失败不影响文档（`test_knowledge_figure_pipeline_pg.py`、`test_knowledge_figure_stage_pg.py`） |
-| F4 | OCR 结果的图片区域裁剪 | 实测坐标换算后，研报 PDF 的图表页能被描述 |
-| F5 | 管理后台：知识库设置分组、文档列表的告警图标（列表接口加告警摘要）、解析报告里的识别花费 | 组件测试；中英文 i18n 键一致 |
+| F4（已完成） | 百度适配器给图片区域换算 `region`；OCR 合并时裁图、存图、放 FIGURE 块（`ingest/ocr_figures.py`、`ingest/figures/crops.py`）；单张图片文件整图识别 | 实测坐标换算后，研报 PDF 的图表区域能裁准（第 11 节第 5 条）；`test_knowledge_ocr_figures_pg.py` |
+| F5（已完成） | 管理后台：知识库设置里的图片理解（第 7 节）、文档列表的告警图标（`DocumentOut.warnings`）、解析报告里的 OCR 与识别花费、重新解析确认框的视觉模型费用提示 | 组件测试；中英文 i18n 键一致 |
 | F6 | 样本库、`expect.yaml`、`knowledge_corpus_report.py` | 现有三项分块规则（短段合并、标题去重、水印）各有样本覆盖 |
 
 F1 不调任何外部模型，可以先单独上线：先让「丢了多少图」看得见。
@@ -376,4 +381,6 @@ F1 不调任何外部模型，可以先单独上线：先让「丢了多少图�
 2. **默认模型**：现有预设只有 `qwen-vl-max`。要不要在百炼预设里补 `qwen3-vl-plus`（更新，32K 内输入更便宜，输出更贵）？F2 没有写死默认模型：`KNOWLEDGE_FIGURE_DEFAULT_ROUTE` 默认空，开图片理解时要么在库上选模型，要么部署时配这一项，所以这一条不挡 F3。
 3. **远程图片**：公众号文章另存的 md 里，图片多是 `https://mmbiz.qpic.cn/…` 这样的远程地址。要拉取的话，走 `SafeHttpClient`（已有防 SSRF 和体积上限），再加域名白名单。（已定）v1 先不拉，计入 `linked`；提示用户「另存为 PDF」。
 4. **百度 `analysis_chart`**：用真实统计图测一次 PaddleOCR-VL 的图表解析。效果够好的话，走 OCR 的 PDF 里的图表可以省掉视觉模型调用。
-5. **OCR 坐标**：`position` 与页面渲染尺寸、`display_size_ratio` 的换算要实测后再写死。
+5. **OCR 坐标**（已定，2026-12-21 实测）：一份 4 页 A4 研报走 Unlimited-OCR，`meta` 是 595×842（PDF 磅），`position` 是左上角原点的 `[x, y, w, h]`。每页页眉 logo 的版面框 `[45, 20, 164, 33]` 和 PDF 里图片对象的实际位置（x=49、y=22、158×30）基本重合；按比例从 2 倍渲染页上裁出的第 1 页「股价走势图」区域正好是整张图，没有多切或少切。换算只依赖 `meta` 的宽高，和渲染倍数无关。
+   - 同时看到：这张股价图是矢量路径画的，不是图片对象。有文字层的页走本地解析时看不到它，只有这页送 OCR（扫描页，或解析模式选 OCR）才会被裁出来。
+   - 没验证的：`page_angle` 不为 0（百度自动纠偏的扫描页）时坐标是不是纠偏后的；CropBox 与 MediaBox 不一致的 PDF（PDFium 按 CropBox 渲染）。这次的样本 `page_angle` 都是 0。

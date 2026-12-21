@@ -1,5 +1,6 @@
 # 知识库列表、新建、详情框架、设置、术语页签的文案（FK1）。
-# 顶层只放 kbBases 和 errors；en.yaml 键要一一对应。状态词、页签名、错误码用 locales/knowledge/ 的。
+# 顶层只放 kbBases 和 errors；en.yaml 键要一一对应。状态词、页签名用 locales/knowledge/ 的；
+# 错误码大多也在那里，这里只放知识库设置里图片理解的三条（F5）。
 kbBases:
   create: 新建知识库
   search: 名称
@@ -17,9 +18,14 @@ kbBases:
     parseMode: 解析模式
     allowExternalParse: 允许外发解析
     ocrModel: OCR 模型
+    figureMode: 图片理解
+    figureModel: 视觉模型
+    figureMax: 每份文档最多识别
     rerankModel: 重排模型
     accessControlled: 访问控制
   externalParseHint: 开启后，扫描页会发给所选的 OCR 服务
+  figureHint: 开启后，文档里的图片会发给外部视觉模型识别，产生费用
+  figureUnit: 张
   delete: 删除
   deleteConfirm: 删除「{name}」后，文档、分块和向量都会清除，不能恢复。
   deleteQueued: 已开始删除
@@ -69,3 +75,7 @@ kbBases:
       createdBy: 添加人
       createdAt: 时间
       actions: 操作
+errors:
+  FIGURE_REQUIRES_EXTERNAL_PARSE: 开启图片理解需要允许外发解析
+  FIGURE_MODEL_REQUIRED: 没有配置默认视觉模型，需要选择一个
+  FIGURE_MODEL_NOT_VISION: 所选模型不能识别图片

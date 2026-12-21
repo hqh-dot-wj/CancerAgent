@@ -3,18 +3,24 @@ import { ElButton, ElForm, ElFormItem, ElInput, ElMessage, ElSwitch } from 'elem
 import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { reindexKnowledgeBase, updateKnowledgeBase } from '@/api/knowledge';
-import { showProblem } from '@/api/problem';
+import { problemMessage, showProblem } from '@/api/problem';
 import ConfirmAction from '@/components/common/ConfirmAction.vue';
 import ModelTargetSelect from '@/components/model/ModelTargetSelect.vue';
+import KbFigureFields from '../bases/KbFigureFields.vue';
 import KbParseFields from '../bases/KbParseFields.vue';
-import { KB_DESCRIPTION_MAX_LENGTH, KB_NAME_MAX_LENGTH, kbTextErrors } from '../bases/kbForm';
+import {
+  isFigureModelProblem,
+  KB_DESCRIPTION_MAX_LENGTH,
+  KB_NAME_MAX_LENGTH,
+  kbTextErrors,
+} from '../bases/kbForm';
 import { kbAllows, type KnowledgeTabProps } from '../tabs';
 import NumberFields from './NumberFields.vue';
 import { CHUNK_FIELDS, chunkRange, RETRIEVAL_FIELDS } from './numberFields';
 import { settingsComplete, settingsFormOf, settingsPatch } from './settingsForm';
 
 /**
- * 设置页签（要 edit）：基本、解析、检索三组。「保存」只提交改过的字段（PATCH）；
+ * 设置页签（要 edit）：基本、解析（含图片理解）、检索三组。「保存」只提交改过的字段（PATCH）；
  * 保存了分块策略后，保存按钮旁出现「全部重建」（确认后只重新分块和向量化，不重新解析）。
  * 有没保存的改动时，别的页签刷新了知识库也不覆盖表单。删除中时只读。
  */
@@ -24,11 +30,15 @@ const props = defineProps<KnowledgeTabProps>();
 
 const emit = defineEmits<{ changed: [] }>();
 
+function noErrors() {
+  return { name: '', description: '', figureModel: '' };
+}
+
 const { t } = useI18n();
 /** 表单是对着它改的；保存成功或没有改动时跟着最新的知识库走 */
 const baseline = shallowRef(props.kb);
 const form = ref(settingsFormOf(props.kb));
-const errors = reactive({ name: '', description: '' });
+const errors = reactive(noErrors());
 const saving = ref(false);
 const rebuildOffered = ref(false);
 
@@ -40,7 +50,16 @@ const canSave = computed(() => editable.value && dirty.value && settingsComplete
 function resetTo(kb: KnowledgeTabProps['kb']): void {
   baseline.value = kb;
   form.value = settingsFormOf(kb);
-  Object.assign(errors, { name: '', description: '' });
+  Object.assign(errors, noErrors());
+}
+
+/** 视觉模型不合格挂在视觉模型下面，其余错误用消息提示 */
+function showFailure(failure: unknown): void {
+  if (isFigureModelProblem(failure)) {
+    errors.figureModel = problemMessage(failure);
+    return;
+  }
+  showProblem(failure);
 }
 
 watch(
@@ -63,13 +82,14 @@ async function save(): Promise<void> {
   }
   const body = patch.value;
   saving.value = true;
+  errors.figureModel = '';
   try {
     resetTo(await updateKnowledgeBase(props.kb.id, body));
     rebuildOffered.value ||= body.chunk_policy !== undefined;
     ElMessage.success(t('kbBases.settings.saved'));
     emit('changed');
   } catch (error) {
-    showProblem(error);
+    showFailure(error);
   } finally {
     saving.value = false;
   }
@@ -128,6 +148,15 @@ async function rebuild(): Promise<void> {
         v-model:allow-external="form.allow_external_parse"
         v-model:ocr-model="form.ocr_model_or_route"
         :disabled="!editable"
+      />
+      <KbFigureFields
+        v-model:figure-mode="form.figure_mode"
+        v-model:figure-model="form.figure_model_or_route"
+        v-model:figure-max="form.figure_max_per_document"
+        :allow-external="form.allow_external_parse"
+        :model-error="errors.figureModel"
+        :disabled="!editable"
+        @update:figure-model="errors.figureModel = ''"
       />
     </section>
     <section class="kb-settings__group">

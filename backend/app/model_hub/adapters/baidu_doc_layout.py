@@ -3,10 +3,16 @@
 结果字段（pages[].layouts[]、tables[]、page_num 从 0 开始）按官方文档：
 - PaddleOCR-VL：https://cloud.baidu.com/doc/OCR/s/7mh8u7ruk
 - Unlimited-OCR：https://cloud.baidu.com/doc/OCR/s/fmr1p39gb
+
+图片块（image、chart）带上区域：layouts[].position 是 [x, y, w, h]（左上角加宽高），按
+pages[].meta 的 page_width、page_height 换算成 0–1 的比例。文档没写死单位，所以只按比例用；
+meta 缺失或数值不对时这一块不给区域。header_image、footer_image 是页眉页脚里的 logo 一类，
+按页眉页脚归类：和本地解析一样不登记页眉页脚里的图（knowledge-figures-v1.md 第 3.1 节）。
 """
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -14,6 +20,8 @@ from typing import Any
 from app.model_hub.domain.multimodal_ir import LayoutKind, ParsedLayoutBlock
 
 __all__ = ["BaiduResultFormatError", "normalize_baidu_result"]
+
+type _Region = tuple[float, float, float, float]
 
 _KIND_BY_TYPE: dict[str, LayoutKind] = {
     "doc_title": LayoutKind.TITLE,
@@ -37,8 +45,8 @@ _KIND_BY_TYPE: dict[str, LayoutKind] = {
     "vision_footnote": LayoutKind.CAPTION,
     "image": LayoutKind.IMAGE,
     "chart": LayoutKind.IMAGE,
-    "header_image": LayoutKind.IMAGE,
-    "footer_image": LayoutKind.IMAGE,
+    "header_image": LayoutKind.HEADER,
+    "footer_image": LayoutKind.FOOTER,
     "header": LayoutKind.HEADER,
     "footer": LayoutKind.FOOTER,
     "number": LayoutKind.FOOTER,
@@ -52,6 +60,7 @@ _DEFAULT_TITLE_LEVELS = {"title": 1, "paragraph_title": 2}
 _MIN_TITLE_LEVEL = 1
 _MAX_TITLE_LEVEL = 6
 _LAST_NUMBER = re.compile(r"(\d+)\D*$")
+_POSITION_FIELDS = 4  # position 是 [x, y, w, h]
 
 
 class BaiduResultFormatError(ValueError):
@@ -80,10 +89,55 @@ def _table_markdown(page: Mapping[str, Any]) -> dict[str, str]:
     }
 
 
+def _number(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
+def _page_size(page: Mapping[str, Any]) -> tuple[float, float] | None:
+    """pages[].meta 的页宽、页高；缺失、不是数或不为正时为 None。"""
+    meta = page.get("meta")
+    if not isinstance(meta, Mapping):
+        return None
+    width, height = _number(meta.get("page_width")), _number(meta.get("page_height"))
+    if width is None or height is None or width <= 0 or height <= 0:
+        return None
+    return width, height
+
+
+def _position(raw: object) -> _Region | None:
+    if not isinstance(raw, list | tuple) or len(raw) != _POSITION_FIELDS:
+        return None
+    x, y, w, h = (_number(item) for item in raw)
+    if x is None or y is None or w is None or h is None:
+        return None
+    return x, y, w, h
+
+
+def _clamp(value: float) -> float:
+    return min(max(value, 0.0), 1.0)
+
+
+def _region(raw: object, size: tuple[float, float] | None) -> _Region | None:
+    """[x, y, w, h] 按页宽、页高换成 (x0, y0, x1, y1) 的比例，夹到 0–1；夹完面积为 0 时为 None。"""
+    position = _position(raw)
+    if position is None or size is None:
+        return None
+    (x, y, w, h), (width, height) = position, size
+    x0, y0 = _clamp(x / width), _clamp(y / height)
+    x1, y1 = _clamp((x + w) / width), _clamp((y + h) / height)
+    if x1 <= x0 or y1 <= y0:
+        return None
+    return x0, y0, x1, y1
+
+
 def _layout_block(
     layout: Mapping[str, Any],
     page_index: int,
     tables: Mapping[str, str],
+    size: tuple[float, float] | None,
 ) -> ParsedLayoutBlock | None:
     layout_type = str(layout.get("type") or "").strip().lower()
     kind = _KIND_BY_TYPE.get(layout_type, LayoutKind.OTHER)
@@ -92,7 +146,10 @@ def _layout_block(
         # 表格的 layouts[].text 为空，Markdown 在 tables[] 里按 layout_id 对应
         text = tables.get(str(layout.get("layout_id")), "") or text
     text = text.strip()
-    if not text and kind != LayoutKind.IMAGE:
+    if kind == LayoutKind.IMAGE:
+        region = _region(layout.get("position"), size)
+        return ParsedLayoutBlock(page_index, kind, text, region=region)
+    if not text:
         return None
     level = _title_level(layout_type, layout.get("sub_type")) if kind == LayoutKind.TITLE else 0
     return ParsedLayoutBlock(page_index=page_index, kind=kind, text=text, level=level)
@@ -111,10 +168,11 @@ def _page_blocks(page: Mapping[str, Any], position: int) -> list[ParsedLayoutBlo
         return []
     page_index = _page_index(page, position)
     tables = _table_markdown(page)
+    size = _page_size(page)
     blocks: list[ParsedLayoutBlock] = []
     for layout in layouts:
         if isinstance(layout, Mapping):
-            block = _layout_block(layout, page_index, tables)
+            block = _layout_block(layout, page_index, tables, size)
             if block is not None:
                 blocks.append(block)
     return blocks
