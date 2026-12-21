@@ -1,0 +1,50 @@
+# Knowledge base detail, "Change model" tab (views/knowledge/spaces/), FK4.
+# Keys must match zh-CN.yaml one to one.
+kbSpaces:
+  currentSpace: Current space
+  previousSpace: Previous space
+  retainUntil: Kept until {time}
+  start: Change embedding model
+  empty: No model changes yet
+  fields:
+    createdAt: Started
+    spaces: From → To
+    status: Status
+    progress: Progress
+    eval: Evaluation
+    actions: Actions
+  progress: '{done} / {total}'
+  sweepRound: Sweep {n}
+  metrics:
+    recall_at_5: "Recall{'@'}5"
+    mrr: MRR
+  failure:
+    EVAL_FAILED: Evaluation kept failing
+  startDialog:
+    target: Target space
+    autoSwitch: Switch automatically once verified
+    submit: Start
+    confirm: Every chunk will be re-embedded with the new model, which incurs model usage costs
+  actions:
+    switch: Switch
+    rollback: Roll back
+    retire: Retire
+    retry: Retry
+    cancel: Cancel
+  confirm:
+    switch: Retrieval will use the vectors in "{name}"
+    rollback: Retrieval will go back to the vectors in "{name}"
+    retire: The vectors in "{name}" will be deleted, and you can no longer roll back
+    retireRolledBack: The vectors in "{name}" will be deleted, and you can no longer switch to it
+    cancel: The vectors already written to "{name}" will be deleted
+    cancelTitle: Cancel model change
+  force:
+    title: Force switch
+    reason: Reason
+  toast:
+    started: Model change started
+    switched: Switched
+    rolledBack: Rolled back
+    retired: Retired
+    retried: Restarted
+    canceled: Canceled

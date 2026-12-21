@@ -1,0 +1,89 @@
+# Hit test and evaluation tabs of the knowledge base detail page (FK3). Shared words live in locales/knowledge/.
+kbRetrieval:
+  query: Question
+  search: Search
+  ms: '{n} ms'
+  params:
+    title: Parameters
+    top_n: Results
+    rerank: Rerank
+    rerank_model_or_route: Rerank model
+    vector_weight: Vector weight
+    keyword_weight: Keyword weight
+    rrf_k: RRF k
+    candidates_per_route: Candidates
+    rerank_candidates: Rerank candidates
+    rerank_threshold: Rerank threshold
+    max_vector_distance: Max vector distance
+    unlimited: No limit
+    systemDefault: Default
+  hit:
+    noHits: No hits
+    page: p. {n}
+    pages: pp. {start}–{end}
+    expand: Expand
+    collapse: Collapse
+    select: Select
+    addToEval: Add to evaluation set
+    added: Added to evaluation set
+    scores:
+      rrf: RRF
+      rerank: Rerank
+      distance: Distance
+  trace:
+    title: Execution details
+    terms: Terms
+    routes: Routes
+    route: Route
+    space: Space
+    candidates: Candidates
+    embedMs: Embedding time
+    sqlMs: SQL time
+    error: Error
+    keyword: Keyword
+    vector: Vector
+    rerank: Rerank
+    model: Model
+    duration: Time
+    degraded: Degraded
+    normal: Normal
+    notReranked: Not reranked
+    total: Total time
+  runs:
+    title: Evaluation runs
+    run: Run evaluation
+    noResult: No evaluation results
+    empty: No evaluation runs
+    recall: "Recall{'@'}5"
+    mrr: MRR
+    vectorRecall: "Vector Recall{'@'}5"
+    evaluated: Evaluated / cases
+    time: Time
+    status: Status
+    requestedBy: Requested by
+    me: Me
+    question: Question
+    firstHitRank: First hit rank
+    errors: Errors
+    caseDeleted: Case deleted
+    noCaseResults: No per-case results
+  cases:
+    title: Evaluation set
+    create: New case
+    editTitle: Edit case
+    edit: Edit
+    delete: Delete
+    deleteConfirm: This cannot be undone
+    limitReached: Limit reached
+    empty: No cases
+    question: Question
+    expectedCount: Expected paragraphs
+    staleCount: Stale
+    updatedAt: Updated
+    actions: Actions
+    paragraphs: Expected paragraphs
+    keyword: Keyword
+    find: Find paragraphs
+    save: Save
+errors:
+  EVAL_FAILED: Evaluation failed

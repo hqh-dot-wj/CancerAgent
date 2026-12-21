@@ -12,13 +12,61 @@ export const ROUTE_NAMES = {
   groups: 'IamGroups',
   roles: 'IamRoles',
   audit: 'Audit',
+  knowledgeList: 'KnowledgeList',
+  knowledgeDetail: 'KnowledgeDetail',
+  modelProviders: 'ModelProviders',
+  modelList: 'ModelList',
+  embeddingSpaces: 'EmbeddingSpaces',
+  modelRoutes: 'ModelRoutes',
 } as const;
+
+/** 知识库列表的完整路径：详情页用它高亮菜单，也用来返回列表 */
+export const KNOWLEDGE_LIST_PATH = '/knowledge';
 
 /**
  * 左侧菜单 = AdminLayout 的子路由。新增页面时配 meta.perm（进入需要的权限码）与 meta.i18nKey（菜单名），
  * routes.test.ts 会检查每个页面都声明了权限。
  */
 export const menuRoutes: RouteRecordRaw[] = [
+  {
+    // 只要求登录：能看到哪些知识库由后端按授权过滤，没有授权的人看到空列表
+    path: 'knowledge',
+    name: ROUTE_NAMES.knowledgeList,
+    component: () => import('@/views/knowledge/KnowledgeListView.vue'),
+    meta: { i18nKey: 'menus.knowledge', icon: 'knowledge' },
+  },
+  {
+    path: 'models',
+    redirect: '/',
+    meta: { i18nKey: 'menus.models', icon: 'models' },
+    children: [
+      {
+        // 供应商列表带凭据前缀，后端要求 model.manage
+        path: 'providers',
+        name: ROUTE_NAMES.modelProviders,
+        component: () => import('@/views/models/ProvidersView.vue'),
+        meta: { perm: 'model.manage', i18nKey: 'menus.providers' },
+      },
+      {
+        path: 'list',
+        name: ROUTE_NAMES.modelList,
+        component: () => import('@/views/models/ModelsView.vue'),
+        meta: { perm: 'model.read', i18nKey: 'menus.modelList' },
+      },
+      {
+        path: 'spaces',
+        name: ROUTE_NAMES.embeddingSpaces,
+        component: () => import('@/views/models/SpacesView.vue'),
+        meta: { perm: 'model.read', i18nKey: 'menus.embeddingSpaces' },
+      },
+      {
+        path: 'routes',
+        name: ROUTE_NAMES.modelRoutes,
+        component: () => import('@/views/models/RoutesView.vue'),
+        meta: { perm: 'model.read', i18nKey: 'menus.modelRoutes' },
+      },
+    ],
+  },
   {
     path: 'iam',
     // 直接访问分组路径时交给首页挑第一个有权限的页面
@@ -91,6 +139,13 @@ export const routes: RouteRecordRaw[] = [
         meta: { hidden: true },
       },
       ...menuRoutes,
+      {
+        // 详情页不进菜单；没有权限时接口返回 404，页内显示「不存在或无权访问」
+        path: 'knowledge/:kbId',
+        name: ROUTE_NAMES.knowledgeDetail,
+        component: () => import('@/views/knowledge/KnowledgeDetailView.vue'),
+        meta: { hidden: true, activeMenu: KNOWLEDGE_LIST_PATH, i18nKey: 'menus.knowledge' },
+      },
     ],
   },
   {

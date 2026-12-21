@@ -9,7 +9,13 @@ import { menuRoutes, redirectToFirstMenu, ROUTE_NAMES, routes } from './routes';
  * 只要求登录、不需要权限码的页面。往这里加名字之前先确认：这个页面真的所有登录用户都能进吗？
  * 其余页面必须写 meta.perm（进入所需权限码）或 meta.public（不登录也能进）。
  */
-const LOGIN_ONLY = new Set<string>([ROUTE_NAMES.home, ROUTE_NAMES.password]);
+const LOGIN_ONLY = new Set<string>([
+  ROUTE_NAMES.home,
+  ROUTE_NAMES.password,
+  // 知识库按授权可见：列表由后端过滤，详情无权时返回 404（docs/design/admin-knowledge-v1.md 第 2 节）
+  ROUTE_NAMES.knowledgeList,
+  ROUTE_NAMES.knowledgeDetail,
+]);
 const PUBLIC_PAGES = [ROUTE_NAMES.login, ROUTE_NAMES.forbidden, ROUTE_NAMES.notFound];
 const PERMISSION_CODE = /^[a-z_]+(\.[a-z_]+)+$/;
 
@@ -70,15 +76,21 @@ describe('admin routes', () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
-  it('matches the page table in docs/design/iam-v1.md 6.2', () => {
+  it('matches the page tables in iam-v1.md 6.2 and admin-knowledge-v1.md 2', () => {
     const table = Object.fromEntries(leaves.map((leaf) => [leaf.path, leaf.route.meta?.perm]));
     expect(table).toMatchObject({
       '/iam/users': 'iam.user.read',
       '/iam/groups': 'iam.group.read',
       '/iam/roles': 'iam.role.read',
       '/audit': 'audit.log.read',
+      '/models/providers': 'model.manage',
+      '/models/list': 'model.read',
+      '/models/spaces': 'model.read',
+      '/models/routes': 'model.read',
     });
     expect(table['/password']).toBeUndefined();
+    expect(table['/knowledge']).toBeUndefined();
+    expect(table['/knowledge/:kbId']).toBeUndefined();
   });
 
   it('menu entries have titles', () => {
@@ -97,21 +109,29 @@ describe('menu and home redirect', () => {
     signIn({ permissions: ['iam.role.read', 'audit.log.read'] });
     const session = useSessionStore();
     const visible = filterMenuRoutes(menuRoutes, (code) => session.has(code));
-    expect(collectLeaves(visible, '/').map((leaf) => leaf.path)).toEqual(['/iam/roles', '/audit']);
+    expect(collectLeaves(visible, '/').map((leaf) => leaf.path)).toEqual([
+      '/knowledge',
+      '/iam/roles',
+      '/audit',
+    ]);
   });
 
-  it('sends home to the first permitted page', () => {
-    signIn({ permissions: ['iam.group.read', 'audit.log.read'] });
-    expect(redirectToFirstMenu()).toBe('/iam/groups');
-  });
-
-  it('sends super admins to the users page', () => {
-    signIn({ is_super_admin: true });
-    expect(redirectToFirstMenu()).toBe('/iam/users');
-  });
-
-  it('stays home when nothing is permitted', () => {
+  it('hides the providers page from model readers', () => {
     signIn({ permissions: ['model.read'] });
-    expect(redirectToFirstMenu()).toBe(true);
+    const session = useSessionStore();
+    const visible = filterMenuRoutes(menuRoutes, (code) => session.has(code));
+    expect(collectLeaves(visible, '/').map((leaf) => leaf.path)).toEqual([
+      '/knowledge',
+      '/models/list',
+      '/models/spaces',
+      '/models/routes',
+    ]);
+  });
+
+  it('sends everyone home to the knowledge list, the first page open to all', () => {
+    signIn({ permissions: [] });
+    expect(redirectToFirstMenu()).toBe('/knowledge');
+    signIn({ is_super_admin: true });
+    expect(redirectToFirstMenu()).toBe('/knowledge');
   });
 });

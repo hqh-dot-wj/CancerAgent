@@ -1,0 +1,85 @@
+# Shared knowledge base messages (skeleton): statuses, stages, parse modes, tabs, document failure reasons,
+# and the knowledge API error codes. Page messages live in their own folders whose top-level key matches the folder
+# name (kbBases, kbDocuments, kbRetrieval, kbSpaces); see docs/design/admin-knowledge-v1.md section 1.1.
+knowledge:
+  notFound: The knowledge base does not exist or you have no access
+  baseStatus:
+    active: Active
+    deleting: Deleting
+  status:
+    uploading: Uploading
+    processing: Processing
+    ready: Ready
+    failed: Failed
+    deleting: Deleting
+  stage:
+    parse: Parse
+    ocr: OCR
+    chunk: Chunk
+    embed: Embed
+  parseMode:
+    auto: Auto
+    local: Local only
+    ocr: OCR all pages
+  migrationStatus:
+    preparing: Preparing
+    backfilling: Backfilling
+    verifying: Verifying
+    ready: Ready to switch
+    switched: Switched
+    rolled_back: Rolled back
+    failed: Failed
+    retired: Retired
+    canceled: Canceled
+  evalRunStatus:
+    queued: Queued
+    running: Running
+    succeeded: Done
+    failed: Failed
+  tabs:
+    documents: Documents
+    hitTest: Hit test
+    eval: Evaluation
+    terms: Terms
+    settings: Settings
+    spaces: Embedding model
+    grants: Access
+  documentErrors:
+    CHECKSUM_MISMATCH: Checksum mismatch
+    UNSUPPORTED_FILE_TYPE: Unsupported file type
+    TOO_MANY_PAGES: Too many pages
+    TEXT_TOO_LONG: Too much text
+    ARCHIVE_BOMB: File expands too large
+    ENCRYPTED_FILE: File is encrypted
+    PARSE_FAILED: Parsing failed
+    EMPTY_DOCUMENT: No usable text
+    OCR_REQUIRED: Needs OCR, but external parsing is off for this knowledge base
+    OCR_UNAVAILABLE: OCR service unavailable
+    OCR_FAILED: OCR failed
+    OCR_TIMEOUT: OCR timed out
+    EMBED_FAILED: Embedding failed
+    STORAGE_ERROR: Storage read or write failed
+errors:
+  EMBEDDING_SPACE_NOT_FOUND: Embedding space not found
+  UNSUPPORTED_FILE_TYPE: Unsupported file type
+  FILE_TOO_LARGE: File too large
+  DOCUMENT_DUPLICATE: Already exists
+  UPLOAD_INCOMPLETE: The file has not finished uploading
+  DOCUMENT_STATE_CONFLICT: Not allowed in the document's current state
+  KNOWLEDGE_BASE_DELETING: The knowledge base is being deleted
+  SPACE_MIGRATION_ACTIVE: A model migration is already in progress
+  SPACE_SAME_AS_CURRENT: The target is the current embedding space
+  SPACE_MIGRATION_STATE: Not allowed in the migration's current state
+  SPACE_MIGRATION_INCOMPLETE: Some chunks still lack vectors; try again later
+  EVAL_FORCE_REASON_REQUIRED: Evaluation did not pass; a reason is required to force the switch
+  EVAL_CASES_EMPTY: All cases are stale
+  EVAL_CASES_LIMIT: Eval case limit reached
+  EVAL_PARAGRAPH_INVALID: Some expected paragraphs are stale
+  EVAL_RUN_ACTIVE: An evaluation is already running
+  TERM_INVALID: Invalid term
+  QUERY_EMPTY: The query cannot be empty
+  DOCUMENT_NOT_FOUND: Document not found
+  EVAL_CASE_NOT_FOUND: Eval case not found
+  EVAL_RUN_NOT_FOUND: Evaluation run not found
+  TERM_NOT_FOUND: Term not found
+  SPACE_MIGRATION_NOT_FOUND: Migration not found

@@ -1,0 +1,53 @@
+# 知识库详情页「换模型」页签（views/knowledge/spaces/）的文案（FK4）。
+# 顶层只放 kbSpaces；迁移状态词用 knowledge.migrationStatus，接口错误码用 errors.*（都在 locales/knowledge/）。
+# en.yaml 键要一一对应。
+kbSpaces:
+  currentSpace: 当前空间
+  previousSpace: 上一个空间
+  retainUntil: 保留至 {time}
+  start: 换向量模型
+  empty: 暂无换模型记录
+  fields:
+    createdAt: 发起时间
+    spaces: 从 → 到
+    status: 状态
+    progress: 进度
+    eval: 评测
+    actions: 操作
+  progress: '{done} / {total}'
+  sweepRound: 第 {n} 轮补扫
+  metrics:
+    recall_at_5: "Recall{'@'}5"
+    mrr: MRR
+  # 写在迁移行上的错误码；EMBED_FAILED 用 knowledge.documentErrors 里的
+  failure:
+    EVAL_FAILED: 评测连续出错
+  startDialog:
+    target: 目标空间
+    autoSwitch: 校验通过后自动切换
+    submit: 开始
+    confirm: 会把全部分块用新模型重新向量化，产生模型调用费用
+  actions:
+    switch: 切换
+    rollback: 回滚
+    retire: 退役
+    retry: 重试
+    cancel: 取消
+  confirm:
+    switch: 检索将改用「{name}」的向量
+    rollback: 检索将改回「{name}」的向量
+    retire: 「{name}」的向量会被删除，之后不能再回滚
+    retireRolledBack: 「{name}」的向量会被删除，之后不能再切换到这个空间
+    cancel: 已写入「{name}」的向量会被删除
+    # 确认框自带的「取消」按钮在旁边，确认按钮换个说法
+    cancelTitle: 取消换模型
+  force:
+    title: 强制切换
+    reason: 理由
+  toast:
+    started: 已开始换模型
+    switched: 已切换
+    rolledBack: 已回滚
+    retired: 已退役
+    retried: 已重新开始
+    canceled: 已取消

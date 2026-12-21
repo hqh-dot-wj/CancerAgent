@@ -1,0 +1,221 @@
+# 模型中心四页（views/models/，FM）：供应商、模型、向量空间、路由。
+# 顶层只放 models 和 errors（模型中心接口的错误码）；en.yaml 键要一一对应。
+# 枚举值的文案与后端 app/model_hub/domain/enums.py 同步。
+models:
+  advanced: 高级
+  created: 已新建
+  category:
+    llm: 对话
+    embedding: 向量
+    rerank: 重排
+    ocr_doc: 文档解析
+    moderation: 内容审核
+    speech_stt: 语音识别
+    speech_tts: 语音合成
+    image_gen: 图像生成
+  status:
+    enabled: 正常
+    disabled: 已停用
+    unhealthy: 异常
+  credentialStatus:
+    enabled: 正常
+    cooldown: 冷却中
+    exhausted: 额度用尽
+    invalid: 无效
+    disabled: 已停用
+  hosting:
+    domestic_cloud: 国内云
+    overseas_cloud: 海外云
+    self_hosted: 自建
+  residency:
+    internal: 内网
+    domestic: 国内
+    overseas: 海外
+  authType:
+    bearer: Bearer 令牌
+    x_api_key: x-api-key 请求头
+    goog_api_key: x-goog-api-key 请求头
+    azure_api_key: Azure api-key
+    aws_sigv4: AWS SigV4
+    oauth2_client_credentials: OAuth2 客户端凭据
+    baidu_aip: 百度 API Key + Secret Key
+    custom_headers: 自定义请求头
+    mtls: mTLS
+    none: 无
+  protocol:
+    openai_compat: OpenAI 兼容
+    openai_responses: OpenAI Responses
+    azure_openai: Azure OpenAI
+    anthropic_messages: Anthropic Messages
+    gemini_native: Gemini
+    cohere_rerank: Cohere Rerank
+    mineru_ocr: MinerU
+    dashscope_async: DashScope 异步任务
+    baidu_doc_parse: 百度文档解析
+  capability:
+    text: 文本
+    vision: 图像理解
+    audio_in: 音频输入
+    pdf_in: PDF 输入
+    streaming: 流式输出
+    tool_call: 工具调用
+    parallel_tool_call: 并行工具调用
+    reasoning: 深度思考
+    json_object: JSON 输出
+    json_schema: JSON Schema 输出
+    prompt_caching: 提示缓存
+    fim_code: 代码补全
+  tier:
+    flagship: 旗舰
+    balanced: 均衡
+    economy: 经济
+  providers:
+    create: 新建供应商
+    empty: 暂无供应商
+    columns:
+      name: 名称
+      preset: 预设
+      hosting: 托管类型
+      residency: 驻留
+      credentials: 凭据
+      status: 状态
+    form:
+      title: 新建供应商
+      preset: 预设
+      name: 名称
+      baseUrl: 地址
+      authType: 鉴权方式
+      protocol: 协议
+      residency: 驻留
+      apiKey: API Key
+      secretKey: Secret Key
+      secretPair: 两项都要填写
+      rerankUrl: 重排地址
+      proxyUrl: 代理
+      rpm: 每分钟请求数
+      burst: 突发上限
+      submit: 新建
+    credentials:
+      title: 凭据
+      add: 添加凭据
+      empty: 暂无凭据
+      added: 已添加
+      columns:
+        label: 标签
+        prefix: 前缀
+        priority: 优先级
+        weight: 权重
+        status: 状态
+        cooldownUntil: 冷却至
+      form:
+        title: 添加凭据
+        label: 标签
+        priority: 优先级
+        weight: 权重
+        submit: 添加
+    endpoints:
+      title: 节点
+      add: 添加节点
+      empty: 暂无节点
+      added: 已添加
+      columns:
+        name: 名称
+        baseUrl: 地址
+        maxConcurrency: 并发上限
+        weight: 权重
+        status: 状态
+      form:
+        title: 添加节点
+        name: 名称
+        baseUrl: 地址
+        maxConcurrency: 并发上限
+        weight: 权重
+        submit: 添加
+  list:
+    create: 新建模型
+    empty: 暂无模型
+    categoryFilter: 类别
+    providerFilter: 供应商
+    test: 测试连通
+    testOk: 连通正常，耗时 {ms} ms
+    columns:
+      displayName: 显示名
+      modelName: 模型名
+      category: 类别
+      provider: 供应商
+      status: 状态
+      actions: 操作
+    form:
+      title: 新建模型
+      provider: 供应商
+      category: 类别
+      template: 从推荐中选
+      modelName: 模型名
+      displayName: 显示名
+      tier: 档位
+      capabilities: 能力
+      maxContext: 最大上下文（Token）
+      maxOutput: 最大输出（Token）
+      ttftTimeout: 首字超时（秒）
+      totalTimeout: 总超时（秒）
+      inputPrice: 输入单价（元 / 百万 Token）
+      outputPrice: 输出单价（元 / 百万 Token）
+      apiOptions: 接口选项
+      apiOptionsInvalid: 不是有效的 JSON
+      apiOptionsNotObject: 要是 JSON 对象
+      submit: 新建
+  spaces:
+    create: 新建向量空间
+    empty: 暂无向量空间
+    columns:
+      id: ID
+      name: 名称
+      model: 模型
+      dims: 维度
+      type: 类型
+      version: 模型版本
+    form:
+      title: 新建向量空间
+      name: 名称
+      model: 向量模型
+      dims: 维度
+      type: 类型
+      version: 模型版本
+      submit: 创建
+    confirmTitle: 创建向量空间
+    confirmMessage: 创建后不能修改；换模型要新建空间再迁移。
+  routes:
+    create: 新建路由
+    empty: 暂无路由
+    columns:
+      alias: 别名
+      category: 类别
+      primary: 主模型
+      fallbacks: 备用模型
+      residency: 驻留上限
+      status: 状态
+    form:
+      title: 新建路由
+      alias: 别名
+      aliasStart: 以小写字母或数字开头
+      category: 类别
+      primary: 主模型
+      fallbacks: 备用模型
+      addFallback: 添加备用模型
+      residency: 驻留上限
+      moveUp: 上移
+      moveDown: 下移
+      remove: 移除
+      submit: 新建
+errors:
+  MODEL_HUB_UNINITIALIZED: 模型中心服务尚未完成初始化
+  UNKNOWN_PROVIDER_PRESET: 预设不存在
+  INVALID_HOSTING_TYPE_OVERRIDE: 云厂商预设不能改成自建
+  INVALID_BAIDU_AIP_CREDENTIAL: 百度凭据要同时有 API Key 和 Secret Key
+  PROVIDER_NOT_FOUND: 供应商不存在
+  MODEL_NOT_FOUND: 模型不存在
+  INVALID_EMBEDDING_MODEL_CATEGORY: 向量空间只能用向量模型
+  MODEL_ROUTE_ALIAS_CONFLICT: 别名已被使用
+  ROUTE_TARGET_MODEL_NOT_FOUND: 路由里的模型不存在
+  ROUTE_CATEGORY_MISMATCH: 模型的类别与路由不一致
+  MODEL_DATA_SOVEREIGNTY_VIOLATION: 有模型的数据驻留超出了驻留上限

@@ -1,0 +1,84 @@
+# 知识库各页共用的文案（骨架）：状态、阶段、解析模式、页签、文档失败原因，以及知识库接口的错误码。
+# 各页自己的文案放各自的目录，顶层键与目录同名（kbBases、kbDocuments、kbRetrieval、kbSpaces），见 docs/design/admin-knowledge-v1.md 第 1.1 节。
+knowledge:
+  notFound: 知识库不存在或无权访问
+  baseStatus:
+    active: 正常
+    deleting: 删除中
+  status:
+    uploading: 上传中
+    processing: 处理中
+    ready: 已就绪
+    failed: 失败
+    deleting: 删除中
+  stage:
+    parse: 解析
+    ocr: OCR
+    chunk: 分块
+    embed: 向量化
+  parseMode:
+    auto: 自动
+    local: 仅本地
+    ocr: 全部 OCR
+  migrationStatus:
+    preparing: 准备中
+    backfilling: 回填中
+    verifying: 校验中
+    ready: 可切换
+    switched: 已切换
+    rolled_back: 已回滚
+    failed: 失败
+    retired: 已退役
+    canceled: 已取消
+  evalRunStatus:
+    queued: 排队中
+    running: 进行中
+    succeeded: 已完成
+    failed: 失败
+  tabs:
+    documents: 文档
+    hitTest: 命中测试
+    eval: 评测
+    terms: 术语
+    settings: 设置
+    spaces: 换模型
+    grants: 授权
+  documentErrors:
+    CHECKSUM_MISMATCH: 文件指纹不一致
+    UNSUPPORTED_FILE_TYPE: 不支持的文件类型
+    TOO_MANY_PAGES: 页数超过上限
+    TEXT_TOO_LONG: 文字超过上限
+    ARCHIVE_BOMB: 文件解压后过大
+    ENCRYPTED_FILE: 文件已加密
+    PARSE_FAILED: 解析失败
+    EMPTY_DOCUMENT: 没有可用的文字
+    OCR_REQUIRED: 需要 OCR，但知识库没有开启外发解析
+    OCR_UNAVAILABLE: OCR 服务不可用
+    OCR_FAILED: OCR 失败
+    OCR_TIMEOUT: OCR 超时
+    EMBED_FAILED: 向量化失败
+    STORAGE_ERROR: 存储读写失败
+errors:
+  EMBEDDING_SPACE_NOT_FOUND: 向量空间不存在
+  UNSUPPORTED_FILE_TYPE: 不支持的文件类型
+  FILE_TOO_LARGE: 文件过大
+  DOCUMENT_DUPLICATE: 已存在
+  UPLOAD_INCOMPLETE: 文件还没有上传完成
+  DOCUMENT_STATE_CONFLICT: 文档当前的状态不允许这个操作
+  KNOWLEDGE_BASE_DELETING: 知识库正在删除
+  SPACE_MIGRATION_ACTIVE: 已有未结束的换模型任务
+  SPACE_SAME_AS_CURRENT: 目标向量空间就是当前空间
+  SPACE_MIGRATION_STATE: 换模型任务当前的状态不允许这个操作
+  SPACE_MIGRATION_INCOMPLETE: 还有分块缺向量，暂时不能操作
+  EVAL_FORCE_REASON_REQUIRED: 评测未达标，强制切换需要填写理由
+  EVAL_CASES_EMPTY: 用例都已失效
+  EVAL_CASES_LIMIT: 评测用例已达上限
+  EVAL_PARAGRAPH_INVALID: 有期望段落已失效
+  EVAL_RUN_ACTIVE: 已有未结束的评测
+  TERM_INVALID: 术语不合法
+  QUERY_EMPTY: 检索问题不能为空
+  DOCUMENT_NOT_FOUND: 文档不存在
+  EVAL_CASE_NOT_FOUND: 评测用例不存在
+  EVAL_RUN_NOT_FOUND: 评测作业不存在
+  TERM_NOT_FOUND: 术语不存在
+  SPACE_MIGRATION_NOT_FOUND: 换模型任务不存在

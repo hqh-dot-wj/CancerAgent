@@ -1,0 +1,84 @@
+<script setup lang="ts">
+import { ElOption, ElOptionGroup, ElSelect } from 'element-plus';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+import type { ModelCategory } from '@/api/modelHub';
+import { useModelCatalog } from './useModelCatalog';
+
+defineOptions({ name: 'ModelTargetSelect' });
+
+/**
+ * 选「模型或路由」：值是模型 id 或 @别名，null 表示不指定（用配置的默认值）。
+ * 只列 category 相同且启用的；路由在前、模型在后。当前值不在选项里（被删、没有 model.read）时照样显示原文。
+ * @example <ModelTargetSelect v-model="form.rerank_model_or_route" category="rerank" :placeholder="t('…')" />
+ */
+const props = withDefaults(
+  defineProps<{
+    category: ModelCategory;
+    placeholder?: string;
+    /** 读屏读到的名称，默认同 placeholder */
+    ariaLabel?: string;
+    disabled?: boolean;
+    clearable?: boolean;
+  }>(),
+  { placeholder: undefined, ariaLabel: undefined, disabled: false, clearable: true },
+);
+
+const model = defineModel<string | null>({ required: true });
+
+interface Choice {
+  value: string;
+  label: string;
+}
+
+const { t } = useI18n();
+const catalog = useModelCatalog();
+
+const routeChoices = computed<Choice[]>(() =>
+  catalog.routes
+    .filter((route) => route.category === props.category && route.status === 'enabled')
+    .map((route) => ({ value: route.alias, label: route.alias })),
+);
+
+const modelChoices = computed<Choice[]>(() =>
+  catalog.models
+    .filter((item) => item.category === props.category && item.status === 'enabled')
+    .map((item) => ({ value: item.id, label: `${item.display_name} · ${item.model_name}` })),
+);
+
+/** 当前值不在选项里时补一项原文，免得输入框里显示成一串 id */
+const orphan = computed<Choice | undefined>(() => {
+  const value = model.value;
+  if (!value) {
+    return undefined;
+  }
+  const known = [...routeChoices.value, ...modelChoices.value].some((c) => c.value === value);
+  return known ? undefined : { value, label: catalog.targetLabel(value) };
+});
+
+/** ElSelect 清空时给 ''（或 undefined），统一成 null */
+function update(value: unknown): void {
+  model.value = typeof value === 'string' && value ? value : null;
+}
+</script>
+
+<template>
+  <ElSelect
+    :model-value="model ?? ''"
+    :placeholder="placeholder"
+    :aria-label="ariaLabel ?? placeholder"
+    :disabled="disabled"
+    :clearable="clearable"
+    :loading="catalog.loading"
+    filterable
+    @update:model-value="update"
+  >
+    <ElOption v-if="orphan" :value="orphan.value" :label="orphan.label" />
+    <ElOptionGroup v-if="routeChoices.length > 0" :label="t('modelPicker.routes')">
+      <ElOption v-for="c in routeChoices" :key="c.value" :value="c.value" :label="c.label" />
+    </ElOptionGroup>
+    <ElOptionGroup v-if="modelChoices.length > 0" :label="t('modelPicker.models')">
+      <ElOption v-for="c in modelChoices" :key="c.value" :value="c.value" :label="c.label" />
+    </ElOptionGroup>
+  </ElSelect>
+</template>

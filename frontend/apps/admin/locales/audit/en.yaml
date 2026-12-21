@@ -40,6 +40,7 @@ audit:
     authz: Access control
     audit: Audit
     model_hub: Model Hub
+    knowledge: Knowledge
   actions:
     auth:
       login: Sign in
@@ -96,6 +97,36 @@ audit:
         create: Create embedding space
       route:
         create: Create model route
+    knowledge:
+      base:
+        create: Create knowledge base
+        update: Update knowledge base
+        delete: Delete knowledge base
+        reindex: Rebuild knowledge base
+      document:
+        upload: Upload document
+        complete: Submit document
+        retry: Retry document
+        reindex: Rebuild document
+        enable: Enable document
+        disable: Disable document
+        delete: Delete document
+      term:
+        add: Add terms
+        remove: Remove term
+      eval_case:
+        create: Create eval case
+        update: Update eval case
+        delete: Delete eval case
+      eval:
+        run: Run evaluation
+      space_migration:
+        start: Start embedding migration
+        switch: Switch embedding space
+        rollback: Roll back embedding space
+        retire: Retire old embedding space
+        cancel: Cancel embedding migration
+        retry: Retry embedding migration
   resourceTypes:
     user: User
     group: Department

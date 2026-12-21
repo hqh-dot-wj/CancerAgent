@@ -128,7 +128,9 @@ export function createApiClient(config: ApiClientConfig = {}) {
       return undefined as T;
     }
 
-    return (await response.json()) as T;
+    // 异步受理的接口（如删除返回 202）可能没有响应体
+    const text = await response.text();
+    return (text ? JSON.parse(text) : undefined) as T;
   }
 
   return { request };

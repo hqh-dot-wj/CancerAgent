@@ -1,0 +1,72 @@
+# Knowledge base list, creation, detail frame, settings and terms tab messages (FK1).
+# Only kbBases and errors at the top level; keys must match zh-CN.yaml. Statuses, tab names and
+# error codes come from locales/knowledge/.
+kbBases:
+  create: New knowledge base
+  search: Name
+  empty: No knowledge bases
+  migrating: Switching model
+  modelDefault: Default
+  fields:
+    name: Name
+    description: Description
+    documents: Documents
+    chunks: Chunks
+    space: Embedding space
+    status: Status
+    updatedAt: Updated
+    parseMode: Parse mode
+    allowExternalParse: Allow external parsing
+    ocrModel: OCR model
+    rerankModel: Rerank model
+    accessControlled: Access control
+  externalParseHint: When on, scanned pages are sent to the selected OCR service
+  delete: Delete
+  deleteConfirm: Deleting "{name}" removes its documents, chunks and vectors. This cannot be undone.
+  deleteQueued: Deletion started
+  settings:
+    groups:
+      basic: Basics
+      parse: Parsing
+      retrieval: Retrieval
+    save: Save
+    saved: Saved
+    reindex: Rebuild all
+    reindexConfirm: All documents will be re-chunked and re-embedded. Search results may change meanwhile.
+    reindexQueued: '{n} documents queued'
+    unlimited: No limit
+    retrieval:
+      top_n: Results
+      candidates_per_route: Candidates per route
+      rerank_candidates: Rerank candidates
+      rrf_k: RRF k
+      vector_weight: Vector weight
+      keyword_weight: Keyword weight
+      rerank_threshold: Rerank threshold
+      max_vector_distance: Max vector distance
+      token_budget: Token budget
+    chunk:
+      paragraph_max_chars: Max paragraph chars
+      chunk_min_chars: Min chunk chars
+      chunk_max_chars: Max chunk chars
+      overlap_sentences: Overlap sentences
+  terms:
+    add: Add terms
+    input: Terms
+    placeholder: |-
+      hybrid search
+      vector database, RRF
+    submit: Add
+    submitCount: Add {n}
+    tooMany: At most {max} at a time
+    added: '{n} added'
+    addedSkipped: '{n} added, {skipped} already present'
+    empty: No terms
+    me: Me
+    delete: Delete
+    deleteConfirm: Search will no longer treat "{term}" as one word.
+    fields:
+      term: Term
+      createdBy: Added by
+      createdAt: Time
+      actions: Actions

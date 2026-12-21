@@ -9,7 +9,14 @@
  */
 
 /** 类别 = 动作的第一段 */
-export const AUDIT_CATEGORIES = ['auth', 'iam', 'authz', 'audit', 'model_hub'] as const;
+export const AUDIT_CATEGORIES = [
+  'auth',
+  'iam',
+  'authz',
+  'audit',
+  'model_hub',
+  'knowledge',
+] as const;
 
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
 
@@ -49,6 +56,31 @@ export const AUDIT_ACTIONS: Readonly<Record<AuditCategory, readonly string[]>> =
     'model_hub.model.create',
     'model_hub.embedding_space.create',
     'model_hub.route.create',
+  ],
+  knowledge: [
+    'knowledge.base.create',
+    'knowledge.base.update',
+    'knowledge.base.delete',
+    'knowledge.base.reindex',
+    'knowledge.document.upload',
+    'knowledge.document.complete',
+    'knowledge.document.retry',
+    'knowledge.document.reindex',
+    'knowledge.document.enable',
+    'knowledge.document.disable',
+    'knowledge.document.delete',
+    'knowledge.term.add',
+    'knowledge.term.remove',
+    'knowledge.eval_case.create',
+    'knowledge.eval_case.update',
+    'knowledge.eval_case.delete',
+    'knowledge.eval.run',
+    'knowledge.space_migration.start',
+    'knowledge.space_migration.switch',
+    'knowledge.space_migration.rollback',
+    'knowledge.space_migration.retire',
+    'knowledge.space_migration.cancel',
+    'knowledge.space_migration.retry',
   ],
 };
 

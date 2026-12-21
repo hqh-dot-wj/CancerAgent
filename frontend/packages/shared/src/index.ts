@@ -22,6 +22,8 @@ export interface AppRouteMeta {
   public?: boolean;
   requiresAuth?: boolean;
   hidden?: boolean;
+  /** 不进菜单的页面（如详情页）高亮哪个菜单项：填那个菜单页的完整路径 */
+  activeMenu?: string;
   keepAlive?: boolean;
   rank?: number;
 }

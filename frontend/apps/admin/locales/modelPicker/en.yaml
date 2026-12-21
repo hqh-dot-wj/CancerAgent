@@ -1,0 +1,4 @@
+# Messages for the model pickers in components/model/ (skeleton).
+modelPicker:
+  routes: Routes
+  models: Models

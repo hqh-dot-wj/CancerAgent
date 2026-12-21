@@ -1,0 +1,80 @@
+# 知识库详情页「文档」页签（views/knowledge/documents/）的文案（FK2）。
+# 文档状态、处理阶段、失败原因和接口错误码用 locales/knowledge/ 的共用文案，这里不再写；en.yaml 键要一一对应。
+kbDocuments:
+  upload: 上传
+  search: 文件名
+  empty: 暂无文档
+  statusWithStage: '{status} · {stage}'
+  separator: 、
+  fields:
+    name: 名称
+    status: 状态
+    enabled: 启用
+    pages: 页数
+    size: 大小
+    updatedAt: 更新时间
+    actions: 操作
+  state:
+    enabled: 启用
+    disabled: 停用
+  actions:
+    retry: 重试
+    reindex: 重建
+    rechunk: 重新分块
+    reparse: 重新解析
+    delete: 删除
+    view: 查看
+    remove: 移除
+  confirm:
+    delete: 删除后，{name} 的段落、分块和向量都会清除，不能恢复。
+    reparse: 会从原文件重新解析 {name}，扫描页会再次发给 OCR 服务，可能产生费用。
+  toast:
+    queued: 已提交
+    deleted: 已删除
+    enabled: 已启用
+    disabled: 已停用
+  queue:
+    waiting: 等待中
+    hashing: 计算指纹
+    uploading: 上传中 {percent}%
+    submitted: 已提交
+    emptyFile: 文件为空
+    readFailed: 文件读取失败
+    sha256Unavailable: 当前地址不支持计算文件指纹，请用 HTTPS 访问
+    storageUnreachable: 无法连接存储服务
+    storageRejected: 存储拒绝了上传（{status}）
+  detail:
+    sha256: SHA-256
+    uploadedBy: 上传人
+    version: 版本
+    report: 解析报告
+    pagesTotal: 总页数
+    pagesLocal: 本地页数
+    pagesOcr: OCR 页数
+    figures: 图片
+    warnings: 警告
+    paragraphs: 段落
+    paragraphsEmpty: 暂无段落
+    page: 第 {n} 页
+    pageRange: 第 {start}–{end} 页
+    expand: 展开
+    collapse: 收起
+  # 解析报告里的图片统计（parse_report.figures），各部分用「 · 」连接，原因之间用 separator
+  figures:
+    found: '{n} 处'
+    content: 待识别 {n}
+    filtered: 已过滤 {n}
+    unreadable: 未取到 {n}（{reasons}）
+    reasons:
+      placeholder: 占位图 {n}
+      linked: 外链图片 {n}
+      unsupported: 格式不支持 {n}
+      broken: 已损坏 {n}
+      too_large: 过大 {n}
+      over_limit: 超出上限 {n}
+  # 解析报告的告警码（parse_report.warnings，形如「名称:参数」）；不在这里的码原样显示
+  warningCodes:
+    figures_not_described: '{n} 处图片未识别'
+    figures_unreadable: '{n} 处图片未取到'
+    ocr_skipped_pages: 第 {pages} 页未识别
+    ocr_rejected: OCR 不可用：{reason}

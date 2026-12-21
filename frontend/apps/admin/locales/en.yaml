@@ -13,6 +13,10 @@ menus:
   roles: Roles
   audit: Audit Logs
   usage: Usage & Cost
+  providers: Providers
+  modelList: Models
+  embeddingSpaces: Embedding spaces
+  modelRoutes: Routes
 common:
   language: Language
   theme: Theme

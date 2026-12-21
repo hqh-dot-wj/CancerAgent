@@ -1,0 +1,89 @@
+# 知识库详情页「命中测试」「评测」两个页签的文案（FK3）。状态词、错误码等共用文案在 locales/knowledge/。
+kbRetrieval:
+  query: 问题
+  search: 检索
+  ms: '{n} ms'
+  params:
+    title: 参数
+    top_n: 返回条数
+    rerank: 重排
+    rerank_model_or_route: 重排模型
+    vector_weight: 向量权重
+    keyword_weight: 关键词权重
+    rrf_k: RRF k
+    candidates_per_route: 候选数
+    rerank_candidates: 重排候选数
+    rerank_threshold: 重排阈值
+    max_vector_distance: 最大向量距离
+    unlimited: 不限
+    systemDefault: 默认
+  hit:
+    noHits: 没有命中
+    page: 第 {n} 页
+    pages: 第 {start}–{end} 页
+    expand: 展开
+    collapse: 收起
+    select: 选中
+    addToEval: 加入评测集
+    added: 已加入评测集
+    scores:
+      rrf: RRF
+      rerank: 重排
+      distance: 距离
+  trace:
+    title: 执行详情
+    terms: 分词
+    routes: 各路
+    route: 路
+    space: 空间
+    candidates: 候选数
+    embedMs: 取向量耗时
+    sqlMs: SQL 耗时
+    error: 错误
+    keyword: 关键词
+    vector: 向量
+    rerank: 重排
+    model: 模型
+    duration: 耗时
+    degraded: 已降级
+    normal: 正常
+    notReranked: 未重排
+    total: 总耗时
+  runs:
+    title: 评测作业
+    run: 运行评测
+    noResult: 暂无评测结果
+    empty: 暂无评测作业
+    recall: "Recall{'@'}5"
+    mrr: MRR
+    vectorRecall: "向量路 Recall{'@'}5"
+    evaluated: 已评测 / 用例数
+    time: 时间
+    status: 状态
+    requestedBy: 提交人
+    me: 我
+    question: 问题
+    firstHitRank: 首个命中名次
+    errors: 错误
+    caseDeleted: 用例已删除
+    noCaseResults: 暂无逐条结果
+  cases:
+    title: 评测集
+    create: 新建用例
+    editTitle: 编辑用例
+    edit: 编辑
+    delete: 删除
+    deleteConfirm: 删除后不能恢复
+    limitReached: 已达上限
+    empty: 暂无用例
+    question: 问题
+    expectedCount: 期望段落数
+    staleCount: 失效数
+    updatedAt: 更新时间
+    actions: 操作
+    paragraphs: 期望段落
+    keyword: 关键词
+    find: 找段落
+    save: 保存
+errors:
+  EVAL_FAILED: 评测出错

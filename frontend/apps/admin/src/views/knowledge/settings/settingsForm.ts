@@ -1,0 +1,106 @@
+import type {
+  ChunkPolicy,
+  KnowledgeBaseOut,
+  KnowledgeBaseUpdateIn,
+  ParseMode,
+  RetrievalDefaults,
+} from '@/api/knowledge';
+import { descriptionValue } from '../bases/kbForm';
+import {
+  CHUNK_FIELDS,
+  type ChunkKey,
+  chunkOrderValid,
+  type NumberField,
+  type NumberValues,
+  requiredFilled,
+  RETRIEVAL_FIELDS,
+  type RetrievalKey,
+} from './numberFields';
+
+/** 设置页签的表单：字段名同 KnowledgeBaseUpdateIn，数值项清空时为 null */
+export interface SettingsForm {
+  name: string;
+  description: string;
+  access_controlled: boolean;
+  parse_mode: ParseMode;
+  allow_external_parse: boolean;
+  ocr_model_or_route: string | null;
+  rerank_model_or_route: string | null;
+  retrieval_defaults: NumberValues<RetrievalKey>;
+  chunk_policy: NumberValues<ChunkKey>;
+}
+
+/** 不用比较内部结构、相等就是没改的字段 */
+const SCALAR_KEYS = [
+  'access_controlled',
+  'parse_mode',
+  'allow_external_parse',
+  'ocr_model_or_route',
+  'rerank_model_or_route',
+] as const;
+
+function valuesOf<K extends string>(
+  source: Partial<Record<K, number | null>>,
+  fields: readonly NumberField<K>[],
+): NumberValues<K> {
+  const entries = fields.map((field) => [field.key, source[field.key] ?? null] as const);
+  return Object.fromEntries(entries) as NumberValues<K>;
+}
+
+export function settingsFormOf(kb: KnowledgeBaseOut): SettingsForm {
+  return {
+    name: kb.name,
+    description: kb.description ?? '',
+    access_controlled: kb.access_controlled,
+    parse_mode: kb.parse_mode,
+    allow_external_parse: kb.allow_external_parse,
+    ocr_model_or_route: kb.ocr_model_or_route,
+    rerank_model_or_route: kb.rerank_model_or_route,
+    retrieval_defaults: valuesOf(kb.retrieval_defaults, RETRIEVAL_FIELDS),
+    chunk_policy: valuesOf(kb.chunk_policy, CHUNK_FIELDS),
+  };
+}
+
+function sameValues<K extends string>(
+  edited: NumberValues<K>,
+  saved: NumberValues<K>,
+  fields: readonly NumberField<K>[],
+): boolean {
+  return fields.every((field) => edited[field.key] === saved[field.key]);
+}
+
+/** 只含改过的字段；分块策略、检索参数是整体字段，改了其中一项就整份提交 */
+export function settingsPatch(form: SettingsForm, kb: KnowledgeBaseOut): KnowledgeBaseUpdateIn {
+  const saved = settingsFormOf(kb);
+  const patch: KnowledgeBaseUpdateIn = {};
+  const name = form.name.trim();
+  if (name !== saved.name) {
+    patch.name = name;
+  }
+  const description = descriptionValue(form.description);
+  if (description !== descriptionValue(saved.description)) {
+    patch.description = description;
+  }
+  for (const key of SCALAR_KEYS) {
+    if (form[key] !== saved[key]) {
+      Object.assign(patch, { [key]: form[key] });
+    }
+  }
+  if (!sameValues(form.retrieval_defaults, saved.retrieval_defaults, RETRIEVAL_FIELDS)) {
+    patch.retrieval_defaults = { ...form.retrieval_defaults } as RetrievalDefaults;
+  }
+  if (!sameValues(form.chunk_policy, saved.chunk_policy, CHUNK_FIELDS)) {
+    patch.chunk_policy = { ...form.chunk_policy } as ChunkPolicy;
+  }
+  return patch;
+}
+
+/** 能提交：名称不空、必填数值都已填、分块次序成立 */
+export function settingsComplete(form: SettingsForm): boolean {
+  return (
+    form.name.trim() !== '' &&
+    requiredFilled(form.retrieval_defaults, RETRIEVAL_FIELDS) &&
+    requiredFilled(form.chunk_policy, CHUNK_FIELDS) &&
+    chunkOrderValid(form.chunk_policy)
+  );
+}

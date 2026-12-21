@@ -40,6 +40,7 @@ audit:
     authz: 访问控制
     audit: 审计
     model_hub: 模型中心
+    knowledge: 知识库
   actions:
     auth:
       login: 登录
@@ -96,6 +97,36 @@ audit:
         create: 新建向量空间
       route:
         create: 新建模型路由
+    knowledge:
+      base:
+        create: 新建知识库
+        update: 修改知识库
+        delete: 删除知识库
+        reindex: 重建知识库
+      document:
+        upload: 上传文档
+        complete: 提交文档
+        retry: 重试文档
+        reindex: 重建文档
+        enable: 启用文档
+        disable: 停用文档
+        delete: 删除文档
+      term:
+        add: 添加术语
+        remove: 删除术语
+      eval_case:
+        create: 新建评测用例
+        update: 修改评测用例
+        delete: 删除评测用例
+      eval:
+        run: 运行评测
+      space_migration:
+        start: 发起换向量模型
+        switch: 切换向量空间
+        rollback: 回滚向量空间
+        retire: 退役旧向量空间
+        cancel: 取消换向量模型
+        retry: 重试换向量模型
   resourceTypes:
     user: 用户
     group: 部门

@@ -1,0 +1,71 @@
+# 知识库列表、新建、详情框架、设置、术语页签的文案（FK1）。
+# 顶层只放 kbBases 和 errors；en.yaml 键要一一对应。状态词、页签名、错误码用 locales/knowledge/ 的。
+kbBases:
+  create: 新建知识库
+  search: 名称
+  empty: 暂无知识库
+  migrating: 换模型中
+  modelDefault: 默认
+  fields:
+    name: 名称
+    description: 描述
+    documents: 文档
+    chunks: 分块
+    space: 向量空间
+    status: 状态
+    updatedAt: 更新时间
+    parseMode: 解析模式
+    allowExternalParse: 允许外发解析
+    ocrModel: OCR 模型
+    rerankModel: 重排模型
+    accessControlled: 访问控制
+  externalParseHint: 开启后，扫描页会发给所选的 OCR 服务
+  delete: 删除
+  deleteConfirm: 删除「{name}」后，文档、分块和向量都会清除，不能恢复。
+  deleteQueued: 已开始删除
+  settings:
+    groups:
+      basic: 基本
+      parse: 解析
+      retrieval: 检索
+    save: 保存
+    saved: 已保存
+    reindex: 全部重建
+    reindexConfirm: 会重新分块和向量化所有文档，期间检索结果可能变化。
+    reindexQueued: 已排入 {n} 个文档
+    unlimited: 不限
+    retrieval:
+      top_n: 返回条数
+      candidates_per_route: 每路候选数
+      rerank_candidates: 重排候选数
+      rrf_k: RRF k
+      vector_weight: 向量权重
+      keyword_weight: 关键词权重
+      rerank_threshold: 重排阈值
+      max_vector_distance: 最大向量距离
+      token_budget: Token 预算
+    chunk:
+      paragraph_max_chars: 段落最大字数
+      chunk_min_chars: 分块最小字数
+      chunk_max_chars: 分块最大字数
+      overlap_sentences: 重叠句数
+  terms:
+    add: 添加术语
+    input: 术语
+    placeholder: |-
+      混合检索
+      向量数据库，RRF
+    submit: 添加
+    submitCount: 添加 {n} 个
+    tooMany: 一次最多 {max} 个
+    added: 新增 {n} 个
+    addedSkipped: 新增 {n} 个，{skipped} 个已有
+    empty: 暂无术语
+    me: 我
+    delete: 删除
+    deleteConfirm: 删除后，检索时不再把「{term}」当作一个词。
+    fields:
+      term: 术语
+      createdBy: 添加人
+      createdAt: 时间
+      actions: 操作

@@ -139,6 +139,23 @@ describe('createApiClient', () => {
 
     await expect(client.request('/auth/v1/logout', { method: 'POST' })).resolves.toBeUndefined();
   });
+
+  it('returns undefined for accepted responses without a body', async () => {
+    const fetchImpl: typeof fetch = async () => new Response('', { status: 202 });
+    const client = createApiClient({ fetchImpl });
+
+    await expect(client.request('/kb/1', { method: 'DELETE' })).resolves.toBeUndefined();
+  });
+
+  it('parses accepted responses that carry a body', async () => {
+    const fetchImpl: typeof fetch = async () =>
+      new Response(JSON.stringify({ queued: 3 }), { status: 202 });
+    const client = createApiClient({ fetchImpl });
+
+    await expect(client.request('/kb/1/reindex', { method: 'POST' })).resolves.toEqual({
+      queued: 3,
+    });
+  });
 });
 
 describe('createApiClient status hooks', () => {

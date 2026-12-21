@@ -1,0 +1,110 @@
+import type { components } from '@agent-platform/api-client';
+import type { CursorPage } from '@/composables/useCursorList';
+import { api } from './client';
+import { kbPath } from './knowledge';
+import { toCursorPage } from './page';
+
+type Schemas = components['schemas'];
+
+/** 检索参数：不传的项用知识库的 retrieval_defaults */
+export type RetrievalOptions = Schemas['RetrievalOptions'];
+export type HitTestIn = Schemas['HitTestIn'];
+/** results 是按段落合并后的命中，trace 是执行详情（分词、各路、重排、耗时） */
+export type HitTestOut = Schemas['HitTestOut'];
+export type HitOut = Schemas['HitOut'];
+export type RetrievalTraceOut = Schemas['RetrievalTraceOut'];
+
+/** 评测用例：stale_paragraph_ids 是期望段落里已失效的（文档被删或重建） */
+export type EvalCaseOut = Schemas['EvalCaseOut'];
+export type EvalCaseIn = Schemas['EvalCaseIn'];
+/** 评测作业详情：结束后 metrics、report 才有值 */
+export type EvalRunOut = Schemas['EvalRunOut'];
+/** 作业列表项：不带逐条结果 */
+export type EvalRunBriefOut = Schemas['EvalRunBriefOut'];
+export type EvalRunStatus = Schemas['EvalRunStatus'];
+export type EvalMetricsOut = Schemas['EvalMetricsOut'];
+export type EvalReportOut = Schemas['EvalReportOut'];
+export type CaseResultOut = Schemas['CaseResultOut'];
+
+/** 每个知识库最多这么多条评测用例（后端 EVAL_CASES_LIMIT） */
+export const EVAL_CASES_MAX = 100;
+/** 一条用例最多这么多个期望段落 */
+export const EVAL_CASE_PARAGRAPHS_MAX = 20;
+/** 检索问题的最大长度 */
+export const QUERY_MAX_LENGTH = 500;
+
+/** 未结束的评测作业状态：这时不能再提交，页面要轮询 */
+export const ACTIVE_EVAL_RUN_STATUSES: readonly EvalRunStatus[] = ['queued', 'running'];
+
+function casePath(kbId: string, caseId: string): string {
+  return kbPath(kbId, `/eval-cases/${encodeURIComponent(caseId)}`);
+}
+
+/** 要 view：用真实检索链路跑一次，不写调用日志 */
+export function hitTest(kbId: string, body: HitTestIn, signal?: AbortSignal): Promise<HitTestOut> {
+  return api.request<HitTestOut>(kbPath(kbId, '/hit-test'), { method: 'POST', body, signal });
+}
+
+// ---------------------------------------------------------------- 评测集
+
+export async function listEvalCases(
+  kbId: string,
+  cursor?: string,
+  signal?: AbortSignal,
+): Promise<CursorPage<EvalCaseOut>> {
+  const page = await api.request<Schemas['CursorPage_EvalCaseOut_']>(kbPath(kbId, '/eval-cases'), {
+    query: { cursor },
+    signal,
+  });
+  return toCursorPage(page);
+}
+
+/** 要 edit；到上限时返回 409 EVAL_CASES_LIMIT */
+export function createEvalCase(kbId: string, body: EvalCaseIn): Promise<EvalCaseOut> {
+  return api.request<EvalCaseOut>(kbPath(kbId, '/eval-cases'), { method: 'POST', body });
+}
+
+/** 整条替换问题和期望段落 */
+export function updateEvalCase(
+  kbId: string,
+  caseId: string,
+  body: EvalCaseIn,
+): Promise<EvalCaseOut> {
+  return api.request<EvalCaseOut>(casePath(kbId, caseId), { method: 'PUT', body });
+}
+
+export async function deleteEvalCase(kbId: string, caseId: string): Promise<void> {
+  await api.request<unknown>(casePath(kbId, caseId), { method: 'DELETE' });
+}
+
+// ---------------------------------------------------------------- 评测作业（异步）
+
+/**
+ * 要 edit；返回 202 和排队中的作业，之后轮询 getEvalRun。
+ * 已有未结束的作业时返回 409 EVAL_RUN_ACTIVE；用例都已失效时返回 409 EVAL_CASES_EMPTY。
+ */
+export function submitEvalRun(kbId: string, options?: RetrievalOptions): Promise<EvalRunOut> {
+  return api.request<EvalRunOut>(kbPath(kbId, '/eval-runs'), {
+    method: 'POST',
+    body: { options: options ?? null },
+  });
+}
+
+/** 最近的作业在前；只保留最近 20 个已结束的 */
+export async function listEvalRuns(
+  kbId: string,
+  cursor?: string,
+  signal?: AbortSignal,
+): Promise<CursorPage<EvalRunBriefOut>> {
+  const page = await api.request<Schemas['CursorPage_EvalRunBriefOut_']>(
+    kbPath(kbId, '/eval-runs'),
+    { query: { cursor }, signal },
+  );
+  return toCursorPage(page);
+}
+
+export function getEvalRun(kbId: string, runId: string, signal?: AbortSignal): Promise<EvalRunOut> {
+  return api.request<EvalRunOut>(kbPath(kbId, `/eval-runs/${encodeURIComponent(runId)}`), {
+    signal,
+  });
+}

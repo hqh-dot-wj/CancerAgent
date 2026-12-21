@@ -1,0 +1,220 @@
+# Model hub pages (views/models/, FM): providers, models, embedding spaces, routes.
+# Top level holds only models and errors; keys must match zh-CN.yaml one to one.
+models:
+  advanced: Advanced
+  created: Created
+  category:
+    llm: Chat
+    embedding: Embedding
+    rerank: Rerank
+    ocr_doc: Document parsing
+    moderation: Moderation
+    speech_stt: Speech to text
+    speech_tts: Text to speech
+    image_gen: Image generation
+  status:
+    enabled: Active
+    disabled: Disabled
+    unhealthy: Unhealthy
+  credentialStatus:
+    enabled: Active
+    cooldown: Cooling down
+    exhausted: Quota used up
+    invalid: Invalid
+    disabled: Disabled
+  hosting:
+    domestic_cloud: Domestic cloud
+    overseas_cloud: Overseas cloud
+    self_hosted: Self-hosted
+  residency:
+    internal: Internal
+    domestic: Domestic
+    overseas: Overseas
+  authType:
+    bearer: Bearer token
+    x_api_key: x-api-key header
+    goog_api_key: x-goog-api-key header
+    azure_api_key: Azure api-key
+    aws_sigv4: AWS SigV4
+    oauth2_client_credentials: OAuth2 client credentials
+    baidu_aip: Baidu API Key + Secret Key
+    custom_headers: Custom headers
+    mtls: mTLS
+    none: None
+  protocol:
+    openai_compat: OpenAI compatible
+    openai_responses: OpenAI Responses
+    azure_openai: Azure OpenAI
+    anthropic_messages: Anthropic Messages
+    gemini_native: Gemini
+    cohere_rerank: Cohere Rerank
+    mineru_ocr: MinerU
+    dashscope_async: DashScope async jobs
+    baidu_doc_parse: Baidu document parsing
+  capability:
+    text: Text
+    vision: Vision
+    audio_in: Audio input
+    pdf_in: PDF input
+    streaming: Streaming
+    tool_call: Tool calls
+    parallel_tool_call: Parallel tool calls
+    reasoning: Reasoning
+    json_object: JSON output
+    json_schema: JSON Schema output
+    prompt_caching: Prompt caching
+    fim_code: Code completion
+  tier:
+    flagship: Flagship
+    balanced: Balanced
+    economy: Economy
+  providers:
+    create: New provider
+    empty: No providers
+    columns:
+      name: Name
+      preset: Preset
+      hosting: Hosting
+      residency: Residency
+      credentials: Credentials
+      status: Status
+    form:
+      title: New provider
+      preset: Preset
+      name: Name
+      baseUrl: Base URL
+      authType: Authentication
+      protocol: Protocol
+      residency: Residency
+      apiKey: API Key
+      secretKey: Secret Key
+      secretPair: Fill in both
+      rerankUrl: Rerank URL
+      proxyUrl: Proxy
+      rpm: Requests per minute
+      burst: Burst
+      submit: Create
+    credentials:
+      title: Credentials
+      add: Add credential
+      empty: No credentials
+      added: Added
+      columns:
+        label: Label
+        prefix: Prefix
+        priority: Priority
+        weight: Weight
+        status: Status
+        cooldownUntil: Cooling down until
+      form:
+        title: Add credential
+        label: Label
+        priority: Priority
+        weight: Weight
+        submit: Add
+    endpoints:
+      title: Nodes
+      add: Add node
+      empty: No nodes
+      added: Added
+      columns:
+        name: Name
+        baseUrl: Base URL
+        maxConcurrency: Max concurrency
+        weight: Weight
+        status: Status
+      form:
+        title: Add node
+        name: Name
+        baseUrl: Base URL
+        maxConcurrency: Max concurrency
+        weight: Weight
+        submit: Add
+  list:
+    create: New model
+    empty: No models
+    categoryFilter: Category
+    providerFilter: Provider
+    test: Test connection
+    testOk: Connected in {ms} ms
+    columns:
+      displayName: Display name
+      modelName: Model name
+      category: Category
+      provider: Provider
+      status: Status
+      actions: Actions
+    form:
+      title: New model
+      provider: Provider
+      category: Category
+      template: Pick a recommended model
+      modelName: Model name
+      displayName: Display name
+      tier: Tier
+      capabilities: Capabilities
+      maxContext: Max context (tokens)
+      maxOutput: Max output (tokens)
+      ttftTimeout: First token timeout (s)
+      totalTimeout: Total timeout (s)
+      inputPrice: Input price (CNY / 1M tokens)
+      outputPrice: Output price (CNY / 1M tokens)
+      apiOptions: API options
+      apiOptionsInvalid: Not valid JSON
+      apiOptionsNotObject: Must be a JSON object
+      submit: Create
+  spaces:
+    create: New embedding space
+    empty: No embedding spaces
+    columns:
+      id: ID
+      name: Name
+      model: Model
+      dims: Dimensions
+      type: Type
+      version: Model version
+    form:
+      title: New embedding space
+      name: Name
+      model: Embedding model
+      dims: Dimensions
+      type: Type
+      version: Model version
+      submit: Create
+    confirmTitle: Create embedding space
+    confirmMessage: It cannot be changed after creation. To switch models, create a new space and migrate.
+  routes:
+    create: New route
+    empty: No routes
+    columns:
+      alias: Alias
+      category: Category
+      primary: Primary model
+      fallbacks: Fallback models
+      residency: Max residency
+      status: Status
+    form:
+      title: New route
+      alias: Alias
+      aliasStart: Start with a lowercase letter or a digit
+      category: Category
+      primary: Primary model
+      fallbacks: Fallback models
+      addFallback: Add fallback model
+      residency: Max residency
+      moveUp: Move up
+      moveDown: Move down
+      remove: Remove
+      submit: Create
+errors:
+  MODEL_HUB_UNINITIALIZED: The model hub is not ready yet
+  UNKNOWN_PROVIDER_PRESET: The preset does not exist
+  INVALID_HOSTING_TYPE_OVERRIDE: A cloud preset cannot be changed to self-hosted
+  INVALID_BAIDU_AIP_CREDENTIAL: A Baidu credential needs both an API Key and a Secret Key
+  PROVIDER_NOT_FOUND: The provider does not exist
+  MODEL_NOT_FOUND: The model does not exist
+  INVALID_EMBEDDING_MODEL_CATEGORY: An embedding space needs an embedding model
+  MODEL_ROUTE_ALIAS_CONFLICT: The alias is already taken
+  ROUTE_TARGET_MODEL_NOT_FOUND: A model in the route does not exist
+  ROUTE_CATEGORY_MISMATCH: A model's category does not match the route
+  MODEL_DATA_SOVEREIGNTY_VIOLATION: A model's data residency exceeds the route's limit

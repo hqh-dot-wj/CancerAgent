@@ -1,0 +1,4 @@
+# 选模型下拉（components/model/）的文案（骨架）。
+modelPicker:
+  routes: 路由
+  models: 模型

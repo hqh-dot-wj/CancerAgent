@@ -117,6 +117,41 @@ describe('useCursorList', () => {
     expect(list.pageIndex).toBe(0);
   });
 
+  it('refreshes the current page quietly, keeping data on failure', async () => {
+    const { data, fetcher } = fakeBackend(['a', 'b', 'c', 'd']);
+    const list = useCursorList(fetcher, { immediate: false });
+    await list.reset();
+    await list.next();
+
+    const seen: boolean[] = [];
+    effect(() => seen.push(list.loading));
+    data.rows = ['a', 'b', 'x', 'd'];
+    await list.refresh();
+    expect(list.items).toEqual(['x', 'd']);
+    expect(seen).toEqual([false]);
+
+    fetcher.mockRejectedValueOnce(new Error('boom'));
+    await list.refresh();
+    expect(list.items).toEqual(['x', 'd']);
+    expect(list.error).toBeUndefined();
+  });
+
+  it('skips a refresh while a page is loading, so the new page wins', async () => {
+    const { fetcher } = fakeBackend(['a', 'b', 'c']);
+    const list = useCursorList(fetcher, { immediate: false });
+    await list.reset();
+    const pending = deferredPage();
+    fetcher.mockReturnValueOnce(pending.promise);
+    const turning = list.next();
+
+    await list.refresh();
+    pending.resolve(page(['c']));
+    await turning;
+    expect(list.items).toEqual(['c']);
+    expect(list.pageIndex).toBe(1);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it('steps back when the current page becomes empty', async () => {
     const { data, fetcher } = fakeBackend(['a', 'b', 'c']);
     const list = useCursorList(fetcher, { immediate: false });

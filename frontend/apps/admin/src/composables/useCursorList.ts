@@ -33,6 +33,11 @@ export interface CursorList<T> {
   /** 按当前游标重新加载本页（增删改之后用） */
   reload(): Promise<void>;
   /**
+   * 静默刷新本页（轮询用）：不显示加载状态，失败时保留现有数据、不记错误；
+   * 正在加载（翻页、筛选）时跳过，免得旧页的结果盖掉新页
+   */
+  refresh(): Promise<void>;
+  /**
    * 清空游标栈回到第一页（筛选条件变化时用）。一开始就定在第一页：
    * 这次加载失败时，reload（「重试」）请求的也是新条件的第一页，而不是旧条件的游标
    */
@@ -74,11 +79,13 @@ function createPager<T>(fetcher: CursorFetcher<T>, state: ListState<T>) {
     state.hasNext = nextCursor !== null;
   }
 
-  async function load(index: number, stack: CursorStack): Promise<void> {
+  async function load(index: number, stack: CursorStack, quiet = false): Promise<void> {
     seq += 1;
     const ticket = seq;
-    state.loading = true;
-    state.error = undefined;
+    if (!quiet) {
+      state.loading = true;
+      state.error = undefined;
+    }
     try {
       const page = await fetcher(stack[index]);
       if (ticket !== seq) {
@@ -86,12 +93,12 @@ function createPager<T>(fetcher: CursorFetcher<T>, state: ListState<T>) {
       }
       if (page.items.length === 0 && index > 0) {
         // 本页已被删空（如删掉最后一页的最后一行），退回上一页
-        await load(index - 1, stack);
+        await load(index - 1, stack, quiet);
         return;
       }
       commit(page, index, stack);
     } catch (error) {
-      if (ticket === seq) {
+      if (ticket === seq && !quiet) {
         state.error = error;
       }
     } finally {
@@ -116,6 +123,8 @@ function createPager<T>(fetcher: CursorFetcher<T>, state: ListState<T>) {
     prev: (): Promise<void> =>
       state.pageIndex === 0 ? Promise.resolve() : load(state.pageIndex - 1, cursors),
     reload: (): Promise<void> => load(state.pageIndex, cursors),
+    refresh: (): Promise<void> =>
+      state.loading ? Promise.resolve() : load(state.pageIndex, cursors, true),
     reset,
   };
 }

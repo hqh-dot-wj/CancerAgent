@@ -1,0 +1,80 @@
+# Documents tab of the knowledge base detail page (views/knowledge/documents/), FK2.
+# Statuses, stages, failure reasons and API error codes come from locales/knowledge/; keys mirror zh-CN.yaml.
+kbDocuments:
+  upload: Upload
+  search: File name
+  empty: No documents
+  statusWithStage: '{status} · {stage}'
+  separator: ', '
+  fields:
+    name: Name
+    status: Status
+    enabled: Enabled
+    pages: Pages
+    size: Size
+    updatedAt: Updated
+    actions: Actions
+  state:
+    enabled: Enabled
+    disabled: Disabled
+  actions:
+    retry: Retry
+    reindex: Rebuild
+    rechunk: Re-chunk
+    reparse: Re-parse
+    delete: Delete
+    view: View
+    remove: Remove
+  confirm:
+    delete: Deleting removes the paragraphs, chunks and vectors of {name}. This cannot be undone.
+    reparse: '{name} will be parsed again from the original file; scanned pages are sent to the OCR service again and may incur charges.'
+  toast:
+    queued: Submitted
+    deleted: Deleted
+    enabled: Enabled
+    disabled: Disabled
+  queue:
+    waiting: Waiting
+    hashing: Fingerprinting
+    uploading: Uploading {percent}%
+    submitted: Submitted
+    emptyFile: The file is empty
+    readFailed: Could not read the file
+    sha256Unavailable: This address cannot fingerprint files. Open the console over HTTPS
+    storageUnreachable: Could not reach the storage service
+    storageRejected: Storage rejected the upload ({status})
+  detail:
+    sha256: SHA-256
+    uploadedBy: Uploaded by
+    version: Version
+    report: Parse report
+    pagesTotal: Total pages
+    pagesLocal: Local pages
+    pagesOcr: OCR pages
+    figures: Images
+    warnings: Warnings
+    paragraphs: Paragraphs
+    paragraphsEmpty: No paragraphs
+    page: Page {n}
+    pageRange: Pages {start}–{end}
+    expand: Expand
+    collapse: Collapse
+  # Image counts in the parse report (parse_report.figures); parts are joined with " · ", reasons with separator.
+  figures:
+    found: '1 image | {n} images'
+    content: pending {n}
+    filtered: filtered {n}
+    unreadable: unavailable {n} ({reasons})
+    reasons:
+      placeholder: placeholder {n}
+      linked: linked {n}
+      unsupported: unsupported format {n}
+      broken: broken {n}
+      too_large: too large {n}
+      over_limit: over limit {n}
+  # Parse report warning codes (parse_report.warnings, "name:argument"); other codes are shown as they are.
+  warningCodes:
+    figures_not_described: '1 image not recognized | {n} images not recognized'
+    figures_unreadable: '1 image unavailable | {n} images unavailable'
+    ocr_skipped_pages: 'Pages not recognized: {pages}'
+    ocr_rejected: 'OCR unavailable: {reason}'

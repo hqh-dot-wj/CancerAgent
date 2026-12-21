@@ -13,6 +13,10 @@ menus:
   roles: 角色
   audit: 审计日志
   usage: 用量统计
+  providers: 供应商
+  modelList: 模型
+  embeddingSpaces: 向量空间
+  modelRoutes: 路由
 common:
   language: 语言
   theme: 主题

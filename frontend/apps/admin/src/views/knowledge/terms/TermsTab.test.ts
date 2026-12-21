@@ -1,0 +1,151 @@
+import { ProblemDetailError } from '@agent-platform/api-client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  addTerms,
+  type KnowledgeBaseOut,
+  listTerms,
+  removeTerm,
+  type TermOut,
+} from '@/api/knowledge';
+import {
+  findByText,
+  flush,
+  ME_ID,
+  mount,
+  probeTableColumns,
+  typeInto,
+  unmountAll,
+} from '@/testing';
+import TermsTab from './TermsTab.vue';
+
+vi.mock('@/api/knowledge', async (original) => ({
+  ...(await original<typeof import('@/api/knowledge')>()),
+  listTerms: vi.fn(),
+  addTerms: vi.fn(),
+  removeTerm: vi.fn(),
+}));
+
+const EDITOR = ['view', 'use', 'edit'];
+
+function kb(actions: string[], status: KnowledgeBaseOut['status'] = 'active'): KnowledgeBaseOut {
+  return { id: 'kb1', name: '制度库', status, my_actions: actions } as KnowledgeBaseOut;
+}
+
+function term(id: string, value: string, createdBy = ME_ID): TermOut {
+  return { id, term: value, created_by: createdBy, created_at: '2026-12-02T08:00:00Z' };
+}
+
+function page(items: TermOut[]) {
+  return { items, next_cursor: null, has_more: false, total: items.length, total_capped: false };
+}
+
+function textarea(): HTMLTextAreaElement {
+  return document.querySelector<HTMLTextAreaElement>(
+    'textarea[name="terms"]',
+  ) as HTMLTextAreaElement;
+}
+
+async function openDialog(): Promise<void> {
+  findByText('添加术语')?.click();
+  await flush();
+}
+
+describe('TermsTab', () => {
+  beforeEach(() => {
+    vi.mocked(listTerms).mockResolvedValue(
+      page([term('t1', 'rrf'), term('t2', '混合检索', 'u-alice')]),
+    );
+  });
+
+  afterEach(() => {
+    unmountAll();
+    vi.clearAllMocks();
+  });
+
+  it('lists terms with who added them and renders every column for a row without fields', async () => {
+    const { root } = mount(TermsTab, { kb: kb(EDITOR) });
+    await flush();
+    expect(listTerms).toHaveBeenCalledWith('kb1', undefined);
+    expect(root.textContent).toContain('混合检索');
+    expect(root.textContent).toContain('我');
+    expect(root.textContent).toContain('u-alice');
+    const probe = probeTableColumns();
+    expect(probe.failures).toEqual([]);
+    expect(probe.probed).toBeGreaterThan(0);
+  });
+
+  it('gives viewers and deleting knowledge bases no add or delete', async () => {
+    for (const current of [kb(['view', 'use']), kb(EDITOR, 'deleting')]) {
+      mount(TermsTab, { kb: current });
+      await flush();
+      expect(findByText('添加术语')).toBeUndefined();
+      expect(findByText('删除')).toBeUndefined();
+      unmountAll();
+    }
+  });
+
+  it('submits split, de-duplicated terms and tells how many were new', async () => {
+    vi.mocked(addTerms).mockResolvedValue([term('t3', '向量数据库')]);
+    mount(TermsTab, { kb: kb(EDITOR) });
+    await flush();
+    await openDialog();
+    expect(findByText('添加')?.hasAttribute('disabled')).toBe(true);
+
+    typeInto(textarea(), '向量数据库\nRRF，rrf、 \n混合检索');
+    await flush();
+    findByText('添加 3 个')?.click();
+    await flush();
+
+    expect(addTerms).toHaveBeenCalledWith('kb1', ['向量数据库', 'RRF', '混合检索']);
+    await vi.waitFor(() => expect(document.body.textContent).toContain('新增 1 个，2 个已有'));
+    expect(listTerms).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses more than 200 terms at a time', async () => {
+    mount(TermsTab, { kb: kb(EDITOR) });
+    await flush();
+    await openDialog();
+    const many = Array.from({ length: 201 }, (_, index) => `词${index}`).join('\n');
+    typeInto(textarea(), many);
+    await vi.waitFor(() => expect(document.body.textContent).toContain('一次最多 200 个'));
+    expect(findByText('添加 201 个')?.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('shows which term the backend rejected', async () => {
+    vi.mocked(addTerms).mockRejectedValue(
+      new ProblemDetailError({
+        type: 'about:blank',
+        title: '术语不合法',
+        status: 400,
+        code: 'TERM_INVALID',
+        detail: '「!!」：术语至少要含一个字母、数字或汉字',
+      }),
+    );
+    mount(TermsTab, { kb: kb(EDITOR) });
+    await flush();
+    await openDialog();
+    typeInto(textarea(), '!!');
+    await flush();
+    findByText('添加 1 个')?.click();
+    await vi.waitFor(() =>
+      expect(document.querySelector('.el-form-item__error')?.textContent?.trim()).toBe(
+        '「!!」：术语至少要含一个字母、数字或汉字',
+      ),
+    );
+  });
+
+  it('deletes a term after confirming', async () => {
+    vi.mocked(removeTerm).mockResolvedValue();
+    mount(TermsTab, { kb: kb(EDITOR) });
+    await flush();
+    findByText('删除')?.click();
+    const box = await vi.waitFor(() => {
+      const found = document.querySelector('.el-message-box');
+      expect(found).not.toBeNull();
+      return found as HTMLElement;
+    });
+    expect(box.textContent).toContain('删除后，检索时不再把「rrf」当作一个词。');
+    [...box.querySelectorAll<HTMLButtonElement>('.el-message-box__btns button')].at(-1)?.click();
+    await vi.waitFor(() => expect(removeTerm).toHaveBeenCalledWith('kb1', 't1'));
+  });
+});

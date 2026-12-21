@@ -1,5 +1,5 @@
 import { filterMenuRoutes, joinRoutePath } from '@agent-platform/auth';
-import { Document, User } from '@element-plus/icons-vue';
+import { Collection, Cpu, Document, User } from '@element-plus/icons-vue';
 import { type Component, computed, type ComputedRef } from 'vue';
 import type { RouteLocationNormalizedLoaded, RouteRecordRaw } from 'vue-router';
 import { useSessionStore } from '@/stores/session';
@@ -14,7 +14,12 @@ export interface MenuItem {
 }
 
 /** meta.icon → 图标组件（只有一级菜单带图标） */
-const MENU_ICONS: Readonly<Record<string, Component>> = { iam: User, audit: Document };
+const MENU_ICONS: Readonly<Record<string, Component>> = {
+  knowledge: Collection,
+  models: Cpu,
+  iam: User,
+  audit: Document,
+};
 
 function toMenuItems(routes: readonly RouteRecordRaw[], parent: string): MenuItem[] {
   return routes.map((route) => {
@@ -47,12 +52,19 @@ export function useMenu(): ComputedRef<MenuItem[]> {
   );
 }
 
-/** 当前路由对应的菜单项：取匹配链上最深的一个菜单路径（详情等子页面也高亮所属菜单） */
+/**
+ * 当前路由对应的菜单项：路由写了 meta.activeMenu（不进菜单的详情页）就用它；
+ * 否则取匹配链上最深的一个菜单路径（详情等子页面也高亮所属菜单）。
+ */
 export function activeMenuPath(
   route: RouteLocationNormalizedLoaded,
   items: readonly MenuItem[],
 ): string {
   const paths = collectPaths(items);
+  const forced = route.meta.activeMenu;
+  if (forced !== undefined && paths.has(forced)) {
+    return forced;
+  }
   const matched = [...route.matched].reverse().find((record) => paths.has(record.path));
   return matched?.path ?? route.path;
 }
