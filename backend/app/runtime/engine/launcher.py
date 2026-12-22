@@ -1,6 +1,8 @@
-"""开始与取消（docs/design/agent-v1.md 第 14.1、14.8、14.9、15.1 节）。
+"""开始与取消，以及开始、恢复共用的执行和收尾
+（docs/design/agent-v1.md 第 14.1、14.7–14.9、15.1 节）。
 
-engine.start、engine.cancel 的实现。
+engine.start、engine.cancel 的实现；恢复（engine.resume）的认领和准备在 resuming.py，
+之后同样交给 drive。
 
 start 的顺序：
 1. 认领运行：带条件的 UPDATE，queued 或还没被认领的 running → running，
@@ -12,6 +14,12 @@ start 的顺序：
    state.graph），成功了才发 run.end 或 run.error，最后让事件流过期；不是调试运行时，
    把没检索到的查询报给知识库（新开会话，失败只记日志）。
 进程退出时协程被取消：把运行标为中断、发 run.error，不等巡检。
+
+这一段以暂停结束时（第 14.7 节）：先把步骤写完，再用带条件的 UPDATE 改为 paused、
+把现场存进 run.state，成功了才按顺序发 tool.confirm_required、human_input.required（每项一条），
+保证客户端看到的待处理项都已经落库；事件流不过期（恢复后接着写），没检索到的查询等运行结束再报。
+存的时候已经收到取消的，按 paused 直接取消、发 run.end。
+恢复的一段不再发 run.start，恢复时准备不了按失败处理（用量照旧）。
 """
 
 from __future__ import annotations
@@ -19,18 +27,21 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from app.agent.enums import AgentKind
 from app.knowledge.retrieval import report_missed_query
 from app.runtime.engine.context import NodeError
 from app.runtime.engine.events import (
+    PendingItem,
     RunEndData,
     RunErrorData,
     RunEventName,
     RunStartData,
     RunUsage,
+    ToolConfirmationItem,
 )
 from app.runtime.engine.execution import (
     ExecutionLimits,
@@ -40,6 +51,7 @@ from app.runtime.engine.execution import (
     RunSpec,
 )
 from app.runtime.engine.node_context import MissedQuery
+from app.runtime.engine.pause_state import PauseOutcome
 from app.runtime.engine.prepare import PreparedRun, SetupError, prepare_run
 from app.runtime.engine.progress import GRAPH_STATE_KEY
 from app.runtime.engine.publisher import EventPublisher
@@ -48,10 +60,13 @@ from app.runtime.engine.runs import (
     POOL_STATE_KEY,
     ClaimedRun,
     RunEnding,
+    RunParking,
     cancel_idle_run,
     claim_run,
+    fail_open_run,
     finish_run,
     mark_interrupted,
+    pause_run,
 )
 from app.runtime.engine.scheduler import INTERNAL_MESSAGE
 from app.runtime.engine.steps import StepBuffer
@@ -62,28 +77,45 @@ from app.runtime.nodes import executor_for
 if TYPE_CHECKING:
     from app.runtime.engine import EngineDeps
 
-__all__ = ["cancel_run", "start_run"]
+__all__ = ["Launch", "cancel_run", "drive", "parking", "pending_event", "start_run"]
 
 logger = logging.getLogger("app.runtime.engine")
 
+Prepare = Callable[[], Awaitable[PreparedRun]]
 
-async def start_run(run_id: uuid.UUID, deps: EngineDeps) -> None:
+
+@dataclass(frozen=True, slots=True)
+class Launch:
+    """认领到的一段执行：从开始节点跑起，或者暂停后恢复（resumed）。"""
+
+    run: ClaimedRun
+    prepare: Prepare
+    resumed: bool = False
+
+
+async def start_run(run_id: uuid.UUID, deps: EngineDeps) -> bool:
+    """认领不到（不存在、已结束、已被认领）返回 False。"""
     claimed = await claim_run(deps.session_factory, run_id)
     if claimed is None:
-        logger.info("运行不用执行（不存在、已结束或已被认领）：%s", run_id)
-        return
-    publisher = EventPublisher(deps.events, str(run_id))
+        return False
+    await drive(Launch(claimed, lambda: prepare_run(claimed, deps)), deps)
+    return True
+
+
+async def drive(launch: Launch, deps: EngineDeps) -> None:
+    """跑一段：准备、调度、收尾。进程退出时标为中断，没接住的异常按内部错误让运行失败。"""
+    claimed = launch.run
+    publisher = EventPublisher(deps.events, str(claimed.id))
     steps = StepBuffer(deps.session_factory, max_io_bytes=deps.settings.runtime_step_io_max_bytes)
     try:
-        await _execute(claimed, deps, publisher, steps)
+        await _execute(launch, deps, (publisher, steps))
     except asyncio.CancelledError:
         await asyncio.shield(_interrupt(claimed, deps, publisher, steps))
         raise
     except Exception:
-        logger.exception("运行出错：%s", run_id)
-        await _fail(
-            claimed, deps, publisher, NodeError(RunErrorCode.INTERNAL_ERROR, INTERNAL_MESSAGE)
-        )
+        logger.exception("运行出错：%s", claimed.id)
+        error = NodeError(RunErrorCode.INTERNAL_ERROR, INTERNAL_MESSAGE)
+        await _fail(launch, deps, publisher, error)
 
 
 async def cancel_run(run_id: uuid.UUID, deps: EngineDeps) -> None:
@@ -103,22 +135,26 @@ async def cancel_run(run_id: uuid.UUID, deps: EngineDeps) -> None:
 
 
 async def _execute(
-    claimed: ClaimedRun, deps: EngineDeps, publisher: EventPublisher, steps: StepBuffer
+    launch: Launch, deps: EngineDeps, outlets: tuple[EventPublisher, StepBuffer]
 ) -> None:
+    claimed = launch.run
+    publisher, steps = outlets
     try:
-        prepared = await prepare_run(claimed, deps)
+        prepared = await launch.prepare()
     except SetupError as exc:
-        await _fail(claimed, deps, publisher, exc.error)
+        await _fail(launch, deps, publisher, exc.error)
         return
     services = RunServices(
         publisher=publisher,
         steps=steps,
         model_hub=deps.model_hub,
         retrieval=deps.retrieval,
+        toolhub=deps.toolhub,
         executors=executor_for,
     )
     execution = RunExecution(_spec(prepared, deps), services)
-    await publisher.publish(RunEventName.RUN_START, _start_event(claimed))
+    if not launch.resumed:
+        await publisher.publish(RunEventName.RUN_START, _start_event(claimed))
     if await _cancel_requested(deps, claimed.id):
         execution.cancel()
     supervisor = Supervisor(
@@ -131,7 +167,7 @@ async def _execute(
     )
     async with supervising(supervisor):
         result = await execution.execute()
-    await _finish(claimed, deps, (publisher, steps), result)
+    await _finish(claimed, deps, outlets, result)
 
 
 def _spec(prepared: PreparedRun, deps: EngineDeps) -> RunSpec:
@@ -143,11 +179,14 @@ def _spec(prepared: PreparedRun, deps: EngineDeps) -> RunSpec:
         pool=prepared.pool,
         history=prepared.history,
         resume=prepared.resume,
+        carried=prepared.carried,
         limits=ExecutionLimits(
             max_parallel=deps.settings.runtime_max_parallel_nodes,
             max_node_executions=limits.max_node_executions,
             timeout_seconds=limits.timeout_seconds,
             max_run_tokens=limits.max_run_tokens,
+            pending_confirmation_minutes=deps.settings.runtime_pending_timeout_minutes,
+            pending_max_minutes=deps.settings.runtime_pending_timeout_max_minutes,
         ),
     )
 
@@ -164,7 +203,10 @@ def _start_event(claimed: ClaimedRun) -> RunStartData:
 
 
 async def _cancel_requested(deps: EngineDeps, run_id: uuid.UUID) -> bool:
-    """认领前就取消了的对话型运行（建出来就是 running）：一个节点都不跑。"""
+    """认领前就取消了的对话型运行（建出来就是 running）：一个节点都不跑。
+
+    恢复前、暂停时也查：处理完待处理项到恢复认领之间、引擎存现场期间收到的取消。
+    """
     try:
         return await deps.events.is_cancelled(str(run_id))
     except Exception:
@@ -238,6 +280,9 @@ async def _finish(
 ) -> None:
     publisher, steps = outlets
     await _flush(steps)
+    if result.pause is not None:
+        await _park(claimed, deps, publisher, (result, result.pause))
+        return
     if await finish_run(deps.session_factory, claimed.id, _ending(result)):
         await publisher.publish(*_terminal_event(claimed.kind, result))
     else:
@@ -247,14 +292,53 @@ async def _finish(
         await _report_missed(deps, result.missed)
 
 
-async def _fail(
-    claimed: ClaimedRun, deps: EngineDeps, publisher: EventPublisher, error: NodeError
+def parking(result: RunResult, pause: PauseOutcome) -> RunParking:
+    """暂停时写进运行的：用量、并进 run.state 的现场（变量池、图上的进度、暂停的现场），
+    和最早的截止时间。"""
+    state: dict[str, Any] = {POOL_STATE_KEY: result.pool, **pause.state_patch()}
+    if result.progress is not None:
+        state[GRAPH_STATE_KEY] = result.progress.to_state()
+    return RunParking(usage=result.usage, state=state, deadline=pause.deadline)
+
+
+def pending_event(item: PendingItem) -> RunEventName:
+    if isinstance(item, ToolConfirmationItem):
+        return RunEventName.TOOL_CONFIRM_REQUIRED
+    return RunEventName.HUMAN_INPUT_REQUIRED
+
+
+async def _park(
+    claimed: ClaimedRun,
+    deps: EngineDeps,
+    publisher: EventPublisher,
+    paused: tuple[RunResult, PauseOutcome],
 ) -> None:
-    """还没开始调度就失败：没有步骤，用量为零。"""
+    """存好现场再按顺序发待处理项：客户端看到的待处理项都已经落库。"""
+    result, pause = paused
+    if not await pause_run(deps.session_factory, claimed.id, parking(result, pause)):
+        logger.info("运行已在别处结束，不再暂停：%s", claimed.id)
+        await publisher.expire()
+        return
+    if await _cancel_requested(deps, claimed.id):
+        # 存现场期间收到的取消：那时运行还是 running，没被直接取消，这里补上
+        await cancel_run(claimed.id, deps)
+        return
+    for item in pause.pending:
+        await publisher.publish(pending_event(item), item)
+
+
+async def _fail(
+    launch: Launch, deps: EngineDeps, publisher: EventPublisher, error: NodeError
+) -> None:
+    """还没开始调度就失败：开始时没有步骤，用量为零；恢复时用量、变量池照旧，
+    暂停中的步骤一并标 failed。"""
+    claimed = launch.run
     result = RunResult(status=RunStatus.FAILED, usage={}, elapsed_ms=0, pool={}, error=error)
-    ending = _ending(result)
     try:
-        written = await finish_run(deps.session_factory, claimed.id, ending)
+        if launch.resumed:
+            written = await fail_open_run(deps.session_factory, claimed.id, error)
+        else:
+            written = await finish_run(deps.session_factory, claimed.id, _ending(result))
     except Exception:
         logger.exception("写运行失败状态出错：%s", claimed.id)
         return

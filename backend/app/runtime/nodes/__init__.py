@@ -1,6 +1,6 @@
 """节点执行器的注册表：节点类型 → 执行器（docs/design/agent-v1.md 第 10.2、14.4 节）。
 
-执行器无状态，整个进程共用一个实例；M2.3、M2.4 的节点由 R4、R5 组加进来。
+执行器无状态，整个进程共用一个实例；M2.4 的节点由 R5 组加进来。
 """
 
 from __future__ import annotations
@@ -13,6 +13,8 @@ from app.runtime.engine.context import NodeExecutor
 from app.runtime.nodes.agent import AgentExecutor
 from app.runtime.nodes.answer import AnswerExecutor
 from app.runtime.nodes.end import EndExecutor
+from app.runtime.nodes.http_request import HttpRequestExecutor
+from app.runtime.nodes.human_input import HumanInputExecutor
 from app.runtime.nodes.if_else import IfElseExecutor
 from app.runtime.nodes.knowledge_retrieval import KnowledgeRetrievalExecutor
 from app.runtime.nodes.llm import LlmExecutor
@@ -20,6 +22,7 @@ from app.runtime.nodes.parameter_extractor import ParameterExtractorExecutor
 from app.runtime.nodes.question_classifier import QuestionClassifierExecutor
 from app.runtime.nodes.start import StartExecutor
 from app.runtime.nodes.template import TemplateExecutor
+from app.runtime.nodes.tool import ToolExecutor
 from app.runtime.nodes.variable_assigner import VariableAssignerExecutor
 
 EXECUTORS: Mapping[NodeType, NodeExecutor] = MappingProxyType(
@@ -35,6 +38,9 @@ EXECUTORS: Mapping[NodeType, NodeExecutor] = MappingProxyType(
         NodeType.QUESTION_CLASSIFIER: QuestionClassifierExecutor(),
         NodeType.PARAMETER_EXTRACTOR: ParameterExtractorExecutor(),
         NodeType.KNOWLEDGE_RETRIEVAL: KnowledgeRetrievalExecutor(),
+        NodeType.TOOL: ToolExecutor(),
+        NodeType.HUMAN_INPUT: HumanInputExecutor(),
+        NodeType.HTTP_REQUEST: HttpRequestExecutor(),
     }
 )
 

@@ -3,7 +3,8 @@
 - 运行结束时存进 run.state.graph：{"done": {节点 id: [选中的出口, …]}, "skipped": [节点 id, …]}。
   连线的状态由它推出来：完成节点选中的出口上的线通、其余的断，跳过节点的出线全断，不另存。
 - 从这里往下跑（M2.2）用基准运行的进度：沿用的节点直接记为完成或跳过，选中的节点直接就绪；
-  暂停恢复（M2.3）用暂停时存下的进度，暂停中的节点直接就绪。两者都交给 GraphState.resume。
+  暂停恢复（M2.3）用暂停时存下的进度：暂停中的节点接着跑（resuming），没启动的就绪节点直接就绪。
+  两者都交给 GraphState.resume。
 - 从这里往下跑的起点（ResumePoint）由接口层建运行时算好，存进 run.state.resume，引擎开始时读。
 """
 
@@ -93,10 +94,15 @@ class GraphProgress:
 
 @dataclass(frozen=True, slots=True)
 class Resume:
-    """接着调度的起点：progress 里的节点不再执行，也不再记步骤；ready 里的节点直接就绪。"""
+    """接着调度的起点：progress 里的节点不再执行，也不再记步骤；ready 里的节点直接就绪。
+
+    resuming 是暂停中的节点（暂停恢复用）：直接记为运行中，按顺序交给 NodeRunner.resume_node
+    接着跑，不再占执行次数。
+    """
 
     progress: GraphProgress
     ready: tuple[str, ...]
+    resuming: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

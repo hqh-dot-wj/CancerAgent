@@ -7,6 +7,7 @@
 - `default-configs.json`：每种节点的默认配置，即后端配置模型什么都不填时的值，和智能体类型无关。
 - `templates.json`：模板占位符的识别样例。`segments` 是切分结果，`{kind: "text", text}` 或 `{kind: "ref", ref, raw}`，相邻的文字合成一段；`refs` 是去重后的引用，按第一次出现的顺序。
 - `operators.json`：条件运算符表，每种左边类型能用的运算符（顺序即下拉框的顺序）和右边的类型，`null` 表示没有右边。
+- `tool-output-fields.json`：工具节点的 `output_fields` 怎么从操作的输出结构推出来（agent-v1.md 3.3），`{name, output_schema, fields}`。画布选操作、刷新输出时按这条规则算，发布校验按同一条规则比对，对不上报 `TOOL_OUTPUTS_CHANGED`。
 
 可用变量的规则：
 

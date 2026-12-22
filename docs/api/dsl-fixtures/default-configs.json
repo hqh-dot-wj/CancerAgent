@@ -61,5 +61,16 @@
   "template": {"template": ""},
   "variable_assigner": {"items": []},
   "answer": {"text": ""},
-  "end": {"outputs": []}
+  "end": {"outputs": []},
+  "tool": {"binding_id": "", "operation": "", "arguments": {}, "timeout_ms": null, "output_fields": []},
+  "human_input": {"title": "", "content": "", "fields": [], "actions": [], "timeout_minutes": 30},
+  "http_request": {
+    "method": "GET",
+    "url": "",
+    "query": [],
+    "headers": [],
+    "body": {"kind": "none", "content": "", "form": []},
+    "auth": {"kind": "none"},
+    "timeout_ms": 10000
+  }
 }

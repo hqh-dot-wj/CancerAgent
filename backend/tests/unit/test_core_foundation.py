@@ -30,6 +30,7 @@ from worker.beat_schedule import (
     BEAT_SCHEDULE,
     PURGE_RUNS_HOUR_UTC,
     PURGE_RUNS_MINUTE,
+    RUNTIME_PENDING_PATROL_SECONDS,
     RUNTIME_REAPER_INTERVAL_SECONDS,
 )
 from worker.celery_app import (
@@ -104,9 +105,91 @@ def _exposed_settings(**overrides: object) -> Settings:
         "session_secret_key": "StageSessionKey@6vHy$38NqJdF9pM2wX4kG7t",
         "forwarded_allow_ips": "172.28.0.0/24",
         "cors_allow_origins": "https://admin.example.com,https://portal.example.com",
+        "egress_proxy_url": "http://smokescreen:4750",
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)  # type: ignore[call-arg, arg-type]
+
+
+@pytest.mark.unit
+def test_exposed_envs_require_egress_proxy() -> None:
+    """staging/prod 只经出口代理出网（toolhub-v1.md 5.1），dev 可以不配。"""
+    assert _exposed_settings().egress_proxy_url == "http://smokescreen:4750"
+    for env in ("staging", "prod"):
+        for missing in (None, "", "  "):
+            with pytest.raises(ValidationError, match="EGRESS_PROXY_URL"):
+                _exposed_settings(app_env=env, egress_proxy_url=missing)
+    assert _exposed_settings(app_env="dev", egress_proxy_url="").egress_proxy_url is None
+    secret = "s3cret-proxy-pass"
+    for bad in ("smokescreen:4750", "socks5://smokescreen:4750", "http://", "http://h:99999"):
+        with pytest.raises(ValidationError, match="EGRESS_PROXY_URL"):
+            _exposed_settings(app_env="dev", egress_proxy_url=bad)
+    # 报错文字里不带原值（pydantic 自己附的 input_value 不归这里管）
+    with pytest.raises(ValidationError) as exc_info:
+        _exposed_settings(egress_proxy_url=f"ftp://u:{secret}@proxy:1")
+    assert secret not in str([error["msg"] for error in exc_info.value.errors()])
+
+
+@pytest.mark.unit
+def test_toolhub_settings_defaults_and_cross_checks(test_settings: Settings) -> None:
+    assert test_settings.toolhub_private_cidr_list() == []
+    assert test_settings.toolhub_allowed_port_set() == frozenset({443})
+    assert (
+        test_settings.toolhub_sync_min_interval_seconds,
+        test_settings.toolhub_sync_default_interval_seconds,
+        test_settings.toolhub_sync_max_interval_seconds,
+    ) == (1800, 3600, 86400)
+    assert test_settings.toolhub_ca_bundle is None
+
+    settings = _exposed_settings(
+        toolhub_private_cidrs="10.20.0.0/16, 192.168.1.0/24,100.64.0.0/10,fd00::/8",
+        toolhub_allowed_ports="443, 8443,443",
+    )
+    assert [str(net) for net in settings.toolhub_private_cidr_list()] == [
+        "10.20.0.0/16",
+        "192.168.1.0/24",
+        "100.64.0.0/10",
+        "fd00::/8",
+    ]
+    assert settings.toolhub_allowed_port_set() == frozenset({443, 8443})
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "cidrs",
+    [
+        "0.0.0.0/0",
+        "10.0.0.0/7",
+        "8.8.8.0/24",
+        "127.0.0.0/8",
+        "0.0.0.0/8",
+        "169.254.169.254/32",
+        "224.0.0.0/4",
+        "240.0.0.0/4",
+        "::1/128",
+        "fe80::/10",
+        "::ffff:10.0.0.0/104",
+        "10.0.0.0/8,not-a-cidr",
+    ],
+)
+def test_toolhub_private_cidrs_only_private_networks(cidrs: str) -> None:
+    with pytest.raises(ValidationError, match="TOOLHUB_PRIVATE_CIDRS"):
+        _exposed_settings(toolhub_private_cidrs=cidrs)
+
+
+@pytest.mark.unit
+def test_toolhub_ports_and_intervals_rejected() -> None:
+    for ports in ("", " , ", "0", "65536", "443,abc", "-1", "４４３"):
+        with pytest.raises(ValidationError, match="TOOLHUB_ALLOWED_PORTS"):
+            _exposed_settings(toolhub_allowed_ports=ports)
+    with pytest.raises(ValidationError, match="TOOLHUB_SYNC_DEFAULT_INTERVAL_SECONDS"):
+        _exposed_settings(toolhub_sync_min_interval_seconds=7200)
+    with pytest.raises(ValidationError, match="TOOLHUB_SYNC_DEFAULT_INTERVAL_SECONDS"):
+        _exposed_settings(toolhub_sync_max_interval_seconds=600)
+    with pytest.raises(ValidationError, match="TOOLHUB_MCP_MAX_SSE_EVENT_BYTES"):
+        _exposed_settings(toolhub_mcp_max_sse_event_bytes=16 * 1024 * 1024)
+    with pytest.raises(ValidationError, match="toolhub_sync_jitter_ratio"):
+        _exposed_settings(toolhub_sync_jitter_ratio=0.6)
 
 
 @pytest.mark.unit
@@ -373,11 +456,17 @@ def test_celery_queues_and_core_tables_registered(test_settings: Settings) -> No
 
 @pytest.mark.unit
 def test_runtime_queue_routes_and_schedules() -> None:
-    """任务型运行单独进 runtime 队列；巡检每 60 秒、清理每天一次，都走 default。"""
+    """执行、恢复运行进 runtime 队列；心跳巡检、待处理项巡检、清理都走 default。"""
     celery = create_celery_app(broker_url="redis://localhost:6379/1")
     router = celery.amqp.router
-    assert router.route({}, "app.runtime.tasks.execute_run")["queue"].name == QUEUE_RUNTIME
-    for name in ("app.runtime.tasks.reap_stale_runs", "app.runtime.tasks.purge_runs"):
+    for name in ("app.runtime.tasks.execute_run", "app.runtime.tasks.resume_run"):
+        assert router.route({}, name)["queue"].name == QUEUE_RUNTIME
+    patrols = (
+        "app.runtime.tasks.reap_stale_runs",
+        "app.runtime.tasks.expire_pending_items",
+        "app.runtime.tasks.purge_runs",
+    )
+    for name in patrols:
         assert router.route({}, name)["queue"].name == QUEUE_DEFAULT
     # worker 不带 -Q 时消费的队列里有 runtime
     assert QUEUE_RUNTIME in celery.amqp.queues.consume_from
@@ -385,6 +474,10 @@ def test_runtime_queue_routes_and_schedules() -> None:
     reaper = BEAT_SCHEDULE["runtime-heartbeat-reaper"]
     assert reaper["task"] == "app.runtime.tasks.reap_stale_runs"
     assert reaper["schedule"].total_seconds() == RUNTIME_REAPER_INTERVAL_SECONDS
+    expire = BEAT_SCHEDULE["runtime-expire-pending-items"]
+    assert expire["task"] == "app.runtime.tasks.expire_pending_items"
+    assert expire["schedule"].total_seconds() == RUNTIME_PENDING_PATROL_SECONDS
+    assert expire["options"] == {"queue": QUEUE_DEFAULT}
     purge = BEAT_SCHEDULE["runtime-purge-runs"]
     assert purge["task"] == "app.runtime.tasks.purge_runs"
     assert purge["options"] == {"queue": QUEUE_DEFAULT}

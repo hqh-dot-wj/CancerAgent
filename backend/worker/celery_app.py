@@ -70,8 +70,10 @@ TASK_ROUTES: dict[str, dict[str, str]] = {
     "app.knowledge.tasks.ocr_*": {"queue": QUEUE_INGEST_OCR},
     # 图片理解调外部视觉模型，和 OCR 共用队列与限流
     "app.knowledge.tasks.describe_*": {"queue": QUEUE_INGEST_OCR},
-    # 只有执行运行进 runtime；巡检、清理是定时任务，走 default
+    # 执行和恢复运行进 runtime（恢复跑的也是一整段运行，时限同 execute_run）；巡检、清理是定时任务，
+    # 走 default
     "app.runtime.tasks.execute_run": {"queue": QUEUE_RUNTIME},
+    "app.runtime.tasks.resume_run": {"queue": QUEUE_RUNTIME},
     "*": {"queue": QUEUE_DEFAULT},
 }
 

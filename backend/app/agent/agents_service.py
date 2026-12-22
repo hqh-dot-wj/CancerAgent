@@ -14,7 +14,7 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Annotated, Any
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent import repo
@@ -46,6 +46,7 @@ from app.iam.resources import BoundResources, BoundResourcesDep, ResourceRef
 from app.iam.schemas.common import UserBrief
 from app.iam.subjects import user_brief
 from app.iam.visibility import visible_scope
+from app.toolhub.service import ToolhubService, installed_toolhub_service
 
 __all__ = [
     "AGENT_CATEGORY",
@@ -84,7 +85,11 @@ SettingsDep = Annotated[Settings, Depends(app_settings)]
 
 @dataclass(frozen=True, slots=True)
 class AgentContext:
-    """一次智能体请求：操作人、请求事务、审计、配置、IAM 存储与资源解析器，共用一个数据库会话。"""
+    """一次智能体请求：操作人、请求事务、审计、配置、IAM 存储与资源解析器，共用一个数据库会话。
+
+    toolhub 是 app.state 上的那一份（发布校验查工具绑定和 HTTP 目标），没装配时为 None：
+    图里用不到工具就不需要它。
+    """
 
     principal: Principal
     session: AsyncSession
@@ -92,10 +97,12 @@ class AgentContext:
     settings: Settings
     store: IamStore
     resources: BoundResources
+    toolhub: ToolhubService | None = None
 
 
 async def agent_context(
     *,
+    request: Request,
     principal: PrincipalDep,
     session: DbSessionDep,
     audit: AuditSinkDep,
@@ -111,6 +118,7 @@ async def agent_context(
         settings=settings,
         store=store,
         resources=resources,
+        toolhub=installed_toolhub_service(request.app.state),
     )
 
 

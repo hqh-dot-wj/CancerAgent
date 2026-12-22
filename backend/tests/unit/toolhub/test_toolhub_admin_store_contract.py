@@ -1,0 +1,50 @@
+"""工具中心后台仓储的内存实现过一遍行为契约（tests/helpers/toolhub_admin_contract.py）。
+
+SQL 实现在 tests/integration/test_toolhub_bindings_pg.py 里过同一套契约。
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from app.toolhub.tables import (
+    EgressRuleTable,
+    HttpCredentialTable,
+    InstalledToolTable,
+    ToolBindingOperationTable,
+    ToolBindingTable,
+    ToolOperationTable,
+)
+from tests.helpers.toolhub_admin_contract import CONTRACT, ContractCase
+from tests.helpers.toolhub_admin_memory import MemoryAdminStores, ToolhubMemory
+
+pytestmark = pytest.mark.unit
+
+
+class MemoryHarness:
+    def __init__(self) -> None:
+        self.memory = ToolhubMemory()
+        self.stores = MemoryAdminStores(self.memory)
+
+    async def seed(self, *rows: object) -> None:
+        memory = self.memory
+        for row in rows:
+            if isinstance(row, InstalledToolTable):
+                memory.tools[row.id] = row
+            elif isinstance(row, ToolOperationTable):
+                memory.operations.append(row)
+            elif isinstance(row, ToolBindingTable):
+                memory.bindings[row.id] = row
+            elif isinstance(row, ToolBindingOperationTable):
+                memory.links[(row.binding_id, row.operation)] = row
+            elif isinstance(row, HttpCredentialTable):
+                memory.credentials[row.id] = row
+            elif isinstance(row, EgressRuleTable):
+                memory.rules[row.id] = row
+            else:
+                raise TypeError(type(row).__name__)
+
+
+@pytest.mark.parametrize("case", CONTRACT, ids=lambda case: case.__name__)
+async def test_memory_stores(case: ContractCase) -> None:
+    await case(MemoryHarness())

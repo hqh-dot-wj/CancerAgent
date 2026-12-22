@@ -36,6 +36,8 @@ KB_ID = "6f1c2c1e-0000-7000-8000-00000000000a"
 KB = ResourceType.KNOWLEDGE_BASE
 # 复查不用会话：替身和内存存储都忽略它
 NO_SESSION: Any = object()
+# 快照里没有工具和 HTTP 请求，agent_id 只是按 AccessCheck 的签名传
+AGENT_ID = "00000000-0000-0000-0000-000000000001"
 
 
 @dataclass
@@ -80,7 +82,7 @@ class World:
         registry = ResourceRegistry()
         registry.register(KB, lambda session: self.kbs)
         access_check = make_access_check(registry, store_factory=lambda session: self.store)
-        return await access_check(NO_SESSION, snapshot)
+        return await access_check(NO_SESSION, snapshot, AGENT_ID)
 
 
 async def _user(store: InMemoryIamStore, username: str) -> UserRecord:

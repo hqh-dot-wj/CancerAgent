@@ -10,6 +10,7 @@ from pydantic import Field
 from app.agent.dsl import NodeType, VarType
 from app.agent.enums import AgentKind
 from app.agent.schemas import GraphInvalidProblem
+from app.core.errors import ProblemDetail
 from app.core.schemas import BaseSchema
 from app.runtime.engine.events import PendingItem
 from app.runtime.enums import DebugMode, RunErrorCode, RunStatus, StepStatus
@@ -148,3 +149,42 @@ class RunVariablesOut(BaseSchema):
     sys: list[RunVariableOut]
     conv: list[RunVariableOut]
     nodes: dict[str, list[RunVariableOut]] = Field(description="键是节点 id，开始节点是 start")
+
+
+# 一次暂停最多几个待处理项：模型一次返回几个工具调用，或几条并行分支同时停下
+PENDING_DECISIONS_MAX = 20
+PENDING_ITEM_ID_MAX_LENGTH = 64
+
+
+class ConfirmationDecisionIn(BaseSchema):
+    item_id: str = Field(max_length=PENDING_ITEM_ID_MAX_LENGTH)
+    approved: bool
+
+
+class ConfirmationsIn(BaseSchema):
+    """处理工具确认（M2.3）：可以一次处理几项，也可以逐项处理。"""
+
+    decisions: list[ConfirmationDecisionIn] = Field(min_length=1, max_length=PENDING_DECISIONS_MAX)
+
+
+class HumanInputSubmitIn(BaseSchema):
+    """提交人工输入（M2.3）：values 按表单字段校验，不合法时 400 HUMAN_INPUT_INVALID。"""
+
+    item_id: str = Field(max_length=PENDING_ITEM_ID_MAX_LENGTH)
+    action_id: str = Field(max_length=PENDING_ITEM_ID_MAX_LENGTH, description="点的按钮 id")
+    values: dict[str, Any] = Field(default_factory=dict, description="{字段名: 值}")
+
+
+class HumanInputProblem(ProblemDetail):
+    """提交人工输入的 400 HUMAN_INPUT_INVALID。"""
+
+    field: str | None = Field(
+        default=None,
+        description="出错的表单字段名；落不到字段上的（按钮不在表单上、多出来的键）不带",
+    )
+
+
+class PendingOut(BaseSchema):
+    """处理后还剩下的待处理项；为空表示都处理完了，运行已恢复。"""
+
+    pending: list[PendingItem]

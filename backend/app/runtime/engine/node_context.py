@@ -11,10 +11,12 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from typing import Any
 
 from app.agent.dsl import NS_CONV, ConstValue, NodeType, Ref, ValueOrRef, VarType
 from app.agent.enums import AgentKind
+from app.core.utils.ids import uuid7
 from app.runtime.engine.context import (
     HistoryTurn,
     NodeExecutionError,
@@ -24,17 +26,40 @@ from app.runtime.engine.context import (
     RuntimeModelHub,
     RuntimeRetrieval,
     StepUsage,
+    tool_call_context,
 )
-from app.runtime.engine.events import DeltaData, EventModel, RunEventName
+from app.runtime.engine.events import (
+    DeltaData,
+    EventModel,
+    HumanInputItem,
+    PendingForm,
+    PendingTool,
+    RunEventName,
+    ToolConfirmationItem,
+)
 from app.runtime.engine.pool import VariablePool, value_matches
 from app.runtime.engine.publisher import EventPublisher
 from app.runtime.engine.render import RENDER_MAX_CHARS, render_template
 from app.runtime.engine.streaming import AnswerSequencer, AnswerStream, TextTap
 from app.runtime.enums import RunErrorCode
+from app.toolhub.service import ToolCallContext, ToolhubService
 
-__all__ = ["EngineNodeContext", "MissedQuery", "RunBudget", "RunScope", "add_usage"]
+__all__ = [
+    "DEFAULT_PENDING_MAX_MINUTES",
+    "DEFAULT_PENDING_MINUTES",
+    "EngineNodeContext",
+    "MissedQuery",
+    "PendingPolicy",
+    "RunBudget",
+    "RunScope",
+    "add_usage",
+]
 
 TRUNCATED_WARNING = f"模板渲染结果超过 {RENDER_MAX_CHARS} 字符，已截断"
+
+# 待处理项的默认时长，同设置 RUNTIME_PENDING_TIMEOUT_MINUTES、_MAX_MINUTES 的默认值
+DEFAULT_PENDING_MINUTES = 30
+DEFAULT_PENDING_MAX_MINUTES = 10080
 
 # 没检索到内容的查询：(知识库 ID, 查询)，运行结束后再上报
 MissedQuery = tuple[tuple[str, ...], str]
@@ -77,6 +102,19 @@ class RunBudget:
 
 
 @dataclass(frozen=True, slots=True)
+class PendingPolicy:
+    """待处理项的时间（第 5.3 节）：现在几点、工具确认等多久、人工输入最多等多久。"""
+
+    now: Callable[[], datetime]
+    confirmation_minutes: int = DEFAULT_PENDING_MINUTES
+    max_minutes: int = DEFAULT_PENDING_MAX_MINUTES
+
+    def window(self, minutes: int) -> tuple[datetime, datetime]:
+        created = self.now()
+        return created, created + timedelta(minutes=min(minutes, self.max_minutes))
+
+
+@dataclass(frozen=True, slots=True)
 class RunScope:
     """一次运行里各个步骤共用的东西。"""
 
@@ -88,6 +126,8 @@ class RunScope:
     sequencer: AnswerSequencer
     model_hub: RuntimeModelHub
     retrieval: RuntimeRetrieval
+    toolhub: ToolhubService
+    pending: PendingPolicy
     conversation_types: Mapping[str, VarType]
 
 
@@ -131,6 +171,44 @@ class EngineNodeContext:
     @property
     def retrieval(self) -> RuntimeRetrieval:
         return self._scope.retrieval
+
+    @property
+    def toolhub(self) -> ToolhubService:
+        return self._scope.toolhub
+
+    def pending_confirmation(self, tool: PendingTool) -> ToolConfirmationItem:
+        created, deadline = self._scope.pending.window(self._scope.pending.confirmation_minutes)
+        return ToolConfirmationItem(
+            kind="tool_confirmation",
+            item_id=str(uuid7()),
+            node_id=self._node.id,
+            step_id=self._step_id,
+            created_at=created,
+            deadline_at=deadline,
+            tool=tool,
+        )
+
+    def pending_input(self, form: PendingForm, timeout_minutes: int) -> HumanInputItem:
+        created, deadline = self._scope.pending.window(timeout_minutes)
+        return HumanInputItem(
+            kind="human_input",
+            item_id=str(uuid7()),
+            node_id=self._node.id,
+            step_id=self._step_id,
+            created_at=created,
+            deadline_at=deadline,
+            form=form,
+        )
+
+    def tool_call(self, call_id: str) -> ToolCallContext:
+        # 容器内的节点路径（loop1/3/fetch）在 M2.4 加上，现在就是节点 id
+        return tool_call_context(
+            self._scope.meta,
+            step_id=self._step_id,
+            node_path=self._node.id,
+            call_id=call_id,
+            deadline=self._scope.budget.deadline,
+        )
 
     def resolve(self, value: Ref | ValueOrRef) -> Any:
         if isinstance(value, ConstValue):

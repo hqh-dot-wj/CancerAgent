@@ -19,6 +19,10 @@ from opentelemetry import trace
 
 from app.core.crypto import redact_text
 
+# 只留 WARNING 以上的第三方日志：httpx、httpx2 在 INFO 记完整的请求地址，
+# MCP SDK 在 DEBUG 记服务地址，地址里可能有密钥（toolhub-v1.md 4.1）
+NOISY_LOGGERS = ("botocore", "urllib3", "httpx", "httpcore", "httpx2", "httpcore2", "mcp")
+
 request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="")
 actor_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("actor_id", default="")
 
@@ -92,5 +96,5 @@ def configure_logging(
         handler.setFormatter(ReadableFormatter(known_secrets=known_secrets))
 
     logging.basicConfig(level=level.upper(), handlers=[handler], force=True)
-    for noisy in ("botocore", "urllib3", "httpx", "httpcore"):
+    for noisy in NOISY_LOGGERS:
         logging.getLogger(noisy).setLevel(logging.WARNING)

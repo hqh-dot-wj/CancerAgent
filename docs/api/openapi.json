@@ -630,6 +630,8 @@
             "agent": "#/components/schemas/AgentNode",
             "answer": "#/components/schemas/AnswerNode",
             "end": "#/components/schemas/EndNode",
+            "http_request": "#/components/schemas/HttpRequestNode",
+            "human_input": "#/components/schemas/HumanInputNode",
             "if_else": "#/components/schemas/IfElseNode",
             "knowledge_retrieval": "#/components/schemas/KnowledgeRetrievalNode",
             "llm": "#/components/schemas/LlmNode",
@@ -637,6 +639,7 @@
             "question_classifier": "#/components/schemas/QuestionClassifierNode",
             "start": "#/components/schemas/StartNode",
             "template": "#/components/schemas/TemplateNode",
+            "tool": "#/components/schemas/ToolNode",
             "variable_assigner": "#/components/schemas/VariableAssignerNode"
           },
           "propertyName": "type"
@@ -674,6 +677,15 @@
           },
           {
             "$ref": "#/components/schemas/EndNode"
+          },
+          {
+            "$ref": "#/components/schemas/ToolNode"
+          },
+          {
+            "$ref": "#/components/schemas/HumanInputNode"
+          },
+          {
+            "$ref": "#/components/schemas/HttpRequestNode"
           }
         ]
       },
@@ -850,6 +862,41 @@
         "title": "AuditOutcome",
         "type": "string"
       },
+      "AuthHeaderIn": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "value": {
+            "format": "password",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Value",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "AuthHeaderIn",
+        "type": "object"
+      },
+      "AuthKind": {
+        "description": "MCP 服务的静态凭据（第 3.2 节）；OAuth 不做。",
+        "enum": [
+          "none",
+          "bearer",
+          "headers"
+        ],
+        "title": "AuthKind",
+        "type": "string"
+      },
       "AuthType": {
         "description": "上游鉴权模式（覆盖静态 Key、动态 OAuth2 换 Token、AWS SigV4 请求签名与 mTLS）。",
         "enum": [
@@ -866,6 +913,208 @@
         ],
         "title": "AuthType",
         "type": "string"
+      },
+      "BasicCredentialCreateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_origin": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Allowed Origin",
+            "type": "string"
+          },
+          "kind": {
+            "const": "basic",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "secret": {
+            "$ref": "#/components/schemas/BasicSecretIn"
+          }
+        },
+        "required": [
+          "name",
+          "allowed_origin",
+          "kind",
+          "secret"
+        ],
+        "title": "BasicCredentialCreateIn",
+        "type": "object"
+      },
+      "BasicSecretIn": {
+        "additionalProperties": false,
+        "description": "发送 Authorization: Basic base64(username:password)。",
+        "properties": {
+          "password": {
+            "format": "password",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          },
+          "username": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "BasicSecretIn",
+        "type": "object"
+      },
+      "BearerAuthIn": {
+        "additionalProperties": false,
+        "description": "发送 Authorization: Bearer <token>。",
+        "properties": {
+          "kind": {
+            "const": "bearer",
+            "title": "Kind",
+            "type": "string"
+          },
+          "token": {
+            "format": "password",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "kind",
+          "token"
+        ],
+        "title": "BearerAuthIn",
+        "type": "object"
+      },
+      "BearerCredentialCreateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_origin": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Allowed Origin",
+            "type": "string"
+          },
+          "kind": {
+            "const": "bearer",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "secret": {
+            "$ref": "#/components/schemas/BearerSecretIn"
+          }
+        },
+        "required": [
+          "name",
+          "allowed_origin",
+          "kind",
+          "secret"
+        ],
+        "title": "BearerCredentialCreateIn",
+        "type": "object"
+      },
+      "BearerCredentialIn": {
+        "additionalProperties": false,
+        "description": "工具的 auth_kind 是 bearer 时：绑定自己的令牌。",
+        "properties": {
+          "token": {
+            "format": "password",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "BearerCredentialIn",
+        "type": "object"
+      },
+      "BearerSecretIn": {
+        "additionalProperties": false,
+        "description": "发送 Authorization: Bearer <token>。",
+        "properties": {
+          "token": {
+            "format": "password",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "BearerSecretIn",
+        "type": "object"
+      },
+      "BindingConfigOverrideIn": {
+        "additionalProperties": false,
+        "description": "MCP 工具只有 credential 一项；不带凭据时传 {} 或不传。",
+        "properties": {
+          "credential": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BearerCredentialIn"
+              },
+              {
+                "$ref": "#/components/schemas/HeadersCredentialIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential"
+          }
+        },
+        "title": "BindingConfigOverrideIn",
+        "type": "object"
+      },
+      "BindingCredentialOut": {
+        "properties": {
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint"
+          }
+        },
+        "required": [
+          "configured",
+          "hint"
+        ],
+        "title": "BindingCredentialOut",
+        "type": "object"
       },
       "BindingIn": {
         "properties": {
@@ -884,6 +1133,82 @@
           "subject_id"
         ],
         "title": "BindingIn",
+        "type": "object"
+      },
+      "BindingOperationOut": {
+        "description": "绑定启用的一个操作。字段取自复核过的定义；available 为假时 unavailable_code 说明原因。",
+        "properties": {
+          "available": {
+            "description": "现在能不能调用，画布据此把不可用的标出来",
+            "title": "Available",
+            "type": "boolean"
+          },
+          "function_name": {
+            "title": "Function Name",
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "operation": {
+            "title": "Operation",
+            "type": "string"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "requires_confirmation": {
+            "description": "side_effect 或绑定的 require_confirmation",
+            "title": "Requires Confirmation",
+            "type": "boolean"
+          },
+          "side_effect": {
+            "title": "Side Effect",
+            "type": "boolean"
+          },
+          "timeout_ms": {
+            "title": "Timeout Ms",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unavailable_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolhubIssueCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "不可用的原因：TOOL_DISABLED（工具或操作停用）、TOOL_REVOKED、TOOL_OPERATION_PENDING_REVIEW、TOOL_OPERATION_REMOVED、CREDENTIAL_NOT_FOUND"
+          }
+        },
+        "required": [
+          "operation",
+          "function_name",
+          "title",
+          "input_schema",
+          "output_schema",
+          "side_effect",
+          "requires_confirmation",
+          "available",
+          "timeout_ms"
+        ],
+        "title": "BindingOperationOut",
         "type": "object"
       },
       "BindingOut": {
@@ -922,6 +1247,45 @@
         ],
         "title": "BindingSubjectType",
         "type": "string"
+      },
+      "BindingToolOut": {
+        "description": "绑定的工具。认证方式和请求头名给编辑弹窗按工具的写法更换凭据用。",
+        "properties": {
+          "auth_header_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Auth Header Names",
+            "type": "array"
+          },
+          "auth_kind": {
+            "$ref": "#/components/schemas/AuthKind"
+          },
+          "credential_mode": {
+            "$ref": "#/components/schemas/CredentialMode"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ToolStatus"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "credential_mode",
+          "auth_kind",
+          "auth_header_names"
+        ],
+        "title": "BindingToolOut",
+        "type": "object"
       },
       "CandidateOutcome": {
         "description": "命中测试候选的去向（knowledge-admin-v2.md 第 3.5 节）。",
@@ -1037,6 +1401,81 @@
           "errors"
         ],
         "title": "CaseResultOut",
+        "type": "object"
+      },
+      "CatalogOperationOut": {
+        "description": "工具详情「操作」页签的一行。title、description、schema 取自当前定义。",
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "operation": {
+            "title": "Operation",
+            "type": "string"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/ReviewStatus"
+          },
+          "side_effect": {
+            "title": "Side Effect",
+            "type": "boolean"
+          },
+          "side_effect_source": {
+            "$ref": "#/components/schemas/SideEffectSource"
+          },
+          "timeout_ms": {
+            "description": "工具的单次调用上限，节点面板的超时控件用",
+            "title": "Timeout Ms",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ToolhubWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "operation",
+          "title",
+          "description",
+          "input_schema",
+          "output_schema",
+          "side_effect",
+          "timeout_ms",
+          "review_status",
+          "enabled",
+          "side_effect_source",
+          "warnings"
+        ],
+        "title": "CatalogOperationOut",
         "type": "object"
       },
       "ChunkOut": {
@@ -1267,6 +1706,127 @@
         "title": "ConditionItem",
         "type": "object"
       },
+      "ConfirmationDecisionIn": {
+        "properties": {
+          "approved": {
+            "title": "Approved",
+            "type": "boolean"
+          },
+          "item_id": {
+            "maxLength": 64,
+            "title": "Item Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "approved"
+        ],
+        "title": "ConfirmationDecisionIn",
+        "type": "object"
+      },
+      "ConfirmationsIn": {
+        "description": "处理工具确认（M2.3）：可以一次处理几项，也可以逐项处理。",
+        "properties": {
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/ConfirmationDecisionIn"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Decisions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "decisions"
+        ],
+        "title": "ConfirmationsIn",
+        "type": "object"
+      },
+      "ConnectionTestIn": {
+        "additionalProperties": false,
+        "description": "不落库，整体超时 15 秒（3.3）。",
+        "properties": {
+          "auth": {
+            "discriminator": {
+              "mapping": {
+                "bearer": "#/components/schemas/BearerAuthIn",
+                "headers": "#/components/schemas/HeadersAuthIn",
+                "none": "#/components/schemas/NoAuthIn"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NoAuthIn"
+              },
+              {
+                "$ref": "#/components/schemas/BearerAuthIn"
+              },
+              {
+                "$ref": "#/components/schemas/HeadersAuthIn"
+              }
+            ],
+            "title": "Auth"
+          },
+          "server_url": {
+            "format": "password",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Server Url",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "server_url",
+          "auth"
+        ],
+        "title": "ConnectionTestIn",
+        "type": "object"
+      },
+      "ConnectionTestOut": {
+        "description": "warnings 是工具级的提示（超过 200 个操作、定义不合规被跳过）。",
+        "properties": {
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/OperationPreviewOut"
+            },
+            "title": "Operations",
+            "type": "array"
+          },
+          "protocol_version": {
+            "title": "Protocol Version",
+            "type": "string"
+          },
+          "server_info": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ServerInfoOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ToolhubWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "protocol_version",
+          "server_info",
+          "operations",
+          "warnings"
+        ],
+        "title": "ConnectionTestOut",
+        "type": "object"
+      },
       "ConnectivityTestOut": {
         "properties": {
           "category": {
@@ -1398,6 +1958,15 @@
         ],
         "title": "CredentialCreateIn",
         "type": "object"
+      },
+      "CredentialMode": {
+        "description": "shared：所有绑定共用工具级凭据；per_binding：每个绑定自带，工具级的只用于同步和连接测试。",
+        "enum": [
+          "shared",
+          "per_binding"
+        ],
+        "title": "CredentialMode",
+        "type": "string"
       },
       "CredentialOut": {
         "properties": {
@@ -2269,6 +2838,110 @@
           "items"
         ],
         "title": "CursorPage[TermOut]",
+        "type": "object"
+      },
+      "CursorPage_ToolListItem_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ToolListItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[ToolListItem]",
+        "type": "object"
+      },
+      "CursorPage_ToolUsableItem_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ToolUsableItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[ToolUsableItem]",
         "type": "object"
       },
       "CursorPage_UsageRecordOut_": {
@@ -3491,6 +4164,225 @@
         ],
         "title": "Edge",
         "type": "object"
+      },
+      "EgressRuleCreateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "host": {
+            "maxLength": 253,
+            "minLength": 1,
+            "title": "Host",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "path_prefix": {
+            "default": "/",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Path Prefix",
+            "type": "string"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "maximum": 65535.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "不填时按协议取 443 或 80",
+            "title": "Port"
+          },
+          "scheme": {
+            "$ref": "#/components/schemas/EgressScheme",
+            "default": "https"
+          }
+        },
+        "required": [
+          "host"
+        ],
+        "title": "EgressRuleCreateIn",
+        "type": "object"
+      },
+      "EgressRuleOut": {
+        "description": "etag 是 PATCH 要带的 If-Match。",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "etag": {
+            "title": "Etag",
+            "type": "string"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "path_prefix": {
+            "title": "Path Prefix",
+            "type": "string"
+          },
+          "port": {
+            "title": "Port",
+            "type": "integer"
+          },
+          "scheme": {
+            "$ref": "#/components/schemas/EgressScheme"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "scheme",
+          "host",
+          "port",
+          "path_prefix",
+          "enabled",
+          "note",
+          "created_by",
+          "created_at",
+          "updated_at",
+          "etag"
+        ],
+        "title": "EgressRuleOut",
+        "type": "object"
+      },
+      "EgressRuleUpdateIn": {
+        "additionalProperties": false,
+        "description": "不传的字段不改。",
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "maxLength": 253,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "path_prefix": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path Prefix"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "maximum": 65535.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port"
+          },
+          "scheme": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EgressScheme"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "EgressRuleUpdateIn",
+        "type": "object"
+      },
+      "EgressScheme": {
+        "description": "http 只用于目标 IP 全部落在 TOOLHUB_PRIVATE_CIDRS 里的地址（第 5.2 节）。",
+        "enum": [
+          "https",
+          "http"
+        ],
+        "title": "EgressScheme",
+        "type": "string"
       },
       "EmbeddingSpaceCreateIn": {
         "properties": {
@@ -5081,6 +5973,119 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HeaderCredentialCreateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_origin": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Allowed Origin",
+            "type": "string"
+          },
+          "header_name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Header Name",
+            "type": "string"
+          },
+          "kind": {
+            "const": "header",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "secret": {
+            "$ref": "#/components/schemas/HeaderSecretIn"
+          }
+        },
+        "required": [
+          "name",
+          "allowed_origin",
+          "kind",
+          "header_name",
+          "secret"
+        ],
+        "title": "HeaderCredentialCreateIn",
+        "type": "object"
+      },
+      "HeaderSecretIn": {
+        "additionalProperties": false,
+        "description": "发送 <header_name>: <value>。",
+        "properties": {
+          "value": {
+            "format": "password",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Value",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "HeaderSecretIn",
+        "type": "object"
+      },
+      "HeadersAuthIn": {
+        "additionalProperties": false,
+        "description": "1–5 个请求头，原样发送；名字存在工具上，值加密。",
+        "properties": {
+          "headers": {
+            "items": {
+              "$ref": "#/components/schemas/AuthHeaderIn"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Headers",
+            "type": "array"
+          },
+          "kind": {
+            "const": "headers",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "headers"
+        ],
+        "title": "HeadersAuthIn",
+        "type": "object"
+      },
+      "HeadersCredentialIn": {
+        "additionalProperties": false,
+        "description": "工具的 auth_kind 是 headers 时：请求头名要和工具的 auth_header_names 一一对应。",
+        "properties": {
+          "headers": {
+            "additionalProperties": {
+              "format": "password",
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string",
+              "writeOnly": true
+            },
+            "maxProperties": 5,
+            "minProperties": 1,
+            "propertyNames": {
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "title": "Headers",
+            "type": "object"
+          }
+        },
+        "required": [
+          "headers"
+        ],
+        "title": "HeadersCredentialIn",
+        "type": "object"
+      },
       "HealthResponse": {
         "description": "基础存活/健康检查响应。",
         "properties": {
@@ -5308,6 +6313,539 @@
         "title": "HostingType",
         "type": "string"
       },
+      "HttpAuth": {
+        "discriminator": {
+          "mapping": {
+            "credential": "#/components/schemas/HttpAuthCredential",
+            "none": "#/components/schemas/HttpAuthNone"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/HttpAuthNone"
+          },
+          {
+            "$ref": "#/components/schemas/HttpAuthCredential"
+          }
+        ]
+      },
+      "HttpAuthCredential": {
+        "additionalProperties": false,
+        "description": "用这个智能体在 toolhub 里存的 HTTP 凭据（hcred_…），凭据绑定了目标源。",
+        "properties": {
+          "credential_id": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Credential Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "credential",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "HttpAuthCredential",
+        "type": "object"
+      },
+      "HttpAuthNone": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "none",
+            "default": "none",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "title": "HttpAuthNone",
+        "type": "object"
+      },
+      "HttpBody": {
+        "additionalProperties": false,
+        "description": "请求体。json、text 用 content；form 用 form。",
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/Template",
+            "default": ""
+          },
+          "form": {
+            "items": {
+              "$ref": "#/components/schemas/HttpPair"
+            },
+            "maxItems": 20,
+            "title": "Form",
+            "type": "array"
+          },
+          "kind": {
+            "default": "none",
+            "enum": [
+              "none",
+              "json",
+              "form",
+              "text"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "title": "HttpBody",
+        "type": "object"
+      },
+      "HttpCredentialKind": {
+        "description": "HTTP 请求节点的凭据：Authorization: Bearer、Authorization: Basic，或自定义请求头。",
+        "enum": [
+          "bearer",
+          "basic",
+          "header"
+        ],
+        "title": "HttpCredentialKind",
+        "type": "string"
+      },
+      "HttpCredentialOut": {
+        "description": "hint 是脱敏提示，如 Bearer sk-ab…xyz、user:ab…yz、X-Api-Key: ab…yz。",
+        "properties": {
+          "allowed_origin": {
+            "title": "Allowed Origin",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "etag": {
+            "title": "Etag",
+            "type": "string"
+          },
+          "header_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Header Name"
+          },
+          "hint": {
+            "title": "Hint",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/HttpCredentialKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "header_name",
+          "allowed_origin",
+          "hint",
+          "created_at",
+          "updated_at",
+          "etag"
+        ],
+        "title": "HttpCredentialOut",
+        "type": "object"
+      },
+      "HttpCredentialUpdateIn": {
+        "additionalProperties": false,
+        "description": "不传的字段不改。secret 是更换，写法要和凭据的 kind 一致。",
+        "properties": {
+          "allowed_origin": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Origin"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BearerSecretIn"
+              },
+              {
+                "$ref": "#/components/schemas/BasicSecretIn"
+              },
+              {
+                "$ref": "#/components/schemas/HeaderSecretIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret"
+          }
+        },
+        "title": "HttpCredentialUpdateIn",
+        "type": "object"
+      },
+      "HttpPair": {
+        "additionalProperties": false,
+        "description": "查询参数、请求头、表单里的一项。名字的格式由发布校验查，值是模板。",
+        "properties": {
+          "name": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Name",
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/Template",
+            "default": ""
+          }
+        },
+        "title": "HttpPair",
+        "type": "object"
+      },
+      "HttpRequestConfig": {
+        "additionalProperties": false,
+        "description": "HTTP 请求的配置。",
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/HttpAuth"
+          },
+          "body": {
+            "$ref": "#/components/schemas/HttpBody"
+          },
+          "headers": {
+            "items": {
+              "$ref": "#/components/schemas/HttpPair"
+            },
+            "maxItems": 20,
+            "title": "Headers",
+            "type": "array"
+          },
+          "method": {
+            "default": "GET",
+            "enum": [
+              "GET",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "query": {
+            "items": {
+              "$ref": "#/components/schemas/HttpPair"
+            },
+            "maxItems": 20,
+            "title": "Query",
+            "type": "array"
+          },
+          "timeout_ms": {
+            "default": 10000,
+            "maximum": 60000.0,
+            "minimum": 1000.0,
+            "title": "Timeout Ms",
+            "type": "integer"
+          },
+          "url": {
+            "$ref": "#/components/schemas/Template",
+            "default": "",
+            "description": "协议、主机、端口写死，占位符只在路径或查询串"
+          }
+        },
+        "title": "HttpRequestConfig",
+        "type": "object"
+      },
+      "HttpRequestNode": {
+        "additionalProperties": false,
+        "description": "HTTP 请求节点。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/HttpRequestConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "http_request",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "HttpRequestNode",
+        "type": "object"
+      },
+      "HttpTargetCheckIn": {
+        "additionalProperties": false,
+        "description": "url 是 HTTP 请求节点的地址模板原样：只看第一个占位符之前写死的部分，不解析域名（8.5）。",
+        "properties": {
+          "credential_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Id"
+          },
+          "url": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "HttpTargetCheckIn",
+        "type": "object"
+      },
+      "HttpTargetCheckOut": {
+        "description": "allowed 为假时 code 是 HTTP_TARGET_NOT_ALLOWED、CREDENTIAL_ORIGIN_MISMATCH 或\nCREDENTIAL_NOT_FOUND。",
+        "properties": {
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolhubIssueCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "allowed",
+          "code"
+        ],
+        "title": "HttpTargetCheckOut",
+        "type": "object"
+      },
+      "HumanInputAction": {
+        "additionalProperties": false,
+        "description": "一个按钮：id 就是出口名，不能是 timeout 这类保留名。",
+        "properties": {
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 50,
+            "title": "Label",
+            "type": "string"
+          },
+          "style": {
+            "default": "default",
+            "enum": [
+              "primary",
+              "default",
+              "danger"
+            ],
+            "title": "Style",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "HumanInputAction",
+        "type": "object"
+      },
+      "HumanInputConfig": {
+        "additionalProperties": false,
+        "description": "人工输入的配置。按钮至少一个，由发布校验查（FIELD_REQUIRED）。",
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/HumanInputAction"
+            },
+            "maxItems": 5,
+            "title": "Actions",
+            "type": "array"
+          },
+          "content": {
+            "$ref": "#/components/schemas/Template",
+            "default": "",
+            "description": "表单上方显示的内容，比如待审的草稿"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/HumanInputField"
+            },
+            "maxItems": 20,
+            "title": "Fields",
+            "type": "array"
+          },
+          "timeout_minutes": {
+            "default": 30,
+            "maximum": 10080.0,
+            "minimum": 1.0,
+            "title": "Timeout Minutes",
+            "type": "integer"
+          },
+          "title": {
+            "default": "",
+            "description": "表单标题",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "title": "HumanInputConfig",
+        "type": "object"
+      },
+      "HumanInputField": {
+        "additionalProperties": false,
+        "description": "表单里的一个字段。和 FieldDecl 一样，只是 default 可以是引用（运行到这里时取值）。",
+        "properties": {
+          "default": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueOrRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Description",
+            "type": "string"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 50,
+            "title": "Label",
+            "type": "string"
+          },
+          "max_length": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只用于 string",
+            "title": "Max Length"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Name",
+            "type": "string"
+          },
+          "options": {
+            "description": "只用于 string",
+            "items": {
+              "maxLength": 100,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Options",
+            "type": "array"
+          },
+          "required": {
+            "default": false,
+            "title": "Required",
+            "type": "boolean"
+          },
+          "type": {
+            "$ref": "#/components/schemas/VarType",
+            "default": "string"
+          }
+        },
+        "title": "HumanInputField",
+        "type": "object"
+      },
       "HumanInputItem": {
         "properties": {
           "created_at": {
@@ -5353,6 +6891,150 @@
         "title": "HumanInputItem",
         "type": "object"
       },
+      "HumanInputNode": {
+        "additionalProperties": false,
+        "description": "人工输入节点。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/HumanInputConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "human_input",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "HumanInputNode",
+        "type": "object"
+      },
+      "HumanInputProblem": {
+        "description": "提交人工输入的 400 HUMAN_INPUT_INVALID。",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "平台内部机器可读错误码",
+            "title": "Code"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "具体错误说明",
+            "title": "Detail"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "出错的表单字段名；落不到字段上的（按钮不在表单上、多出来的键）不带",
+            "title": "Field"
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "出错请求路径",
+            "title": "Instance"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "便于日志检索的链路请求 ID",
+            "title": "Request Id"
+          },
+          "status": {
+            "description": "HTTP 状态码",
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "description": "简短可读的错误标题",
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "default": "about:blank",
+            "description": "问题类型 URI",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "status"
+        ],
+        "title": "HumanInputProblem",
+        "type": "object"
+      },
       "HumanInputRequiredEvent": {
         "properties": {
           "data": {
@@ -5375,6 +7057,34 @@
           "data"
         ],
         "title": "HumanInputRequiredEvent",
+        "type": "object"
+      },
+      "HumanInputSubmitIn": {
+        "description": "提交人工输入（M2.3）：values 按表单字段校验，不合法时 400 HUMAN_INPUT_INVALID。",
+        "properties": {
+          "action_id": {
+            "description": "点的按钮 id",
+            "maxLength": 64,
+            "title": "Action Id",
+            "type": "string"
+          },
+          "item_id": {
+            "maxLength": 64,
+            "title": "Item Id",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": true,
+            "description": "{字段名: 值}",
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "item_id",
+          "action_id"
+        ],
+        "title": "HumanInputSubmitIn",
         "type": "object"
       },
       "IfElseCase": {
@@ -5603,6 +7313,7 @@
           "TOOL_NOT_USABLE",
           "TOOL_ARGUMENT_MISSING",
           "TOOL_FUNCTIONS_TOO_MANY",
+          "TOOL_OUTPUTS_CHANGED",
           "HTTP_TARGET_NOT_ALLOWED",
           "CREDENTIAL_NOT_FOUND",
           "CREDENTIAL_ORIGIN_MISMATCH",
@@ -8010,6 +9721,21 @@
         "title": "ModelUpdateIn",
         "type": "object"
       },
+      "NoAuthIn": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "none",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "NoAuthIn",
+        "type": "object"
+      },
       "NoHitAllowModel": {
         "additionalProperties": false,
         "description": "没检索到内容时照常调模型。",
@@ -8340,7 +10066,7 @@
         "type": "object"
       },
       "NodeType": {
-        "description": "节点类型（第 3 节）。M2.3、M2.4 的节点由对应的组加进来。",
+        "description": "节点类型（第 3 节）。M2.4 的节点由对应的组加进来。",
         "enum": [
           "start",
           "agent",
@@ -8352,10 +10078,425 @@
           "template",
           "variable_assigner",
           "answer",
-          "end"
+          "end",
+          "tool",
+          "human_input",
+          "http_request"
         ],
         "title": "NodeType",
         "type": "string"
+      },
+      "OperationAnnotationsOut": {
+        "description": "MCP 的 ToolAnnotations，字段名转成下划线写法。都是不可信的提示（3.6）。",
+        "properties": {
+          "destructive_hint": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destructive Hint"
+          },
+          "idempotent_hint": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotent Hint"
+          },
+          "open_world_hint": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open World Hint"
+          },
+          "read_only_hint": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read Only Hint"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "OperationAnnotationsOut",
+        "type": "object"
+      },
+      "OperationApproveIn": {
+        "additionalProperties": false,
+        "description": "definition_hash 不等于当前的 current_hash 时 409 OPERATION_CHANGED（3.5）。",
+        "properties": {
+          "definition_hash": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Definition Hash",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "side_effect": {
+            "title": "Side Effect",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "definition_hash",
+          "side_effect",
+          "enabled"
+        ],
+        "title": "OperationApproveIn",
+        "type": "object"
+      },
+      "OperationChoiceIn": {
+        "additionalProperties": false,
+        "description": "管理员在连接测试结果上对一个操作的选择。哈希和注册时重新取到的一致才直接复核通过。",
+        "properties": {
+          "definition_hash": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Definition Hash",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "name": {
+            "pattern": "^[A-Za-z0-9_.-]{1,128}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "side_effect": {
+            "title": "Side Effect",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "definition_hash",
+          "enabled",
+          "side_effect"
+        ],
+        "title": "OperationChoiceIn",
+        "type": "object"
+      },
+      "OperationDefinitionOut": {
+        "description": "一份操作定义，字段名从 MCP 的写法转成下划线写法；描述是原文，复核时对比用。",
+        "properties": {
+          "annotations": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperationAnnotationsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "input_schema",
+          "output_schema",
+          "annotations"
+        ],
+        "title": "OperationDefinitionOut",
+        "type": "object"
+      },
+      "OperationDetailOut": {
+        "description": "复核抽屉：当前定义和已复核定义。复核时把 current_hash 作为 definition_hash 提交。",
+        "properties": {
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By"
+          },
+          "approved_definition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperationDefinitionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approved_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Hash"
+          },
+          "current_definition": {
+            "$ref": "#/components/schemas/OperationDefinitionOut"
+          },
+          "current_hash": {
+            "title": "Current Hash",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "first_seen_at": {
+            "format": "date-time",
+            "title": "First Seen At",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "operation": {
+            "title": "Operation",
+            "type": "string"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/ReviewStatus"
+          },
+          "side_effect": {
+            "title": "Side Effect",
+            "type": "boolean"
+          },
+          "side_effect_source": {
+            "$ref": "#/components/schemas/SideEffectSource"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ToolhubWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "operation",
+          "review_status",
+          "enabled",
+          "side_effect",
+          "side_effect_source",
+          "warnings",
+          "current_definition",
+          "current_hash",
+          "approved_definition",
+          "approved_hash",
+          "approved_by",
+          "approved_at",
+          "first_seen_at",
+          "last_seen_at"
+        ],
+        "title": "OperationDetailOut",
+        "type": "object"
+      },
+      "OperationName": {
+        "maxLength": 128,
+        "type": "string"
+      },
+      "OperationPreviewOut": {
+        "description": "连接测试列出的一个操作；side_effect 是按 annotations 给的初始值（3.6）。",
+        "properties": {
+          "annotations": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperationAnnotationsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "definition_hash": {
+            "title": "Definition Hash",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "side_effect": {
+            "title": "Side Effect",
+            "type": "boolean"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ToolhubWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "description",
+          "input_schema",
+          "output_schema",
+          "annotations",
+          "definition_hash",
+          "side_effect",
+          "warnings"
+        ],
+        "title": "OperationPreviewOut",
+        "type": "object"
+      },
+      "OperationUpdateIn": {
+        "additionalProperties": false,
+        "description": "改副作用或启停。改了 side_effect 以后 side_effect_source 变成 admin（3.6）。",
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "side_effect": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side Effect"
+          }
+        },
+        "title": "OperationUpdateIn",
+        "type": "object"
       },
       "ParagraphCreateIn": {
         "properties": {
@@ -8806,6 +10947,37 @@
         "title": "PendingFormAction",
         "type": "object"
       },
+      "PendingOut": {
+        "description": "处理后还剩下的待处理项；为空表示都处理完了，运行已恢复。",
+        "properties": {
+          "pending": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "human_input": "#/components/schemas/HumanInputItem",
+                  "tool_confirmation": "#/components/schemas/ToolConfirmationItem"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ToolConfirmationItem"
+                },
+                {
+                  "$ref": "#/components/schemas/HumanInputItem"
+                }
+              ]
+            },
+            "title": "Pending",
+            "type": "array"
+          }
+        },
+        "required": [
+          "pending"
+        ],
+        "title": "PendingOut",
+        "type": "object"
+      },
       "PendingTool": {
         "properties": {
           "arguments": {
@@ -8828,6 +11000,12 @@
           },
           "title": {
             "title": "Title",
+            "type": "string"
+          },
+          "tool_name": {
+            "default": "",
+            "description": "工具的显示名，卡片上显示「工具名 / 操作名」",
+            "title": "Tool Name",
             "type": "string"
           }
         },
@@ -10341,6 +12519,17 @@
         "title": "RetryPolicy",
         "type": "object"
       },
+      "ReviewStatus": {
+        "description": "操作的复核状态（第 3.4 节的比对表）。只有 approved 的能调用。",
+        "enum": [
+          "approved",
+          "pending",
+          "changed",
+          "removed"
+        ],
+        "title": "ReviewStatus",
+        "type": "string"
+      },
       "RoleBrief": {
         "properties": {
           "id": {
@@ -11569,6 +13758,46 @@
         "title": "RunVariablesOut",
         "type": "object"
       },
+      "ServerInfoOut": {
+        "description": "服务自报的信息，只用于显示。",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "title": "ServerInfoOut",
+        "type": "object"
+      },
       "SessionOut": {
         "description": "current：是否就是发起本次请求的会话。",
         "properties": {
@@ -11623,6 +13852,15 @@
         ],
         "title": "SessionOut",
         "type": "object"
+      },
+      "SideEffectSource": {
+        "description": "副作用标记的来源：annotation 是同步时按 readOnlyHint 给的初始值，admin 是管理员改过。",
+        "enum": [
+          "annotation",
+          "admin"
+        ],
+        "title": "SideEffectSource",
+        "type": "string"
       },
       "StageTimingOut": {
         "description": "本次构建里一个阶段的时间（knowledge-admin-v2.md 第 2.2 节）；runs 是被认领的次数。",
@@ -11830,6 +14068,14 @@
           "everyone"
         ],
         "title": "SubjectType",
+        "type": "string"
+      },
+      "SyncStatus": {
+        "enum": [
+          "ok",
+          "failed"
+        ],
+        "title": "SyncStatus",
         "type": "string"
       },
       "SynthesizedCaseOut": {
@@ -12079,6 +14325,228 @@
         "title": "TokenCount",
         "type": "object"
       },
+      "ToolAuthOut": {
+        "description": "凭据只给脱敏提示，如 Bearer sk-ab…xyz、X-Api-Key: ab…yz；none 时 hint 为空。",
+        "properties": {
+          "header_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Header Names",
+            "type": "array"
+          },
+          "hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AuthKind"
+          }
+        },
+        "required": [
+          "kind",
+          "header_names",
+          "hint"
+        ],
+        "title": "ToolAuthOut",
+        "type": "object"
+      },
+      "ToolBindingCreateIn": {
+        "additionalProperties": false,
+        "description": "alias 不填时按工具名生成（7.2）；enabled_operations 每项都要可调用（2.7 的前两条）。",
+        "properties": {
+          "alias": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z](?:[a-z0-9_]{0,14}[a-z0-9])?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alias"
+          },
+          "config_override": {
+            "$ref": "#/components/schemas/BindingConfigOverrideIn"
+          },
+          "enabled_operations": {
+            "items": {
+              "pattern": "^[A-Za-z0-9_.-]{1,128}$",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Enabled Operations",
+            "type": "array"
+          },
+          "rate_limit_per_minute": {
+            "anyOf": [
+              {
+                "maximum": 6000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Limit Per Minute"
+          },
+          "require_confirmation": {
+            "default": false,
+            "title": "Require Confirmation",
+            "type": "boolean"
+          },
+          "tool_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Tool Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_id",
+          "enabled_operations"
+        ],
+        "title": "ToolBindingCreateIn",
+        "type": "object"
+      },
+      "ToolBindingOut": {
+        "description": "etag 是 PATCH 要带的 If-Match（列表里每一项各有自己的）。",
+        "properties": {
+          "alias": {
+            "title": "Alias",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "credential": {
+            "$ref": "#/components/schemas/BindingCredentialOut"
+          },
+          "etag": {
+            "title": "Etag",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/BindingOperationOut"
+            },
+            "title": "Operations",
+            "type": "array"
+          },
+          "rate_limit_per_minute": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Limit Per Minute"
+          },
+          "require_confirmation": {
+            "title": "Require Confirmation",
+            "type": "boolean"
+          },
+          "tool": {
+            "$ref": "#/components/schemas/BindingToolOut"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "alias",
+          "tool",
+          "operations",
+          "require_confirmation",
+          "credential",
+          "rate_limit_per_minute",
+          "created_at",
+          "updated_at",
+          "etag"
+        ],
+        "title": "ToolBindingOut",
+        "type": "object"
+      },
+      "ToolBindingUpdateIn": {
+        "additionalProperties": false,
+        "description": "不传的字段不改。去掉线上版本的工具节点还在用的操作时 409 TOOL_BINDING_IN_USE（7.1）。\n\nconfig_override.credential 是更换凭据，不能读取；require_confirmation 改了马上影响后续调用。",
+        "properties": {
+          "config_override": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BindingConfigOverrideIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "enabled_operations": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[A-Za-z0-9_.-]{1,128}$",
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled Operations"
+          },
+          "rate_limit_per_minute": {
+            "anyOf": [
+              {
+                "maximum": 6000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Limit Per Minute"
+          },
+          "require_confirmation": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Require Confirmation"
+          }
+        },
+        "title": "ToolBindingUpdateIn",
+        "type": "object"
+      },
       "ToolCallData": {
         "properties": {
           "arguments_preview": {
@@ -12132,6 +14600,61 @@
           "data"
         ],
         "title": "ToolCallEvent",
+        "type": "object"
+      },
+      "ToolConfig": {
+        "additionalProperties": false,
+        "description": "工具节点的配置。参数名是操作输入结构的顶层属性名，必填和类型由发布校验按 input_schema 查。",
+        "properties": {
+          "arguments": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ValueOrRef"
+            },
+            "description": "{参数名: 常量或引用}",
+            "maxProperties": 64,
+            "propertyNames": {
+              "$ref": "#/components/schemas/OperationName"
+            },
+            "title": "Arguments",
+            "type": "object"
+          },
+          "binding_id": {
+            "default": "",
+            "description": "这个智能体上的一个工具绑定（bind_…）",
+            "maxLength": 64,
+            "title": "Binding Id",
+            "type": "string"
+          },
+          "operation": {
+            "$ref": "#/components/schemas/OperationName",
+            "default": "",
+            "description": "绑定里启用的一项操作"
+          },
+          "output_fields": {
+            "description": "选操作时按已复核的 output_schema 算出；规则见 docs/api/dsl-fixtures 的样例",
+            "items": {
+              "$ref": "#/components/schemas/ToolOutputField"
+            },
+            "maxItems": 64,
+            "title": "Output Fields",
+            "type": "array"
+          },
+          "timeout_ms": {
+            "anyOf": [
+              {
+                "maximum": 300000.0,
+                "minimum": 1000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "不填用工具的上限，填了不能超过它",
+            "title": "Timeout Ms"
+          }
+        },
+        "title": "ToolConfig",
         "type": "object"
       },
       "ToolConfirmRequiredEvent": {
@@ -12203,6 +14726,885 @@
         "title": "ToolConfirmationItem",
         "type": "object"
       },
+      "ToolConnectionIn": {
+        "additionalProperties": false,
+        "description": "换地址或凭据，都是只写；至少给一项。保存前先连一次，成功后立刻同步。",
+        "properties": {
+          "auth": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "bearer": "#/components/schemas/BearerAuthIn",
+                    "headers": "#/components/schemas/HeadersAuthIn",
+                    "none": "#/components/schemas/NoAuthIn"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/NoAuthIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BearerAuthIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/HeadersAuthIn"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auth"
+          },
+          "server_url": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 2048,
+                "minLength": 1,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Url"
+          }
+        },
+        "title": "ToolConnectionIn",
+        "type": "object"
+      },
+      "ToolCreateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "discriminator": {
+              "mapping": {
+                "bearer": "#/components/schemas/BearerAuthIn",
+                "headers": "#/components/schemas/HeadersAuthIn",
+                "none": "#/components/schemas/NoAuthIn"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NoAuthIn"
+              },
+              {
+                "$ref": "#/components/schemas/BearerAuthIn"
+              },
+              {
+                "$ref": "#/components/schemas/HeadersAuthIn"
+              }
+            ],
+            "title": "Auth"
+          },
+          "credential_mode": {
+            "$ref": "#/components/schemas/CredentialMode",
+            "default": "shared"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/OperationChoiceIn"
+            },
+            "maxItems": 200,
+            "title": "Operations",
+            "type": "array"
+          },
+          "server_url": {
+            "format": "password",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Server Url",
+            "type": "string",
+            "writeOnly": true
+          },
+          "timeout_ms": {
+            "default": 30000,
+            "maximum": 300000.0,
+            "minimum": 1000.0,
+            "title": "Timeout Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "server_url",
+          "auth"
+        ],
+        "title": "ToolCreateIn",
+        "type": "object"
+      },
+      "ToolDisabledOut": {
+        "description": "停用的响应：另带会受影响的智能体数（当前版本用到它的任一绑定）。",
+        "properties": {
+          "affected_agent_count": {
+            "title": "Affected Agent Count",
+            "type": "integer"
+          },
+          "auth": {
+            "$ref": "#/components/schemas/ToolAuthOut"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "credential_mode": {
+            "$ref": "#/components/schemas/CredentialMode"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "etag": {
+            "title": "Etag",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_call_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Call Error"
+          },
+          "last_call_error_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Call Error At"
+          },
+          "last_sync_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sync Error"
+          },
+          "last_synced_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Synced At"
+          },
+          "max_concurrency": {
+            "title": "Max Concurrency",
+            "type": "integer"
+          },
+          "my_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "My Actions",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "next_sync_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Sync At"
+          },
+          "operation_count": {
+            "description": "可调用的操作数",
+            "title": "Operation Count",
+            "type": "integer"
+          },
+          "pending_review_count": {
+            "description": "启用着的、待复核或已变更的操作数",
+            "title": "Pending Review Count",
+            "type": "integer"
+          },
+          "protocol_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocol Version"
+          },
+          "rate_limit_per_minute": {
+            "title": "Rate Limit Per Minute",
+            "type": "integer"
+          },
+          "server_info": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ServerInfoOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "server_origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Origin"
+          },
+          "server_url_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Url Hint"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ToolSource"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ToolStatus"
+          },
+          "sync_status": {
+            "$ref": "#/components/schemas/SyncStatus"
+          },
+          "sync_warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ToolhubWarning"
+            },
+            "title": "Sync Warnings",
+            "type": "array"
+          },
+          "timeout_ms": {
+            "title": "Timeout Ms",
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ToolType"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "type",
+          "source",
+          "status",
+          "server_origin",
+          "server_url_hint",
+          "auth",
+          "credential_mode",
+          "protocol_version",
+          "server_info",
+          "timeout_ms",
+          "max_concurrency",
+          "rate_limit_per_minute",
+          "operation_count",
+          "pending_review_count",
+          "sync_status",
+          "sync_warnings",
+          "last_synced_at",
+          "next_sync_at",
+          "last_sync_error",
+          "last_call_error",
+          "last_call_error_at",
+          "created_by",
+          "created_at",
+          "updated_at",
+          "my_actions",
+          "etag",
+          "affected_agent_count"
+        ],
+        "title": "ToolDisabledOut",
+        "type": "object"
+      },
+      "ToolListItem": {
+        "description": "GET /tools（不带 action=use）的一项，要 tool.read。",
+        "properties": {
+          "auth_header_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Auth Header Names",
+            "type": "array"
+          },
+          "auth_kind": {
+            "$ref": "#/components/schemas/AuthKind"
+          },
+          "credential_mode": {
+            "$ref": "#/components/schemas/CredentialMode"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_synced_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Synced At"
+          },
+          "my_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "My Actions",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "operation_count": {
+            "description": "可调用的操作数",
+            "title": "Operation Count",
+            "type": "integer"
+          },
+          "pending_review_count": {
+            "description": "启用着的、待复核或已变更的操作数",
+            "title": "Pending Review Count",
+            "type": "integer"
+          },
+          "server_origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Origin"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ToolStatus"
+          },
+          "sync_status": {
+            "$ref": "#/components/schemas/SyncStatus"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ToolType"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "status",
+          "credential_mode",
+          "auth_kind",
+          "auth_header_names",
+          "operation_count",
+          "my_actions",
+          "server_origin",
+          "pending_review_count",
+          "sync_status",
+          "last_synced_at"
+        ],
+        "title": "ToolListItem",
+        "type": "object"
+      },
+      "ToolNode": {
+        "additionalProperties": false,
+        "description": "工具节点。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/ToolConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "tool",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "ToolNode",
+        "type": "object"
+      },
+      "ToolOperationOut": {
+        "description": "可调用的操作。title 依次取 title、annotations.title、name；description 去掉了零宽和\n双向控制字符；output_schema 的根不是对象时包了一层 {\"value\": …}（4.4）。",
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "operation": {
+            "title": "Operation",
+            "type": "string"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "side_effect": {
+            "title": "Side Effect",
+            "type": "boolean"
+          },
+          "timeout_ms": {
+            "description": "工具的单次调用上限，节点面板的超时控件用",
+            "title": "Timeout Ms",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "title",
+          "description",
+          "input_schema",
+          "output_schema",
+          "side_effect",
+          "timeout_ms"
+        ],
+        "title": "ToolOperationOut",
+        "type": "object"
+      },
+      "ToolOut": {
+        "description": "工具详情。地址只有源和脱敏后的样子，凭据只有提示；etag 和响应头的 ETag 相同。",
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/ToolAuthOut"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "credential_mode": {
+            "$ref": "#/components/schemas/CredentialMode"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "etag": {
+            "title": "Etag",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_call_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Call Error"
+          },
+          "last_call_error_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Call Error At"
+          },
+          "last_sync_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sync Error"
+          },
+          "last_synced_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Synced At"
+          },
+          "max_concurrency": {
+            "title": "Max Concurrency",
+            "type": "integer"
+          },
+          "my_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "My Actions",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "next_sync_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Sync At"
+          },
+          "operation_count": {
+            "description": "可调用的操作数",
+            "title": "Operation Count",
+            "type": "integer"
+          },
+          "pending_review_count": {
+            "description": "启用着的、待复核或已变更的操作数",
+            "title": "Pending Review Count",
+            "type": "integer"
+          },
+          "protocol_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocol Version"
+          },
+          "rate_limit_per_minute": {
+            "title": "Rate Limit Per Minute",
+            "type": "integer"
+          },
+          "server_info": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ServerInfoOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "server_origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Origin"
+          },
+          "server_url_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Url Hint"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ToolSource"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ToolStatus"
+          },
+          "sync_status": {
+            "$ref": "#/components/schemas/SyncStatus"
+          },
+          "sync_warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ToolhubWarning"
+            },
+            "title": "Sync Warnings",
+            "type": "array"
+          },
+          "timeout_ms": {
+            "title": "Timeout Ms",
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ToolType"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "type",
+          "source",
+          "status",
+          "server_origin",
+          "server_url_hint",
+          "auth",
+          "credential_mode",
+          "protocol_version",
+          "server_info",
+          "timeout_ms",
+          "max_concurrency",
+          "rate_limit_per_minute",
+          "operation_count",
+          "pending_review_count",
+          "sync_status",
+          "sync_warnings",
+          "last_synced_at",
+          "next_sync_at",
+          "last_sync_error",
+          "last_call_error",
+          "last_call_error_at",
+          "created_by",
+          "created_at",
+          "updated_at",
+          "my_actions",
+          "etag"
+        ],
+        "title": "ToolOut",
+        "type": "object"
+      },
+      "ToolOutputField": {
+        "additionalProperties": false,
+        "description": "操作输出结构的一个顶层字段。name 是节点的输出名，key 是结构化内容里的原名。",
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/OperationName"
+          },
+          "name": {
+            "maxLength": 64,
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/VarType"
+          }
+        },
+        "required": [
+          "name",
+          "key",
+          "type"
+        ],
+        "title": "ToolOutputField",
+        "type": "object"
+      },
+      "ToolReferenceOut": {
+        "description": "工具详情「引用」页签的一行：用到这个工具的一个绑定。",
+        "properties": {
+          "agent_id": {
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "agent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "智能体名称；引用源给不出时为空",
+            "title": "Agent Name"
+          },
+          "alias": {
+            "title": "Alias",
+            "type": "string"
+          },
+          "binding_id": {
+            "title": "Binding Id",
+            "type": "string"
+          },
+          "in_use": {
+            "description": "当前线上版本是否引用这个绑定",
+            "title": "In Use",
+            "type": "boolean"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "引用它的线上版本号；没被引用时为空",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "agent_id",
+          "agent_name",
+          "binding_id",
+          "alias",
+          "in_use",
+          "version"
+        ],
+        "title": "ToolReferenceOut",
+        "type": "object"
+      },
       "ToolResultData": {
         "properties": {
           "call_id": {
@@ -12262,6 +15664,397 @@
           "data"
         ],
         "title": "ToolResultEvent",
+        "type": "object"
+      },
+      "ToolSource": {
+        "description": "manual 是后台注册；M4 加 store（仓库安装）。",
+        "enum": [
+          "manual"
+        ],
+        "title": "ToolSource",
+        "type": "string"
+      },
+      "ToolStatus": {
+        "description": "revoked 只由 M4 的吊销同步写入，后台不能设。",
+        "enum": [
+          "enabled",
+          "disabled",
+          "revoked"
+        ],
+        "title": "ToolStatus",
+        "type": "string"
+      },
+      "ToolSyncOut": {
+        "description": "手动同步的结果：新增、定义变了、从服务上消失的操作名。",
+        "properties": {
+          "added": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Added",
+            "type": "array"
+          },
+          "changed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed",
+            "type": "array"
+          },
+          "removed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Removed",
+            "type": "array"
+          }
+        },
+        "required": [
+          "added",
+          "changed",
+          "removed"
+        ],
+        "title": "ToolSyncOut",
+        "type": "object"
+      },
+      "ToolType": {
+        "description": "M3 加 function（函数包），M4 加 skill（技能包）。",
+        "enum": [
+          "mcp"
+        ],
+        "title": "ToolType",
+        "type": "string"
+      },
+      "ToolUpdateIn": {
+        "additionalProperties": false,
+        "description": "不传的字段不改；description 传 null 清空，其余字段不能传 null。\n\n改 credential_mode：改成 shared 清掉各绑定自带的凭据；改成 per_binding 时，已有的绑定\n补上凭据之前都不能调用（9.2）。",
+        "properties": {
+          "credential_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CredentialMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "max_concurrency": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Concurrency"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "rate_limit_per_minute": {
+            "anyOf": [
+              {
+                "maximum": 6000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Limit Per Minute"
+          },
+          "timeout_ms": {
+            "anyOf": [
+              {
+                "maximum": 300000.0,
+                "minimum": 1000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeout Ms"
+          }
+        },
+        "title": "ToolUpdateIn",
+        "type": "object"
+      },
+      "ToolUsableItem": {
+        "description": "GET /tools?action=use 的一项：画布和绑定弹窗用，不含服务地址和凭据提示。\n\ncredential_mode、auth_kind、auth_header_names 是绑定弹窗按认证方式收集自带凭据要用的\n（per_binding 时，admin-agent-v1.md 4.4）。",
+        "properties": {
+          "auth_header_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Auth Header Names",
+            "type": "array"
+          },
+          "auth_kind": {
+            "$ref": "#/components/schemas/AuthKind"
+          },
+          "credential_mode": {
+            "$ref": "#/components/schemas/CredentialMode"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "my_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "My Actions",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "operation_count": {
+            "description": "可调用的操作数",
+            "title": "Operation Count",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ToolStatus"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ToolType"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "status",
+          "credential_mode",
+          "auth_kind",
+          "auth_header_names",
+          "operation_count",
+          "my_actions"
+        ],
+        "title": "ToolUsableItem",
+        "type": "object"
+      },
+      "ToolhubInUseProblem": {
+        "description": "删除被线上版本引用的工具、绑定、HTTP 凭据，或从绑定里去掉在用的操作时的 409。",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "平台内部机器可读错误码",
+            "title": "Code"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "具体错误说明",
+            "title": "Detail"
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "出错请求路径",
+            "title": "Instance"
+          },
+          "references": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ToolhubReferenceOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有 TOOL_IN_USE、TOOL_BINDING_IN_USE、CREDENTIAL_IN_USE 带",
+            "title": "References"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "便于日志检索的链路请求 ID",
+            "title": "Request Id"
+          },
+          "status": {
+            "description": "HTTP 状态码",
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "description": "简短可读的错误标题",
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "default": "about:blank",
+            "description": "问题类型 URI",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "status"
+        ],
+        "title": "ToolhubInUseProblem",
+        "type": "object"
+      },
+      "ToolhubIssueCode": {
+        "description": "check_bindings、check_http_target 的问题码（第 8.3、8.5 节，agent-v1.md 第 4 节）。\n\n绑定列表里不可用的操作也用它说明原因（BindingOperationOut.unavailable_code）。",
+        "enum": [
+          "TOOL_BINDING_NOT_FOUND",
+          "TOOL_REVOKED",
+          "TOOL_DISABLED",
+          "TOOL_NOT_USABLE",
+          "CREDENTIAL_NOT_FOUND",
+          "TOOL_OPERATION_NOT_FOUND",
+          "TOOL_OPERATION_REMOVED",
+          "TOOL_OPERATION_PENDING_REVIEW",
+          "HTTP_TARGET_NOT_ALLOWED",
+          "CREDENTIAL_ORIGIN_MISMATCH"
+        ],
+        "title": "ToolhubIssueCode",
+        "type": "string"
+      },
+      "ToolhubReferenceOut": {
+        "description": "被当前线上版本引用的一处（7.3 的 ToolhubReference，可直接 model_validate 数据类）。",
+        "properties": {
+          "agent_id": {
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "agent_name": {
+            "title": "Agent Name",
+            "type": "string"
+          },
+          "agent_version_id": {
+            "title": "Agent Version Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "binding",
+              "http_credential"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "operations": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "工具节点用到的操作；null 表示智能体节点整体使用",
+            "title": "Operations"
+          },
+          "target_id": {
+            "description": "binding_id 或 credential_id",
+            "title": "Target Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "target_id",
+          "agent_id",
+          "agent_name",
+          "agent_version_id",
+          "version"
+        ],
+        "title": "ToolhubReferenceOut",
+        "type": "object"
+      },
+      "ToolhubWarning": {
+        "description": "同步、连接测试的提示；params 的键见 WarningCode 的说明。",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/WarningCode"
+          },
+          "params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Params",
+            "type": "object"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "ToolhubWarning",
         "type": "object"
       },
       "TraceBudgetOut": {
@@ -14010,6 +17803,17 @@
         "title": "VariableAssignment",
         "type": "object"
       },
+      "WarningCode": {
+        "description": "同步、连接测试时的提示（第 3.4、3.7 节）。不阻止复核，复核界面上标出来。\n\n每项存成 {code, params}：工具级的在 installed_tool.sync_warnings，操作级的在\ntool_operation.warnings。params 的键：\n- suspicious_text（操作级）：kind 命中的特征，field 出现在哪（title、description、\n  参数的描述），snippet 命中的片段；\n- description_truncated（操作级）：length 原来的字符数；\n- too_many_operations（工具级）：limit 上限；\n- definition_skipped（工具级）：operation 操作名（名字不合规时截断显示），\n  reason 取 DefinitionSkipReason。",
+        "enum": [
+          "suspicious_text",
+          "description_truncated",
+          "too_many_operations",
+          "definition_skipped"
+        ],
+        "title": "WarningCode",
+        "type": "string"
+      },
       "WebImportIn": {
         "properties": {
           "expires_at": {
@@ -14749,6 +18553,407 @@
         ]
       }
     },
+    "/api/admin/v1/agents/{agent_id}/http-credentials": {
+      "get": {
+        "description": "这个智能体的全部 HTTP 凭据，按名称排序。",
+        "operationId": "list_credentials_endpoint_api_admin_v1_agents__agent_id__http_credentials_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HttpCredentialOut"
+                  },
+                  "title": "Response List Credentials Endpoint Api Admin V1 Agents  Agent Id  Http Credentials Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Credentials Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      },
+      "post": {
+        "description": "secret 按 kind 分：{token}、{username, password} 或 {value}；header 要带 header_name。",
+        "operationId": "create_credential_endpoint_api_admin_v1_agents__agent_id__http_credentials_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "同一个人、同样的请求体只建一次，重复请求回放第一次的结果",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "同一个人、同样的请求体只建一次，重复请求回放第一次的结果",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "discriminator": {
+                  "mapping": {
+                    "basic": "#/components/schemas/BasicCredentialCreateIn",
+                    "bearer": "#/components/schemas/BearerCredentialCreateIn",
+                    "header": "#/components/schemas/HeaderCredentialCreateIn"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/BearerCredentialCreateIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BasicCredentialCreateIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/HeaderCredentialCreateIn"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpCredentialOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "HEADER_NOT_ALLOWED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "HTTP_CREDENTIAL_NAME_DUPLICATE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Credential Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/agents/{agent_id}/http-credentials/{credential_id}": {
+      "delete": {
+        "description": "当前线上版本还引用它时 409 CREDENTIAL_IN_USE（带 references）。",
+        "operationId": "delete_credential_endpoint_api_admin_v1_agents__agent_id__http_credentials__credential_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "credential_id",
+            "required": true,
+            "schema": {
+              "title": "Credential Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "HTTP_CREDENTIAL_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolhubInUseProblem"
+                }
+              }
+            },
+            "description": "CREDENTIAL_IN_USE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Credential Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      },
+      "patch": {
+        "description": "改名称、更换密钥、改目标源；kind 和 header_name 不能改。",
+        "operationId": "update_credential_endpoint_api_admin_v1_agents__agent_id__http_credentials__credential_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "credential_id",
+            "required": true,
+            "schema": {
+              "title": "Credential Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "上次拿到的 etag；不带 428，和当前的不一致 412",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "上次拿到的 etag；不带 428，和当前的不一致 412",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HttpCredentialUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpCredentialOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "CREDENTIAL_KIND_MISMATCH"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "HTTP_CREDENTIAL_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "HTTP_CREDENTIAL_NAME_DUPLICATE"
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "ETAG_MISMATCH"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "PRECONDITION_REQUIRED"
+          }
+        },
+        "summary": "Update Credential Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/agents/{agent_id}/http-targets/check": {
+      "post": {
+        "description": "画布即时提示：按 8.5 查地址；给了凭据再查它属于这个智能体、源和地址一致。不解析域名。",
+        "operationId": "check_http_target_endpoint_api_admin_v1_agents__agent_id__http_targets_check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HttpTargetCheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpTargetCheckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Http Target Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
     "/api/admin/v1/agents/{agent_id}/publish": {
       "post": {
         "description": "If-Match 是草稿的；有 error 级问题返回 400 GRAPH_INVALID，带 issues。",
@@ -14888,6 +19093,355 @@
         "summary": "Rollback Endpoint",
         "tags": [
           "agents"
+        ]
+      }
+    },
+    "/api/admin/v1/agents/{agent_id}/tool-bindings": {
+      "get": {
+        "description": "这个智能体的全部绑定（最多 20 个），每个带启用的操作和函数名，画布不用再逐个拉操作。",
+        "operationId": "list_bindings_endpoint_api_admin_v1_agents__agent_id__tool_bindings_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ToolBindingOut"
+                  },
+                  "title": "Response List Bindings Endpoint Api Admin V1 Agents  Agent Id  Tool Bindings Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Bindings Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      },
+      "post": {
+        "description": "工具要启用、对工具要有 use；alias 不填时按工具名生成，函数名按 7.2 生成后不再变。",
+        "operationId": "create_binding_endpoint_api_admin_v1_agents__agent_id__tool_bindings_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "同一个人、同样的请求体只建一次，重复请求回放第一次的结果",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "同一个人、同样的请求体只建一次，重复请求回放第一次的结果",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolBindingCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolBindingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_USABLE"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "BINDING_ALIAS_DUPLICATE、TOOL_DISABLED、TOOL_BINDING_LIMIT"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Binding Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/agents/{agent_id}/tool-bindings/{binding_id}": {
+      "delete": {
+        "description": "当前线上版本还引用它时 409；只有草稿引用的照删，草稿校验会报 TOOL_BINDING_NOT_FOUND。",
+        "operationId": "delete_binding_endpoint_api_admin_v1_agents__agent_id__tool_bindings__binding_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "binding_id",
+            "required": true,
+            "schema": {
+              "title": "Binding Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_BINDING_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolhubInUseProblem"
+                }
+              }
+            },
+            "description": "TOOL_BINDING_IN_USE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Binding Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      },
+      "patch": {
+        "description": "去掉线上版本的工具节点还在用的操作时 409 TOOL_BINDING_IN_USE（带 references）。",
+        "operationId": "update_binding_endpoint_api_admin_v1_agents__agent_id__tool_bindings__binding_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "binding_id",
+            "required": true,
+            "schema": {
+              "title": "Binding Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "上次拿到的 etag；不带 428，和当前的不一致 412",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "上次拿到的 etag；不带 428，和当前的不一致 412",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolBindingUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolBindingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_BINDING_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolhubInUseProblem"
+                }
+              }
+            },
+            "description": "TOOL_BINDING_IN_USE"
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "ETAG_MISMATCH"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "PRECONDITION_REQUIRED"
+          }
+        },
+        "summary": "Update Binding Endpoint",
+        "tags": [
+          "toolhub"
         ]
       }
     },
@@ -15456,6 +20010,276 @@
         "summary": "Export Audit Logs",
         "tags": [
           "admin-audit"
+        ]
+      }
+    },
+    "/api/admin/v1/egress-rules": {
+      "get": {
+        "description": "全部规则，不分页，最多 500 条；按主机、协议、端口、路径前缀排序。",
+        "operationId": "list_rules_endpoint_api_admin_v1_egress_rules_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EgressRuleOut"
+                  },
+                  "title": "Response List Rules Endpoint Api Admin V1 Egress Rules Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Rules Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      },
+      "post": {
+        "description": "主机按 punycode 小写存；port 不填时按协议取 443 或 80。",
+        "operationId": "create_rule_endpoint_api_admin_v1_egress_rules_post",
+        "parameters": [
+          {
+            "description": "同一个人、同样的请求体只建一次，重复请求回放第一次的结果",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "同一个人、同样的请求体只建一次，重复请求回放第一次的结果",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EgressRuleCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EgressRuleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "EGRESS_RULE_INVALID"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "EGRESS_RULE_DUPLICATE、EGRESS_RULE_LIMIT"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Rule Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/egress-rules/{rule_id}": {
+      "delete": {
+        "description": "用到这个地址的 HTTP 请求节点运行时会失败；确认弹窗由前端给。",
+        "operationId": "delete_rule_endpoint_api_admin_v1_egress_rules__rule_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "EGRESS_RULE_NOT_FOUND"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Rule Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      },
+      "patch": {
+        "operationId": "update_rule_endpoint_api_admin_v1_egress_rules__rule_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "title": "Rule Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "上次拿到的 etag；不带 428，和当前的不一致 412",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "上次拿到的 etag；不带 428，和当前的不一致 412",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EgressRuleUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EgressRuleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "EGRESS_RULE_INVALID"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "EGRESS_RULE_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "EGRESS_RULE_DUPLICATE"
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "ETAG_MISMATCH"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "PRECONDITION_REQUIRED"
+          }
+        },
+        "summary": "Update Rule Endpoint",
+        "tags": [
+          "toolhub"
         ]
       }
     },
@@ -23900,6 +28724,59 @@
         ]
       }
     },
+    "/api/admin/v1/runs/{run_id}/confirmations": {
+      "post": {
+        "description": "发起人确认或拒绝工具调用；返回剩下的待处理项，为空表示运行已恢复。",
+        "operationId": "submit_confirmations_endpoint_api_admin_v1_runs__run_id__confirmations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmationsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Confirmations Endpoint",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
     "/api/admin/v1/runs/{run_id}/events": {
       "get": {
         "description": "每 15 秒一行 `: ping`；收到 run.end 或 run.error 后关闭。\n\n流过期时按库里的结果合成终态事件。",
@@ -23973,6 +28850,69 @@
           }
         },
         "summary": "Run Events Endpoint",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/admin/v1/runs/{run_id}/human-inputs": {
+      "post": {
+        "description": "发起人提交人工输入；返回剩下的待处理项，为空表示运行已恢复。",
+        "operationId": "submit_human_input_endpoint_api_admin_v1_runs__run_id__human_inputs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HumanInputSubmitIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanInputProblem"
+                }
+              }
+            },
+            "description": "按钮不在表单上，或填写的值不符合表单字段"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Human Input Endpoint",
         "tags": [
           "runs"
         ]
@@ -24116,6 +29056,1204 @@
         "summary": "Get Variables Endpoint",
         "tags": [
           "runs"
+        ]
+      }
+    },
+    "/api/admin/v1/tools": {
+      "get": {
+        "description": "q 按名称包含匹配。action=use 只列自己能用的，每项是 ToolUsableItem；不带时 ToolListItem。",
+        "operationId": "list_tools_endpoint_api_admin_v1_tools_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ToolStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ToolType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "use",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CursorPage_ToolListItem_"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CursorPage_ToolUsableItem_"
+                    }
+                  ],
+                  "title": "Response List Tools Endpoint Api Admin V1 Tools Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Tools Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      },
+      "post": {
+        "description": "重新取一次操作列表：哈希和请求里一致的按管理员的选择直接复核通过，其余记为待复核。\n同一事务里写工具、操作、全员「使用」的默认授权和审计（3.3）。",
+        "operationId": "create_tool_endpoint_api_admin_v1_tools_post",
+        "parameters": [
+          {
+            "description": "同一个人、同样的请求体只建一次，重复请求回放第一次的结果",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "同一个人、同样的请求体只建一次，重复请求回放第一次的结果",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_URL_NOT_ALLOWED、HEADER_NOT_ALLOWED、CREDENTIAL_MODE_MISMATCH"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NAME_DUPLICATE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "MCP_CONNECT_FAILED"
+          }
+        },
+        "summary": "Create Tool Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/test-connection": {
+      "post": {
+        "description": "不落库，整体超时 15 秒；返回协议版本、服务信息和操作预览（3.3）。",
+        "operationId": "test_connection_endpoint_api_admin_v1_tools_test_connection_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionTestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionTestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_URL_NOT_ALLOWED、HEADER_NOT_ALLOWED"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "MCP_CONNECT_FAILED"
+          }
+        },
+        "summary": "Test Connection Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}": {
+      "delete": {
+        "description": "线上版本都没引用它的任何绑定时连同绑定、授权行一起删；否则 409 TOOL_IN_USE。",
+        "operationId": "delete_tool_endpoint_api_admin_v1_tools__tool_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolhubInUseProblem"
+                }
+              }
+            },
+            "description": "TOOL_IN_USE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Tool Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      },
+      "get": {
+        "operationId": "get_tool_endpoint_api_admin_v1_tools__tool_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Tool Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      },
+      "patch": {
+        "description": "改成 shared 清掉各绑定自带的凭据；改成 per_binding 时已有的绑定补上凭据前不能调用。",
+        "operationId": "update_tool_endpoint_api_admin_v1_tools__tool_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "上次拿到的 etag；不带 428，和当前的不一致 412",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "上次拿到的 etag；不带 428，和当前的不一致 412",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "CREDENTIAL_MODE_MISMATCH"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NAME_DUPLICATE"
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "ETAG_MISMATCH"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "PRECONDITION_REQUIRED"
+          }
+        },
+        "summary": "Update Tool Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/catalog": {
+      "get": {
+        "description": "全部操作，含待复核、已移除、已停用的，按服务返回的顺序；字段取自当前定义。",
+        "operationId": "list_catalog_endpoint_api_admin_v1_tools__tool_id__catalog_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CatalogOperationOut"
+                  },
+                  "title": "Response List Catalog Endpoint Api Admin V1 Tools  Tool Id  Catalog Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Catalog Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/connection": {
+      "put": {
+        "description": "换地址或凭据：保存前先连一次，成功后立刻同步。",
+        "operationId": "update_connection_endpoint_api_admin_v1_tools__tool_id__connection_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "上次拿到的 etag；不带 428，和当前的不一致 412",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "上次拿到的 etag；不带 428，和当前的不一致 412",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolConnectionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_URL_NOT_ALLOWED、HEADER_NOT_ALLOWED、CREDENTIAL_MODE_MISMATCH"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "ETAG_MISMATCH"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "PRECONDITION_REQUIRED"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "MCP_CONNECT_FAILED"
+          }
+        },
+        "summary": "Update Connection Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/disable": {
+      "post": {
+        "description": "不检查引用；响应带受影响的智能体数，线上用到它的运行会报 TOOL_UNAVAILABLE（第 11 节）。",
+        "operationId": "disable_tool_endpoint_api_admin_v1_tools__tool_id__disable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolDisabledOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disable Tool Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/enable": {
+      "post": {
+        "description": "已启用的原样返回；已吊销的不能启用。",
+        "operationId": "enable_tool_endpoint_api_admin_v1_tools__tool_id__enable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_REVOKED"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enable Tool Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/operations": {
+      "get": {
+        "description": "可调用的操作（2.7 的前两条），按服务返回的顺序；字段取自复核过的定义。",
+        "operationId": "list_operations_endpoint_api_admin_v1_tools__tool_id__operations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ToolOperationOut"
+                  },
+                  "title": "Response List Operations Endpoint Api Admin V1 Tools  Tool Id  Operations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Operations Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/operations/{name}": {
+      "get": {
+        "description": "当前定义和已复核定义，复核时对比用。",
+        "operationId": "get_operation_endpoint_api_admin_v1_tools__tool_id__operations__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND、TOOL_OPERATION_NOT_FOUND"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Operation Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      },
+      "patch": {
+        "description": "改副作用标记或启停，记审计；改了副作用以后 side_effect_source 变成 admin。",
+        "operationId": "update_operation_endpoint_api_admin_v1_tools__tool_id__operations__name__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogOperationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND、TOOL_OPERATION_NOT_FOUND"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Operation Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/operations/{name}/approve": {
+      "post": {
+        "description": "definition_hash 必须等于当前的 current_hash；通过后已复核定义换成当前定义（3.5）。",
+        "operationId": "approve_operation_endpoint_api_admin_v1_tools__tool_id__operations__name__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationApproveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogOperationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND、TOOL_OPERATION_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "OPERATION_CHANGED"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Operation Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/references": {
+      "get": {
+        "description": "工具的每个绑定一行：智能体、别名、当前线上版本是否在用。",
+        "operationId": "list_tool_references_endpoint_api_admin_v1_tools__tool_id__references_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ToolReferenceOut"
+                  },
+                  "title": "Response List Tool References Endpoint Api Admin V1 Tools  Tool Id  References Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Tool References Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/sync": {
+      "post": {
+        "description": "手动同步，返回新增、变更、移除的操作名（3.4）。",
+        "operationId": "sync_tool_endpoint_api_admin_v1_tools__tool_id__sync_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolSyncOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "MCP_CONNECT_FAILED"
+          }
+        },
+        "summary": "Sync Tool Endpoint",
+        "tags": [
+          "toolhub"
         ]
       }
     },

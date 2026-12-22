@@ -22,20 +22,25 @@ from app.agent.errors import (
 from app.agent.tables import AgentTable
 from app.agent.validation.report import Issue
 from app.agent.validation.resources import ResourceChecker
+from app.agent.validation.tool_resources import ToolhubUnavailableError
+from app.agent.validation.tool_uses import snapshot_tool_uses
 from app.agent.versions import compile_snapshot, parse_snapshot
 from app.core.config import get_settings
 from app.iam.ports import GrantStore
 from app.iam.principal import Principal
 from app.iam.resources import BoundResources
+from app.toolhub.service import ToolhubService
 
 __all__ = [
     "AccessScope",
     "AgentBrief",
     "CompiledSnapshot",
+    "ToolhubUnavailableError",
     "check_snapshot_resources",
     "compile_debug_snapshot",
     "get_agent_brief",
     "load_published_snapshot",
+    "snapshot_uses_toolhub",
 ]
 
 
@@ -43,12 +48,16 @@ __all__ = [
 class AccessScope:
     """按谁的权限查资源：发布时是发布人，调试时是调试人，运行时复查是这个版本的发布人。
 
-    grants、resources 要和调用方用同一个数据库会话。
+    grants、resources 要和调用方用同一个数据库会话。toolhub、agent_id 在图里用到工具或
+    HTTP 请求时才需要（M2.3）：api 取 app.state 上的那一份，运行时复查取 EngineDeps.toolhub；
+    agent_id 是被查的智能体，绑定和凭据都属于它。编译调试快照时 agent_id 取参数里的。
     """
 
     principal: Principal
     grants: GrantStore
     resources: BoundResources
+    toolhub: ToolhubService | None = None
+    agent_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,9 +79,16 @@ class CompiledSnapshot:
     snapshot: Snapshot
 
 
-def _checker(session: AsyncSession, scope: AccessScope) -> ResourceChecker:
+def _checker(
+    session: AsyncSession, scope: AccessScope, *, agent_id: str | None = None
+) -> ResourceChecker:
     return ResourceChecker(
-        session, principal=scope.principal, grants=scope.grants, resources=scope.resources
+        session,
+        principal=scope.principal,
+        grants=scope.grants,
+        resources=scope.resources,
+        toolhub=scope.toolhub,
+        agent_id=agent_id or scope.agent_id,
     )
 
 
@@ -131,6 +147,7 @@ async def compile_debug_snapshot(
     graph_invalid(issues)。智能体不存在抛 agent_not_found()。
 
     平台默认上限取 get_settings()：签名里没有 settings，测试里要换配置就 monkeypatch 它。
+    图里用到工具或 HTTP 请求而 scope.toolhub 为空时抛 ToolhubUnavailableError（装配错误）。
     """
     row = await _active_agent(session, agent_id)
     if row is None:
@@ -141,7 +158,7 @@ async def compile_debug_snapshot(
         parse_graph(row.draft),
         kind=AgentKind(row.kind),
         settings=get_settings(),
-        checker=_checker(session, scope),
+        checker=_checker(session, scope, agent_id=str(row.id)),
         published_by=scope.principal.user_id,
     )
     return CompiledSnapshot(
@@ -152,9 +169,16 @@ async def compile_debug_snapshot(
 async def check_snapshot_resources(
     session: AsyncSession, scope: AccessScope, snapshot: Snapshot
 ) -> list[Issue]:
-    """运行时复查（第 13.4 节）：按快照的 resources 再查存在、状态和使用权。
+    """运行时复查（第 13.4 节）：按快照再查存在、状态和使用权。
 
     和发布时的资源检查是同一套批量查询；runtime/access.py 把问题码映射成运行错误码。
-    返回空列表表示可以运行。问题不带节点位置：快照的清单不记是哪个节点引用的。
+    返回空列表表示可以运行。模型、知识库按 resources 的清单查，问题不带节点位置；
+    工具绑定、操作和 HTTP 目标按快照的图和 bindings 查，问题带节点位置，要 scope 里的
+    toolhub 和 agent_id（snapshot_uses_toolhub 为真时），缺了抛 ToolhubUnavailableError。
     """
-    return await _checker(session, scope).check_snapshot(snapshot.resources)
+    return await _checker(session, scope).recheck(snapshot)
+
+
+def snapshot_uses_toolhub(snapshot: Snapshot) -> bool:
+    """复查这份快照要不要调 toolhub：用到了工具绑定或 HTTP 请求。"""
+    return bool(snapshot_tool_uses(snapshot))

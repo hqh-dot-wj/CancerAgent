@@ -611,8 +611,12 @@ async def send_with_safe_redirects(
     max_redirects: int = 5,
     max_response_bytes: int = 10 * 1024 * 1024,
     request_timeout: httpx.Timeout | float | None = None,
+    follow_redirects: bool = True,
 ) -> httpx.Response:
-    """统一执行 SSRF 校验、DNS 钉扎建连、受控逐跳重定向、跨域剥头与流式限长读取。"""
+    """统一执行 SSRF 校验、DNS 钉扎建连、受控逐跳重定向、跨域剥头与流式限长读取。
+
+    follow_redirects=False 时不跟随重定向，3xx 和其他响应一样限长读取后原样返回（HTTP 请求节点用）。
+    """
     target = validate_and_resolve_outbound_url(
         url,
         allow_private=allow_private,
@@ -640,7 +644,7 @@ async def send_with_safe_redirects(
 
         with pinned_dns_context(target):
             async with client.stream(current_method, current_url, **stream_kwargs) as resp:
-                if resp.status_code not in {301, 302, 303, 307, 308}:
+                if not follow_redirects or resp.status_code not in {301, 302, 303, 307, 308}:
                     return await read_response_bounded(
                         resp,
                         max_response_bytes=max_response_bytes,

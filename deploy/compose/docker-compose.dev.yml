@@ -68,6 +68,30 @@ services:
       "
     restart: "no"
 
+  # 出口代理（docs/design/toolhub-v1.md 5.1），可选：加 --profile egress 才起。
+  # 起了以后设 EGRESS_PROXY_URL=http://localhost:4750，工具中心和网页抓取都经它出网；
+  # 不起时开发环境直连，并钉住校验过的 IP（toolhub-v1.md 4.1）。
+  # 经代理时私网目标一律被拒；要调本机或内网的服务，要么不配代理，要么在下面加 --allow-range。
+  smokescreen:
+    image: ghcr.io/stripe/smokescreen:v1.0.1
+    profiles: ["egress"]
+    restart: unless-stopped
+    command:
+      - --listen-ip=0.0.0.0
+      - --listen-port=4750
+      # 同 deploy/egress/whitelist.conf 的 DENY_CIDR
+      - --deny-range=127.0.0.0/8
+      - --deny-range=10.0.0.0/8
+      - --deny-range=172.16.0.0/12
+      - --deny-range=192.168.0.0/16
+      - --deny-range=100.64.0.0/10
+      - --deny-range=169.254.0.0/16
+      - --deny-range=::1/128
+      - --deny-range=fc00::/7
+      - --deny-range=fe80::/10
+    ports:
+      - "127.0.0.1:${SMOKESCREEN_PORT:-4750}:4750"
+
 volumes:
   pg_data:
   redis_data:

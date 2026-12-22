@@ -39,6 +39,7 @@ from tests.helpers.agent_app import (
 )
 from tests.helpers.iam_app import FakeResolver
 from tests.helpers.iam_memory_store import InMemoryIamStore
+from tests.helpers.toolhub_fakes import FakeToolhub, operation
 
 pytestmark = pytest.mark.unit
 
@@ -70,10 +71,20 @@ def kbs() -> FakeResolver:
 
 
 def _checker(
-    store: InMemoryIamStore, kbs: FakeResolver, principal: Principal | None = USER
+    store: InMemoryIamStore,
+    kbs: FakeResolver,
+    principal: Principal | None = USER,
+    toolhub: FakeToolhub | None = None,
 ) -> ResourceChecker:
     resources = BoundResources({ResourceType.KNOWLEDGE_BASE: kbs})
-    return ResourceChecker(NO_SESSION, principal=principal, grants=store, resources=resources)
+    return ResourceChecker(
+        NO_SESSION,
+        principal=principal,
+        grants=store,
+        resources=resources,
+        toolhub=toolhub,
+        agent_id="agt_1",
+    )
 
 
 async def _grant_use(store: InMemoryIamStore, rtype: ResourceType, resource_id: str) -> None:
@@ -159,7 +170,9 @@ async def test_agent_with_tools_needs_tool_calling(
 ) -> None:
     targets.add(CHAT_MODEL)
     targets.add("mdl_tools", capabilities={ModelCapability.TOOL_CALL})
-    checker = _checker(store, kbs)
+    # 绑定本身没有问题（工具的检查见 test_agent_validation_tools.py），这里只看模型的能力
+    toolhub = FakeToolhub(bindings={"b1": (operation("b1", "search"),)})
+    checker = _checker(store, kbs, toolhub=toolhub)
     plain = await _check(checker, graph_with_model(tool_binding_ids=["b1"]), with_permissions=False)
     assert [(issue.code, issue.params["capability"]) for issue in plain] == [
         (IssueCode.MODEL_CAPABILITY_MISSING, "tool_call")

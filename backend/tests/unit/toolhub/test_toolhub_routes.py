@@ -1,0 +1,128 @@
+"""工具中心接口的骨架契约（docs/design/toolhub-v1.md 第 9 节）：方法和路径、守卫、状态码、请求头。
+
+改了装饰器或依赖时这里先失败：
+
+- 工具和白名单：读要「查看工具」，写要「管理工具」；工具列表带 action=use、操作列表对能用的人
+  另有守卫；
+- 智能体下的绑定和 HTTP 凭据：读要智能体的「查看」，写要「编辑」；
+- 新建 201，删除 204；改设置、换连接带 If-Match，新建带 Idempotency-Key。
+
+tests/security/test_iam_route_coverage.py 另外覆盖挂进 main.py 以后的守卫。
+"""
+
+from __future__ import annotations
+
+from http import HTTPStatus
+
+import pytest
+from fastapi import FastAPI
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import APIRoute, iter_route_contexts
+
+from app.iam.deps import guard_label
+from app.toolhub.router import TOOLHUB_API_PREFIX, router
+
+pytestmark = pytest.mark.unit
+
+READ = "permission:tool.read"
+MANAGE = "permission:tool.manage"
+VIEW_AGENT = "resource:agent:view"
+EDIT_AGENT = "resource:agent:edit"
+# 登录本身的守卫，每个接口都有
+LOGIN_LABELS = frozenset({"authenticated", "authenticated:pending"})
+
+TOOL = "/tools/{tool_id}"
+OPERATION = "/tools/{tool_id}/operations/{name}"
+BINDINGS = "/agents/{agent_id}/tool-bindings"
+CREDENTIALS = "/agents/{agent_id}/http-credentials"
+
+EXPECTED_GUARDS: dict[tuple[str, str], str] = {
+    ("GET", "/tools"): "permission:tool.read|action=use",
+    ("POST", "/tools/test-connection"): MANAGE,
+    ("POST", "/tools"): MANAGE,
+    ("GET", TOOL): READ,
+    ("PATCH", TOOL): MANAGE,
+    ("PUT", f"{TOOL}/connection"): MANAGE,
+    ("POST", f"{TOOL}/enable"): MANAGE,
+    ("POST", f"{TOOL}/disable"): MANAGE,
+    ("DELETE", TOOL): MANAGE,
+    ("POST", f"{TOOL}/sync"): MANAGE,
+    ("GET", f"{TOOL}/references"): READ,
+    ("GET", f"{TOOL}/operations"): "permission:tool.read|resource:tool:use",
+    ("GET", f"{TOOL}/catalog"): MANAGE,
+    ("GET", OPERATION): MANAGE,
+    ("PATCH", OPERATION): MANAGE,
+    ("POST", f"{OPERATION}/approve"): MANAGE,
+    ("GET", BINDINGS): VIEW_AGENT,
+    ("POST", BINDINGS): EDIT_AGENT,
+    ("PATCH", f"{BINDINGS}/{{binding_id}}"): EDIT_AGENT,
+    ("DELETE", f"{BINDINGS}/{{binding_id}}"): EDIT_AGENT,
+    ("GET", CREDENTIALS): VIEW_AGENT,
+    ("POST", CREDENTIALS): EDIT_AGENT,
+    ("PATCH", f"{CREDENTIALS}/{{credential_id}}"): EDIT_AGENT,
+    ("DELETE", f"{CREDENTIALS}/{{credential_id}}"): EDIT_AGENT,
+    ("POST", "/agents/{agent_id}/http-targets/check"): EDIT_AGENT,
+    ("GET", "/egress-rules"): READ,
+    ("POST", "/egress-rules"): MANAGE,
+    ("PATCH", "/egress-rules/{rule_id}"): MANAGE,
+    ("DELETE", "/egress-rules/{rule_id}"): MANAGE,
+}
+CREATES = frozenset(
+    {("POST", "/tools"), ("POST", BINDINGS), ("POST", CREDENTIALS), ("POST", "/egress-rules")}
+)
+IF_MATCH = frozenset(
+    {
+        ("PATCH", TOOL),
+        ("PUT", f"{TOOL}/connection"),
+        ("PATCH", f"{BINDINGS}/{{binding_id}}"),
+        ("PATCH", f"{CREDENTIALS}/{{credential_id}}"),
+        ("PATCH", "/egress-rules/{rule_id}"),
+    }
+)
+
+
+def _labels(dependant: Dependant) -> set[str]:
+    labels: set[str] = set()
+    pending = [dependant]
+    while pending:
+        current = pending.pop()
+        label = guard_label(current.call) if current.call is not None else None
+        if label is not None:
+            labels.add(label)
+        pending.extend(current.dependencies)
+    return labels - LOGIN_LABELS
+
+
+def _routes() -> dict[tuple[str, str], tuple[APIRoute, Dependant]]:
+    app = FastAPI()
+    app.include_router(router)
+    routes: dict[tuple[str, str], tuple[APIRoute, Dependant]] = {}
+    for ctx in iter_route_contexts(app.routes):
+        route = ctx.original_route
+        if not isinstance(route, APIRoute):
+            continue
+        path = (ctx.path or "").removeprefix(TOOLHUB_API_PREFIX)
+        for method in ctx.methods or ():
+            routes[(method, path)] = (route, ctx.dependant)
+    return routes
+
+
+def test_routes_and_guards() -> None:
+    routes = _routes()
+    assert set(routes) == set(EXPECTED_GUARDS)
+    guards = {key: _labels(dependant) for key, (_, dependant) in routes.items()}
+    assert guards == {key: {label} for key, label in EXPECTED_GUARDS.items()}
+
+
+def test_status_codes_and_headers() -> None:
+    for key, (route, dependant) in _routes().items():
+        method, _ = key
+        headers = {param.alias for param in dependant.header_params}
+        expected_status = {"DELETE": HTTPStatus.NO_CONTENT}.get(method, HTTPStatus.OK)
+        if key in CREATES:
+            expected_status = HTTPStatus.CREATED
+        assert (route.status_code or HTTPStatus.OK) == expected_status, key
+        assert ("Idempotency-Key" in headers) == (key in CREATES), key
+        assert ("If-Match" in headers) == (key in IF_MATCH), key
+        if method == "DELETE":
+            assert route.response_model is None, key

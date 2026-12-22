@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.runtime.api import debug_runs, runs
+from app.runtime.api import debug_runs, pending, runs
 
 RUNTIME_API_PREFIX = "/api/admin/v1"
 
 router = APIRouter(tags=["runs"])
-for _module in (debug_runs, runs):
+for _module in (debug_runs, runs, pending):
     router.include_router(_module.router, prefix=RUNTIME_API_PREFIX)

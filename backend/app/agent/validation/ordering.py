@@ -7,7 +7,7 @@ from collections.abc import Iterable, Mapping
 from app.agent.dsl.graph import Graph
 from app.agent.validation.report import Issue
 
-__all__ = ["sort_issues"]
+__all__ = ["node_order", "sort_issues"]
 
 PathKey = tuple[tuple[int, int, str], ...]
 
@@ -17,10 +17,21 @@ def sort_issues(graph: Graph, issues: Iterable[Issue]) -> list[Issue]:
 
     路径按段比较，数字段按数值：/items/10 排在 /items/2 之后。
     """
+    order = _node_index(graph)
+    return sorted(issues, key=lambda issue: (_rank(order, issue.node_id), _path_key(issue.path)))
+
+
+def node_order(graph: Graph, issues: Iterable[Issue]) -> list[Issue]:
+    """只按节点排（整张图的在前），同一个节点的保持生成的顺序：资源校验合并几类问题时用。"""
+    order = _node_index(graph)
+    return sorted(issues, key=lambda issue: _rank(order, issue.node_id))
+
+
+def _node_index(graph: Graph) -> dict[str, int]:
     order: dict[str, int] = {}
     for index, node in enumerate(graph.nodes):
         order.setdefault(node.id, index)
-    return sorted(issues, key=lambda issue: (_rank(order, issue.node_id), _path_key(issue.path)))
+    return order
 
 
 def _rank(order: Mapping[str, int], node_id: str | None) -> int:

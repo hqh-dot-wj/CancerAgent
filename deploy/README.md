@@ -5,7 +5,7 @@
 - `compose/`：Docker Compose 编排（PostgreSQL + pgvector、Redis、对象存储、platform、executor、store）
 - `nginx/`：静态资源（admin-web / portal-web）托管与 API / SSE 反向代理配置
 - `gvisor/`：gVisor（runsc）沙箱运行时配置
-- `egress/`：出口代理（Squid / Envoy）及域名白名单与内网禁止策略配置
+- `egress/`：出口代理（Smokescreen）拒绝的网段
 
 ## Worker 与队列
 
@@ -41,3 +41,21 @@
   - 存储在内网时，配 `S3_PUBLIC_ENDPOINT_URL` 为浏览器能访问的地址（https）；后端读写仍走 `S3_ENDPOINT_URL`。
   - 存储桶要允许管理后台来源的跨域 POST（CORS：`AllowedOrigins` 为管理后台域名，`AllowedMethods` 含 `POST`）。
   - 用本机 MinIO 开发时，默认放行所有来源，不用配。
+
+## 工具中心的出网
+
+设计见 `docs/design/toolhub-v1.md` 第 5 节。MCP 工具、HTTP 请求节点和知识库的网页抓取都经出口代理出网。
+
+- **出口代理**：用 [Smokescreen](https://github.com/stripe/smokescreen)，部署在执行区。
+  - `EGRESS_PROXY_URL` 填 `http://主机:端口`。staging/prod 必填，不配时后端拒绝启动。
+  - 拒绝的网段同 `egress/whitelist.conf` 的 `DENY_CIDR`，每个网段一个 `--deny-range`。
+  - 要放行的内网网段同时写进代理的 `--allow-range` 和后端的 `TOOLHUB_PRIVATE_CIDRS`，两边一致。
+  - 明文 http 的内网目标经代理转发时，代理看得到请求头：关掉代理的请求头日志。
+  - 端口和按域名的放行在平台侧做（`TOOLHUB_ALLOWED_PORTS`、管理后台的出网白名单），代理侧先不配。
+- **本地开发**：
+  - 不配 `EGRESS_PROXY_URL` 时直连，后端按解析出的 IP 连接，防 DNS 重绑定。
+  - 要连代理调试时起 compose 的 egress profile：`docker compose -f deploy/compose/docker-compose.dev.yml --profile egress up -d smokescreen`，再填 `EGRESS_PROXY_URL=http://127.0.0.1:4750`。
+- **内网服务**：
+  - 自签证书的服务：`TOOLHUB_CA_BUNDLE` 填 CA 证书文件的路径，api 和 worker 都要能读到。
+  - 目标 IP 全部在 `TOOLHUB_PRIVATE_CIDRS` 里时才允许 http，其余只允许 https。
+- **定时任务**：beat 每 5 分钟取一次到期的工具同步工具列表（`app.toolhub.tasks.sync_due_tools`），在 `default` 队列。

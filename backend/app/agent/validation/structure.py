@@ -3,10 +3,10 @@
 按顺序分步查，前面一步有 error 级问题就不往下查，免得一个错误引出一串问题；同一步里的问题一次报全：
 
 1. 节点：类型在当前里程碑可用，没放错智能体类型；恰好一个开始节点，对话型至少一个回复，
-   任务型恰好一个结束；保留的节点 id；还没开放的功能；条件和类别的 id（它们就是出口名）
-   和问题分类的类别数。
+   任务型恰好一个结束；保留的节点 id；还没开放的功能；条件、类别和人工输入按钮的 id
+   （它们就是出口名）和问题分类的类别数。
 2. 连线：两端的节点存在，出口是源节点有的。
-3. 容器：M2.1 没有容器。
+3. 容器：M2.4 才有容器。
 4. 无环：Kahn 算法删不掉的节点里，在环上的每个报一条。
 5. 可达：从开始节点走得到；走得到的节点都能走到回复或结束节点。
 6. 没连线的出口（warning）。
@@ -27,6 +27,7 @@ from app.agent.dsl.nodes import (
     NODE_SPECS,
     AgentNode,
     AnyNode,
+    HumanInputNode,
     IfElseNode,
     QuestionClassifierNode,
     milestone_reached,
@@ -188,13 +189,18 @@ def _unavailable(node_id: str, feature: str, path: str) -> list[Issue]:
 
 
 def _outlet_ids(node: AnyNode) -> list[Issue]:
-    """条件和类别的 id 就是出口名：不能用保留名，也不能重复（第 2.3 节）。"""
+    """条件、类别和人工输入按钮的 id 就是出口名：不能用保留名，也不能重复（第 2.3 节）。
+
+    按钮至少一个在第 7 步查（同条件分支）：没有按钮时还有 timeout 出口，连得出线。
+    """
     found: list[Issue] = []
     if isinstance(node, IfElseNode):
         base, ids = "/config/cases", [case.id for case in node.config.cases]
     elif isinstance(node, QuestionClassifierNode):
         base, ids = "/config/classes", [item.id for item in node.config.classes]
         found.extend(_class_count(node.id, len(ids)))
+    elif isinstance(node, HumanInputNode):
+        base, ids = "/config/actions", [item.id for item in node.config.actions]
     else:
         return []
     seen: set[str] = set()

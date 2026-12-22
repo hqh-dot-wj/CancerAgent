@@ -64,6 +64,7 @@ from app.agent.schemas import (
 from app.agent.tables import AgentTable, AgentVersionTable
 from app.agent.validation import Issue, has_errors, validate_for_publish
 from app.agent.validation.resources import ResourceChecker
+from app.agent.validation.tool_uses import graph_tool_uses
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.etag import assert_if_match
@@ -113,16 +114,21 @@ async def compile_snapshot(
     checker: ResourceChecker,
     published_by: str,
 ) -> Snapshot:
-    """按发布的标准校验（checker 持有按谁的权限查），有 error 级问题抛 graph_invalid(issues)。"""
+    """按发布的标准校验（checker 持有按谁的权限查），有 error 级问题抛 graph_invalid(issues)。
+
+    bindings 只在图里用到工具绑定时才编（第 12.3 节），用的是校验时取过的操作描述。
+    """
     bounds = kind_bounds(kind, settings)
     issues = await validate_for_publish(graph, kind=kind, bounds=bounds, resources=checker)
     if has_errors(issues):
         raise graph_invalid(issues)
+    uses_tools = bool(graph_tool_uses(graph).bindings)
     return Snapshot(
         dsl_version=DSL_VERSION,
         kind=kind,
         graph=graph,
         limits=merge_limits(graph, limit_defaults(kind, settings)),
+        bindings=await checker.snapshot_bindings(graph) if uses_tools else {},
         resources=await checker.snapshot_resources(graph),
         published_by=published_by,
     )
@@ -214,7 +220,7 @@ async def publish(
             parse_graph(row.draft),
             kind=AgentKind(row.kind),
             settings=ctx.settings,
-            checker=checker_for(ctx, principal),
+            checker=checker_for(ctx, principal, agent_id=str(row.id)),
             published_by=principal.user_id,
         )
     except AppError as exc:
@@ -250,7 +256,7 @@ async def _rollback_issues(ctx: AgentContext, target: AgentVersionTable) -> list
     """
     snapshot = parse_snapshot(target.snapshot)
     publisher = await StorePrincipalLoader(ctx.store).load_principal(target.published_by)
-    checker = checker_for(ctx, publisher)
+    checker = checker_for(ctx, publisher, agent_id=str(target.agent_id))
     return await checker.check(snapshot.graph, kind=snapshot.kind, with_permissions=True)
 
 

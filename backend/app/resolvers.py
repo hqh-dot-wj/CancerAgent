@@ -10,12 +10,13 @@ from app.agent.resources import register_agent_resources
 from app.iam.resources import ResourceRegistry
 from app.knowledge.resources import register_knowledge_resources
 from app.model_hub.resources import register_model_resources
+from app.toolhub.resources import register_toolhub_resources
 
 __all__ = ["register_all_resolvers"]
 
 
 def register_all_resolvers(registry: ResourceRegistry) -> None:
-    """工具（ResourceType.TOOL）在 M2.3 登记。"""
     register_knowledge_resources(registry)
     register_model_resources(registry)
     register_agent_resources(registry)
+    register_toolhub_resources(registry)

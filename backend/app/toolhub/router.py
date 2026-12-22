@@ -1,1 +1,18 @@
-"""toolhub 模块 - HTTP 路由，只做参数解析和权限入口。"""
+"""工具中心 HTTP 路由汇总：前缀 /api/admin/v1（docs/design/toolhub-v1.md 第 9.2 节）。
+
+各文件里写全路径（/tools、/agents/{agent_id}/tool-bindings、/egress-rules……），同 runtime 的写法。
+由 app/main.py 挂载。
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter
+
+from app.toolhub.api import bindings, egress_rules, http_credentials, operations, tools
+
+TOOLHUB_API_PREFIX = "/api/admin/v1"
+
+router = APIRouter(tags=["toolhub"])
+# tools 在 operations 之前：/tools/test-connection 要先于 /tools/{tool_id}/… 匹配
+for _module in (tools, operations, bindings, http_credentials, egress_rules):
+    router.include_router(_module.router, prefix=TOOLHUB_API_PREFIX)

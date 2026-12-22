@@ -1,0 +1,319 @@
+{
+  "description": "操作的输出结构 → 工具节点的 output_fields（docs/design/agent-v1.md 3.3 节，backend/app/agent/dsl/tool_outputs.py）。期望是手算的。最多 64 个字段、原名超过 128 位跳过，这两条由两边各自的单元测试覆盖。",
+  "cases": [
+    {
+      "name": "常见类型与驼峰",
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "HTTPStatus": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "meta": {
+            "type": "object"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "price": {
+            "type": "number"
+          }
+        }
+      },
+      "fields": [
+        {
+          "name": "order_id",
+          "key": "orderId",
+          "type": "string"
+        },
+        {
+          "name": "http_status",
+          "key": "HTTPStatus",
+          "type": "number"
+        },
+        {
+          "name": "items",
+          "key": "items",
+          "type": "array[object]"
+        },
+        {
+          "name": "tags",
+          "key": "tags",
+          "type": "array[string]"
+        },
+        {
+          "name": "note",
+          "key": "note",
+          "type": "string"
+        },
+        {
+          "name": "meta",
+          "key": "meta",
+          "type": "object"
+        },
+        {
+          "name": "ok",
+          "key": "ok",
+          "type": "boolean"
+        },
+        {
+          "name": "price",
+          "key": "price",
+          "type": "number"
+        }
+      ]
+    },
+    {
+      "name": "跳过保留名、不合规的名字和推不出的类型",
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "JSON": {
+            "type": "object"
+          },
+          "2fa": {
+            "type": "string"
+          },
+          "日期": {
+            "type": "string"
+          },
+          "kebab-case": {
+            "type": "string"
+          },
+          "__private__": {
+            "type": "string"
+          },
+          "ref": {
+            "$ref": "#/$defs/x"
+          },
+          "union": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "multi": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "nested": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "loose": {
+            "type": "array"
+          },
+          "untyped": {
+            "description": "没写类型"
+          },
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+            "type": "string"
+          }
+        }
+      },
+      "fields": [
+        {
+          "name": "kebab_case",
+          "key": "kebab-case",
+          "type": "string"
+        },
+        {
+          "name": "private",
+          "key": "__private__",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "转换后重名的只留第一个",
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "number"
+          },
+          "UserID": {
+            "type": "boolean"
+          }
+        }
+      },
+      "fields": [
+        {
+          "name": "user_id",
+          "key": "userId",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "更多的名字转换",
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "XMLHttpRequest": {
+            "type": "string"
+          },
+          "item2Name": {
+            "type": "string"
+          },
+          "a.b c": {
+            "type": "string"
+          }
+        }
+      },
+      "fields": [
+        {
+          "name": "xml_http_request",
+          "key": "XMLHttpRequest",
+          "type": "string"
+        },
+        {
+          "name": "item2_name",
+          "key": "item2Name",
+          "type": "string"
+        },
+        {
+          "name": "a_b_c",
+          "key": "a.b c",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "没写 type 但有 properties，算对象",
+      "output_schema": {
+        "properties": {
+          "a": {
+            "type": "string"
+          }
+        }
+      },
+      "fields": [
+        {
+          "name": "a",
+          "key": "a",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "根是数组：包成 value",
+      "output_schema": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "fields": [
+        {
+          "name": "value",
+          "key": "value",
+          "type": "array[number]"
+        }
+      ]
+    },
+    {
+      "name": "根是字符串：包成 value",
+      "output_schema": {
+        "type": "string"
+      },
+      "fields": [
+        {
+          "name": "value",
+          "key": "value",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "toolhub 已经包好的",
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "fields": [
+        {
+          "name": "value",
+          "key": "value",
+          "type": "array[string]"
+        }
+      ]
+    },
+    {
+      "name": "没有输出结构",
+      "output_schema": null,
+      "fields": []
+    },
+    {
+      "name": "空的输出结构",
+      "output_schema": {},
+      "fields": []
+    },
+    {
+      "name": "对象但没有 properties",
+      "output_schema": {
+        "type": "object"
+      },
+      "fields": []
+    },
+    {
+      "name": "根推不出类型",
+      "output_schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          }
+        ]
+      },
+      "fields": []
+    }
+  ]
+}

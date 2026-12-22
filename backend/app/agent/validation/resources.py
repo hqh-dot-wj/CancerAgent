@@ -1,4 +1,4 @@
-"""资源校验（docs/design/agent-v1.md 第 13.3、13.4 节）：图里引用的模型、路由和知识库。
+"""资源校验（docs/design/agent-v1.md 第 13.3、13.4 节）：图里引用的模型、路由、知识库和工具。
 
 先按类型把引用收齐，每类一次批量查询：
 - 模型和路由：model_hub.targets.describe_targets，使用权按 model 类资源算。节点选的模型、
@@ -6,7 +6,8 @@
   不查就能借它调用没有使用权的模型；
 - 知识库：经 IAM 的知识库解析器取 ResourceRef，取不到就是不存在；使用权同上。
   解析器协议只有按 id 取一个的接口（会话不能并发），去重后每个库查一次；
-- 工具、HTTP、子流程从 M2.3、M2.4 起才有，这里还不查。
+- 工具绑定、操作和 HTTP 目标（M2.3）：经 toolhub 查，规则在 tool_resources.py；图里用不到时
+  不调 toolhub。子流程从 M2.4 起。
 
 with_permissions 为假时只查存在、状态和能力，不查使用权：保存草稿很频繁，不扫授权表。
 principal 为 None 表示「按谁的权限查」的那个人已经不在了（停用、删除），什么都不能用。
@@ -29,10 +30,15 @@ from app.agent.dsl import (
     ModelSelection,
     ParameterExtractorNode,
     QuestionClassifierNode,
+    Snapshot,
+    SnapshotBinding,
     SnapshotResources,
 )
 from app.agent.enums import AgentKind
+from app.agent.validation.ordering import node_order
 from app.agent.validation.report import Issue, IssueCode, make_issue
+from app.agent.validation.tool_resources import ToolhubCheck
+from app.agent.validation.tool_uses import graph_tool_uses
 from app.iam.permissions import ResourceType
 from app.iam.ports import GrantStore
 from app.iam.principal import Principal
@@ -41,6 +47,7 @@ from app.iam.resources import BoundResources, ResourceRef
 from app.knowledge.schemas.common import RetrievalOptions
 from app.model_hub.domain import ModelCapability, ModelCategory
 from app.model_hub.targets import TargetDescription, describe_targets
+from app.toolhub.service import ToolhubService
 
 __all__ = [
     "JSON_OUTPUT",
@@ -239,7 +246,8 @@ def _kb_issues(use: KbUse, found: ResourceRef | None, allowed: _Allowed | None) 
 class ResourceChecker:
     """ResourceCheck 的实现。grants、resources 要和 session 是同一个数据库会话。
 
-    同一个检查器里，模型和路由的描述只查一次：发布时先校验、再编译快照的资源清单。
+    同一个检查器里，模型和路由的描述、工具绑定的描述各只查一次：发布时先校验、再编译快照。
+    toolhub、agent_id 只在图里用到工具或 HTTP 请求时才需要，缺了抛 ToolhubUnavailableError。
     """
 
     def __init__(
@@ -249,6 +257,8 @@ class ResourceChecker:
         principal: Principal | None,
         grants: GrantStore,
         resources: BoundResources,
+        toolhub: ToolhubService | None = None,
+        agent_id: str | None = None,
     ) -> None:
         self._session = session
         self._principal = principal
@@ -256,9 +266,12 @@ class ResourceChecker:
         self._resources = resources
         self._described: dict[str, TargetDescription] = {}
         self._asked: set[str] = set()
+        self._tools = ToolhubCheck(toolhub, agent_id=agent_id, principal=principal)
 
     async def check(self, graph: Graph, *, kind: AgentKind, with_permissions: bool) -> list[Issue]:
-        return await self.check_uses(graph_uses(graph), with_permissions=with_permissions)
+        issues = await self.check_uses(graph_uses(graph), with_permissions=with_permissions)
+        tools = await self._tools.check(graph, kind, with_permissions=with_permissions)
+        return node_order(graph, [*issues, *tools]) if tools else issues
 
     async def check_snapshot(self, resources: SnapshotResources) -> list[Issue]:
         """运行时复查：按快照的清单查存在、状态和使用权，问题不带节点位置。
@@ -266,6 +279,13 @@ class ResourceChecker:
         清单里不记用法，类别和能力在发布时查过，这里不再查。
         """
         return await self.check_uses(snapshot_uses(resources), with_permissions=True)
+
+    async def recheck(self, snapshot: Snapshot) -> list[Issue]:
+        """运行时复查整份快照：清单里的模型、知识库同 check_snapshot，不带节点位置；
+        工具绑定、操作和 HTTP 目标按快照的图和 bindings 查，带节点位置（第 13.4 节）。
+        """
+        issues = await self.check_snapshot(snapshot.resources)
+        return [*issues, *await self._tools.check_snapshot(snapshot)]
 
     async def check_uses(
         self, uses: Sequence[ResourceUse], *, with_permissions: bool
@@ -284,8 +304,11 @@ class ResourceChecker:
         return issues
 
     async def snapshot_resources(self, graph: Graph) -> SnapshotResources:
-        """校验通过以后编译快照用：按描述把模型和路由分开，路由记别名。"""
+        """校验通过以后编译快照用：按描述把模型和路由分开，路由记别名；
+        工具绑定和 HTTP 凭据记 ID，按图里第一次出现的顺序。
+        """
         uses = graph_uses(graph)
+        tools = graph_tool_uses(graph)
         targets = _distinct(use.target for use in uses if isinstance(use, ModelUse))
         described = await self._describe(targets)
         routes = [t for t in targets if t in described and described[t].kind == "route"]
@@ -293,7 +316,13 @@ class ResourceChecker:
             models=[target for target in targets if target not in routes],
             routes=routes,
             knowledge_bases=_distinct(use.kb_id for use in uses if isinstance(use, KbUse)),
+            bindings=tools.binding_ids,
+            http_credentials=tools.credential_ids,
         )
+
+    async def snapshot_bindings(self, graph: Graph) -> dict[str, SnapshotBinding]:
+        """快照的 bindings（第 12.3 节）：用到的每个绑定和其中给模型或工具节点用的操作。"""
+        return await self._tools.snapshot_bindings(graph)
 
     async def _describe(self, targets: Collection[str]) -> dict[str, TargetDescription]:
         wanted = _distinct(targets)

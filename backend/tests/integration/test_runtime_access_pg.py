@@ -39,6 +39,9 @@ from tests.helpers.runtime_app import RuntimeTestApp, build_runtime_app, grant_a
 
 pytestmark = [pytest.mark.integration, pytest.mark.security]
 
+# 快照里没有工具和 HTTP 请求，agent_id 只是按 AccessCheck 的签名传
+NO_TOOLS_AGENT_ID = "00000000-0000-0000-0000-000000000001"
+
 RUN_READS = ("", "/events", "/steps", f"/steps/{uuid.uuid4()}", "/variables")
 
 
@@ -189,6 +192,7 @@ async def test_runtime_recheck_reports_deleted_kb(rapp: RuntimeTestApp) -> None:
         resources=SnapshotResources(knowledge_bases=[str(kb.id)]),
     )
     async with rapp.factory() as session:
-        error = await make_access_check(rapp.app.state.iam_resources)(session, snapshot)
+        check = make_access_check(rapp.app.state.iam_resources)
+        error = await check(session, snapshot, NO_TOOLS_AGENT_ID)
     assert error is not None
     assert error.code == RunErrorCode.REPUBLISH_REQUIRED

@@ -66,6 +66,7 @@ class IssueCode(CodeEnum):
     TOOL_NOT_USABLE = auto()
     TOOL_ARGUMENT_MISSING = auto()
     TOOL_FUNCTIONS_TOO_MANY = auto()
+    TOOL_OUTPUTS_CHANGED = auto()
     HTTP_TARGET_NOT_ALLOWED = auto()
     CREDENTIAL_NOT_FOUND = auto()
     CREDENTIAL_ORIGIN_MISMATCH = auto()
@@ -124,6 +125,7 @@ ISSUE_MESSAGES: Mapping[IssueCode, str] = MappingProxyType(
         IssueCode.TOOL_NOT_USABLE: "没有这个工具的使用权",
         IssueCode.TOOL_ARGUMENT_MISSING: "缺少必填参数：{argument}",
         IssueCode.TOOL_FUNCTIONS_TOO_MANY: "暴露给模型的函数超过 {max} 个",
+        IssueCode.TOOL_OUTPUTS_CHANGED: "操作的输出结构变了，请重新选择操作或刷新输出",
         IssueCode.HTTP_TARGET_NOT_ALLOWED: "地址不在允许访问的范围内",
         IssueCode.CREDENTIAL_NOT_FOUND: "凭据不存在",
         IssueCode.CREDENTIAL_ORIGIN_MISMATCH: "凭据的目标地址和请求地址不一致",

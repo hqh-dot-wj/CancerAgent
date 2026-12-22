@@ -1,0 +1,138 @@
+{
+  "name": "chat-human-input-refs",
+  "description": "人工输入的内容和字段默认值可以引用变量：内容引用了下游节点报不在上游，字段默认值引用的变量类型要和字段相同。",
+  "limit_bounds": {
+    "max_node_executions": {"default": 100, "max": 200},
+    "timeout_seconds": {"default": 300, "max": 600},
+    "max_run_tokens": {"default": 200000, "max": 400000}
+  },
+  "graph": {
+    "dsl_version": 1,
+    "kind": "chat",
+    "conversation_variables": [],
+    "nodes": [
+      {"id": "start", "type": "start", "title": "", "parent_id": null, "error_policy": null, "config": {"inputs": []}},
+      {
+        "id": "form",
+        "type": "human_input",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "title": "",
+          "content": "草稿：{{#later.output#}}",
+          "fields": [
+            {
+              "name": "tags",
+              "type": "array[string]",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": {"ref": ["start", "query"]},
+              "options": [],
+              "max_length": null
+            },
+            {
+              "name": "who",
+              "type": "string",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": {"ref": ["sys", "user_name"]},
+              "options": [],
+              "max_length": null
+            }
+          ],
+          "actions": [{"id": "ok", "label": "好", "style": "default"}],
+          "timeout_minutes": 30
+        }
+      },
+      {
+        "id": "later",
+        "type": "template",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"template": "{{#form.tags#}}"}
+      },
+      {
+        "id": "answer",
+        "type": "answer",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"text": "{{#later.output#}}"}
+      }
+    ],
+    "edges": [
+      {"source": "start", "source_handle": "out", "target": "form"},
+      {"source": "form", "source_handle": "ok", "target": "later"},
+      {"source": "form", "source_handle": "timeout", "target": "answer"},
+      {"source": "later", "source_handle": "out", "target": "answer"}
+    ],
+    "limits": {"max_node_executions": null, "timeout_seconds": null, "max_run_tokens": null},
+    "layout": {}
+  },
+  "expected": {
+    "shape": "custom",
+    "issues": [
+      {"code": "REF_NOT_UPSTREAM", "level": "error", "node_id": "form", "path": "/config/content"},
+      {"code": "REF_TYPE_MISMATCH", "level": "error", "node_id": "form", "path": "/config/fields/0/default"}
+    ],
+    "variables": {
+      "start": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true}
+      ],
+      "form": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false}
+      ],
+      "later": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["form", "tags"], "type": "array[string]", "source": "node", "trusted": false},
+        {"ref": ["form", "who"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["form", "action"], "type": "string", "source": "node", "trusted": false}
+      ],
+      "answer": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["form", "tags"], "type": "array[string]", "source": "node", "trusted": false},
+        {"ref": ["form", "who"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["form", "action"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["later", "output"], "type": "string", "source": "node", "trusted": false}
+      ]
+    }
+  }
+}

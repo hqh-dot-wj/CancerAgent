@@ -1,6 +1,6 @@
 {
   "name": "chat-feature-unavailable",
-  "description": "M2.1 还不能用的功能：工具绑定、重试、出错后输出默认值或走失败分支；不支持错误策略的节点填了错误策略。",
+  "description": "还不能用的功能：重试、出错后输出默认值或走失败分支（M2.4）；不支持错误策略的节点填了错误策略。智能体节点绑了工具：M2.3 起可以用，不再报问题。",
   "limit_bounds": {
     "max_node_executions": {"default": 100, "max": 200},
     "timeout_seconds": {"default": 300, "max": 600},
@@ -124,7 +124,6 @@
   "expected": {
     "shape": "custom",
     "issues": [
-      {"code": "FEATURE_UNAVAILABLE", "level": "error", "node_id": "agent", "path": "/config/tool_binding_ids"},
       {"code": "FEATURE_UNAVAILABLE", "level": "error", "node_id": "agent", "path": "/error_policy/retry"},
       {"code": "FEATURE_UNAVAILABLE", "level": "error", "node_id": "llm", "path": "/error_policy/on_error"},
       {"code": "FEATURE_UNAVAILABLE", "level": "error", "node_id": "kb", "path": "/error_policy/on_error"},

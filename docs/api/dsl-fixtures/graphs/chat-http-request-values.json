@@ -1,0 +1,102 @@
+{
+  "name": "chat-http-request-values",
+  "description": "HTTP 请求的取值：主机里有占位符的地址不合法（协议、主机、端口要写死）；查询参数、请求头的名字必填，Host 这类由平台管的头不能写；Authorization 写了常量给 warning；JSON 请求体替换占位符后要能解析；选了凭据要填凭据。",
+  "limit_bounds": {
+    "max_node_executions": {"default": 100, "max": 200},
+    "timeout_seconds": {"default": 300, "max": 600},
+    "max_run_tokens": {"default": 200000, "max": 400000}
+  },
+  "graph": {
+    "dsl_version": 1,
+    "kind": "chat",
+    "conversation_variables": [],
+    "nodes": [
+      {"id": "start", "type": "start", "title": "", "parent_id": null, "error_policy": null, "config": {"inputs": []}},
+      {
+        "id": "http",
+        "type": "http_request",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "method": "POST",
+          "url": "https://{{#start.query#}}/v1",
+          "query": [{"name": "", "value": "1"}],
+          "headers": [
+            {"name": "Authorization", "value": "Bearer sk-live-123"},
+            {"name": "Host", "value": "example.com"},
+            {"name": "X-Trace", "value": "{{#sys.run_id#}}"}
+          ],
+          "body": {"kind": "json", "content": "{\"q\": \"{{#start.query#}}\", \"n\": {{#start.query#}}", "form": []},
+          "auth": {"kind": "credential", "credential_id": ""},
+          "timeout_ms": 10000
+        }
+      },
+      {
+        "id": "answer",
+        "type": "answer",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"text": "{{#http.status_code#}}"}
+      }
+    ],
+    "edges": [
+      {"source": "start", "source_handle": "out", "target": "http"},
+      {"source": "http", "source_handle": "out", "target": "answer"}
+    ],
+    "limits": {"max_node_executions": null, "timeout_seconds": null, "max_run_tokens": null},
+    "layout": {}
+  },
+  "expected": {
+    "shape": "custom",
+    "issues": [
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "http", "path": "/config/auth/credential_id"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "http", "path": "/config/body/content"},
+      {"code": "SECRET_IN_DSL", "level": "warning", "node_id": "http", "path": "/config/headers/0/value"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "http", "path": "/config/headers/1/name"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "http", "path": "/config/query/0/name"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "http", "path": "/config/url"}
+    ],
+    "variables": {
+      "start": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true}
+      ],
+      "http": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false}
+      ],
+      "answer": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["http", "status_code"], "type": "number", "source": "node", "trusted": false},
+        {"ref": ["http", "headers"], "type": "object", "source": "node", "trusted": false},
+        {"ref": ["http", "body"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["http", "json"], "type": "object", "source": "node", "trusted": false}
+      ]
+    }
+  }
+}

@@ -40,6 +40,12 @@ from app.runtime import endings, engine
 from app.runtime.access import IamStoreFactory, make_access_check
 from app.runtime.engine import EngineDeps
 from app.runtime.enums import RunErrorCode
+from app.toolhub.service import (
+    ToolhubDeps,
+    ToolhubService,
+    build_toolhub_service,
+    installed_toolhub_service,
+)
 
 __all__ = [
     "EXECUTE_RUN_TASK",
@@ -144,6 +150,7 @@ def build_engine_deps(
     factory: SessionFactory,
     events: RunEventStream,
     model_hub: ModelHubDeps,
+    toolhub: ToolhubService,
     resources: ResourceRegistry,
     store_factory: IamStoreFactory = SqlAlchemyIamStore,
 ) -> EngineDeps:
@@ -154,7 +161,8 @@ def build_engine_deps(
         events=events,
         model_hub=SessionModelHub(factory, model_hub),
         retrieval=SessionRetrieval(factory, model_hub, settings),
-        access_check=make_access_check(resources, store_factory),
+        toolhub=toolhub,
+        access_check=make_access_check(resources, store_factory, toolhub=toolhub),
     )
 
 
@@ -167,11 +175,15 @@ def api_engine_deps(state: Any) -> EngineDeps:
     events: RunEventStream = state.redis.run_events
     resources: ResourceRegistry = state.iam_resources
     store_factory: IamStoreFactory = state.iam_store_factory
+    toolhub = installed_toolhub_service(state)
+    if toolhub is None:
+        raise RuntimeError("toolhub 还没装配，不能装配运行时")
     return build_engine_deps(
         settings=settings,
         factory=model_hub.session_factory or state.db.session_factory,
         events=events,
         model_hub=model_hub,
+        toolhub=toolhub,
         resources=resources,
         store_factory=store_factory,
     )
@@ -205,12 +217,26 @@ def _worker_model_hub(resources: WorkerResources) -> ModelHubDeps:
     )
 
 
+def worker_toolhub(resources: WorkerResources) -> ToolhubService:
+    """worker 里各自装配一份：没有 app.state。"""
+    return build_toolhub_service(
+        ToolhubDeps(
+            settings=resources.settings,
+            session_factory=resources.db.session_factory,
+            cipher=resources.cipher,
+            grant_store_factory=SqlAlchemyIamStore,
+            redis_mgr=resources.redis,
+        )
+    )
+
+
 def worker_engine_deps(resources: WorkerResources) -> EngineDeps:
     return build_engine_deps(
         settings=resources.settings,
         factory=resources.db.session_factory,
         events=resources.redis.run_events,
         model_hub=_worker_model_hub(resources),
+        toolhub=worker_toolhub(resources),
         resources=worker_resource_registry(),
     )
 

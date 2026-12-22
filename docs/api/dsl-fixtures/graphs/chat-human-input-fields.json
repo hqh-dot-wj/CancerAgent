@@ -1,0 +1,179 @@
+{
+  "name": "chat-human-input-fields",
+  "description": "人工输入的取值：字段不能叫 action、不能重名，类型限 string、number、boolean、array[string]，常量默认值要符合类型（引用的默认值到引用校验才查）；按钮的文字必填；一个按钮都没有的报必填，它还有 timeout 出口能连出去。重名的输出只留第一个。",
+  "limit_bounds": {
+    "max_node_executions": {"default": 100, "max": 200},
+    "timeout_seconds": {"default": 300, "max": 600},
+    "max_run_tokens": {"default": 200000, "max": 400000}
+  },
+  "graph": {
+    "dsl_version": 1,
+    "kind": "chat",
+    "conversation_variables": [],
+    "nodes": [
+      {"id": "start", "type": "start", "title": "", "parent_id": null, "error_policy": null, "config": {"inputs": []}},
+      {
+        "id": "form",
+        "type": "human_input",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "title": "",
+          "content": "",
+          "fields": [
+            {
+              "name": "action",
+              "type": "string",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": null,
+              "options": [],
+              "max_length": null
+            },
+            {
+              "name": "note",
+              "type": "string",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": null,
+              "options": [],
+              "max_length": null
+            },
+            {
+              "name": "note",
+              "type": "number",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": null,
+              "options": [],
+              "max_length": null
+            },
+            {
+              "name": "meta",
+              "type": "object",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": null,
+              "options": [],
+              "max_length": null
+            },
+            {
+              "name": "count",
+              "type": "number",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": {"value": "三"},
+              "options": [],
+              "max_length": null
+            },
+            {
+              "name": "tags",
+              "type": "array[string]",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": {"ref": ["start", "query"]},
+              "options": [],
+              "max_length": null
+            }
+          ],
+          "actions": [{"id": "approve", "label": "", "style": "default"}],
+          "timeout_minutes": 30
+        }
+      },
+      {
+        "id": "form_2",
+        "type": "human_input",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"title": "再确认", "content": "", "fields": [], "actions": [], "timeout_minutes": 30}
+      },
+      {"id": "answer", "type": "answer", "title": "", "parent_id": null, "error_policy": null, "config": {"text": "好的"}}
+    ],
+    "edges": [
+      {"source": "start", "source_handle": "out", "target": "form"},
+      {"source": "form", "source_handle": "approve", "target": "form_2"},
+      {"source": "form", "source_handle": "timeout", "target": "answer"},
+      {"source": "form_2", "source_handle": "timeout", "target": "answer"}
+    ],
+    "limits": {"max_node_executions": null, "timeout_seconds": null, "max_run_tokens": null},
+    "layout": {}
+  },
+  "expected": {
+    "shape": "custom",
+    "issues": [
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "form", "path": "/config/actions/0/label"},
+      {"code": "HANDLE_RESERVED", "level": "error", "node_id": "form", "path": "/config/fields/0/name"},
+      {"code": "NAME_DUPLICATE", "level": "error", "node_id": "form", "path": "/config/fields/2/name"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "form", "path": "/config/fields/3/type"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "form", "path": "/config/fields/4/default"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "form_2", "path": "/config/actions"}
+    ],
+    "variables": {
+      "start": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true}
+      ],
+      "form": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false}
+      ],
+      "form_2": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["form", "action"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["form", "note"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["form", "meta"], "type": "object", "source": "node", "trusted": false},
+        {"ref": ["form", "count"], "type": "number", "source": "node", "trusted": false},
+        {"ref": ["form", "tags"], "type": "array[string]", "source": "node", "trusted": false}
+      ],
+      "answer": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["form", "action"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["form", "note"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["form", "meta"], "type": "object", "source": "node", "trusted": false},
+        {"ref": ["form", "count"], "type": "number", "source": "node", "trusted": false},
+        {"ref": ["form", "tags"], "type": "array[string]", "source": "node", "trusted": false},
+        {"ref": ["form_2", "action"], "type": "string", "source": "node", "trusted": false}
+      ]
+    }
+  }
+}

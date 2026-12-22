@@ -1,6 +1,8 @@
 """runtime 模块的数据访问（docs/design/agent-v1.md 第 8、11.3–11.5、14.9 节），只在本模块内部用。
 
 - 这里只有接口、巡检、停机和清理要的读写；引擎自己的状态转换和步骤写入在 engine/ 里，不在这里重复。
+- 待处理项（第 5.3、14.7 节）：处理时锁行读运行，写回剩下的待处理项和处理结果；全部处理完时
+  同一条语句改回 running、写心跳，等引擎恢复认领（engine/runs.py 的 claim_resume）。
 - 在引擎之外改状态也是带条件的 UPDATE（… WHERE status IN 原状态）：和引擎并发时只有一方成功。
 - 时间用数据库的 now()：引擎的心跳也是，巡检按同一个时钟比较。
 - 函数只执行语句、不提交，事务由调用方管。
@@ -9,10 +11,11 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from http import HTTPStatus
+from typing import Any
 
 from sqlalchemy import (
     ColumnElement,
@@ -22,23 +25,27 @@ from sqlalchemy import (
     delete,
     func,
     literal,
+    not_,
     or_,
     select,
     tuple_,
     update,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
 from app.agent.enums import AgentKind
 from app.core.errors import AppError
 from app.core.pagination import CursorPayload, capped_count, decode_cursor, encode_cursor
+from app.runtime.engine.pause_state import PENDING_STATE_KEY, RESOLUTIONS_STATE_KEY
+from app.runtime.engine.runs import waiting_resume
 from app.runtime.enums import ACTIVE_RUN_STATUSES, RunErrorCode, RunStatus, StepStatus
 from app.runtime.tables import RunStepTable, RunTable
 
 __all__ = [
     "EndedRun",
+    "PendingWrite",
     "RunPage",
     "add_run",
     "count_active_debug_runs",
@@ -53,13 +60,18 @@ __all__ = [
     "interrupt_runs",
     "interrupt_stale_runs",
     "list_debug_runs",
+    "list_due_paused_runs",
     "list_steps",
     "lock_debug_quota",
+    "lock_run",
     "parse_uuid",
     "run_cursor",
+    "write_pending",
 ]
 
 _ACTIVE = tuple(status.value for status in ACTIVE_RUN_STATUSES)
+_RUNNING = RunStatus.RUNNING.value
+_PAUSED = RunStatus.PAUSED.value
 # 清理时不动：还可能有进程在写它们
 _BUSY = (RunStatus.RUNNING.value, RunStatus.PAUSED.value)
 _INTERRUPTED = RunStatus.INTERRUPTED.value
@@ -105,6 +117,20 @@ class EndedRun:
 
     id: uuid.UUID
     node_id: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class PendingWrite:
+    """处理待处理项后写回的：剩下的待处理项（5.3 的数组）、到目前为止的全部处理结果、
+    剩下的里最早的截止时间。没有剩下的就是全部处理完了，同时改回 running。"""
+
+    pending: list[dict[str, Any]]
+    resolutions: Mapping[str, Any]
+    deadline: datetime | None
+
+    @property
+    def resumes(self) -> bool:
+        return not self.pending
 
 
 @dataclass(frozen=True, slots=True)
@@ -251,6 +277,63 @@ async def get_step(
     return (await session.execute(stmt)).scalar_one_or_none()
 
 
+# ---------------------------------------------------------------- 待处理项
+
+
+async def lock_run(
+    session: AsyncSession, run_id: uuid.UUID, *, skip_locked: bool = False
+) -> tuple[RunTable, datetime] | None:
+    """锁行读运行，连同数据库此刻的时间（和巡检比截止时间用同一个时钟）。
+
+    skip_locked 时别人正锁着就当没有（巡检跳过正在被处理的运行）。会话里已有的对象按库里的值刷新。
+    """
+    stmt = (
+        select(RunTable, func.now())
+        .where(RunTable.id == run_id)
+        .with_for_update(of=RunTable, skip_locked=skip_locked)
+        .execution_options(populate_existing=True)
+    )
+    row = (await session.execute(stmt)).one_or_none()
+    return None if row is None else (row[0], row[1])
+
+
+async def write_pending(session: AsyncSession, run_id: uuid.UUID, write: PendingWrite) -> bool:
+    """写回 state.pending、state.resolutions 和最早的截止时间，只改 paused 的运行。
+
+    全部处理完时同一条语句改为 running、写心跳（ck_run_running_heartbeat）。改不到返回 False。
+    """
+    patch = {PENDING_STATE_KEY: write.pending, RESOLUTIONS_STATE_KEY: dict(write.resolutions)}
+    values: dict[str, Any] = {
+        "state": RunTable.state.op("||")(literal(patch, JSONB)),
+        "pending_deadline_at": write.deadline,
+    }
+    if write.resumes:
+        values.update(status=_RUNNING, heartbeat_at=func.now())
+    stmt = (
+        update(RunTable)
+        .where(RunTable.id == run_id, RunTable.status == _PAUSED)
+        .values(values)
+        .returning(RunTable.id)
+        .execution_options(synchronize_session=False)
+    )
+    return (await session.execute(stmt)).scalar_one_or_none() is not None
+
+
+async def list_due_paused_runs(session: AsyncSession, *, limit: int) -> list[uuid.UUID]:
+    """有待处理项到了截止时间的暂停运行（巡检），截止早的在前。
+
+    SKIP LOCKED：正在被接口处理、或被另一个巡检取走的跳过，下一分钟再看。
+    """
+    stmt = (
+        select(RunTable.id)
+        .where(RunTable.status == _PAUSED, RunTable.pending_deadline_at <= func.now())
+        .order_by(RunTable.pending_deadline_at)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+    )
+    return list((await session.execute(stmt)).scalars().all())
+
+
 # ---------------------------------------------------------------- 在引擎之外结束运行
 
 
@@ -270,12 +353,17 @@ async def interrupt_stale_runs(
 
     - 对话型建好就在 api 进程里启动，过了心跳超时还是 queued，说明那个进程已经没了；
     - 任务型在 worker 队列里排队，只有调试运行排得太久才算丢失：它占着本人的并发名额。
+    - 待处理项处理完、改回 running 等恢复认领的（state.paused 还在）：恢复可能要在 worker
+      队列里排队，和排队的调试运行一样按 queued_debug_timeout 算，认领以后照常按心跳。
     SKIP LOCKED：两个巡检同时跑时各取各的。
     """
     queued = RunTable.status == RunStatus.QUEUED.value
+    running = RunTable.status == _RUNNING
     heartbeat_before = func.now() - heartbeat_timeout
+    waiting = waiting_resume()
     stale = or_(
-        and_(RunTable.status == RunStatus.RUNNING.value, RunTable.heartbeat_at < heartbeat_before),
+        and_(running, not_(waiting), RunTable.heartbeat_at < heartbeat_before),
+        and_(running, waiting, RunTable.heartbeat_at < func.now() - queued_debug_timeout),
         and_(queued, RunTable.kind == AgentKind.CHAT.value, RunTable.created_at < heartbeat_before),
         and_(
             queued,

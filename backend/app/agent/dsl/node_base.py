@@ -32,7 +32,7 @@ from app.knowledge.schemas.common import RetrievalOptions
 
 
 class NodeType(StrEnum):
-    """节点类型（第 3 节）。M2.3、M2.4 的节点由对应的组加进来。"""
+    """节点类型（第 3 节）。M2.4 的节点由对应的组加进来。"""
 
     START = "start"
     AGENT = "agent"
@@ -45,6 +45,9 @@ class NodeType(StrEnum):
     VARIABLE_ASSIGNER = "variable_assigner"
     ANSWER = "answer"
     END = "end"
+    TOOL = "tool"
+    HUMAN_INPUT = "human_input"
+    HTTP_REQUEST = "http_request"
 
 
 Milestone = Literal["M2.1", "M2.2", "M2.3", "M2.4", "M3", "M4"]

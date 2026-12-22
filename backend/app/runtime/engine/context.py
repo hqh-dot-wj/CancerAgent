@@ -6,17 +6,27 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
-from app.agent.dsl import AnyNode, NodeType, OutputDecl, Ref, ValueOrRef
+from app.agent.dsl import AnyNode, NodeType, OutputDecl, Ref, SnapshotBinding, ValueOrRef
 from app.agent.enums import AgentKind
 from app.iam.principal import Principal
 from app.knowledge.retrieval import RetrievalRequest, RetrievalResult
 from app.model_hub.domain import ChatRequest, ChatResponse, ChatStreamEvent, UsagePurpose
-from app.runtime.engine.events import EventModel, PendingItem, RunEventName
+from app.runtime.engine.events import (
+    EventModel,
+    HumanInputItem,
+    PendingForm,
+    PendingItem,
+    PendingTool,
+    RunEventName,
+    ToolConfirmationItem,
+)
 from app.runtime.enums import RunErrorCode
+from app.toolhub.service import ToolCallContext, ToolhubService
 
 NodeStatus = Literal["succeeded", "failed", "paused"]
 
@@ -72,6 +82,18 @@ class Resolution:
 
 
 @dataclass(frozen=True, slots=True)
+class ResumeInput:
+    """恢复时交回执行器的：暂停时它给的 resume_data，和它这几个待处理项的处理结果。
+
+    一个节点一次可以停在几个待处理项上（模型一次返回几个工具调用），全部处理完才恢复；
+    resolutions 的顺序同暂停时的 pending。
+    """
+
+    data: Mapping[str, Any]
+    resolutions: tuple[Resolution, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class NodeOutcome:
     status: NodeStatus
     outputs: Mapping[str, Any] = field(default_factory=dict)
@@ -104,6 +126,8 @@ class RunMeta:
     department_id: str | None  # 计量归属用的直属部门；有多个时取第一个
     conversation_id: str | None  # 对话型的会话；调试运行是调试会话 ID
     purpose: UsagePurpose  # chat、agent_task 或 agent_debug（第 15.5 节）
+    # 快照里各绑定暴露的操作、函数名和确认策略（第 12.3 节，M2.3）；键是绑定 ID
+    bindings: Mapping[str, SnapshotBinding] = field(default_factory=dict)
 
 
 class RuntimeModelHub(Protocol):
@@ -135,6 +159,23 @@ class NodeContext(Protocol):
 
     @property
     def retrieval(self) -> RuntimeRetrieval: ...
+
+    @property
+    def toolhub(self) -> ToolhubService:
+        """工具和 HTTP 请求的门面（M2.3）：每次调用自己开会话，不抛业务异常。"""
+        ...
+
+    def tool_call(self, call_id: str) -> ToolCallContext:
+        """这个步骤一次工具调用的上下文；工具节点和 HTTP 请求节点的 call_id 固定为 "node"。"""
+        ...
+
+    def pending_confirmation(self, tool: PendingTool) -> ToolConfirmationItem:
+        """一项工具确认（第 5.3 节）：item_id、步骤、时间由引擎填，按平台设置的时长截止。"""
+        ...
+
+    def pending_input(self, form: PendingForm, timeout_minutes: int) -> HumanInputItem:
+        """一项人工输入：按节点配置的时长截止，不超过平台上限。"""
+        ...
 
     def resolve(self, value: Ref | ValueOrRef) -> Any:
         """取引用的值，或常量本身；被跳过的节点的输出是 None。"""
@@ -185,15 +226,17 @@ class NodeExecutor(Protocol):
     async def run(self, node: PlannedNode, ctx: NodeContext) -> NodeOutcome: ...
 
     async def resume(
-        self, node: PlannedNode, ctx: NodeContext, resolution: Resolution
-    ) -> NodeOutcome: ...
+        self, node: PlannedNode, ctx: NodeContext, resumed: ResumeInput
+    ) -> NodeOutcome:
+        """接着暂停前往下做；可以再次返回 paused（比如模型拿到确认结果后又要调需确认的工具）。"""
+        ...
 
 
 class NonPausingExecutor:
     """不会暂停的节点继承它：resume 不会被调用，调到就是引擎的错。"""
 
     async def resume(
-        self, node: PlannedNode, ctx: NodeContext, resolution: Resolution
+        self, node: PlannedNode, ctx: NodeContext, resumed: ResumeInput
     ) -> NodeOutcome:
         raise RuntimeError(f"节点 {node.id}（{node.type}）不会暂停，不能恢复")
 
@@ -201,3 +244,27 @@ class NonPausingExecutor:
 def failed(code: RunErrorCode, message: str, **extra: Any) -> NodeOutcome:
     """失败的结果；extra 原样传给 NodeOutcome（如 usage、detail）。"""
     return NodeOutcome(status="failed", error=NodeError(code, message), **extra)
+
+
+# 工具调用的幂等键：同一次运行、同一个节点路径、同一个调用 id 算出同一个，重试沿用
+IDEMPOTENCY_KEY_LENGTH = 32
+TOOL_NODE_CALL_ID = "node"
+
+
+def tool_call_context(
+    meta: RunMeta, *, step_id: str, node_path: str, call_id: str, deadline: float
+) -> ToolCallContext:
+    """组装 ToolCallContext（agent-v1.md 第 7 节）。deadline 是整次运行的截止时刻（monotonic）。"""
+    seed = f"{meta.run_id}\n{node_path}\n{call_id}".encode()
+    key = hashlib.sha256(seed).hexdigest()[:IDEMPOTENCY_KEY_LENGTH]
+    return ToolCallContext(
+        run_id=meta.run_id,
+        step_id=step_id,
+        node_path=node_path,
+        call_id=call_id,
+        idempotency_key=key,
+        user_id=meta.principal.user_id,
+        agent_id=meta.agent_id,
+        agent_version_id=meta.agent_version_id,
+        deadline=deadline,
+    )

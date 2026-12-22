@@ -12,9 +12,12 @@ import ipaddress
 import json
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import SettingsConfigDict
+
+from app.core.config_toolhub import ToolhubSettings
 
 _PLACEHOLDER_MARKERS: tuple[str, ...] = (
     "dev-only",
@@ -40,14 +43,16 @@ def _is_weak_or_placeholder_secret(raw: str) -> bool:
     return len(set(cleaned)) < 8
 
 
-class Settings(BaseSettings):
-    """平台服务运行时配置。"""
+class Settings(ToolhubSettings):
+    """平台服务运行时配置。工具中心的设置项在 config_toolhub.py。"""
 
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
+        # 校验失败的报错里不带输入值：密钥、带账号密码的地址不会进启动日志
+        hide_input_in_errors=True,
     )
 
     # 基础运行配置
@@ -116,7 +121,10 @@ class Settings(BaseSettings):
     s3_presign_expires_seconds: int = Field(default=900, ge=60, le=86400)
 
     # 出网安全与内部依赖地址
-    egress_proxy_url: str | None = None
+    egress_proxy_url: str | None = Field(
+        default=None,
+        description="出口代理（Smokescreen），工具和网页抓取都经它出网；staging/prod 必填",
+    )
     allow_private_egress_in_dev: bool = False
     self_hosted_allowed_cidrs: str = Field(
         default="",
@@ -268,6 +276,23 @@ class Settings(BaseSettings):
         insecure = [o for o in self.cors_origin_list() if not o.startswith("https://")]
         if insecure:
             raise ValueError(f"staging/prod 的 CORS_ALLOW_ORIGINS 只能是 https 来源：{insecure}")
+        return self
+
+    @model_validator(mode="after")
+    def _validate_egress_proxy(self) -> Settings:
+        """staging/prod 只经出口代理出网（toolhub-v1.md 5.1），只有 dev 可以不配、直连并钉住
+        校验过的 IP（4.1）。地址里可能带代理的账号密码，报错不回显原值。"""
+        if self.egress_proxy_url is None:
+            if self.app_env != "dev":
+                raise ValueError("staging/prod 必须配置 EGRESS_PROXY_URL（出口代理）")
+            return self
+        parts = urlsplit(self.egress_proxy_url.strip())
+        try:
+            _ = parts.port
+        except ValueError:
+            raise ValueError("EGRESS_PROXY_URL 的端口不合法") from None
+        if parts.scheme not in {"http", "https"} or not parts.hostname:
+            raise ValueError("EGRESS_PROXY_URL 要写成 http://主机:端口 或 https://主机:端口")
         return self
 
     def session_cookie_is_secure(self) -> bool:

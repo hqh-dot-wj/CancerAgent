@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import ValidationError
 
 from app.agent.dsl import NS_CONV, NS_SYS, SYS_VARIABLES, NodeType, Snapshot, VarType
 from app.agent.dsl.scope import graph_variables
@@ -26,6 +26,7 @@ from app.runtime.engine.events import (
     RunEventName,
     RunUsage,
 )
+from app.runtime.engine.pause_state import PauseStateError, stored_pending
 from app.runtime.engine.publisher import outputs_preview
 from app.runtime.engine.publisher import preview as value_preview
 from app.runtime.engine.runs import POOL_STATE_KEY
@@ -68,7 +69,6 @@ __all__ = [
 MS_PER_SECOND = 1000
 DEFAULT_ERROR_MESSAGE = "运行失败"
 VarKey = tuple[str, str]
-_PENDING = TypeAdapter(list[PendingItem])
 _USAGE_KEYS = ("input_tokens", "output_tokens", "cost_cny", "node_executions", "active_ms")
 
 
@@ -132,11 +132,13 @@ def _run_error(row: RunTable) -> RunErrorOut | None:
 
 
 def _pending(state: Mapping[str, Any] | None) -> list[PendingItem]:
-    """run.state.pending 原样返回（第 5.3 节）；结构不对时不让整个详情接口失败。"""
-    raw = (state or {}).get("pending") or []
+    """run.state.pending 原样返回（第 5.3 节）；结构不对时不让整个详情接口失败。
+
+    只给待处理项本身：恢复要的现场（state.paused，里面有节点的 resume_data）不经任何接口返回。
+    """
     try:
-        return _PENDING.validate_python(raw)
-    except ValidationError:
+        return stored_pending(state or {})
+    except PauseStateError:
         return []
 
 

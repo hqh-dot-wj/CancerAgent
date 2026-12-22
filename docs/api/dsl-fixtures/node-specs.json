@@ -338,5 +338,133 @@
     },
     "handles": [],
     "outputs": [{"name": "text", "type": null}, {"name": "refs", "type": null}]
+  },
+  {
+    "type": "tool",
+    "kind": "chat",
+    "config": {"binding_id": "", "operation": "", "arguments": {}, "timeout_ms": null, "output_fields": []},
+    "handles": ["out"],
+    "outputs": [{"name": "text", "type": "string"}, {"name": "json", "type": "object"}]
+  },
+  {
+    "type": "tool",
+    "kind": "task",
+    "config": {
+      "binding_id": "bind_weather",
+      "operation": "get_weather",
+      "arguments": {"city": {"ref": ["start", "city"]}},
+      "timeout_ms": 5000,
+      "output_fields": [
+        {"name": "temperature", "key": "temperature", "type": "number"},
+        {"name": "city_name", "key": "cityName", "type": "string"},
+        {"name": "alerts", "key": "alerts", "type": "array[string]"}
+      ]
+    },
+    "handles": ["out"],
+    "outputs": [
+      {"name": "text", "type": "string"},
+      {"name": "json", "type": "object"},
+      {"name": "temperature", "type": "number"},
+      {"name": "city_name", "type": "string"},
+      {"name": "alerts", "type": "array[string]"}
+    ]
+  },
+  {
+    "type": "human_input",
+    "kind": "chat",
+    "config": {"title": "", "content": "", "fields": [], "actions": [], "timeout_minutes": 30},
+    "handles": ["timeout"],
+    "outputs": [{"name": "action", "type": "string"}]
+  },
+  {
+    "type": "human_input",
+    "kind": "task",
+    "config": {
+      "title": "审批",
+      "content": "{{#llm.text#}}",
+      "fields": [
+        {
+          "name": "comment",
+          "type": "string",
+          "label": "意见",
+          "description": "",
+          "required": false,
+          "default": null,
+          "options": [],
+          "max_length": null
+        },
+        {
+          "name": "",
+          "type": "boolean",
+          "label": "",
+          "description": "",
+          "required": false,
+          "default": null,
+          "options": [],
+          "max_length": null
+        },
+        {
+          "name": "amount",
+          "type": "number",
+          "label": "金额",
+          "description": "",
+          "required": true,
+          "default": {"ref": ["start", "amount"]},
+          "options": [],
+          "max_length": null
+        }
+      ],
+      "actions": [
+        {"id": "approve", "label": "通过", "style": "primary"},
+        {"id": "reject", "label": "驳回", "style": "danger"}
+      ],
+      "timeout_minutes": 1440
+    },
+    "handles": ["approve", "reject", "timeout"],
+    "outputs": [
+      {"name": "comment", "type": "string"},
+      {"name": "amount", "type": "number"},
+      {"name": "action", "type": "string"}
+    ]
+  },
+  {
+    "type": "http_request",
+    "kind": "chat",
+    "config": {
+      "method": "GET",
+      "url": "",
+      "query": [],
+      "headers": [],
+      "body": {"kind": "none", "content": "", "form": []},
+      "auth": {"kind": "none"},
+      "timeout_ms": 10000
+    },
+    "handles": ["out"],
+    "outputs": [
+      {"name": "status_code", "type": "number"},
+      {"name": "headers", "type": "object"},
+      {"name": "body", "type": "string"},
+      {"name": "json", "type": "object"}
+    ]
+  },
+  {
+    "type": "http_request",
+    "kind": "task",
+    "config": {
+      "method": "POST",
+      "url": "https://api.example.com/v1/orders/{{#start.order_id#}}",
+      "query": [{"name": "lang", "value": "zh"}],
+      "headers": [{"name": "X-Trace", "value": "{{#start.trace#}}"}],
+      "body": {"kind": "json", "content": "{\"note\": \"{{#start.note#}}\"}", "form": []},
+      "auth": {"kind": "credential", "credential_id": "hcred_orders"},
+      "timeout_ms": 20000
+    },
+    "handles": ["out"],
+    "outputs": [
+      {"name": "status_code", "type": "number"},
+      {"name": "headers", "type": "object"},
+      {"name": "body", "type": "string"},
+      {"name": "json", "type": "object"}
+    ]
   }
 ]

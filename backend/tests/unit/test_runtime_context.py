@@ -28,6 +28,7 @@ from app.runtime.engine.events import (
 from app.runtime.engine.node_context import (
     TRUNCATED_WARNING,
     EngineNodeContext,
+    PendingPolicy,
     RunBudget,
     RunScope,
 )
@@ -44,7 +45,15 @@ from app.runtime.engine.steps import (
 from app.runtime.engine.streaming import AnswerSequencer, AnswerStream, TextTap
 from app.runtime.enums import RunErrorCode
 from tests.conftest import FakeAsyncRedis
-from tests.helpers.runtime_fakes import UnusedModelHub, UnusedRetrieval, graph_of, planned, run_meta
+from tests.helpers.runtime_fakes import (
+    FAKE_NOW,
+    UnusedModelHub,
+    UnusedRetrieval,
+    graph_of,
+    planned,
+    run_meta,
+)
+from tests.helpers.toolhub_fakes import UnusedToolhub
 
 pytestmark = pytest.mark.unit
 
@@ -80,6 +89,8 @@ class Setup:
             sequencer=AnswerSequencer(("ans",), self._send),
             model_hub=UnusedModelHub(),
             retrieval=UnusedRetrieval(),
+            toolhub=UnusedToolhub(),
+            pending=PendingPolicy(now=lambda: FAKE_NOW),
             conversation_types={"topic": VarType.STRING, "tags": VarType.ARRAY_STRING},
         )
 

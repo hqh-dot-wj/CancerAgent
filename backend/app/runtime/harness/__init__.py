@@ -2,12 +2,14 @@
 
 版本号就是智能体节点的 config.harness，快照的 harness.agent 同值（app.agent.dsl.AGENT_HARNESS）。
 M2 只有 agent-loop/1；要改行为就新增 agent-loop/2 并在这里登记，已发布的版本仍按自己的版本跑。
+暂停中的智能体节点也按它自己的版本恢复：resume_data 的结构跟着版本走。
 
 同包的公共部分，调模型和检索的节点都用：
 - prompting：消息的组装顺序、资料区和工具结果的标记、历史截断；
 - calls：请求组装、计量归属、流式转发、用量累计、网关错误到运行错误码的对照；
 - structured：按字段声明生成 JSON Schema，在本地校验模型的输出；
-- references：检索、引用和资料区条目。
+- references：检索、引用和资料区条目；
+- tools、loop_state：智能体节点的函数列表、一轮回复里的工具调用，暂停时交出的循环状态。
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ from types import MappingProxyType
 from typing import Protocol
 
 from app.agent.dsl import AGENT_HARNESS
-from app.runtime.engine.context import NodeContext, NodeOutcome, PlannedNode
+from app.runtime.engine.context import NodeContext, NodeOutcome, PlannedNode, ResumeInput
 from app.runtime.harness.agent_loop_v1 import AgentLoopV1
 
 __all__ = ["HARNESSES", "AgentHarnessRunner", "AgentLoopV1", "harness_for"]
@@ -25,6 +27,10 @@ __all__ = ["HARNESSES", "AgentHarnessRunner", "AgentLoopV1", "harness_for"]
 
 class AgentHarnessRunner(Protocol):
     async def run(self, node: PlannedNode, ctx: NodeContext) -> NodeOutcome: ...
+
+    async def resume(
+        self, node: PlannedNode, ctx: NodeContext, resumed: ResumeInput
+    ) -> NodeOutcome: ...
 
 
 HARNESSES: Mapping[str, AgentHarnessRunner] = MappingProxyType({AGENT_HARNESS: AgentLoopV1()})

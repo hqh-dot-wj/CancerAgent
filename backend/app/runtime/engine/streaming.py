@@ -4,6 +4,7 @@
   读的一方从头读起，先拿到已经写进来的，再跟着往下读，连着到达的几段合成一段，免得一段一条事件。
 - AnswerSequencer 管多个回复节点的先后：按执行计划排好的顺序，排在前面的回复节点结束或被跳过之前，
   后面的只缓冲、不推送。记下的全文只算推送出去的：运行中途失败、取消时，留下的是用户看到的部分。
+  暂停时把已推送的和还在缓冲的存进 run.state，恢复时放回去（snapshot、restore）。
 - 提前开始的回复节点从 ctx.answer_stream() 拿到 AnswerStream；这是引擎的 NodeContext 额外提供的，
   不在共用的协议里，测试用的 FakeNodeContext 没有它，回复节点就按普通规则渲染全文。
 """
@@ -11,7 +12,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
@@ -138,6 +139,26 @@ class AnswerSequencer:
         """这个回复节点推送出去的文本。"""
         return "".join(self._sent.get(node_id, ()))
 
+    def emitted(self, node_id: str) -> str:
+        """这个回复节点交出来的全部文本：推送出去的，加上还在缓冲里等着轮到它的。"""
+        return self.text_of(node_id) + "".join(self._buffers.get(node_id, ()))
+
     def answer(self) -> str:
         """推送出去的文本按回复节点的顺序拼接（run.answer、run.end 的 answer）。"""
         return "".join(self.text_of(node_id) for node_id in self._order)
+
+    def snapshot(self) -> tuple[dict[str, str], dict[str, str]]:
+        """暂停时存下：(已推送的, 还在缓冲的)，键是回复节点 id，没有文本的不列。"""
+        sent = {node_id: self.text_of(node_id) for node_id in self._sent}
+        buffered = {node_id: "".join(parts) for node_id, parts in self._buffers.items()}
+        return (
+            {node_id: text for node_id, text in sent.items() if text},
+            {node_id: text for node_id, text in buffered.items() if text},
+        )
+
+    def restore(self, sent: Mapping[str, str], buffered: Mapping[str, str]) -> None:
+        """恢复时放回暂停前的文本，不推送。轮到谁由随后的 finish 按已结束的回复节点推进。"""
+        for node_id, text in sent.items():
+            self._sent[node_id] = [text]
+        for node_id, text in buffered.items():
+            self._buffers[node_id] = [text]

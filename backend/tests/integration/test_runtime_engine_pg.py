@@ -61,6 +61,7 @@ from tests.helpers.runtime_fakes import (
     executor_lookup,
     graph_of,
 )
+from tests.helpers.toolhub_fakes import UnusedToolhub
 
 pytestmark = pytest.mark.integration
 
@@ -69,7 +70,7 @@ START = {"id": "start", "type": "start"}
 KB_ID = "0193f5c0-0000-7000-8000-00000000abcd"
 
 
-async def _allow(session: AsyncSession, snapshot: Snapshot) -> NodeError | None:
+async def _allow(session: AsyncSession, snapshot: Snapshot, agent_id: str) -> NodeError | None:
     return None
 
 
@@ -140,6 +141,7 @@ async def env(
         events=RunEventStream(redis),
         model_hub=UnusedModelHub(),
         retrieval=UnusedRetrieval(),
+        toolhub=UnusedToolhub(),
         access_check=_allow,
     )
     yield Env(pg_session_factory, pg_engine, redis, deps, user.id)
@@ -338,7 +340,8 @@ async def test_task_that_misses_the_end_fails(env: Env) -> None:
 
 
 async def test_failed_access_check_fails_before_any_step(env: Env) -> None:
-    async def deny(session: AsyncSession, snapshot: Snapshot) -> NodeError | None:
+    async def deny(session: AsyncSession, snapshot: Snapshot, agent_id: str) -> NodeError | None:
+        assert agent_id == str(agent.id)
         return NodeError(RunErrorCode.REPUBLISH_REQUIRED, "模型已下线")
 
     agent = await env.agent(_chat_graph())

@@ -28,6 +28,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.agent.binding_refs import register_agent_toolhub_references
 from app.agent.model_refs import register_agent_model_references
 from app.agent.router import router as agent_router
 from app.core.config import Settings, get_settings
@@ -55,6 +56,9 @@ from app.model_hub.service import ModelReferenceRegistry, create_model_hub_runti
 from app.resolvers import register_all_resolvers
 from app.runtime.deps import install_api_runtime, shutdown_api_runtime
 from app.runtime.router import router as runtime_router
+from app.toolhub.references import ToolhubReferenceRegistry
+from app.toolhub.router import router as toolhub_router
+from app.toolhub.service import ToolhubDeps, close_toolhub_service, install_toolhub_service
 from worker.celery_app import create_celery_app
 
 logger = logging.getLogger(__name__)
@@ -203,7 +207,19 @@ def create_app(
                 catalog_cache.run_invalidation_listener(redis_manager.client),
                 name="model-catalog-invalidation-listener",
             )
-            # 运行时用到上面的数据库、Redis、任务队列、模型中心和 IAM；没装配时运行接口返回 503
+            install_toolhub_service(
+                app_instance.state,
+                ToolhubDeps(
+                    settings=active,
+                    session_factory=db_manager.session_factory,
+                    cipher=cipher,
+                    grant_store_factory=SqlAlchemyIamStore,
+                    redis_mgr=redis_manager,
+                    telemetry=telemetry,
+                ),
+            )
+            # 运行时用到上面的数据库、Redis、任务队列、模型中心、toolhub 和 IAM；
+            # 没装配时运行接口返回 503
             install_api_runtime(app_instance.state)
 
             if readiness_checks is None:
@@ -235,6 +251,7 @@ def create_app(
             await task_registry.drain(timeout_seconds=15.0)
             # 排空后还没结束的运行标为中断；要在关闭 Redis 和数据库之前
             await shutdown_api_runtime(app_instance.state)
+            await close_toolhub_service(app_instance.state)
             await http_client_pool.aclose()
             if redis_manager is not None:
                 await redis_manager.aclose()
@@ -256,6 +273,9 @@ def create_app(
     application.state.model_references = ModelReferenceRegistry()
     register_model_references(application.state.model_references)
     register_agent_model_references(application.state.model_references)
+    # 智能体登记它对工具绑定、HTTP 凭据的引用：toolhub 删除前查
+    application.state.toolhub_references = ToolhubReferenceRegistry()
+    register_agent_toolhub_references(application.state.toolhub_references)
 
     # add_middleware 后加的在外层：运行顺序为 RequestContext → CORS → CSRF → 路由，
     # CSRF 的 403 因此带得上 CORS 头和 request_id
@@ -281,6 +301,7 @@ def create_app(
     application.include_router(knowledge_router)
     application.include_router(agent_router)
     application.include_router(runtime_router)
+    application.include_router(toolhub_router)
 
     @application.get("/livez", response_model=HealthResponse, tags=["system"])
     async def livez() -> HealthResponse:

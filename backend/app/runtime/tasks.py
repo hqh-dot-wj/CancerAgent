@@ -1,4 +1,4 @@
-"""runtime 模块的 Celery 任务（docs/design/agent-v1.md 第 11.5、14.9、14.11 节）。
+"""runtime 模块的 Celery 任务（docs/design/agent-v1.md 第 11.5、14.7、14.9、14.11 节）。
 
 任务名被 worker/celery_app.py 的路由、beat_schedule.py 的定时项按名引用，不要改。
 任务函数只是壳：解析参数后交给同名的异步函数，集成测试直接调异步函数。
@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
@@ -14,29 +15,43 @@ from datetime import datetime, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import RUNTIME_GRAPH_LIMIT_FACTOR, Settings
+from app.core.locking import DistributedLockManager
 from app.core.redis import RunEventStream
-from app.core.utils import utcnow
-from app.core.worker_runtime import register_task
-from app.runtime import endings, repo
+from app.core.utils import gather_bounded, utcnow
+from app.core.worker_runtime import CeleryTaskQueue, register_task, worker_resources
+from app.runtime import endings, pending, repo
 from app.runtime.deps import (
+    DISPATCH_FAILED_MESSAGE,
+    ENGINE_CRASH_MESSAGE,
     EXECUTE_RUN_TASK,
+    EngineEntry,
+    RunQueue,
     RuntimeWorkerContext,
     run_engine_guarded,
     run_runtime_task,
 )
+from app.runtime.engine import EngineDeps
+from app.runtime.enums import RunErrorCode
 from app.runtime.repo import EndedRun
 
 __all__ = [
     "EXECUTE_SOFT_TIME_LIMIT_SECONDS",
     "EXECUTE_TIME_LIMIT_SECONDS",
+    "EXPIRE_BATCH_SIZE",
+    "EXPIRE_PENDING_TASK",
     "PURGE_BATCH_SIZE",
     "QUEUED_DEBUG_MAX_SECONDS",
+    "RESUME_RUN_TASK",
     "PurgeReport",
     "execute_run",
+    "expire_pending_items",
+    "expire_pending_once",
     "purge_expired_runs",
     "purge_runs",
     "reap_stale_runs",
     "reap_stale_runs_once",
+    "resume_guarded",
+    "resume_run",
 ]
 
 logger = logging.getLogger("app.runtime.tasks")
@@ -52,6 +67,11 @@ EXECUTE_TIME_LIMIT_SECONDS = EXECUTE_SOFT_TIME_LIMIT_SECONDS + RUN_WRAP_UP_SECON
 # 任务型的调试运行排队超过这么久按丢失处理：它占着本人的并发名额，页面上的人也等不了这么久
 QUEUED_DEBUG_MAX_SECONDS = 1800
 PURGE_BATCH_SIZE = 1000
+RESUME_RUN_TASK = "app.runtime.tasks.resume_run"
+EXPIRE_PENDING_TASK = "app.runtime.tasks.expire_pending_items"
+# 一次巡检最多处理这么多个到期的暂停运行，剩下的下一分钟接着处理；同时处理的个数
+EXPIRE_BATCH_SIZE = 100
+EXPIRE_CONCURRENCY = 8
 # 一次清理最多删这么多批，剩下的下次接着删，免得一次占着 worker 太久
 PURGE_MAX_BATCHES = 100
 
@@ -84,6 +104,84 @@ def execute_run(run_id: str) -> None:
         logger.warning("execute_run 的参数不是合法的运行 id：%r", run_id)
         return
     run_runtime_task(lambda ctx: run_engine_guarded(ctx.engine, ctx.deps, target))
+
+
+async def resume_guarded(entry: EngineEntry, deps: EngineDeps, run_id: uuid.UUID) -> None:
+    """同 run_engine_guarded，入口换成 resume：引擎没接住的异常兜底标为 failed。"""
+    try:
+        await entry.resume(run_id, deps)
+    except Exception:
+        logger.exception("运行 %s 恢复时引擎异常退出", run_id)
+        await endings.fail_run(
+            deps.session_factory,
+            deps.events,
+            run_id,
+            code=RunErrorCode.INTERNAL_ERROR,
+            message=ENGINE_CRASH_MESSAGE,
+        )
+
+
+@register_task(
+    RESUME_RUN_TASK,
+    soft_time_limit=EXECUTE_SOFT_TIME_LIMIT_SECONDS,
+    time_limit=EXECUTE_TIME_LIMIT_SECONDS,
+)
+def resume_run(run_id: str) -> None:
+    """巡检把到期的待处理项处理完以后投递（第 14.7 节）。对话型也在 worker 里接着跑，
+    事件照常经 Redis 推给页面。认领不到（已经在跑、已经结束）就直接返回。
+    """
+    target = repo.parse_uuid(run_id)
+    if target is None:
+        logger.warning("resume_run 的参数不是合法的运行 id：%r", run_id)
+        return
+    run_runtime_task(lambda ctx: resume_guarded(ctx.engine, ctx.deps, target))
+
+
+# ---------------------------------------------------------------- 待处理项到期（第 14.7 节）
+
+
+async def expire_pending_once(
+    deps: EngineDeps, locks: DistributedLockManager, queue: RunQueue
+) -> list[uuid.UUID]:
+    """到了截止时间的待处理项按超时处理；处理完的运行投递恢复，返回这些运行。
+
+    先取一批到期的（SKIP LOCKED，取完就放开行锁），再逐个加锁处理（pending.expire_run）：
+    接口正在处理的、另一个巡检正在处理的跳过。投递失败的运行标为 failed。
+    """
+    factory = deps.session_factory
+    async with factory() as session:
+        due = await repo.list_due_paused_runs(session, limit=EXPIRE_BATCH_SIZE)
+        await session.commit()
+
+    async def expire(run_id: uuid.UUID) -> bool:
+        if not await pending.expire_run(factory, locks, run_id):
+            return False
+        if await queue.send(RESUME_RUN_TASK, (str(run_id),)):
+            return True
+        await endings.fail_run(
+            factory,
+            deps.events,
+            run_id,
+            code=RunErrorCode.INTERNAL_ERROR,
+            message=DISPATCH_FAILED_MESSAGE,
+        )
+        return False
+
+    resumed = await gather_bounded(due, expire, concurrency=EXPIRE_CONCURRENCY)
+    return [run_id for run_id, done in zip(due, resumed, strict=True) if done]
+
+
+async def _expire(ctx: RuntimeWorkerContext) -> list[uuid.UUID]:
+    return await expire_pending_once(ctx.deps, worker_resources().redis.locks, CeleryTaskQueue())
+
+
+@register_task(EXPIRE_PENDING_TASK)
+def expire_pending_items() -> dict[str, int]:
+    """每 60 秒一次；返回本次处理完、投递了恢复的运行数。"""
+    resumed = run_runtime_task(_expire)
+    if resumed:
+        logger.info("待处理项到期，%d 个运行按超时处理后恢复", len(resumed))
+    return {"resumed": len(resumed)}
 
 
 # ---------------------------------------------------------------- 巡检（第 14.9 节）

@@ -16,6 +16,8 @@ from app.agent.dsl.nodes import (
     NODE_SPECS,
     AgentNode,
     AnyNode,
+    HumanInputField,
+    HumanInputNode,
     IfElseNode,
     LlmNode,
     NodeType,
@@ -125,7 +127,10 @@ def _ref_site_issues(site: RefSite, lookup: _Lookup) -> list[Issue]:
 
 
 def _typed_issues(node: AnyNode, lookup: _Lookup) -> list[Issue]:
-    """按使用处要求的类型查，完全相等才算匹配（第 2.4 节）：资料、条件、变量赋值。"""
+    """按使用处要求的类型查，完全相等才算匹配（第 2.4 节）：资料、条件、变量赋值、表单默认值。
+
+    工具节点参数的类型要按操作的 input_schema 查，在资源校验里拿到定义以后查（tools.py）。
+    """
     if isinstance(node, AgentNode | LlmNode):
         return _context_issues(node.config.context, lookup)
     if isinstance(node, IfElseNode):
@@ -136,7 +141,19 @@ def _typed_issues(node: AnyNode, lookup: _Lookup) -> list[Issue]:
         return found
     if isinstance(node, VariableAssignerNode):
         return _assignment_issues(node.config.items, lookup)
+    if isinstance(node, HumanInputNode):
+        return _form_default_issues(node.config.fields, lookup)
     return []
+
+
+def _form_default_issues(fields: list[HumanInputField], lookup: _Lookup) -> list[Issue]:
+    """人工输入字段的默认值引用变量时，类型要和字段的类型相同；常量由取值校验查过。"""
+    found: list[Issue] = []
+    for index, item in enumerate(fields):
+        if isinstance(item.default, Ref):
+            path = f"/config/fields/{index}/default"
+            found.extend(_expect_ref(item.default, item.type, path, lookup))
+    return found
 
 
 def _context_issues(value: Ref | None, lookup: _Lookup) -> list[Issue]:

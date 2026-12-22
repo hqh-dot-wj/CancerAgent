@@ -107,9 +107,15 @@ def found(graph: Graph) -> list[Found]:
 
 
 def _unavailable_llm(monkeypatch: pytest.MonkeyPatch) -> Graph:
-    later = dataclasses.replace(NODE_SPECS[NodeType.LLM], milestone="M2.3")
+    later = dataclasses.replace(NODE_SPECS[NodeType.LLM], milestone="M4")
     monkeypatch.setattr(structure, "NODE_SPECS", {**NODE_SPECS, NodeType.LLM: later})
     return chat_ok(llm())
+
+
+def _bindings_before_m2_3(monkeypatch: pytest.MonkeyPatch) -> Graph:
+    """智能体节点选工具从 M2.3 起可用：退回 M2.2 时报还没开放。"""
+    monkeypatch.setattr(dsl_nodes, "CURRENT_MILESTONE", "M2.2")
+    return chat_ok(agent(tool_binding_ids=["tb_1"]))
 
 
 Case = tuple[Callable[[pytest.MonkeyPatch], Graph], list[Found]]
@@ -130,7 +136,7 @@ CODE_CASES: dict[IssueCode, Case] = {
     ),
     IssueCode.NODE_TYPE_UNAVAILABLE: (_unavailable_llm, [("NODE_TYPE_UNAVAILABLE", "llm", None)]),
     IssueCode.FEATURE_UNAVAILABLE: (
-        lambda _: chat_ok(agent(tool_binding_ids=["tb_1"])),
+        _bindings_before_m2_3,
         [("FEATURE_UNAVAILABLE", "agent", "/config/tool_binding_ids")],
     ),
     IssueCode.KIND_NODE_MISMATCH: (

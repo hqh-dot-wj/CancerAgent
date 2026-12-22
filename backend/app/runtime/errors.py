@@ -9,9 +9,11 @@ from __future__ import annotations
 from http import HTTPStatus
 
 from app.core.errors import AppError
-from app.iam.errors import bad_request, conflict, not_found
+from app.iam.errors import bad_request, conflict, forbidden, not_found
 
 RUN_INPUT_INVALID = "RUN_INPUT_INVALID"
+HUMAN_INPUT_INVALID = "HUMAN_INPUT_INVALID"
+HUMAN_INPUT_INVALID_TITLE = "填写的内容不符合表单"
 
 
 def run_not_found() -> AppError:
@@ -60,8 +62,21 @@ def debug_node_invalid(detail: str) -> AppError:
     return bad_request("DEBUG_NODE_INVALID", "不能从这个节点调试", detail)
 
 
-def human_input_invalid(detail: str) -> AppError:
-    return bad_request("HUMAN_INPUT_INVALID", "填写的内容不符合表单", detail)
+def human_input_invalid(detail: str, field: str | None = None) -> AppError:
+    """人工输入不符合表单：field 是出错的字段名，带在扩展成员 field 里，前端把错误标在这个字段下；
+    落不到字段上的（按钮不在表单上等）不带。"""
+    return AppError(
+        status_code=HTTPStatus.BAD_REQUEST,
+        code=HUMAN_INPUT_INVALID,
+        title=HUMAN_INPUT_INVALID_TITLE,
+        detail=detail,
+        extensions=None if field is None else {"field": field},
+    )
+
+
+def not_run_initiator() -> AppError:
+    """能看到这次运行、但不是发起人：只有发起人能处理待处理项（第 5.3 节）。"""
+    return forbidden(detail="只有发起这次运行的人能处理它的待处理项")
 
 
 def base_run_incompatible(detail: str) -> AppError:

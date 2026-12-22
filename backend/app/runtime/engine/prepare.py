@@ -3,6 +3,9 @@
 一次读库会话里做完：取快照、运行时复查、读发起人、取调试会话的历史和会话变量；
 然后按调试方式编译执行计划、初始化变量池（engine/modes.py）。
 哪一步不通过就抛 SetupError，引擎让运行失败。
+
+暂停后恢复（prepare_resume，第 14.7 节）：快照、发起人、调试会话的历史照样取；变量池、图上的进度和
+暂停的现场从 run.state 读回来。不再做运行时复查（第 13.4 节在开始时做过）。
 """
 
 from __future__ import annotations
@@ -16,7 +19,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent import service as agent_service
-from app.agent.dsl import Snapshot
+from app.agent.dsl import Snapshot, SnapshotBinding
 from app.agent.enums import AgentKind
 from app.core.errors import AppError
 from app.iam.principal import Principal, StorePrincipalLoader
@@ -28,12 +31,20 @@ from app.runtime.engine.modes import (
     StartPoint,
     history_cutoff,
     initial_pool,
+    plan_of,
     start_point,
 )
+from app.runtime.engine.pause_state import Carried, PauseStateError, carried_from
 from app.runtime.engine.plan import ExecutionPlan, PlanError
 from app.runtime.engine.pool import VariablePool
-from app.runtime.engine.progress import Resume
-from app.runtime.engine.runs import ClaimedRun, load_debug_conversation, load_debug_history
+from app.runtime.engine.progress import Resume, is_pool_state
+from app.runtime.engine.runs import (
+    POOL_STATE_KEY,
+    ClaimedRun,
+    ResumedRun,
+    load_debug_conversation,
+    load_debug_history,
+)
 from app.runtime.enums import DebugMode, RunErrorCode
 from app.runtime.snapshots import parse_debug_snapshot
 
@@ -48,6 +59,7 @@ __all__ = [
     "build_meta",
     "initial_pool",
     "load_initiator",
+    "prepare_resume",
     "prepare_run",
     "system_values",
 ]
@@ -85,8 +97,10 @@ class PreparedRun:
     plan: ExecutionPlan
     pool: VariablePool
     history: tuple[HistoryTurn, ...]
-    # 从这里往下跑：按基准运行的进度接着调度
+    # 从这里往下跑：按基准运行的进度接着调度；暂停恢复：按暂停时的进度（carried.resume）
     resume: Resume | None = None
+    # 暂停恢复：从上一段接过来的现场
+    carried: Carried | None = None
 
 
 async def prepare_run(
@@ -94,7 +108,7 @@ async def prepare_run(
 ) -> PreparedRun:
     async with deps.session_factory() as session:
         snapshot = await _snapshot_of(session, run)
-        denied = await deps.access_check(session, snapshot)
+        denied = await deps.access_check(session, snapshot, str(run.agent_id))
         if denied is not None:
             raise SetupError(denied)
         initiator = await load_initiator(session, run.created_by)
@@ -104,12 +118,49 @@ async def prepare_run(
     return PreparedRun(
         run=run,
         snapshot=snapshot,
-        meta=build_meta(run, initiator),
+        meta=build_meta(run, initiator, bindings=snapshot.bindings),
         plan=start.plan,
         pool=start.pool,
         history=history,
         resume=start.resume,
     )
+
+
+async def prepare_resume(resumed: ResumedRun, deps: EngineDeps) -> PreparedRun:
+    run = resumed.run
+    async with deps.session_factory() as session:
+        snapshot = await _snapshot_of(session, run)
+        initiator = await load_initiator(session, run.created_by)
+        history, _conversation = await _debug_session(session, run)
+    carried, plan, pool = _resumed_point(resumed, snapshot)
+    return PreparedRun(
+        run=run,
+        snapshot=snapshot,
+        meta=build_meta(run, initiator, bindings=snapshot.bindings),
+        plan=plan,
+        pool=pool,
+        history=history,
+        resume=carried.resume,
+        carried=carried,
+    )
+
+
+def _resumed_point(
+    resumed: ResumedRun, snapshot: Snapshot
+) -> tuple[Carried, ExecutionPlan, VariablePool]:
+    """暂停的现场、执行计划（同开始时）、暂停时的变量池；读不回来按内部错误让运行失败。"""
+    stored = resumed.state.get(POOL_STATE_KEY)
+    try:
+        carried = carried_from(resumed.state, resumed.usage)
+        plan = plan_of(resumed.run, snapshot.graph)
+        if not is_pool_state(stored):
+            raise PauseStateError("暂停时的变量池不能解析")
+        pool = VariablePool.from_state(stored)
+    except (PauseStateError, PlanError, ResumeStateError) as exc:
+        raise _setup_error(RunErrorCode.INTERNAL_ERROR, str(exc)) from exc
+    except NodeExecutionError as exc:
+        raise _setup_error(exc.code, exc.message) from exc
+    return carried, plan, pool
 
 
 def _start_point(
@@ -199,7 +250,12 @@ def _purpose(run: ClaimedRun) -> UsagePurpose:
     return UsagePurpose.CHAT if run.kind == AgentKind.CHAT else UsagePurpose.AGENT_TASK
 
 
-def build_meta(run: ClaimedRun, initiator: Initiator) -> RunMeta:
+def build_meta(
+    run: ClaimedRun,
+    initiator: Initiator,
+    *,
+    bindings: Mapping[str, SnapshotBinding] | None = None,
+) -> RunMeta:
     version_id = run.agent_version_id
     return RunMeta(
         run_id=str(run.id),
@@ -211,6 +267,7 @@ def build_meta(run: ClaimedRun, initiator: Initiator) -> RunMeta:
         department_id=initiator.department_id,
         conversation_id=_conversation_id(run),
         purpose=_purpose(run),
+        bindings=dict(bindings or {}),
     )
 
 

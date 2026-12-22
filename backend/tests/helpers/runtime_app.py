@@ -61,6 +61,7 @@ from tests.conftest import FakeAsyncRedis
 from tests.helpers.agent_app import FakeTargets, grant, user_subject
 from tests.helpers.knowledge_fakes import RecordingTaskQueue
 from tests.helpers.runtime_fakes import UnusedModelHub, UnusedRetrieval
+from tests.helpers.toolhub_fakes import UnusedToolhub
 
 FAKE_ANSWER = "你好，我是替身引擎"
 FAKE_USAGE = {"input_tokens": 12, "output_tokens": 5, "cost_cny": "0.0001", "active_ms": 30}
@@ -97,7 +98,7 @@ class FakeEngine:
         key = str(run_id)
         start = _start_data(run_id, agent_id, kind)
         await deps.events.publish(key, _event_name(RunEventName.RUN_START), start)
-        error = await _access_error(deps, state)
+        error = await _access_error(deps, state, agent_id)
         if error is not None:
             await _fail(deps, run_id, error)
             return
@@ -161,12 +162,14 @@ async def _claim(
     return AgentKind(row.kind), dict(row.state or {}), row.agent_id
 
 
-async def _access_error(deps: EngineDeps, state: dict[str, Any]) -> NodeError | None:
+async def _access_error(
+    deps: EngineDeps, state: dict[str, Any], agent_id: uuid.UUID
+) -> NodeError | None:
     raw = state.get("snapshot")
     if raw is None:
         return None
     async with deps.session_factory() as session:
-        return await deps.access_check(session, Snapshot.model_validate(raw))
+        return await deps.access_check(session, Snapshot.model_validate(raw), str(agent_id))
 
 
 async def _fail(deps: EngineDeps, run_id: uuid.UUID, error: NodeError) -> None:
@@ -321,6 +324,7 @@ def build_runtime_app(
         events=events,
         model_hub=UnusedModelHub(),
         retrieval=UnusedRetrieval(),
+        toolhub=UnusedToolhub(),
         access_check=make_access_check(registry),
     )
     entry: EngineEntry = engine if engine is not None else FakeEngine()

@@ -2,7 +2,8 @@
 
 - 调试运行的新建、列表要对智能体有 edit：别人的、不存在的、不是合法 UUID 的一律 404，
   只有查看、使用级的 403 并记拒绝审计；
-- 运行详情、事件流、步骤、取消只要求登录，谁能看在接口里按运行判断（PG 测试）；
+- 运行详情、事件流、步骤、取消、确认、人工输入只要求登录，谁能看、谁能处理在接口里按运行判断
+  （PG 测试）；
 - 未登录 401；运行时没装配时 503，不会落到别的错误上。
 
 过了守卫的请求会碰到占位的数据库会话，所以这里只测拒绝和装配缺失。
@@ -42,6 +43,8 @@ RUN_ROUTES = (
     ("GET", "/runs/{run_id}/steps/{step_id}"),
     ("GET", "/runs/{run_id}/variables"),
     ("POST", "/runs/{run_id}/cancel"),
+    ("POST", "/runs/{run_id}/confirmations"),
+    ("POST", "/runs/{run_id}/human-inputs"),
 )
 EXPECTED_GUARDS = {
     ("POST", DEBUG_RUNS): "resource:agent:edit",

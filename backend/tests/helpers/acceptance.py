@@ -67,6 +67,7 @@ from tests.helpers.knowledge_retrieval_corpus import DIMS, add_document
 from tests.helpers.knowledge_seed import seed_kb
 from tests.helpers.model_hub_seed import CIPHER
 from tests.helpers.runtime_app import RuntimeTestApp, build_runtime_app
+from tests.helpers.toolhub_fakes import UnusedToolhub
 
 __all__ = [
     "LIVE_WAIT_SECONDS",
@@ -506,6 +507,7 @@ class AcceptanceStack:
             factory=self.factory,
             events=self.events,
             model_hub=self.model_hub_deps,
+            toolhub=UnusedToolhub(),
             resources=worker_resource_registry(),
         )
         return RuntimeWorkerContext(deps=deps, engine=REAL_ENGINE)
@@ -561,6 +563,8 @@ def build_acceptance_stack(
         factory=factory,
         events=events,
         model_hub=hub_deps,
+        # 验收用的图不带工具节点、HTTP 请求节点，智能体节点也不绑工具：一次也不调 toolhub
+        toolhub=UnusedToolhub(),
         resources=app.app.state.iam_resources,
     )
     runtime = ApiRuntime(deps, engine=REAL_ENGINE, tasks=app.tasks, queue=app.queue)

@@ -167,6 +167,7 @@ class PendingTool(EventModel):
     binding_id: str
     operation: str
     title: str
+    tool_name: str = Field(default="", description="工具的显示名，卡片上显示「工具名 / 操作名」")
     arguments: dict[str, Any] = Field(description="原样显示，不截断")
     side_effect: bool
 

@@ -191,6 +191,8 @@ SAMPLES: dict[NodeType, dict[str, Any]] = {
 
 # M2.1 的 11 种。后面的组加节点类型时，这里按样例断言的用例不受影响
 M21_TYPES = tuple(SAMPLES)
+# M2.3 的三种节点：样例和配置的测试在 test_agent_dsl_m23_nodes.py，SAMPLES 只放 M2.1 的
+M23_TYPES = (NodeType.TOOL, NodeType.HUMAN_INPUT, NodeType.HTTP_REQUEST)
 
 
 def parse(payload: dict[str, Any]) -> Any:
@@ -226,7 +228,7 @@ def test_templates_keep_surrounding_whitespace() -> None:
     "payload",
     [
         {"id": "code_1", "type": "code"},  # M3 的类型还不认识
-        {"id": "tool_1", "type": "tool"},  # M2.3 的类型由 R4 加进来
+        {"id": "loop_1", "type": "loop"},  # M2.4 的类型还不认识
         {"id": "x"},
         {"id": "x", "type": "START"},
     ],
@@ -453,12 +455,15 @@ def test_node_specs_cover_every_node_type() -> None:
     for node_type, spec in NODE_SPECS.items():
         assert spec.type is node_type
         assert spec.node_model.model_fields["config"].default_factory is spec.config_model
-    assert CURRENT_MILESTONE == "M2.1"
+    assert CURRENT_MILESTONE == "M2.3"
     for node_type in M21_TYPES:
         assert spec_of(node_type).milestone == "M2.1"
+    for node_type in M23_TYPES:
+        assert spec_of(node_type).milestone == "M2.3"
         assert milestone_reached(spec_of(node_type).milestone)
-    assert not milestone_reached("M2.3")
-    assert milestone_reached("M2.3", current="M2.4")
+    assert set(M21_TYPES) | set(M23_TYPES) == set(NodeType)
+    assert not milestone_reached("M2.4")
+    assert milestone_reached("M2.4", current="M2.4")
 
 
 def test_kinds_and_error_policy_support() -> None:

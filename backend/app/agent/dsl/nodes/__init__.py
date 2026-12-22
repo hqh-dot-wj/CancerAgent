@@ -38,6 +38,25 @@ from app.agent.dsl.nodes.agent import (
 )
 from app.agent.dsl.nodes.answer import ANSWER_SPEC, AnswerConfig, AnswerNode
 from app.agent.dsl.nodes.end import END_SPEC, EndConfig, EndNode, EndOutput
+from app.agent.dsl.nodes.http_request import (
+    HTTP_REQUEST_SPEC,
+    HttpAuth,
+    HttpAuthCredential,
+    HttpAuthNone,
+    HttpBody,
+    HttpPair,
+    HttpRequestConfig,
+    HttpRequestNode,
+)
+from app.agent.dsl.nodes.human_input import (
+    HUMAN_INPUT_FIELD_TYPES,
+    HUMAN_INPUT_RESERVED_NAMES,
+    HUMAN_INPUT_SPEC,
+    HumanInputAction,
+    HumanInputConfig,
+    HumanInputField,
+    HumanInputNode,
+)
 from app.agent.dsl.nodes.if_else import IF_ELSE_SPEC, IfElseCase, IfElseConfig, IfElseNode
 from app.agent.dsl.nodes.knowledge_retrieval import (
     KNOWLEDGE_RETRIEVAL_SPEC,
@@ -75,6 +94,13 @@ from app.agent.dsl.nodes.start import (
     StartNode,
 )
 from app.agent.dsl.nodes.template import TEMPLATE_SPEC, TemplateConfig, TemplateNode
+from app.agent.dsl.nodes.tool import (
+    TOOL_RESERVED_OUTPUT_NAMES,
+    TOOL_SPEC,
+    ToolConfig,
+    ToolNode,
+    ToolOutputField,
+)
 from app.agent.dsl.nodes.variable_assigner import (
     VARIABLE_ASSIGNER_SPEC,
     AssignOp,
@@ -88,6 +114,8 @@ __all__ = [
     "AGENT_HARNESS",
     "CURRENT_MILESTONE",
     "FAILURE_OUTPUTS",
+    "HUMAN_INPUT_FIELD_TYPES",
+    "HUMAN_INPUT_RESERVED_NAMES",
     "LLM_JSON_FIELD_TYPES",
     "LLM_JSON_RESERVED_NAMES",
     "MILESTONES",
@@ -96,6 +124,7 @@ __all__ = [
     "PARAMETER_TYPES",
     "START_INPUT_TYPES",
     "START_RESERVED_INPUT_NAMES",
+    "TOOL_RESERVED_OUTPUT_NAMES",
     "AgentConfig",
     "AgentHarness",
     "AgentKnowledge",
@@ -108,6 +137,17 @@ __all__ = [
     "EndConfig",
     "EndNode",
     "EndOutput",
+    "HttpAuth",
+    "HttpAuthCredential",
+    "HttpAuthNone",
+    "HttpBody",
+    "HttpPair",
+    "HttpRequestConfig",
+    "HttpRequestNode",
+    "HumanInputAction",
+    "HumanInputConfig",
+    "HumanInputField",
+    "HumanInputNode",
     "IfElseCase",
     "IfElseConfig",
     "IfElseNode",
@@ -136,6 +176,9 @@ __all__ = [
     "TemplateNode",
     "TemplateSite",
     "TextResponseFormat",
+    "ToolConfig",
+    "ToolNode",
+    "ToolOutputField",
     "VariableAssignerConfig",
     "VariableAssignerNode",
     "VariableAssignment",
@@ -143,7 +186,7 @@ __all__ = [
     "node_handles",
 ]
 
-CURRENT_MILESTONE: Milestone = "M2.1"
+CURRENT_MILESTONE: Milestone = "M2.3"
 
 type AnyNode = Annotated[
     StartNode
@@ -156,7 +199,10 @@ type AnyNode = Annotated[
     | TemplateNode
     | VariableAssignerNode
     | AnswerNode
-    | EndNode,
+    | EndNode
+    | ToolNode
+    | HumanInputNode
+    | HttpRequestNode,
     Field(discriminator="type"),
 ]
 
@@ -175,6 +221,9 @@ NODE_SPECS: Mapping[NodeType, NodeSpec[Any]] = MappingProxyType(
             VARIABLE_ASSIGNER_SPEC,
             ANSWER_SPEC,
             END_SPEC,
+            TOOL_SPEC,
+            HUMAN_INPUT_SPEC,
+            HTTP_REQUEST_SPEC,
         )
     }
 )

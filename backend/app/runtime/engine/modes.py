@@ -39,6 +39,7 @@ __all__ = [
     "StartPoint",
     "history_cutoff",
     "initial_pool",
+    "plan_of",
     "start_point",
 ]
 
@@ -71,6 +72,16 @@ def start_point(
         return _from_node(run, graph, sys_values)
     plan = compile_plan(graph)
     return StartPoint(plan, initial_pool(plan, sys_values, conversation, run.inputs))
+
+
+def plan_of(run: ClaimedRun, graph: Graph) -> ExecutionPlan:
+    """暂停恢复用的执行计划，同开始时：单节点试跑只有选中的节点，其余是整张图。
+    抛 PlanError、ResumeStateError。"""
+    if run.debug_mode != DebugMode.SINGLE_NODE:
+        return compile_plan(graph)
+    if run.debug_node_id is None:
+        raise ResumeStateError("单节点试跑缺少节点")
+    return single_node_plan(graph, run.debug_node_id)
 
 
 def history_cutoff(run: ClaimedRun) -> datetime | None:

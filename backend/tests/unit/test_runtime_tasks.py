@@ -31,6 +31,7 @@ from app.runtime.engine import EngineDeps
 from tests.conftest import FakeAsyncRedis
 from tests.helpers.knowledge_fakes import RecordingTaskQueue
 from tests.helpers.runtime_fakes import UnusedModelHub, UnusedRetrieval
+from tests.helpers.toolhub_fakes import UnusedToolhub
 from worker.celery_app import create_celery_app
 
 pytestmark = pytest.mark.unit
@@ -61,7 +62,7 @@ class _NoDatabase:
 
 
 def _deps(settings: Settings) -> EngineDeps:
-    async def no_check(session: Any, snapshot: Any) -> None:
+    async def no_check(session: Any, snapshot: Any, agent_id: str) -> None:
         raise AssertionError("这个测试不该复查")
 
     return EngineDeps(
@@ -70,6 +71,7 @@ def _deps(settings: Settings) -> EngineDeps:
         events=RunEventStream(FakeAsyncRedis()),
         model_hub=UnusedModelHub(),
         retrieval=UnusedRetrieval(),
+        toolhub=UnusedToolhub(),
         access_check=no_check,
     )
 

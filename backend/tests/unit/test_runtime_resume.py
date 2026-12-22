@@ -40,6 +40,7 @@ from tests.helpers.runtime_fakes import (
     graph_of,
     run_meta,
 )
+from tests.helpers.toolhub_fakes import UnusedToolhub
 
 pytestmark = pytest.mark.unit
 
@@ -174,6 +175,7 @@ def _execution(
         steps=steps,
         model_hub=UnusedModelHub(),
         retrieval=UnusedRetrieval(),
+        toolhub=UnusedToolhub(),
         executors=executor_lookup(executor),
     )
     return RunExecution(spec, services), steps, executor, stream

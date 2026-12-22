@@ -1,0 +1,143 @@
+{
+  "name": "task-tool-refs",
+  "description": "工具节点的参数是常量或引用：引用不存在的变量、下游节点的输出，各报各的；参数名里的 / 在路径里写成 ~1。output_fields 给出的字段和 text、json 一起作为节点的输出。",
+  "limit_bounds": {
+    "max_node_executions": {"default": 100, "max": 200},
+    "timeout_seconds": {"default": 300, "max": 600},
+    "max_run_tokens": {"default": 200000, "max": 400000}
+  },
+  "graph": {
+    "dsl_version": 1,
+    "kind": "task",
+    "conversation_variables": [],
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "inputs": [
+            {
+              "name": "city",
+              "type": "string",
+              "label": "",
+              "description": "",
+              "required": true,
+              "default": null,
+              "options": [],
+              "max_length": null
+            }
+          ]
+        }
+      },
+      {
+        "id": "tool",
+        "type": "tool",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "binding_id": "bind_weather",
+          "operation": "forecast",
+          "arguments": {
+            "a/b": {"ref": ["ghost", "x"]},
+            "city": {"ref": ["start", "city"]},
+            "days": {"value": 3},
+            "lang": {"ref": ["tpl", "output"]}
+          },
+          "timeout_ms": null,
+          "output_fields": [
+            {"name": "temperature", "key": "temperature", "type": "number"},
+            {"name": "summary_text", "key": "summaryText", "type": "string"}
+          ]
+        }
+      },
+      {
+        "id": "tpl",
+        "type": "template",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"template": "{{#tool.summary_text#}}，{{#tool.temperature#}} 度"}
+      },
+      {
+        "id": "end",
+        "type": "end",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"outputs": [{"name": "temperature", "value": {"ref": ["tool", "temperature"]}}]}
+      }
+    ],
+    "edges": [
+      {"source": "start", "source_handle": "out", "target": "tool"},
+      {"source": "tool", "source_handle": "out", "target": "tpl"},
+      {"source": "tpl", "source_handle": "out", "target": "end"}
+    ],
+    "limits": {"max_node_executions": null, "timeout_seconds": null, "max_run_tokens": null},
+    "layout": {}
+  },
+  "expected": {
+    "shape": "custom",
+    "issues": [
+      {"code": "REF_NOT_FOUND", "level": "error", "node_id": "tool", "path": "/config/arguments/a~1b"},
+      {"code": "REF_NOT_UPSTREAM", "level": "error", "node_id": "tool", "path": "/config/arguments/lang"}
+    ],
+    "variables": {
+      "start": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true}
+      ],
+      "tool": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "city"], "type": "string", "source": "start", "trusted": false}
+      ],
+      "tpl": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "city"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["tool", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["tool", "json"], "type": "object", "source": "node", "trusted": false},
+        {"ref": ["tool", "temperature"], "type": "number", "source": "node", "trusted": false},
+        {"ref": ["tool", "summary_text"], "type": "string", "source": "node", "trusted": false}
+      ],
+      "end": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "city"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["tool", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["tool", "json"], "type": "object", "source": "node", "trusted": false},
+        {"ref": ["tool", "temperature"], "type": "number", "source": "node", "trusted": false},
+        {"ref": ["tool", "summary_text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["tpl", "output"], "type": "string", "source": "node", "trusted": false}
+      ]
+    }
+  }
+}

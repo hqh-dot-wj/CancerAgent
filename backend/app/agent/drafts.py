@@ -174,10 +174,20 @@ def write_draft(row: AgentTable, graph: Graph, editor_id: str) -> None:
     row.draft_updated_at = utcnow()
 
 
-def checker_for(ctx: AgentContext, principal: Principal | None) -> ResourceChecker:
-    """按 principal 的权限查资源；和请求用同一个会话、IAM 存储和解析器。"""
+def checker_for(
+    ctx: AgentContext, principal: Principal | None, *, agent_id: str
+) -> ResourceChecker:
+    """按 principal 的权限查 agent_id 这个智能体的资源；和请求用同一个会话、IAM 存储和解析器。
+
+    工具绑定和 HTTP 凭据属于智能体，经 app.state 上的 toolhub 查（图里用到时才调）。
+    """
     return ResourceChecker(
-        ctx.session, principal=principal, grants=ctx.store, resources=ctx.resources
+        ctx.session,
+        principal=principal,
+        grants=ctx.store,
+        resources=ctx.resources,
+        toolhub=ctx.toolhub,
+        agent_id=agent_id,
     )
 
 
@@ -203,7 +213,7 @@ async def respond_with_draft(ctx: AgentContext, row: AgentTable, graph: Graph) -
     """读、存、覆盖草稿的响应：问题按保存的标准算，资源只查存在性。"""
     kind = AgentKind(row.kind)
     bounds = kind_bounds(kind, ctx.settings)
-    checker = checker_for(ctx, ctx.principal)
+    checker = checker_for(ctx, ctx.principal, agent_id=str(row.id))
     issues = await validate_draft(graph, kind=kind, bounds=bounds, resources=checker)
     current = await current_version_of(ctx, row)
     return build_draft_out(row, graph, issues=issues, current=current, bounds=bounds)
@@ -259,7 +269,7 @@ async def draft_issues(
     graph = parse_graph(row.draft)
     kind = AgentKind(row.kind)
     bounds = kind_bounds(kind, ctx.settings)
-    checker = checker_for(ctx, ctx.principal)
+    checker = checker_for(ctx, ctx.principal, agent_id=str(row.id))
     validate = validate_for_publish if scope == IssueScope.PUBLISH else validate_draft
     issues = await validate(graph, kind=kind, bounds=bounds, resources=checker)
     return DraftIssuesOut(revision=row.draft_revision, issues=issues)
