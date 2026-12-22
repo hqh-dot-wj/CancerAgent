@@ -3272,6 +3272,13 @@
             "title": "Document Name",
             "type": "string"
           },
+          "matched_chunks": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Matched Chunks",
+            "type": "array"
+          },
           "matched_questions": {
             "items": {
               "type": "string"

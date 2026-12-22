@@ -3,10 +3,11 @@ import { ElButton, ElCheckbox, ElTag } from 'element-plus';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { HitOut } from '@/api/knowledgeRetrieval';
-import { hitScores, pageRange, titlePath } from './hitFormat';
+import { contentParts, hitScores, pageRange, titlePath } from './hitFormat';
 
 /**
- * 一条命中：标题路径、文档名和页码、命中关联问法、上下邻段、正文（超过 6 行折叠）、分数、token 数与原地治理动作。
+ * 一条命中：标题路径、文档名和页码、命中关联问法、上下邻段、正文、分数、token 数与原地治理动作。
+ * 正文超过 6 行折叠；段落长、命中的只是其中一块时，收起只显示这一块，展开看全文（这一块高亮）。
  */
 const props = withDefaults(
   defineProps<{
@@ -35,6 +36,8 @@ const scores = computed(() => hitScores(props.hit.scores));
 const matchedQuestions = computed(() => props.hit.matched_questions ?? []);
 const contextBefore = computed(() => props.hit.context_before ?? []);
 const contextAfter = computed(() => props.hit.context_after ?? []);
+const content = computed(() => contentParts(props.hit, expanded.value));
+const expandable = computed(() => overflowing.value || content.value.partial || expanded.value);
 
 const pages = computed(() => {
   const range = pageRange(props.hit);
@@ -54,7 +57,7 @@ async function measure(): Promise<void> {
 }
 
 onMounted(measure);
-watch(() => props.hit.content, measure);
+watch([() => props.hit.content, () => props.hit.matched_chunks], measure);
 </script>
 
 <template>
@@ -86,9 +89,14 @@ watch(() => props.hit.content, measure);
         </p>
       </div>
       <p ref="contentRef" class="hit-card__content" :class="{ 'is-clamped': !expanded }">
-        {{ hit.content }}
+        <span
+          v-for="(part, index) in content.parts"
+          :key="index"
+          :class="{ 'hit-card__match': part.match }"
+          >{{ part.text }}</span
+        >
       </p>
-      <ElButton v-if="overflowing" link type="primary" size="small" @click="expanded = !expanded">
+      <ElButton v-if="expandable" link type="primary" size="small" @click="expanded = !expanded">
         {{ expanded ? t('kbRetrieval.hit.collapse') : t('kbRetrieval.hit.expand') }}
       </ElButton>
       <div v-if="contextAfter.length > 0" class="hit-card__neighbor">
@@ -203,6 +211,11 @@ watch(() => props.hit.content, measure);
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 6;
     }
+  }
+
+  &__match {
+    background-color: var(--el-color-primary-light-8);
+    border-radius: 2px;
   }
 
   &__foot {

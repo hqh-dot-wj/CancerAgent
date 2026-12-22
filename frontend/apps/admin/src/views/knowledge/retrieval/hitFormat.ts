@@ -45,6 +45,52 @@ export function pageRange(
   return { start: hit.page_start, end: end !== null && end !== hit.page_start ? end : null };
 }
 
+export interface ContentPart {
+  text: string;
+  match: boolean;
+}
+
+const ELLIPSIS = '…';
+
+/** 命中的正文分块在段落里的起止：取第一个在正文里找得到、又不是整段的（表格分块带表头，找不到） */
+function matchedRange(hit: Pick<HitOut, 'content' | 'matched_chunks'>): [number, number] | null {
+  for (const chunk of hit.matched_chunks ?? []) {
+    const start = hit.content.indexOf(chunk);
+    if (chunk && start >= 0 && chunk.length < hit.content.length) {
+      return [start, start + chunk.length];
+    }
+  }
+  return null;
+}
+
+/**
+ * 卡片正文：段落里命中的是其中一块时，收起只显示这一块（前后还有字时加省略号），
+ * 展开显示全文、这一块高亮；其余情况就是全文。partial 为 true 表示还有没显示的字。
+ */
+export function contentParts(
+  hit: Pick<HitOut, 'content' | 'matched_chunks'>,
+  expanded: boolean,
+): { parts: ContentPart[]; partial: boolean } {
+  const range = matchedRange(hit);
+  if (!range) {
+    return { parts: [{ text: hit.content, match: false }], partial: false };
+  }
+  const [start, end] = range;
+  const before = hit.content.slice(0, start);
+  const match = hit.content.slice(start, end);
+  const after = hit.content.slice(end);
+  if (!expanded) {
+    const text = `${before ? ELLIPSIS : ''}${match}${after ? ELLIPSIS : ''}`;
+    return { parts: [{ text, match: false }], partial: true };
+  }
+  const parts = [
+    { text: before, match: false },
+    { text: match, match: true },
+    { text: after, match: false },
+  ];
+  return { parts: parts.filter((part) => part.text), partial: false };
+}
+
 export type RouteKind = 'keyword' | 'vector' | 'other';
 
 const SUB_QUERY_MARK = '#';

@@ -1203,7 +1203,9 @@ WHERE kb.id = :kb AND kb.space_id = :from AND kb.pending_space_id = :to
 - paragraph_id、document_id、document_name；
 - title_path、content、page_start、page_end；
 - chunk_ids；
-- scores：`{rrf, rerank, vector_distance}`。
+- scores：`{rrf, rerank, vector_distance}`；
+- v2 加的 context_before、context_after、matched_questions（knowledge-v2.md 第 2.4 节）；
+- matched_chunks：这一段里命中的正文分块的全文，按 chunk_ids 的先后（得分高的在前），关联问法的分块不算（2026-12-22）。命中测试页在段落比一个分块长时先显示命中的那一块，见 knowledge-admin-v2.md 第 5.5 节。
 
 ### 11.5 换模型（K4）
 

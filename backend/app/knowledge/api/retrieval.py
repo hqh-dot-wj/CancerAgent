@@ -111,4 +111,4 @@ async def hit_test_endpoint(
         for item in result.trace.candidates
         if item.chunk_id in details
     ]
-    return HitTestOut.from_result(result, previews=previews)
+    return HitTestOut.from_result(result, previews=previews, details=details)

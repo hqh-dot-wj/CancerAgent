@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import uuid
+from collections.abc import Mapping, Sequence
+
 from pydantic import Field
 
 from app.core.schemas import BaseSchema
-from app.knowledge.enums import CandidateOutcome
+from app.knowledge.enums import CandidateOutcome, ChunkSourceType
 from app.knowledge.retrieval import RetrievalResult, RetrievedParagraph
 from app.knowledge.retrieval.details import ChunkDetail
 from app.knowledge.schemas.common import RetrievalDefaults, RetrievalOptions
@@ -54,10 +57,17 @@ class HitOut(BaseSchema):
     context_before: list[str] = Field(default_factory=list)
     context_after: list[str] = Field(default_factory=list)
     matched_questions: list[str] = Field(default_factory=list)
+    # 这一段里命中的正文分块的全文，得分高的在前：段落长时先显示命中的那一块
+    matched_chunks: list[str] = Field(default_factory=list)
     token_count: int = 0
 
     @classmethod
-    def from_paragraph(cls, paragraph: RetrievedParagraph) -> HitOut:
+    def from_paragraph(
+        cls,
+        paragraph: RetrievedParagraph,
+        details: Mapping[uuid.UUID, ChunkDetail] | None = None,
+    ) -> HitOut:
+        """details 是命中测试取到的分块详情；不给时 matched_chunks 为空。"""
         return cls(
             paragraph_id=str(paragraph.paragraph_id),
             document_id=str(paragraph.document_id),
@@ -75,8 +85,21 @@ class HitOut(BaseSchema):
             context_before=list(paragraph.context_before),
             context_after=list(paragraph.context_after),
             matched_questions=list(paragraph.matched_questions),
+            matched_chunks=_body_texts(paragraph.chunk_ids, details or {}),
             token_count=paragraph.token_count,
         )
+
+
+def _body_texts(
+    chunk_ids: Sequence[uuid.UUID], details: Mapping[uuid.UUID, ChunkDetail]
+) -> list[str]:
+    """按命中的先后取正文分块；关联问法的分块不算，它们在 matched_questions 里。"""
+    found = (details.get(chunk_id) for chunk_id in chunk_ids)
+    return [
+        detail.chunk_content
+        for detail in found
+        if detail is not None and detail.source_type == ChunkSourceType.BODY
+    ]
 
 
 class TraceOptionsOut(RetrievalDefaults):
@@ -192,9 +215,10 @@ class HitTestOut(BaseSchema):
         result: RetrievalResult,
         *,
         previews: list[CandidatePreviewOut] | None = None,
+        details: Mapping[uuid.UUID, ChunkDetail] | None = None,
     ) -> HitTestOut:
         return cls(
-            results=[HitOut.from_paragraph(paragraph) for paragraph in result.paragraphs],
+            results=[HitOut.from_paragraph(paragraph, details) for paragraph in result.paragraphs],
             trace=RetrievalTraceOut.model_validate(result.trace.dump()),
             candidate_previews=previews or [],
         )

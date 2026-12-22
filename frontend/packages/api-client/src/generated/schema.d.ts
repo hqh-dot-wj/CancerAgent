@@ -3428,6 +3428,8 @@ export interface components {
             document_id: string;
             /** Document Name */
             document_name: string;
+            /** Matched Chunks */
+            matched_chunks?: string[];
             /** Matched Questions */
             matched_questions?: string[];
             /** Page End */

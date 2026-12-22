@@ -67,6 +67,7 @@ async def test_viewer_gets_cited_paragraphs_and_trace(
     assert (top["document_id"], top["document_name"]) == (str(doc.document_id), "手册.txt")
     assert (top["content"], top["title_path"]) == (BACKUP, ["手册"])
     assert top["chunk_ids"] == [str(doc.chunk_ids[2])]
+    assert top["matched_chunks"] == [BACKUP]  # 短段只有一块，就是段落本身
     assert set(top["scores"]) == {"rrf", "rerank", "vector_distance"}
     assert top["scores"]["rerank"] is not None
     assert "content_sha" not in top

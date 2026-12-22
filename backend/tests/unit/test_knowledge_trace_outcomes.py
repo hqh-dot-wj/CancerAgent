@@ -5,14 +5,15 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 
 import pytest
 
-from app.knowledge.enums import CandidateOutcome
+from app.knowledge.enums import CandidateOutcome, ChunkSourceType
 from app.knowledge.retrieval.assemble import select_paragraphs
 from app.knowledge.retrieval.details import ChunkDetail
 from app.knowledge.retrieval.fusion import Fused, RouteHit, apply_rerank, fuse
-from app.knowledge.retrieval.models import knowledge_attribution
+from app.knowledge.retrieval.models import RetrievedParagraph, knowledge_attribution
 from app.knowledge.retrieval.query_rewrite import (
     DEGRADED_ERROR,
     DEGRADED_NO_MODEL,
@@ -31,7 +32,7 @@ from app.knowledge.retrieval.trace_build import (
     make_trace,
 )
 from app.knowledge.schemas.common import RetrievalOptions
-from app.knowledge.schemas.retrieval import CandidatePreviewOut, RetrievalTraceOut
+from app.knowledge.schemas.retrieval import CandidatePreviewOut, HitOut, RetrievalTraceOut
 from app.model_hub.domain import ChatRequest, ChatResponse, ModelGatewayError, UsagePurpose
 from tests.helpers.knowledge_fakes import FakeModelHub, chat_response
 
@@ -197,6 +198,39 @@ def test_preview_has_snippet_but_no_paragraph_content() -> None:
     dumped = preview.model_dump()
     assert "paragraph_content" not in dumped
     assert len(dumped["snippet"]) < len(funnel.details[chunk_ids[0]].chunk_content)
+
+
+def test_hit_carries_its_matched_body_chunks_best_first() -> None:
+    """命中段落带上命中的正文分块全文（得分高的在前）；关联问法的分块、取不到详情的跳过。"""
+    paragraph_id = uuid.uuid4()
+    body, question, gone, second = (uuid.uuid4() for _ in range(4))
+    details = {
+        body: replace(_detail(body, paragraph_id, 10), chunk_content="命中的那一块"),
+        question: replace(
+            _detail(question, paragraph_id, 5),
+            chunk_content="怎么换电池",
+            source_type=ChunkSourceType.QUESTION,
+        ),
+        second: replace(_detail(second, paragraph_id, 10), chunk_content="另一块"),
+    }
+    hit = RetrievedParagraph(
+        paragraph_id=paragraph_id,
+        kb_id=KB_ID,
+        document_id=DOC_ID,
+        document_name="手册.md",
+        title_path=(),
+        content="段落全文",
+        page_start=None,
+        page_end=None,
+        chunk_ids=(question, body, gone, second),
+        rrf_score=0.02,
+        rerank_score=None,
+        vector_distance=None,
+        token_count=20,
+        content_sha="sha",
+    )
+    assert HitOut.from_paragraph(hit, details).matched_chunks == ["命中的那一块", "另一块"]
+    assert HitOut.from_paragraph(hit).matched_chunks == []
 
 
 # ---------------------------------------------------------------- 改写
