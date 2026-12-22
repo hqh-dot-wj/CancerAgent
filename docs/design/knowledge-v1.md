@@ -19,7 +19,7 @@
 | 换向量模型 | 写集合不变式：从迁移开始到旧空间退役，新旧两个空间都写。切换是一条带完整性条件的 UPDATE |
 | 分词 | 在应用层：jieba 全局只有一个实例，外加每个知识库自己的术语前缀树。tsvector、tsquery 在应用里拼成字面量 |
 | 重排 | 走网关 `rerank`，失败时退回 RRF 的顺序。阈值 `rerank_threshold` 随所选的重排模型而定，在知识库默认值或单次调用里设置，平台不设默认值 |
-| 模型使用授权 | 模型中心还没登记模型资源，本期不检查「使用」授权。登记以后，在新建知识库、发起迁移、设置 OCR 或重排模型这三处补上 |
+| 模型使用授权 | M2.1 起检查：新建、修改知识库时选的 OCR、重排、图片理解、查询改写模型，发起换模型时目标空间的模型，都要有「使用」授权，否则 403 `PERMISSION_DENIED`（`app/knowledge/model_access.py`，规则见 iam-v1.md 第 2.9 节） |
 
 ## 1 代码结构与归属
 
@@ -1133,7 +1133,7 @@ WHERE kb.id = :kb AND kb.space_id = :from AND kb.pending_space_id = :to
 - 错误用 RFC 9457。
 - 列表用 `CursorPage`，`limit` 取 1–100，默认 20。
 - `my_actions` 是当前登录人在这个知识库上能做的动作。
-- 资源守卫用 `require_resource(ResourceType.KNOWLEDGE_BASE, "kb_id", 动作)`。
+- 资源守卫用 `require_resource(ResourceType.KNOWLEDGE_BASE, "kb_id", 动作)`。详情 `GET /{kb_id}` 例外，用 `require_listed_resource`：有任一动作就给，只有 `knowledge.manage_any` 的人也要能打开详情页去授权、删除。
 
 ### 11.1 知识库（K2）
 
@@ -1142,7 +1142,7 @@ WHERE kb.id = :kb AND kb.space_id = :from AND kb.pending_space_id = :to
 | GET | `` | 登录；按 `visible_condition`（管理列表口径）过滤 | q（匹配名称）、cursor、limit | `CursorPage[KnowledgeBaseOut]` |
 | POST | `` | `knowledge.create` | `KnowledgeBaseCreateIn{name, description?, space_id, parse_mode?, allow_external_parse?, ocr_model_or_route?, rerank_model_or_route?, figure_mode?, figure_model_or_route?, figure_max_per_document?, chunk_policy?, retrieval_defaults?, access_controlled?}` | 201 `KnowledgeBaseOut` |
 | GET | `/model-defaults` | 登录 | — | `KbModelDefaultsOut{ocr, rerank, figure}`：配置项 `KNOWLEDGE_*_DEFAULT_ROUTE` 配没配。路径要排在 `/{kb_id}` 之前 |
-| GET | `/{kb_id}` | view | — | `KnowledgeBaseOut` |
+| GET | `/{kb_id}` | 任一动作 | — | `KnowledgeBaseOut`，和列表里的一项相同 |
 | PATCH | `/{kb_id}` | edit | `KnowledgeBaseUpdateIn`：除 space_id 外的可改字段 | `KnowledgeBaseOut` |
 | DELETE | `/{kb_id}` | delete | — | 202 |
 | POST | `/{kb_id}/reindex` | edit | `{reparse: bool = false}` | 202 `{queued: int}` |

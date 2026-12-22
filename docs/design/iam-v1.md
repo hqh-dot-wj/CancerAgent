@@ -8,7 +8,7 @@
 | --- | --- |
 | 角色 | 不写死在代码里：角色、角色权限、角色绑定都在数据库。权限码目录在代码里（`app/iam/permissions.py`），角色只能勾选目录里的码 |
 | 部门授权 | 向下继承：授给部门的资源权限和角色，下级部门成员同样拥有（闭包表 `user_group_closure`） |
-| 管理员看内容 | 能管不能看：`*.manage_any` 只给 授权 / 转移 / 删除 并让资源出现在管理列表；看内容要 `*.read_any`（默认不给任何角色），或先给自己授权（留审计） |
+| 管理员看内容 | 能管不能看：`*.manage_any` 只给 授权 / 转移 / 删除 并让资源出现在管理列表（详情页的基本信息也给，内容不给）；看内容要 `*.read_any`（默认不给任何角色），或先给自己授权（留审计） |
 | 全员 | 支持授权给全员（`subject_type=everyone`，`subject_id='*'`），需要 `iam.grant.everyone` |
 | 等保三级 | 暂不做三员分立等要求 |
 | 超级管理员 | 唯一的系统角色 `role_super_admin`：不可编辑、不可删除，隐含全部权限码和全部资源动作；只能绑定给个人、只能由超级管理员授予或撤销；任何时候至少保留一个启用中的超级管理员；第一个由命令行创建 |
@@ -159,6 +159,25 @@
 - 部门名不能含斜杠及形似斜杠的字符（`/`、`／`、U+2044、U+2215、U+29F8、U+2571）：前端用「 / 」拼部门路径。
 - 角色描述允许换行，`\r\n`、`\r` 统一成 `\n`。
 - 有下级部门或成员时不能删除（409 `GROUP_NOT_EMPTY`）；删除时同事务删除该部门的角色绑定和资源授权。
+
+### 2.9 资源类型（`ResourceType`，`app/iam/permissions.py`）
+
+各资源模块的解析器统一在 `app/resolvers.py` 登记，api（`app/main.py`）和 worker（`app/runtime/deps.py`）共用这一份，`tests/unit/test_resource_registration.py` 查两边一致。没登记的类型一律按「不存在」处理（404）。
+
+| 类型 | 解析器 | 所有者 | 说明 |
+| --- | --- | --- | --- |
+| `knowledge_base` | `app/knowledge/resources.py` | 有 | — |
+| `agent` | `app/agent/resources.py` | 有 | 只返回 `active` 的智能体；`publish` 是「编辑」级，`logs`、`api_key` 是「管理」级；删除时同一事务删掉授权行 |
+| `model` | `app/model_hub/resources.py` | 无 | 模型和路由共用：ID 以 `mdl_` 开头的是模型，`mrt_` 开头的是路由。停用的照样返回，管理员还能改它的授权。可授的只有「使用」，改授权要 `model.manage`。删除模型、路由时同一事务删掉授权行 |
+| `tool` | M2.3 登记 | 无 | — |
+
+- **默认授权**：新建模型或路由时，在同一事务里授给全员「使用」，新建的审计摘要里记 `default_grant`；迁移 0010 给已有的模型和路由补上同样的行。要限制某个模型，在它的授权里移除全员，再授给指定的部门。
+- **列表过滤**：模型、路由、知识库的列表接受 `action=use`，只返回当前登录人能用的。模型和路由的列表带 `action=use` 时只要登录，返回的字段不含供应商、凭据和单价；持有 `model.manage` 的人看到全部。
+- **用到模型时查「使用」**：
+  - 智能体发布、回滚，以及每次运行开始时的复查（agent-v1.md 第 13.3、13.4 节）；
+  - 知识库新建、修改时选的 OCR、重排、图片理解、查询改写模型，发起换模型时目标空间的模型；
+  - 命中测试、评测作业、合成评测、生成关联问题里自选的模型；不自选、用库上配的时不查；
+  - 没有使用权时，发布报 `MODEL_NOT_USABLE`，知识库的接口返回 403 `PERMISSION_DENIED`。
 
 ## 3 认证
 
@@ -367,7 +386,7 @@
 | EmptyState | `components/common/` | 「暂无××」 |
 | OnceSecretDialog | `components/common/` | 只显示一次的初始密码，带复制 |
 | SubjectPicker、SubjectLabel | `components/iam/` | 选用户 / 部门（/ 全员） |
-| LevelSelect、ResourceGrantPanel | `components/iam/` | 级别只列 grantable_levels；资源详情页的「授权」页签（等知识库、智能体页面上线后挂载） |
+| LevelSelect、ResourceGrantPanel | `components/grant/` | 级别只列 grantable_levels；知识库、智能体详情的「授权」页签，模型抽屉和路由的授权抽屉 |
 | AuditList | `components/audit/` | 审计表格，可固定筛选条件复用到资源详情 |
 
 ## 7 工程约束（所有 agent）
@@ -422,7 +441,8 @@
 - `app/iam/resource_deps.py`：
   - `require_resource(type, param, action)`：资源类型固定的接口用。
   - `require_path_resource(type_param, id_param, action)`：资源类型也从路径取，供 5.5 使用。
-  - 二者都返回 `AuthorizedResource(ref, actions, granted)`；`granted` 是本人各主体的最高授权级别（不含所有者身份），算可授级别、能否改删授权行时直接用。
+  - `require_listed_resource(type, param)`：详情页的基本信息用（知识库、智能体的 `GET /{id}`），有任一动作就放行，即能在管理列表里看到它；一个也没有 404，不记拒绝审计。只有 `*.manage_any` 的人靠它打开详情页去授权、转移、删除，草稿、文档这些内容仍要 view。标签是 `resource:<类型>:listed`。
+  - 三者都返回 `AuthorizedResource(ref, actions, granted)`；`granted` 是本人各主体的最高授权级别（不含所有者身份），算可授级别、能否改删授权行时直接用。
   - `authorize_resource(...)` 是服务层复核单个资源用的。
   - `batch_allowed_actions(principal, store, refs)` 一次只能算一类资源。
 - `app/iam/resources.py`：
@@ -493,6 +513,7 @@
   - `composables/useDebounced` 与 `INPUT_DEBOUNCE_MS = 300`：搜索框、筛选的防抖统一用它（审计筛选原来是 400ms，一并改为 300ms）。
   - `composables/useSignOut`：退出并回登录页；顶部用户菜单和强制改密页的「退出登录」共用。
   - `components/common/HiddenSubmit`：放进表单的不可见提交按钮。弹窗的按钮在 #footer（表单外）时，多输入框的表单按回车要靠它才会提交。
+  - `components/common/TagListInput`：条目输入（标签、同义词、相似问法、字符串数组），条目可删，单条长度和条数有上限，按 NFKC、不分大小写去重。原在 `views/knowledge/`，智能体调试面板也要用，挪到这里。
   - `useCursorList.reset()` 一开始就回到第 1 页：改筛选后加载失败，「重试」请求的是新条件的第 1 页。
 - 错误码文案按归属放：
   - 通用码放全局 `errors`；

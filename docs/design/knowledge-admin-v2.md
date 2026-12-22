@@ -20,11 +20,11 @@
    - 重新分块、重新解析、全部重建的确认框都写明这条后果。
 2. **命中测试的模型**：
    - 只有 `view` 时只能用知识库设置里的模型：请求里带 `rerank_model_or_route` 或 `query_model_or_route` 返回 403 `HIT_TEST_MODEL_OVERRIDE_FORBIDDEN`；
-   - 自选模型要 `edit`；
+   - 自选模型要 `edit`，M2.1 起还要有这个模型的「使用」授权（iam-v1.md 第 2.9 节），否则 403 `PERMISSION_DENIED`；评测作业、合成评测、生成关联问题里自选模型同样要；
    - 为此知识库设置加「查询改写模型」（`query_model_or_route` 列）和默认开关 `retrieval_defaults.rewrite_query`；`view` 的人打开改写时用库上的模型，库上没配时改写不执行，执行详情里写降级原因 `no_model`。
-3. **暂不做**（依赖智能体运行时）：
-   - 受控库过滤的调用方：`scope.py` 的求交已写好，等运行时传 principal；
-   - 零命中、低分自动进回流池（`source=runtime`）：仍只有命中测试里的手动按钮。
+3. **随智能体运行时接入**（M2.1）：
+   - 受控库过滤：运行时检索带上发起人的 Principal，`scope.py` 按「使用」授权求交；
+   - 零命中的问题由运行时自动进回流池（`source=runtime`），调试运行不报；低分的还没有自动上报：运行时拿不到 `hit_count`、`top_score`。
 4. **库级、文档级的「分块数」统一口径**：`chunk_count` 只数正文分块（`source_type = BODY`），关联问题另计 `question_count`。库级只数提供检索的（`enabled`），文档级数当前在线版本的全部。
 5. **命中测试的候选**：执行详情的候选从「进了重排的头部」扩到「全部融合候选，最多 `TRACE_CANDIDATES_MAX = 100` 条」，每条带淘汰原因；候选预览去掉 `paragraph_content`（整段正文），候选透视要看全文时按段落 id 取（第 3.3 节）。这改了 v2 尚未发布的响应字段。
 6. **FAQ 批量导入**：支持粘贴表格（从 Excel 复制出来的制表符分隔文本）和 CSV 文件，都在浏览器里解析；不支持 xlsx，避免引入表格库（待用户确认，见第 10 节第 3 条）。
@@ -590,7 +590,7 @@
 
 - **拆分**：`ReverseDiagnosisPanel.vue` 只做组合（94 行），漏斗在 `ReverseDiagnosisBar.vue`，候选透视、调阈值、补同义词在 `CandidateInspector.vue`。标题行上的「存为库默认参数、反向绑定问法、记入待优化」三个按钮仍在 Panel 上，布局不变。`HitTestTab.vue` 的动作抽到 `useHitTestActions.ts`，分四个小 composable。`documentFormat.ts` 拆出 `parseReportFormat.ts`（图片统计、花费、告警文案）。
 - **长度上限**：常量放在 `views/knowledge/limits.ts`，名字和后端一致（设计写的是 `src/api/knowledge*.ts`，K-F1 不改 api，先放这里，以后挪时只改导入）。
-- **条目输入**：新共享组件 `views/knowledge/TagListInput.vue`，条目可删，回车或失焦添加，单条长度和条数都有上限，按 NFKC、不分大小写去重。用在 FAQ 标签与相似问法、网页导入标签、段落标题路径、同义词、命中测试的标签过滤。相似问法不再按逗号拆。
+- **条目输入**：新共享组件 `TagListInput.vue`（原在 `views/knowledge/`，M2.1 挪到 `components/common/`），条目可删，回车或失焦添加，单条长度和条数都有上限，按 NFKC、不分大小写去重。用在 FAQ 标签与相似问法、网页导入标签、段落标题路径、同义词、命中测试的标签过滤。相似问法不再按逗号拆。
 - **第二步要接着做的**：
   - K-F3：命中测试的标签过滤现在用 `TagListInput`；改成从 `/document-tags` 里选时，换成 `ElSelect`（设计写的是 `allow-create`；`ElSelect` 限不了单个标签的长度，没有选项时会弹出空下拉）。
   - K-F2：`kbDocuments.sourceType.file` 已删（没有引用）；按来源筛选时把「文件」的文案加回来。
