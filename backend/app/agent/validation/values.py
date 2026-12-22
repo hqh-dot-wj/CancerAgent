@@ -2,8 +2,8 @@
 
 schema 里只写上限，没填完的草稿才能保存；必填、下限、名字的格式和重复、只能用于某种类型的字段，
 都在这里报。字符串的必填按去掉首尾空白后是否为空判断。FIELD_REQUIRED、FIELD_INVALID 不带参数。
-工具、人工输入、HTTP 请求三种节点的规则在各自的文件里（tools.py、human_input.py、http.py），
-共用的小工具在 common.py。
+工具、人工输入、HTTP 请求的规则在各自的文件里（tools.py、human_input.py、http.py），迭代、循环、
+聚合、子流程的在 flow_values.py，错误策略的在 policy.py；共用的小工具在 common.py。
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Any
 
-from app.agent.dsl.conditions import Condition, const_matches, takes_right
+from app.agent.dsl.conditions import const_matches
 from app.agent.dsl.graph import Graph
 from app.agent.dsl.nodes import (
     LLM_JSON_FIELD_TYPES,
@@ -46,12 +46,20 @@ from app.agent.validation.common import (
     Found,
     check_fields,
     check_names,
+    condition_values,
     require_items,
     require_text,
     require_value,
 )
+from app.agent.validation.flow_values import (
+    aggregator_values,
+    iteration_values,
+    loop_values,
+    subflow_values,
+)
 from app.agent.validation.http import http_request_values
 from app.agent.validation.human_input import human_input_values
+from app.agent.validation.policy import policy_values
 from app.agent.validation.report import Issue, IssueCode
 from app.agent.validation.tools import agent_binding_values, tool_values
 
@@ -61,8 +69,6 @@ __all__ = ["check_values"]
 MAX_STEPS_MIN = 1
 TOOL_CALLS_MIN = 1
 OUTPUT_TOKENS_MIN = 1
-RETRY_MIN = 1
-RETRY_INTERVAL_MIN_MS = 100
 
 
 def check_values(graph: Graph, kind: AgentKind) -> list[Issue]:
@@ -73,7 +79,7 @@ def check_values(graph: Graph, kind: AgentKind) -> list[Issue]:
         config_values = _CONFIG_VALUES.get(node.type)
         if config_values is not None:
             config_values(node.config, kind, found)
-        _retry_values(found, node)
+        policy_values(found, node, kind)
         _ref_names(found, node)
         issues.extend(found.issues)
     return issues
@@ -170,22 +176,7 @@ def _knowledge_retrieval_values(
 def _if_else_values(config: IfElseConfig, kind: AgentKind, found: Found) -> None:
     require_items(found, "/config/cases", config.cases)
     for index, case in enumerate(config.cases):
-        _condition_values(found, f"/config/cases/{index}/condition", case.condition)
-
-
-def _condition_values(found: Found, path: str, condition: Condition) -> None:
-    """每行要有左边和运算符；有右边的运算符要填右边，一元运算符不能带右边（第 2.7 节）。"""
-    require_items(found, f"{path}/items", condition.items)
-    for index, item in enumerate(condition.items):
-        base = f"{path}/items/{index}"
-        if item.left is None:
-            found.report(IssueCode.FIELD_REQUIRED, f"{base}/left")
-        if item.op is None:
-            found.report(IssueCode.FIELD_REQUIRED, f"{base}/op")
-        elif takes_right(item.op):
-            require_value(found, f"{base}/right", item.right)
-        elif item.right is not None:
-            found.report(IssueCode.FIELD_INVALID, f"{base}/right")
+        condition_values(found, f"/config/cases/{index}/condition", case.condition)
 
 
 def _question_classifier_values(
@@ -260,6 +251,10 @@ _CONFIG_VALUES: Mapping[NodeType, Callable[[Any, AgentKind, Found], None]] = Map
         NodeType.TOOL: tool_values,
         NodeType.HUMAN_INPUT: human_input_values,
         NodeType.HTTP_REQUEST: http_request_values,
+        NodeType.ITERATION: iteration_values,
+        NodeType.LOOP: loop_values,
+        NodeType.AGGREGATOR: aggregator_values,
+        NodeType.SUBFLOW: subflow_values,
     }
 )
 
@@ -267,21 +262,11 @@ _CONFIG_VALUES: Mapping[NodeType, Callable[[Any, AgentKind, Found], None]] = Map
 # ---------------------------------------------------------------- 节点的公共部分与整张图
 
 
-def _retry_values(found: Found, node: AnyNode) -> None:
-    """重试的下限（第 2.8 节）。M2.1 带 retry 在第 1 步就报 FEATURE_UNAVAILABLE，走不到这里。"""
-    policy = node.error_policy
-    retry = None if policy is None else policy.retry
-    if retry is None:
-        return
-    if retry.max_retries < RETRY_MIN:
-        found.report(IssueCode.FIELD_INVALID, "/error_policy/retry/max_retries")
-    if retry.interval_ms < RETRY_INTERVAL_MIN_MS:
-        found.report(IssueCode.FIELD_INVALID, "/error_policy/retry/interval_ms")
-
-
 def _ref_names(found: Found, node: AnyNode) -> None:
-    """Ref 的第二段是用户输入的名字，schema 只限了长度。"""
-    for site in NODE_SPECS[node.type].ref_sites(node.config):
+    """Ref 的第二段是用户输入的名字，schema 只限了长度；容器每轮跑完时取值的引用也一样。"""
+    spec = NODE_SPECS[node.type]
+    body = () if spec.body_ref_sites is None else spec.body_ref_sites(node.config)
+    for site in (*spec.ref_sites(node.config), *body):
         if NAME_RE.fullmatch(site.ref.name) is None:
             found.report(IssueCode.FIELD_INVALID, site.path)
 

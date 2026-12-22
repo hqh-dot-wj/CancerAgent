@@ -1,6 +1,7 @@
-"""runtime 模块的数据访问（docs/design/agent-v1.md 第 8、11.3–11.5、14.9 节），只在本模块内部用。
+"""runtime 模块的数据访问（docs/design/agent-v1.md 第 8、11.3–11.4、14.9 节），只在本模块内部用。
 
-- 这里只有接口、巡检、停机和清理要的读写；引擎自己的状态转换和步骤写入在 engine/ 里，不在这里重复。
+- 这里只有接口、巡检、停机要的读写；清理（第 11.5 节）在 purge_repo.py；
+  引擎自己的状态转换和步骤写入在 engine/ 里，不在这里重复。
 - 待处理项（第 5.3、14.7 节）：处理时锁行读运行，写回剩下的待处理项和处理结果；全部处理完时
   同一条语句改回 running、写心跳，等引擎恢复认领（engine/runs.py 的 claim_resume）。
 - 在引擎之外改状态也是带条件的 UPDATE（… WHERE status IN 原状态）：和引擎并发时只有一方成功。
@@ -22,7 +23,6 @@ from sqlalchemy import (
     DateTime,
     Row,
     and_,
-    delete,
     func,
     literal,
     not_,
@@ -49,8 +49,6 @@ __all__ = [
     "RunPage",
     "add_run",
     "count_active_debug_runs",
-    "delete_excess_debug_runs",
-    "delete_expired_runs",
     "fail_active_run",
     "fail_running_steps",
     "get_run",
@@ -72,8 +70,6 @@ __all__ = [
 _ACTIVE = tuple(status.value for status in ACTIVE_RUN_STATUSES)
 _RUNNING = RunStatus.RUNNING.value
 _PAUSED = RunStatus.PAUSED.value
-# 清理时不动：还可能有进程在写它们
-_BUSY = (RunStatus.RUNNING.value, RunStatus.PAUSED.value)
 _INTERRUPTED = RunStatus.INTERRUPTED.value
 _FAILED = RunStatus.FAILED.value
 _INTERRUPTED_CODE = RunErrorCode.INTERRUPTED.value
@@ -161,13 +157,14 @@ async def lock_debug_quota(session: AsyncSession, user_id: str) -> None:
 
 
 async def count_active_debug_runs(session: AsyncSession, user_id: str) -> int:
-    """这个人所有智能体上 queued、running 的调试运行。"""
+    """这个人所有智能体上 queued、running 的调试运行；子运行算在父运行里，不另占名额。"""
     stmt = (
         select(func.count())
         .select_from(RunTable)
         .where(
             RunTable.created_by == user_id,
             RunTable.debug.is_(True),
+            RunTable.parent_run_id.is_(None),
             RunTable.status.in_(_ACTIVE),
         )
     )
@@ -231,11 +228,15 @@ async def list_debug_runs(
     cursor: str | None,
     limit: int,
 ) -> RunPage:
-    """自己在这个智能体上的调试运行，新的在前；多取 1 条判断 has_more，total 不受游标影响。"""
+    """自己在这个智能体上的调试运行，新的在前；多取 1 条判断 has_more，total 不受游标影响。
+
+    子运行（第 28.5 节）不列：它没有调试会话，从父运行的步骤详情（child_run_id）打开。
+    """
     conditions: list[ColumnElement[bool]] = [
         RunTable.agent_id == agent_id,
         RunTable.created_by == user_id,
         RunTable.debug.is_(True),
+        RunTable.parent_run_id.is_(None),
     ]
     if debug_session_id is not None:
         conditions.append(RunTable.debug_session_id == debug_session_id)
@@ -442,47 +443,5 @@ async def fail_running_steps(
         )
         .returning(RunStepTable.id)
         .execution_options(synchronize_session=False)
-    )
-    return len((await session.execute(stmt)).scalars().all())
-
-
-# ---------------------------------------------------------------- 清理（第 11.5 节）
-
-
-def _retained_kinds() -> ColumnElement[bool]:
-    """调试运行和任务型运行；对话型正式运行跟随会话（M5），不在这里删。"""
-    return or_(RunTable.debug.is_(True), RunTable.kind == AgentKind.TASK.value)
-
-
-async def delete_expired_runs(session: AsyncSession, *, before: datetime, limit: int) -> int:
-    """删一批 before 之前建的运行，步骤随外键级联删除；返回删掉的条数。"""
-    picked = (
-        select(RunTable.id)
-        .where(RunTable.created_at < before, _retained_kinds(), RunTable.status.not_in(_BUSY))
-        .limit(limit)
-    )
-    stmt = delete(RunTable).where(RunTable.id.in_(picked.scalar_subquery())).returning(RunTable.id)
-    return len((await session.execute(stmt)).scalars().all())
-
-
-async def delete_excess_debug_runs(session: AsyncSession, *, keep: int, limit: int) -> int:
-    """每个智能体只留最近 keep 次调试运行，多出来的删一批；返回删掉的条数。"""
-    rank = (
-        func.row_number()
-        .over(
-            partition_by=RunTable.agent_id,
-            order_by=(RunTable.created_at.desc(), RunTable.id.desc()),
-        )
-        .label("rank")
-    )
-    ranked = select(RunTable.id, RunTable.status, rank).where(RunTable.debug.is_(True)).subquery()
-    # 还在跑的排在前面也不删，也不占这一批的名额
-    picked = (
-        select(ranked.c.id).where(ranked.c.rank > keep, ranked.c.status.not_in(_BUSY)).limit(limit)
-    )
-    stmt = (
-        delete(RunTable)
-        .where(RunTable.id.in_(picked.scalar_subquery()), RunTable.status.not_in(_BUSY))
-        .returning(RunTable.id)
     )
     return len((await session.execute(stmt)).scalars().all())

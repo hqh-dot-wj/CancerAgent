@@ -30,6 +30,7 @@ from app.agent.dsl.types import (
     Ref,
     ResourceId,
     Template,
+    VarName,
     VarType,
 )
 from app.agent.enums import AgentKind
@@ -39,6 +40,9 @@ AgentHarness = Literal["agent-loop/1"]
 AGENT_HARNESS: AgentHarness = "agent-loop/1"
 
 TOOL_BINDINGS_MAX = 10
+# 智能体当工具（第 28.1 节）
+AGENT_TOOLS_MAX = 10
+AGENT_TOOL_DESCRIPTION_MAX_LENGTH = 500
 NO_HIT_TEXT_MAX_LENGTH = 2000
 MAX_STEPS_DEFAULT = 8
 MAX_STEPS_MAX = 20
@@ -84,8 +88,25 @@ class AgentKnowledge(DslModel):
     no_hit_policy: NoHitPolicy = Field(default_factory=lambda: NoHitFixedReply(mode="fixed_reply"))
 
 
+class AgentTool(DslModel):
+    """把另一个已发布的智能体当作一个函数交给模型（第 28.1 节）。
+
+    name 是给模型的函数名：匹配 ^[a-z][a-z0-9_]{0,31}$、不含 __（工具的函数名都带 __），
+    同一节点里不重复，由校验查。参数按目标的输入生成，目标的版本在发布时锁定，
+    存进快照的 subflows，调用点是「节点 id/目标智能体 id」。
+    """
+
+    agent_id: ResourceId = Field(default="", description="目标智能体的 ID")
+    name: VarName = Field(default="", description="给模型的函数名")
+    description: str = Field(
+        default="",
+        max_length=AGENT_TOOL_DESCRIPTION_MAX_LENGTH,
+        description="给模型看的说明；为空时用目标智能体的说明，说明也为空时用名称",
+    )
+
+
 class AgentConfig(DslModel):
-    """智能体节点的配置。工具绑定从 M2.3 起才能填。"""
+    """智能体节点的配置。工具绑定从 M2.3 起、智能体工具从 M2.4 起才能填。"""
 
     harness: AgentHarness = AGENT_HARNESS
     model: ModelSelection = Field(default_factory=ModelSelection)
@@ -97,6 +118,7 @@ class AgentConfig(DslModel):
     context: Ref | None = Field(default=None, description="上游知识检索的 result，放进资料区")
     knowledge: AgentKnowledge | None = None
     tool_binding_ids: list[ResourceId] = Field(default_factory=list, max_length=TOOL_BINDINGS_MAX)
+    agent_tools: list[AgentTool] = Field(default_factory=list, max_length=AGENT_TOOLS_MAX)
     history_turns: int = Field(default=0, le=HISTORY_TURNS_MAX, description="只有对话型能大于 0")
     limits: AgentLimits = Field(default_factory=AgentLimits)
 

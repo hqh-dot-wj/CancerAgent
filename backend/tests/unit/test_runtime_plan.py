@@ -8,7 +8,14 @@ from typing import Any
 import pytest
 
 from app.agent.enums import AgentKind
-from app.runtime.engine.plan import PlanError, StreamSplit, compile_plan
+from app.runtime.engine.plan import (
+    PlanError,
+    StreamSplit,
+    body_refs,
+    compile_plan,
+    outer_refs,
+    single_node_plan,
+)
 from app.runtime.engine.scheduler import EdgeState, GraphState, NodeState
 from tests.helpers.runtime_fakes import graph_of
 
@@ -341,3 +348,73 @@ def test_answer_that_streams_its_only_input_starts_with_the_source() -> None:
     state.complete("start", ("out",))
     state.mark_running("llm")
     assert state.early_answers() == [("ans", "llm")]
+
+
+# ---------------------------------------------------------------- 容器（M2.4，第 28.5 节）
+
+
+def _iteration_graph() -> Any:
+    iteration = {
+        "id": "iter",
+        "type": "iteration",
+        "config": {"items": {"ref": ["start", "items"]}, "output": {"ref": ["b", "output"]}},
+    }
+    return graph_of(
+        AgentKind.TASK,
+        [
+            START,
+            iteration,
+            {
+                **_template("a", "{{#iter.item#}}{{#start.query#}}{{#sys.user_id#}}"),
+                "parent_id": "iter",
+            },
+            {**_template("b", "{{#a.output#}}{{#iter.index#}}"), "parent_id": "iter"},
+            {"id": "end", "type": "end"},
+        ],
+        [("start", "iter"), ("iter", "body", "a"), ("a", "b"), ("iter", "out", "end")],
+    )
+
+
+def test_container_bodies_are_compiled_with_the_main_graph() -> None:
+    plan = compile_plan(_iteration_graph())
+    # 主图里没有容器内的节点，跨作用域的 body 连线两边都不进
+    assert set(plan.nodes) == {"start", "iter", "end"}
+    assert [(e.source, e.handle, e.target) for e in plan.edges] == [
+        ("start", "out", "iter"),
+        ("iter", "out", "end"),
+    ]
+    body = plan.bodies["iter"]
+    assert body.scope == "iter"
+    assert set(body.nodes) == {"a", "b"}
+    assert [(e.source, e.target) for e in body.edges] == [("a", "b")]
+    assert body.bodies == {}
+    assert body.conversation == ()
+    # 内部计划的起点是 body 连向的节点
+    assert GraphState(body).roots() == ["a"]
+    assert compile_plan(_iteration_graph(), scope="iter").nodes.keys() == body.nodes.keys()
+
+
+def test_body_refs_are_the_values_taken_after_each_round() -> None:
+    plan = compile_plan(_iteration_graph())
+    assert body_refs(plan.nodes["iter"].node) == (("b", "output"),)
+    assert body_refs(plan.nodes["start"].node) == ()
+
+
+def test_single_node_plan_of_a_container_keeps_its_body() -> None:
+    plan = single_node_plan(_iteration_graph(), "iter")
+    assert plan.partial
+    assert set(plan.nodes) == {"iter"}
+    assert plan.edges == ()
+    assert set(plan.bodies["iter"].nodes) == {"a", "b"}
+    assert len(plan.bodies["iter"].edges) == 1
+    # 要从容器外取的：容器自己的、内部节点的、每轮取值的，去掉内部节点和容器变量
+    assert outer_refs(plan, "iter") == (("start", "items"), ("start", "query"), ("sys", "user_id"))
+    # 容器内的节点不能单独试
+    with pytest.raises(PlanError):
+        single_node_plan(_iteration_graph(), "a")
+
+
+def test_outer_refs_of_a_plain_node_are_its_inputs() -> None:
+    plan = compile_plan(_iteration_graph())
+    assert outer_refs(plan, "start") == plan.inputs["start"]
+    assert outer_refs(plan.bodies["iter"], "a") == plan.bodies["iter"].inputs["a"]

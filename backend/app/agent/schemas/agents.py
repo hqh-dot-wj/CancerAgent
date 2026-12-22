@@ -7,6 +7,7 @@ from typing import Annotated
 
 from pydantic import Field
 
+from app.agent.dsl import FieldDecl, VarType
 from app.agent.enums import AgentKind
 from app.core.schemas import BaseSchema
 from app.iam.schemas.common import UserBrief
@@ -60,3 +61,24 @@ class AgentOut(AgentListItem):
     draft_updated_at: datetime
     draft_updated_by: UserBrief | None = Field(description="最后编辑人；账号已删除时为 null")
     created_at: datetime
+
+
+class AgentIoOutput(BaseSchema):
+    name: str
+    type: VarType
+
+
+class AgentIoOut(BaseSchema):
+    """当前版本的输入输出，子流程和智能体工具的面板用（第 28.4 节）。
+
+    inputs：任务型是开始节点的 inputs，对话型是 query；
+    outputs：任务型是结束节点的输出（类型已推导），对话型是 text。
+    """
+
+    agent_id: str
+    version_id: str
+    name: str
+    description: str
+    kind: AgentKind
+    inputs: list[FieldDecl]
+    outputs: list[AgentIoOutput]

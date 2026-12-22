@@ -1,6 +1,6 @@
 """取值校验共用的小工具（docs/design/agent-v1.md 第 3.1、25.4 节）：收集问题和几条通用规则。
 
-values.py 和各节点自己的校验文件（tools.py、http.py、human_input.py）共用。
+values.py 和各节点自己的校验文件（tools.py、http.py、human_input.py、flow_values.py）共用。
 字符串的必填按去掉首尾空白后是否为空判断；FIELD_REQUIRED、FIELD_INVALID 不带参数。
 """
 
@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from app.agent.dsl.conditions import const_matches
+from app.agent.dsl.conditions import Condition, const_matches, takes_right
 from app.agent.dsl.types import NAME_RE, ConstValue, Ref, ValueOrRef, VarType
 from app.agent.validation.report import Issue, IssueCode, IssueParam, make_issue
 
@@ -20,6 +20,7 @@ __all__ = [
     "blank",
     "check_fields",
     "check_names",
+    "condition_values",
     "require_items",
     "require_text",
     "require_value",
@@ -74,6 +75,24 @@ def check_names(
         elif name in seen:
             found.report(IssueCode.NAME_DUPLICATE, path, name=name)
         seen.add(name)
+
+
+def condition_values(found: Found, path: str, condition: Condition) -> None:
+    """每行要有左边和运算符；有右边的运算符要填右边，一元运算符不能带右边（第 2.7 节）。
+
+    条件分支的各个条件和循环的结束条件共用。
+    """
+    require_items(found, f"{path}/items", condition.items)
+    for index, item in enumerate(condition.items):
+        base = f"{path}/items/{index}"
+        if item.left is None:
+            found.report(IssueCode.FIELD_REQUIRED, f"{base}/left")
+        if item.op is None:
+            found.report(IssueCode.FIELD_REQUIRED, f"{base}/op")
+        elif takes_right(item.op):
+            require_value(found, f"{base}/right", item.right)
+        elif item.right is not None:
+            found.report(IssueCode.FIELD_INVALID, f"{base}/right")
 
 
 class FieldLike(Protocol):

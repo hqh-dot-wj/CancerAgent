@@ -5,9 +5,10 @@
 
 - full：inputs 按开始节点的声明校验；
 - single_node：node_id 在草稿里、不是开始节点，node_inputs 按节点用到的变量校验，存进
-  state.node_inputs；inputs 不用；
+  state.node_inputs；inputs 不用。试的是容器时连同内部一起试，用到的变量含内部节点用到的；
 - from_node：node_id 在草稿里，基准运行能沿用（debug_base.py），起点存进 state.resume；
-  归入基准运行的调试会话，inputs 抄基准运行的。
+  归入基准运行的调试会话，inputs 抄基准运行的；
+- 两种方式的 node_id 都只能是主图上的节点：容器内的节点按草稿里没有它处理（第 28.5 节）。
 """
 
 from __future__ import annotations
@@ -82,7 +83,9 @@ def _required_fields(data: DebugRunCreateIn) -> None:
 
 
 def _draft_node(snapshot: Snapshot, node_id: str, mode: DebugMode) -> str:
-    if node_id not in nodes_by_id(snapshot.graph):
+    """调试的节点：要在主图上。容器内的节点只能连同容器一起试，按草稿里没有它处理（第 28.5 节）。"""
+    node = nodes_by_id(snapshot.graph).get(node_id)
+    if node is None or node.parent_id is not None:
         raise debug_node_invalid(f"草稿里没有节点 {node_id}")
     if mode == DebugMode.SINGLE_NODE and node_id == START_NODE_ID:
         raise debug_node_invalid("开始节点不能单独试跑")

@@ -24,7 +24,7 @@ from app.agent.dsl import (
     graph_shape,
 )
 from app.agent.dsl.conditions import right_type
-from app.agent.dsl.scope import ScopeVariable, available_variables
+from app.agent.dsl.scope import ScopeVariable, available_variables, body_variables
 from app.agent.dsl.template import TemplateSegment, TextSegment, parse_template, template_refs
 from app.agent.enums import AgentKind
 from app.agent.validation import Issue, validate_draft
@@ -106,6 +106,12 @@ async def test_graph_matches_expectations(path: Path) -> None:
         for node in graph.nodes
     }
     assert variables == expected["variables"]
+    # 容器每轮跑完时取值的引用能用的变量；只有带容器的样例写了这一项
+    body = {
+        node_id: [variable_view(item) for item in body_variables(graph, graph.kind, node_id)]
+        for node_id in expected.get("body_variables", {})
+    }
+    assert body == expected.get("body_variables", {})
 
 
 def test_default_draft_fixture_is_the_default_graph() -> None:

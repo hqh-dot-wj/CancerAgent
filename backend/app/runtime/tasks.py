@@ -19,7 +19,7 @@ from app.core.locking import DistributedLockManager
 from app.core.redis import RunEventStream
 from app.core.utils import gather_bounded, utcnow
 from app.core.worker_runtime import CeleryTaskQueue, register_task, worker_resources
-from app.runtime import endings, pending, repo
+from app.runtime import endings, pending, purge_repo, repo
 from app.runtime.deps import (
     DISPATCH_FAILED_MESSAGE,
     ENGINE_CRASH_MESSAGE,
@@ -83,6 +83,7 @@ DeleteBatch = Callable[[AsyncSession], Awaitable[int]]
 class PurgeReport:
     expired: int
     over_limit: int
+    orphans: int  # 父运行已经删掉的子运行
 
 
 # ---------------------------------------------------------------- 执行
@@ -239,18 +240,25 @@ async def purge_expired_runs(
 ) -> PurgeReport:
     """调试运行、任务型运行保留 runtime_run_retention_days 天；每个智能体只留最近
     runtime_debug_runs_kept_per_agent 次调试运行。还在跑、暂停中的不删。步骤随外键级联删除。
+
+    子运行（第 28.5 节）不按这两条算，跟着父运行：前两步删掉的父运行，它的子运行在最后一步删。
     """
     before = now - timedelta(days=settings.runtime_run_retention_days)
     keep = settings.runtime_debug_runs_kept_per_agent
 
     async def expired(session: AsyncSession) -> int:
-        return await repo.delete_expired_runs(session, before=before, limit=PURGE_BATCH_SIZE)
+        return await purge_repo.delete_expired_runs(session, before=before, limit=PURGE_BATCH_SIZE)
 
     async def over_limit(session: AsyncSession) -> int:
-        return await repo.delete_excess_debug_runs(session, keep=keep, limit=PURGE_BATCH_SIZE)
+        return await purge_repo.delete_excess_debug_runs(session, keep=keep, limit=PURGE_BATCH_SIZE)
+
+    async def orphans(session: AsyncSession) -> int:
+        return await purge_repo.delete_orphan_child_runs(session, limit=PURGE_BATCH_SIZE)
 
     return PurgeReport(
-        expired=await _drain(factory, expired), over_limit=await _drain(factory, over_limit)
+        expired=await _drain(factory, expired),
+        over_limit=await _drain(factory, over_limit),
+        orphans=await _drain(factory, orphans),
     )
 
 
@@ -260,9 +268,12 @@ async def _purge(ctx: RuntimeWorkerContext) -> PurgeReport:
 
 @register_task("app.runtime.tasks.purge_runs")
 def purge_runs() -> dict[str, int]:
-    """每天一次；返回两类各删了多少条。"""
+    """每天一次；返回各类各删了多少条。"""
     report = run_runtime_task(_purge)
     logger.info(
-        "运行清理：过期 %d 条，超出每个智能体保留数 %d 条", report.expired, report.over_limit
+        "运行清理：过期 %d 条，超出每个智能体保留数 %d 条，父运行已删的子运行 %d 条",
+        report.expired,
+        report.over_limit,
+        report.orphans,
     )
     return asdict(report)

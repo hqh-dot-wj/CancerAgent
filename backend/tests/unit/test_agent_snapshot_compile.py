@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 import pytest
@@ -130,3 +131,30 @@ async def test_stored_snapshot_round_trips(settings: Settings) -> None:
     with pytest.raises(AppError) as caught:
         parse_snapshot(stored)
     assert caught.value.code == "DSL_VERSION_UNSUPPORTED"
+
+
+class LockingChecker(StaticChecker):
+    """另外按给定的表编 subflows，并记下编了几次。"""
+
+    def __init__(self, subflows: dict[str, str]) -> None:
+        super().__init__(resources=RESOURCES)
+        self.subflows = subflows
+        self.locked = 0
+
+    async def snapshot_subflows(self, graph: Graph) -> dict[str, str]:
+        self.locked += 1
+        return dict(self.subflows)
+
+
+async def test_subflows_are_locked_only_with_call_sites(settings: Settings) -> None:
+    """第 28.4 节：图里有子流程节点或智能体工具时，快照记下各调用点锁定的目标版本。"""
+    target = str(uuid.uuid4())
+    tools = [{"agent_id": target, "name": "weekly", "description": ""}]
+    locked = {f"agent/{target}": str(uuid.uuid4())}
+    checker = LockingChecker(locked)
+    snapshot = await _compile(graph_with_model(agent_tools=tools), settings, checker)
+    assert (snapshot.subflows, checker.locked) == (locked, 1)
+    assert parse_snapshot(snapshot.model_dump(mode="json")).subflows == locked
+    plain = LockingChecker(locked)
+    assert (await _compile(graph_with_model(), settings, plain)).subflows == {}
+    assert plain.locked == 0

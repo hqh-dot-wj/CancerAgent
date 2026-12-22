@@ -3,7 +3,9 @@
 每次运行开始时，引擎调 engine.AccessCheck：按快照的 resources，用快照发布人（调试运行是调试人）
 的权限，经 app.agent.service.check_snapshot_resources 再查一遍。有一项不通过，运行就直接失败：
 
-- 资源被删除、移除、吊销，或发布人失去权限、已停用或删除：REPUBLISH_REQUIRED；
+- 资源被删除、移除、吊销，或发布人失去权限、已停用或删除：REPUBLISH_REQUIRED。子流程、
+  智能体工具调用的智能体（快照 resources.agents）不存在、已删除、发布人失去 use，或者 subflows
+  里锁定的版本找不到（SUBFLOW_NOT_FOUND、SUBFLOW_NOT_USABLE，M2.4）也是这一类；
 - 模型停用：MODEL_UNAVAILABLE；
 - 工具停用、操作待复核或被停用、绑定还没配凭据：TOOL_UNAVAILABLE（处理后立即恢复，不用重新发布）；
 - HTTP 请求的地址不再被出网策略允许，或凭据的源和地址对不上：HTTP_TARGET_NOT_ALLOWED。
@@ -66,7 +68,13 @@ _SPECIFIC: Mapping[IssueCode, RunErrorCode] = MappingProxyType(
 # 有几项不通过时报哪一个：需要的处理越重越靠前，重试救不回来的不能报成「可以重试」
 _PRECEDENCE = (_REPUBLISH, _HTTP_TARGET, _TOOL_UNAVAILABLE, _MODEL_UNAVAILABLE)
 # message 里写明是哪个资源：问题说明里没有的 ID 从参数里取
-_RESOURCE_HINTS = (("binding_id", "绑定"), ("operation", "操作"), ("credential_id", "凭据"))
+_RESOURCE_HINTS = (
+    ("binding_id", "绑定"),
+    ("operation", "操作"),
+    ("credential_id", "凭据"),
+    ("agent_id", "智能体"),
+    ("version_id", "版本"),
+)
 
 
 def run_error_for(issue: Issue, node_types: Mapping[str, str]) -> RunErrorCode | None:

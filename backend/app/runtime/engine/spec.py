@@ -8,13 +8,15 @@ from __future__ import annotations
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
 from app.agent.dsl import NodeType
 from app.runtime.engine.context import (
+    ChildRuns,
     HistoryTurn,
+    NoChildRuns,
     NodeError,
     NodeExecutor,
     RunMeta,
@@ -88,6 +90,8 @@ class RunServices:
     executors: ExecutorLookup
     clock: Callable[[], float] = time.monotonic
     now: Callable[[], datetime] = utcnow
+    # 子运行（第 28.5 节）：launcher 装配 engine/children.py 的实现，单元测试的替身不用
+    children: ChildRuns = field(default_factory=NoChildRuns)
 
 
 @dataclass(frozen=True, slots=True)

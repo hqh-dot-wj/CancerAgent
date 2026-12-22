@@ -3,7 +3,7 @@
 - 巡检：心跳超时的 running、过了心跳超时还没启动的对话型 queued、排队太久的调试运行标为中断，
   还开着的步骤标 failed（INTERRUPTED），发 run.error；正常的、排队中的正式任务型不动；
 - 清理：调试运行和任务型运行过了保留期分批删除，步骤随之删除；还在跑的、对话型正式运行不删；
-  每个智能体只留最近 N 次调试运行；
+  每个智能体只留最近 N 次调试运行；子运行不按这两条算，父运行删掉以后跟着删；
 - api 进程退出：排空时被取消、引擎没来得及标的运行标为中断；
 - 引擎没接住的异常：运行标 failed（INTERNAL_ERROR）并发 run.error。
 """
@@ -26,7 +26,7 @@ from app.agent.tables import AgentTable
 from app.core.config import Settings
 from app.core.redis import RunEventStream
 from app.core.utils import utcnow
-from app.runtime import tasks
+from app.runtime import purge_repo, tasks
 from app.runtime.deps import shutdown_api_runtime
 from app.runtime.endings import SHUTDOWN_MESSAGE
 from app.runtime.engine import EngineDeps
@@ -194,6 +194,129 @@ async def test_purge_keeps_only_recent_debug_runs_per_agent(
     remaining = set(await _statuses(factory))
     # 最近两次留下；更早的删掉，还在跑的不删；别的智能体不受影响
     assert remaining == {oldest_running.id, finished[2].id, finished[3].id, *(r.id for r in others)}
+
+
+# ---------------------------------------------------------------- 子运行的清理（第 28.5 节）
+
+
+async def _adopt(
+    factory: async_sessionmaker[AsyncSession], child: RunTable, parent_id: uuid.UUID
+) -> None:
+    """把运行挂到父运行下，当作父运行调起的子运行。"""
+    async with factory() as session:
+        stmt = update(RunTable).where(RunTable.id == child.id).values(parent_run_id=parent_id)
+        await session.execute(stmt)
+        await session.commit()
+
+
+async def test_purge_deletes_children_after_their_parent(
+    pg_session_factory: async_sessionmaker[AsyncSession], test_settings: Settings
+) -> None:
+    factory = pg_session_factory
+    async with factory() as session:
+        chat = await seed_agent(session, owner_id=OWNER)
+        task = await seed_agent(session, owner_id=OWNER, kind=AgentKind.TASK)
+        chat_version = await seed_version(session, chat)
+        task_version = await seed_version(session, task)
+        succeeded, failed, running = RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.RUNNING
+        parent = await seed_run(
+            session, task, created_by=OWNER, version=task_version, status=succeeded
+        )
+        child = await seed_run(
+            session, chat, created_by=OWNER, version=chat_version, status=succeeded
+        )
+        grandchild = await seed_run(
+            session, task, created_by=OWNER, version=task_version, status=failed
+        )
+        busy = await seed_run(session, task, created_by=OWNER, version=task_version, status=running)
+        recent = await seed_run(
+            session, task, created_by=OWNER, version=task_version, status=succeeded
+        )
+        kept = await seed_run(
+            session, chat, created_by=OWNER, version=chat_version, status=succeeded
+        )
+        session.add(_step(child, "a", StepStatus.SUCCEEDED))
+        await session.commit()
+    await _adopt(factory, child, parent.id)
+    await _adopt(factory, grandchild, child.id)
+    await _adopt(factory, busy, parent.id)
+    await _adopt(factory, kept, recent.id)
+    expired = timedelta(days=test_settings.runtime_run_retention_days + 1)
+    # 子运行建得和父运行一样早，但不按自己的类型、时间删
+    for run in (parent, child, grandchild, busy):
+        await _age(factory, run, created=expired)
+
+    report = await purge_expired_runs(factory, test_settings, now=utcnow())
+    # 过期的只有顶层的父运行；它的对话型子运行在最后一步删掉，还在跑的子运行不删
+    assert (report.expired, report.over_limit, report.orphans) == (1, 0, 1)
+    assert set(await _statuses(factory)) == {grandchild.id, busy.id, recent.id, kept.id}
+    async with factory() as session:
+        assert (await session.execute(select(func.count()).select_from(RunStepTable))).scalar() == 0
+
+    # 孙运行在子运行删掉以后才成了孤儿：下一次清理删
+    report = await purge_expired_runs(factory, test_settings, now=utcnow())
+    assert (report.expired, report.over_limit, report.orphans) == (0, 0, 1)
+    assert set(await _statuses(factory)) == {busy.id, recent.id, kept.id}
+
+
+async def test_debug_children_do_not_take_the_targets_slots(
+    pg_session_factory: async_sessionmaker[AsyncSession], test_settings: Settings
+) -> None:
+    factory = pg_session_factory
+    settings = test_settings.model_copy(update={"runtime_debug_runs_kept_per_agent": 2})
+    async with factory() as session:
+        caller = await seed_agent(session, owner_id=OWNER)
+        target = await seed_agent(session, owner_id=OWNER, kind=AgentKind.TASK)
+        parent = await seed_run(session, caller, created_by=OWNER, status=RunStatus.SUCCEEDED)
+        own = [
+            await seed_run(session, target, created_by=OWNER, status=RunStatus.SUCCEEDED)
+            for _ in range(2)
+        ]
+        children = [
+            await seed_run(session, target, created_by=OWNER, status=RunStatus.SUCCEEDED)
+            for _ in range(3)
+        ]
+        await session.commit()
+    for index, run in enumerate(own):
+        await _age(factory, run, created=timedelta(minutes=10 - index))
+    for run in children:
+        await _adopt(factory, run, parent.id)
+
+    report = await purge_expired_runs(factory, settings, now=utcnow())
+    # 子运行比主人自己的两次调试运行新，但不排名：主人的两次都留下，子运行跟着父运行留下
+    assert (report.expired, report.over_limit, report.orphans) == (0, 0, 0)
+    everything = {parent.id, *(run.id for run in own), *(run.id for run in children)}
+    assert set(await _statuses(factory)) == everything
+
+    # 父运行超出调用方的保留数被删掉：它的子运行在同一次清理的最后一步跟着删
+    async with factory() as session:
+        newer = [
+            await seed_run(session, caller, created_by=OWNER, status=RunStatus.SUCCEEDED)
+            for _ in range(2)
+        ]
+        await session.commit()
+    report = await purge_expired_runs(factory, settings, now=utcnow())
+    assert (report.expired, report.over_limit, report.orphans) == (0, 1, 3)
+    assert set(await _statuses(factory)) == {*(run.id for run in own), *(run.id for run in newer)}
+
+
+async def test_orphan_children_are_deleted_in_batches(
+    pg_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    factory = pg_session_factory
+    async with factory() as session:
+        agent = await seed_agent(session, owner_id=OWNER)
+        orphans = [
+            await seed_run(session, agent, created_by=OWNER, status=RunStatus.SUCCEEDED)
+            for _ in range(3)
+        ]
+        await session.commit()
+    for run in orphans:
+        await _adopt(factory, run, uuid.uuid4())
+    async with factory() as session:
+        assert await purge_repo.delete_orphan_child_runs(session, limit=2) == 2
+        await session.commit()
+    assert len(await _statuses(factory)) == 1
 
 
 @pytest.fixture

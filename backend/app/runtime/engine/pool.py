@@ -1,11 +1,13 @@
 """变量池（docs/design/agent-v1.md 第 14.3 节）。
 
-- 键是（命名空间, 名字），命名空间是 sys、conv、start 或节点 id；容器内的值另带作用域（M2.4）。
+- 键是（命名空间, 名字），命名空间是 sys、conv、start 或节点 id；容器变量的命名空间是容器 id。
 - 值按 JSON 存：写入时序列化一次，既算大小，也把元组、模型这类非 JSON 的值挡在外面，
   池里存的是解析回来的副本，执行器事后改自己的对象不影响池。
 - 暂停时整个池要存进 run.state（M2.3），所以单值和总量都有上限；超了节点失败（OUTPUT_INVALID），
-  M2.1 只有「终止」一种错误策略，等于运行失败。
+  再按节点的错误策略处理（engine/policy.py）。
 - 所有类型都可以是 null：被跳过的节点输出全是 null，参数提取没提取到的也是 null。
+- 容器的一轮（M2.4，第 28.5 节）用 RoundPool：主图池上的一层，内部节点的输出和容器变量只写这一层，
+  这一轮结束就丢掉；会话变量照旧写主图的池。
 """
 
 from __future__ import annotations
@@ -16,13 +18,14 @@ from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Any
 
-from app.agent.dsl import OutputDecl, VarType, element_of
+from app.agent.dsl import NS_CONV, OutputDecl, VarType, element_of
 from app.runtime.engine.context import NodeExecutionError
 from app.runtime.enums import RunErrorCode
 
 __all__ = [
     "POOL_MAX_BYTES",
     "VALUE_MAX_BYTES",
+    "RoundPool",
     "VariablePool",
     "encode_json",
     "is_number",
@@ -170,3 +173,44 @@ class VariablePool:
             self._total += size - self._sizes.get(key, 0)
             self._sizes[key] = size
             bucket[name] = value
+
+
+class RoundPool(VariablePool):
+    """容器一轮的变量池：主图池上的一层（第 28.5 节）。
+
+    读：这一层有这个命名空间（这一轮写过的内部节点、容器变量）就读这一层，否则读主图的池；
+    写：都进这一层，只有会话变量照旧写主图的池。单值、总量的上限按这一层自己算；
+    这一层不存进 run.state。
+    """
+
+    __slots__ = ("_base",)
+
+    def __init__(
+        self, base: VariablePool, seeded: Mapping[str, Mapping[str, Any]] | None = None
+    ) -> None:
+        """seeded 是一开始就放进这一层的值：{命名空间: {名字: 值}}，如容器变量。"""
+        super().__init__()
+        self._base = base
+        for namespace, values in (seeded or {}).items():
+            self._commit(namespace, self._stage(namespace, values))
+
+    def get(self, namespace: str, name: str) -> Any:
+        if namespace in self._values:
+            return super().get(namespace, name)
+        return self._base.get(namespace, name)
+
+    def has(self, namespace: str, name: str) -> bool:
+        if namespace in self._values:
+            return super().has(namespace, name)
+        return self._base.has(namespace, name)
+
+    def namespace(self, namespace: str) -> dict[str, Any]:
+        if namespace in self._values:
+            return super().namespace(namespace)
+        return self._base.namespace(namespace)
+
+    def put(self, namespace: str, name: str, value: Any) -> None:
+        if namespace == NS_CONV:
+            self._base.put(namespace, name, value)
+            return
+        super().put(namespace, name, value)

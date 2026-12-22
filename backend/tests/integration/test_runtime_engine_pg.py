@@ -689,3 +689,121 @@ async def test_formal_run_reports_missed_queries(env: Env, monkeypatch: pytest.M
     debug_run = await env.queue(agent)
     await engine.start(debug_run, env.deps)
     assert reported == []
+
+
+# ---------------------------------------------------------------- 容器与错误策略（M2.4）
+
+
+def _iteration_graph() -> Graph:
+    return graph_of(
+        AgentKind.TASK,
+        [
+            {
+                "id": "start",
+                "type": "start",
+                "config": {"inputs": [{"name": "items", "type": "array[string]"}]},
+            },
+            {
+                "id": "iter",
+                "type": "iteration",
+                "config": {
+                    "items": {"ref": ["start", "items"]},
+                    "output": {"ref": ["inner", "output"]},
+                    "parallelism": 2,
+                },
+            },
+            {
+                "id": "inner",
+                "type": "template",
+                "parent_id": "iter",
+                "config": {"template": "答：{{#iter.item#}}"},
+            },
+            {
+                "id": "end",
+                "type": "end",
+                "config": {"outputs": [{"name": "result", "value": {"ref": ["iter", "output"]}}]},
+            },
+        ],
+        [("start", "iter"), ("iter", "body", "inner"), ("iter", "out", "end")],
+    )
+
+
+async def _step_rows(env: Env, run_id: uuid.UUID) -> list[RunStepTable]:
+    async with env.factory() as session:
+        stmt = select(RunStepTable).where(RunStepTable.run_id == run_id)
+        return list((await session.execute(stmt)).scalars().all())
+
+
+async def test_rounds_are_persisted_under_the_container_step(env: Env) -> None:
+    agent = await env.agent(_iteration_graph())
+    run_id = await env.queue(agent, inputs={"items": ["a", "b", "c"]})
+    await engine.start(run_id, env.deps)
+
+    run = await env.run(run_id)
+    assert run.status == RunStatus.SUCCEEDED.value
+    assert run.outputs == {"result": ["答：a", "答：b", "答：c"]}
+    assert run.usage["node_executions"] == 6
+    # 内部节点的输出只在那一轮里，不进 run.state 的变量池
+    assert "inner" not in run.state["pool"]
+    rows = await _step_rows(env, run_id)
+    container = next(row for row in rows if row.node_id == "iter")
+    assert container.parent_step_id is None
+    assert container.output == {"output": ["答：a", "答：b", "答：c"]}
+    inner = sorted(
+        (row for row in rows if row.node_id == "inner"), key=lambda row: row.iteration_index or 0
+    )
+    assert [(row.parent_step_id, row.iteration_index, row.attempt) for row in inner] == [
+        (container.id, 0, 1),
+        (container.id, 1, 1),
+        (container.id, 2, 1),
+    ]
+    assert [row.output for row in inner] == [{"output": f"答：{item}"} for item in "abc"]
+    starts = [data for name, data in await env.events(run_id) if name == "node.start"]
+    totals = {data["iteration_total"] for data in starts if data["node_id"] == "inner"}
+    assert totals == {3}
+
+
+async def test_retried_and_defaulted_steps_are_persisted(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tries: list[int] = []
+
+    async def flaky(node: PlannedNode, ctx: NodeContext) -> NodeOutcome:
+        tries.append(ctx.attempt)
+        return NodeOutcome(status="failed", error=NodeError(RunErrorCode.NODE_TIMEOUT, "模型超时"))
+
+    _scripted(monkeypatch, llm=flaky)
+    graph = graph_of(
+        AgentKind.TASK,
+        [
+            START,
+            {
+                "id": "llm",
+                "type": "llm",
+                "error_policy": {
+                    "retry": {"max_retries": 1, "interval_ms": 0},
+                    "on_error": "default",
+                    "default_output": {"text": "兜底"},
+                },
+            },
+            {
+                "id": "end",
+                "type": "end",
+                "config": {"outputs": [{"name": "text", "value": {"ref": ["llm", "text"]}}]},
+            },
+        ],
+        [("start", "llm"), ("llm", "end")],
+    )
+    agent = await env.agent(graph)
+    run_id = await env.queue(agent)
+    await engine.start(run_id, env.deps)
+
+    run = await env.run(run_id)
+    assert run.status == RunStatus.SUCCEEDED.value
+    assert run.outputs == {"text": "兜底"}
+    assert tries == [1, 2]
+    step = (await env.steps(run_id))["llm"]
+    assert (step.status, step.attempt) == (StepStatus.FAILED.value, 2)
+    assert (step.error_code, step.error_message) == ("NODE_TIMEOUT", "模型超时")
+    assert step.output == {"text": "兜底"}
+    assert step.detail == {"error_handling": "default"}

@@ -1,0 +1,279 @@
+{
+  "name": "chat-error-policy",
+  "description": "错误策略（M2.4 起可用）：重试、出错后输出默认值、走失败分支都不再报「功能还没到」；不支持错误策略的节点（模板、循环）填了错误策略，在第 1 步报 FIELD_INVALID，后面几步不再往下查。从失败分支的 error 出口走得到的节点（fallback、汇合处的 answer）多 error_code、error_message 两个变量。智能体节点绑了工具：M2.3 起可以用，不报问题。",
+  "limit_bounds": {
+    "max_node_executions": {"default": 100, "max": 200},
+    "timeout_seconds": {"default": 300, "max": 600},
+    "max_run_tokens": {"default": 200000, "max": 400000}
+  },
+  "graph": {
+    "dsl_version": 1,
+    "kind": "chat",
+    "conversation_variables": [],
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"inputs": []}
+      },
+      {
+        "id": "agent",
+        "type": "agent",
+        "title": "",
+        "parent_id": null,
+        "error_policy": {
+          "retry": {"max_retries": 2, "interval_ms": 1000},
+          "on_error": "terminate",
+          "default_output": null
+        },
+        "config": {
+          "harness": "agent-loop/1",
+          "model": {
+            "model_or_route": "@default/chat",
+            "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+          },
+          "fallback_models": [],
+          "system_prompt": "",
+          "query": "{{#start.query#}}",
+          "context": null,
+          "knowledge": null,
+          "tool_binding_ids": ["tb_demo_1"],
+          "agent_tools": [],
+          "history_turns": 0,
+          "limits": {"max_steps": 8, "max_tool_calls": 10, "max_output_tokens": 2000}
+        }
+      },
+      {
+        "id": "llm",
+        "type": "llm",
+        "title": "",
+        "parent_id": null,
+        "error_policy": {"retry": null, "on_error": "fail_branch", "default_output": null},
+        "config": {
+          "model": {
+            "model_or_route": "@default/chat",
+            "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+          },
+          "fallback_models": [],
+          "system_prompt": "",
+          "prompt": "{{#agent.text#}}",
+          "context": null,
+          "history_turns": 0,
+          "response_format": {"kind": "text"},
+          "max_output_tokens": 2000
+        }
+      },
+      {
+        "id": "fallback",
+        "type": "template",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"template": "出错了：{{#llm.error_message#}}"}
+      },
+      {
+        "id": "kb",
+        "type": "knowledge_retrieval",
+        "title": "",
+        "parent_id": null,
+        "error_policy": {"retry": null, "on_error": "default", "default_output": {"result": []}},
+        "config": {
+          "query": "{{#start.query#}}",
+          "kb_ids": ["kb_demo_1"],
+          "options": {
+            "top_n": null,
+            "candidates_per_route": null,
+            "rerank_candidates": null,
+            "rrf_k": null,
+            "vector_weight": null,
+            "keyword_weight": null,
+            "rerank_threshold": null,
+            "max_vector_distance": null,
+            "token_budget": null,
+            "neighbor_window": null,
+            "rerank_model_or_route": null,
+            "rerank": true,
+            "tags": null,
+            "include_expired": null,
+            "rewrite_query": null,
+            "query_model_or_route": null
+          }
+        }
+      },
+      {
+        "id": "tpl",
+        "type": "template",
+        "title": "",
+        "parent_id": null,
+        "error_policy": {"retry": null, "on_error": "terminate", "default_output": null},
+        "config": {"template": "{{#llm.text#}}"}
+      },
+      {
+        "id": "loop_1",
+        "type": "loop",
+        "title": "",
+        "parent_id": null,
+        "error_policy": {
+          "retry": {"max_retries": 1, "interval_ms": 100},
+          "on_error": "terminate",
+          "default_output": null
+        },
+        "config": {"max_iterations": 10, "variables": [], "break_condition": null, "updates": []}
+      },
+      {
+        "id": "answer",
+        "type": "answer",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"text": "{{#tpl.output#}}{{#fallback.output#}}"}
+      }
+    ],
+    "edges": [
+      {"source": "start", "source_handle": "out", "target": "agent"},
+      {"source": "agent", "source_handle": "out", "target": "llm"},
+      {"source": "llm", "source_handle": "out", "target": "kb"},
+      {"source": "llm", "source_handle": "error", "target": "fallback"},
+      {"source": "kb", "source_handle": "out", "target": "tpl"},
+      {"source": "tpl", "source_handle": "out", "target": "loop_1"},
+      {"source": "loop_1", "source_handle": "out", "target": "answer"},
+      {"source": "fallback", "source_handle": "out", "target": "answer"}
+    ],
+    "limits": {"max_node_executions": null, "timeout_seconds": null, "max_run_tokens": null},
+    "layout": {}
+  },
+  "expected": {
+    "shape": "custom",
+    "issues": [
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "tpl", "path": "/error_policy"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "loop_1", "path": "/error_policy"}
+    ],
+    "variables": {
+      "start": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true}
+      ],
+      "agent": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false}
+      ],
+      "llm": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["agent", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["agent", "citations"], "type": "array[object]", "source": "node", "trusted": false}
+      ],
+      "fallback": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["agent", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["agent", "citations"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["llm", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["llm", "error_code"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["llm", "error_message"], "type": "string", "source": "node", "trusted": false}
+      ],
+      "kb": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["agent", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["agent", "citations"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["llm", "text"], "type": "string", "source": "node", "trusted": false}
+      ],
+      "tpl": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["agent", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["agent", "citations"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["kb", "result"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["llm", "text"], "type": "string", "source": "node", "trusted": false}
+      ],
+      "loop_1": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["agent", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["agent", "citations"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["kb", "result"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["llm", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["tpl", "output"], "type": "string", "source": "node", "trusted": false}
+      ],
+      "answer": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["agent", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["agent", "citations"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["fallback", "output"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["kb", "result"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["llm", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["llm", "error_code"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["llm", "error_message"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["loop_1", "iterations"], "type": "number", "source": "node", "trusted": false},
+        {"ref": ["tpl", "output"], "type": "string", "source": "node", "trusted": false}
+      ]
+    }
+  }
+}

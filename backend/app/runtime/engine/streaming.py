@@ -7,6 +7,8 @@
   暂停时把已推送的和还在缓冲的存进 run.state，恢复时放回去（snapshot、restore）。
 - 提前开始的回复节点从 ctx.answer_stream() 拿到 AnswerStream；这是引擎的 NodeContext 额外提供的，
   不在共用的协议里，测试用的 FakeNodeContext 没有它，回复节点就按普通规则渲染全文。
+- 来源节点按错误策略重试时（M2.4），分接口还没交给回复节点就换一个新的，
+  失败那次写的文本不会被推出去；已经交出过文本的不再重试。
 """
 
 from __future__ import annotations
@@ -28,14 +30,19 @@ PublishText = Callable[[str, str], Awaitable[None]]
 
 
 class TextTap:
-    """一个节点 text 输出的分接口。写入是同步的（执行器在流式回调里调），读取方异步等。"""
+    """一个节点 text 输出的分接口。写入是同步的（执行器在流式回调里调），读取方异步等。
 
-    __slots__ = ("_changed", "_chunks", "_closed", "_ok")
+    引擎把分接口交给回复节点时调 claim()：有了读的一方，写进来的文本就算交出去了
+    （错误策略据此判断还能不能重试，第 28.5 节）。
+    """
+
+    __slots__ = ("_changed", "_chunks", "_claimed", "_closed", "_ok")
 
     def __init__(self) -> None:
         self._chunks: list[str] = []
         self._closed = False
         self._ok = False
+        self._claimed = False
         self._changed = asyncio.Event()
 
     @property
@@ -46,6 +53,19 @@ class TextTap:
     def ok(self) -> bool:
         """来源节点成功结束、输出已写进变量池。"""
         return self._ok
+
+    @property
+    def claimed(self) -> bool:
+        """已经交给了回复节点：读的一方从头读起，之前写进来的也会被推出去。"""
+        return self._claimed
+
+    @property
+    def delivered(self) -> bool:
+        """往回复节点交出过文本。"""
+        return self._claimed and bool(self._chunks)
+
+    def claim(self) -> None:
+        self._claimed = True
 
     def write(self, text: str) -> None:
         if self._closed or not text:

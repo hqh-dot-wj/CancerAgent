@@ -13,6 +13,7 @@ from app.agent.dsl.node_base import (
     NodeType,
     OutputDecl,
     RefSite,
+    TypeOf,
     no_handles,
     no_template_sites,
     value_ref_sites,
@@ -48,6 +49,15 @@ def end_outputs(config: EndConfig, kind: AgentKind) -> tuple[OutputDecl, ...]:
     return tuple(OutputDecl(item.name, None) for item in config.outputs if item.name)
 
 
+def end_derived_outputs(config: EndConfig, type_of: TypeOf) -> tuple[OutputDecl, ...]:
+    """类型同所引用的变量；还没选引用的推不出来。"""
+    return tuple(
+        OutputDecl(item.name, None if item.value is None else type_of(item.value))
+        for item in config.outputs
+        if item.name
+    )
+
+
 def end_ref_sites(config: EndConfig) -> tuple[RefSite, ...]:
     sites: list[RefSite] = []
     for index, item in enumerate(config.outputs):
@@ -66,4 +76,5 @@ END_SPEC = NodeSpec(
     handles=no_handles,
     ref_sites=end_ref_sites,
     template_sites=no_template_sites,
+    derived_outputs=end_derived_outputs,
 )

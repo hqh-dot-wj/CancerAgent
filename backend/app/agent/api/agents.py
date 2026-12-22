@@ -1,6 +1,7 @@
-"""智能体的增删改查（docs/design/agent-v1.md 第 8、12.1、12.6、12.7 节）。
+"""智能体的增删改查（docs/design/agent-v1.md 第 8、12.1、12.6、12.7 节），
+以及子流程、智能体工具用的输入输出（第 28.4 节）。
 
-路径相对 /api/admin/v1/agents。业务在 app/agent/agents_service.py。
+路径相对 /api/admin/v1/agents。业务在 app/agent/agents_service.py、app/agent/io_schema.py。
 """
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
-from app.agent import agents_service
+from app.agent import agents_service, io_schema
 from app.agent.agents_service import AgentContextDep
 from app.agent.api.deps import (
     DEFAULT_PAGE_LIMIT,
@@ -20,12 +21,13 @@ from app.agent.api.deps import (
     NameQuery,
     PageCursor,
     PageLimit,
+    UsableAgent,
     create_guard,
     idempotency_of,
 )
 from app.agent.enums import AgentKind
 from app.agent.repo import AgentFilters
-from app.agent.schemas import AgentCreateIn, AgentListItem, AgentOut, AgentUpdateIn
+from app.agent.schemas import AgentCreateIn, AgentIoOut, AgentListItem, AgentOut, AgentUpdateIn
 from app.core.pagination import CursorPage
 from app.iam.deps import PrincipalDep
 
@@ -97,3 +99,11 @@ async def delete_agent_endpoint(
     """软删除：之后所有接口返回 404，版本和运行保留到清理任务删掉为止。"""
     await agents_service.delete_agent(ctx, agent)
     return Response(status_code=HTTPStatus.NO_CONTENT)
+
+
+@router.get("/{agent_id}/io-schema", response_model=AgentIoOut)
+async def get_agent_io_endpoint(
+    agent_id: str, *, agent: UsableAgent, ctx: AgentContextDep
+) -> AgentIoOut:
+    """当前版本的输入输出；没有当前版本 409 AGENT_NOT_PUBLISHED。"""
+    return await io_schema.get_io_schema(ctx, agent)

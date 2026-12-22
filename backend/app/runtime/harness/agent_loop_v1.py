@@ -12,6 +12,7 @@
 模型一轮要调几个函数时按顺序处理，需要确认的整轮一起暂停：循环的状态作为 resume_data 交出去
 （结构见 loop_state.py），恢复后先把这一轮的结果补齐，再接着循环；步数、调用次数接着算。
 没绑工具时函数列表为空，和 M2.1 一样：模型要调没提供的函数时交回「调用失败」，由它换个办法。
+智能体工具（M2.4，见 agent_tools.py）跟在操作后面，调用时跑一个子运行，不请用户确认。
 超过步数或调用次数才失败（STEP_LIMIT_EXCEEDED）；最后一步模型还要调工具时不再执行、也不暂停，
 直接按超过步数失败，结果反正交不回模型。
 
@@ -38,6 +39,7 @@ from app.runtime.engine.context import (
 )
 from app.runtime.engine.events import RetrievalDoneData, RunEventName, ToolConfirmationItem
 from app.runtime.enums import RunErrorCode
+from app.runtime.harness.agent_tools import agent_functions
 from app.runtime.harness.calls import call_model, chat_request, node_config
 from app.runtime.harness.loop_state import LoopState
 from app.runtime.harness.prompting import Prompt, assemble
@@ -96,18 +98,24 @@ class _AgentRun:
             for material in materials
             if material.citation is not None
         ]
-        self.table = await load_functions(ctx, config.tool_binding_ids)
+        self.table = await self._functions()
         return await self._loop()
 
     async def resume(self, resumed: ResumeInput) -> NodeOutcome:
         """先按处理结果把暂停那一轮的调用补齐，再接着循环；函数列表按现在的定义重新取。"""
         self.state = LoopState.from_state(resumed.data)
-        self.table = await load_functions(self.ctx, self.config.tool_binding_ids)
-        turn = ToolTurn(self.ctx, self.node.id, self.table, self.state.records)
+        self.table = await self._functions()
+        turn = ToolTurn(self.ctx, self.node.id, self.table, self.state.records, log=self.state.log)
         results = await turn.settle(self.state.turn, resumed.resolutions)
         self.state.turn = []
         self.state.messages.extend(results)
         return await self._loop()
+
+    async def _functions(self) -> FunctionTable:
+        """工具绑定的操作，加上智能体工具（第 28.1 节）。"""
+        table = await load_functions(self.ctx, self.config.tool_binding_ids)
+        agents = agent_functions(self.ctx.meta, self.node.id, self.config.agent_tools)
+        return table.with_agents(agents)
 
     async def _gather(self, query: str, history: Sequence[HistoryTurn]) -> tuple[Material, ...]:
         """自带检索在前，context 引用的上游结果在后，同一段落只留一次（第 15.1 节第 2 步）。"""
@@ -191,7 +199,8 @@ class _AgentRun:
         if state.steps >= limits.max_steps:
             raise self._out_of_steps()
         state.messages.append(message)
-        turn = await ToolTurn(self.ctx, self.node.id, self.table, state.records).run(calls)
+        tools = ToolTurn(self.ctx, self.node.id, self.table, state.records, log=state.log)
+        turn = await tools.run(calls)
         if turn.pending:
             state.turn = list(turn.slots)
             return turn.pending

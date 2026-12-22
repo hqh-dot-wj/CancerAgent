@@ -1,0 +1,203 @@
+{
+  "name": "chat-loop",
+  "description": "循环：index 和各循环变量是容器变量；每轮跑完先按 updates 更新循环变量，再判断结束条件，这两处能引用容器内的全部节点和容器变量（body_variables），类型要和循环变量、条件的左边对得上；容器外能用各循环变量的最终值和 iterations。",
+  "limit_bounds": {
+    "max_node_executions": {"default": 100, "max": 200},
+    "timeout_seconds": {"default": 300, "max": 600},
+    "max_run_tokens": {"default": 200000, "max": 400000}
+  },
+  "graph": {
+    "dsl_version": 1,
+    "kind": "chat",
+    "conversation_variables": [],
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"inputs": []}
+      },
+      {
+        "id": "loop_1",
+        "type": "loop",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "max_iterations": 5,
+          "variables": [
+            {"name": "draft", "type": "string", "initial": {"ref": ["start", "query"]}},
+            {"name": "score", "type": "number", "initial": {"value": 0}}
+          ],
+          "break_condition": {
+            "logic": "and",
+            "items": [{"left": {"ref": ["loop_1", "score"]}, "op": "ge", "right": {"value": 8}}]
+          },
+          "updates": [
+            {"variable": "draft", "value": {"ref": ["rewrite", "text"]}},
+            {"variable": "score", "value": {"ref": ["judge", "score"]}}
+          ]
+        }
+      },
+      {
+        "id": "rewrite",
+        "type": "llm",
+        "title": "",
+        "parent_id": "loop_1",
+        "error_policy": null,
+        "config": {
+          "model": {
+            "model_or_route": "@default/chat",
+            "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+          },
+          "fallback_models": [],
+          "system_prompt": "",
+          "prompt": "改写第 {{#loop_1.index#}} 稿：{{#loop_1.draft#}}",
+          "context": null,
+          "history_turns": 0,
+          "response_format": {"kind": "text"},
+          "max_output_tokens": 2000
+        }
+      },
+      {
+        "id": "judge",
+        "type": "parameter_extractor",
+        "title": "",
+        "parent_id": "loop_1",
+        "error_policy": null,
+        "config": {
+          "model": {
+            "model_or_route": "@default/chat",
+            "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+          },
+          "query": "给这一稿打分：{{#rewrite.text#}}",
+          "parameters": [
+            {
+              "name": "score",
+              "type": "number",
+              "label": "",
+              "description": "",
+              "required": true,
+              "default": null,
+              "options": [],
+              "max_length": null
+            }
+          ],
+          "instruction": ""
+        }
+      },
+      {
+        "id": "answer",
+        "type": "answer",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"text": "{{#loop_1.draft#}}（{{#loop_1.iterations#}} 轮，{{#loop_1.score#}} 分）"}
+      }
+    ],
+    "edges": [
+      {"source": "start", "source_handle": "out", "target": "loop_1"},
+      {"source": "loop_1", "source_handle": "body", "target": "rewrite"},
+      {"source": "rewrite", "source_handle": "out", "target": "judge"},
+      {"source": "loop_1", "source_handle": "out", "target": "answer"}
+    ],
+    "limits": {"max_node_executions": null, "timeout_seconds": null, "max_run_tokens": null},
+    "layout": {}
+  },
+  "expected": {
+    "shape": "custom",
+    "issues": [],
+    "variables": {
+      "start": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true}
+      ],
+      "loop_1": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false}
+      ],
+      "rewrite": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["loop_1", "index"], "type": "number", "source": "container", "trusted": false},
+        {"ref": ["loop_1", "draft"], "type": "string", "source": "container", "trusted": false},
+        {"ref": ["loop_1", "score"], "type": "number", "source": "container", "trusted": false}
+      ],
+      "judge": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["loop_1", "index"], "type": "number", "source": "container", "trusted": false},
+        {"ref": ["loop_1", "draft"], "type": "string", "source": "container", "trusted": false},
+        {"ref": ["loop_1", "score"], "type": "number", "source": "container", "trusted": false},
+        {"ref": ["rewrite", "text"], "type": "string", "source": "node", "trusted": false}
+      ],
+      "answer": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["loop_1", "draft"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["loop_1", "score"], "type": "number", "source": "node", "trusted": false},
+        {"ref": ["loop_1", "iterations"], "type": "number", "source": "node", "trusted": false}
+      ]
+    },
+    "body_variables": {
+      "loop_1": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["judge", "score"], "type": "number", "source": "node", "trusted": false},
+        {"ref": ["judge", "missing"], "type": "array[string]", "source": "node", "trusted": false},
+        {"ref": ["loop_1", "index"], "type": "number", "source": "container", "trusted": false},
+        {"ref": ["loop_1", "draft"], "type": "string", "source": "container", "trusted": false},
+        {"ref": ["loop_1", "score"], "type": "number", "source": "container", "trusted": false},
+        {"ref": ["rewrite", "text"], "type": "string", "source": "node", "trusted": false}
+      ]
+    }
+  }
+}

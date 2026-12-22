@@ -287,3 +287,17 @@ async def test_answer_that_cannot_start_early_renders_at_the_end() -> None:
     result = await running
     assert await harness.deltas() == [("ans", "你好")]
     assert result.answer == "你好"
+
+
+# ---------------------------------------------------------------- 错误策略看的交出状态（M2.4）
+
+
+def test_text_counts_as_delivered_once_an_answer_claimed_the_tap() -> None:
+    tap = TextTap()
+    tap.write("没人读")
+    assert (tap.claimed, tap.delivered) == (False, False)
+    tap.claim()
+    assert (tap.claimed, tap.delivered) == (True, True)
+    empty = TextTap()
+    empty.claim()
+    assert (empty.claimed, empty.delivered) == (True, False)

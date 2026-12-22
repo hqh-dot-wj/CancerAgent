@@ -5,9 +5,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 from pydantic import Field
 
 from app.agent.dsl.graph import Graph
+from app.agent.dsl.migrate import migrate_graph
 from app.agent.dsl.nodes.agent import AGENT_HARNESS, AgentHarness
 from app.agent.dsl.types import DslModel
 from app.agent.enums import AgentKind
@@ -64,7 +68,21 @@ class Snapshot(DslModel):
         default_factory=dict, description="键是绑定 ID，从 M2.3 起才有内容"
     )
     subflows: dict[str, str] = Field(
-        default_factory=dict, description="节点 id → 子流程的 agent_version_id，从 M2.4 起"
+        default_factory=dict,
+        description=(
+            "调用点 → 目标在发布时的当前版本 id，从 M2.4 起。调用点是子流程节点的 id，"
+            "或「智能体节点 id/目标智能体 id」（智能体当工具，第 28.4 节）"
+        ),
     )
     resources: SnapshotResources = Field(default_factory=SnapshotResources)
     published_by: str = Field(description="发布人的用户 ID；调试运行是调试人")
+
+
+def load_snapshot(raw: Mapping[str, Any]) -> Snapshot:
+    """版本里存的快照：graph 先经 migrate 升到当前版本（第 12.5 节）。
+
+    dsl_version 不认识时抛 UnsupportedDslVersionError；接口里要换成 400 的，
+    用 app.agent.versions.parse_snapshot。
+    """
+    graph = Graph.model_validate(migrate_graph(raw.get("graph") or {}))
+    return Snapshot.model_validate({**raw, "graph": graph})

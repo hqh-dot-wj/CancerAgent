@@ -34,6 +34,7 @@ from app.iam.visibility import VisibleScope
 
 __all__ = [
     "AgentFilters",
+    "AgentHead",
     "RowPage",
     "add_agent",
     "add_version",
@@ -41,11 +42,15 @@ __all__ = [
     "find_current_versions_referencing",
     "find_drafts_referencing",
     "get_agent",
+    "get_agent_heads",
     "get_agent_names",
+    "get_agents_with_current",
     "get_max_version",
     "get_owner_and_name",
     "get_version",
+    "get_version_agent_ids",
     "get_versions",
+    "get_versions_of_active_agents",
     "list_agents",
     "list_versions",
     "lock_agent",
@@ -350,3 +355,99 @@ async def get_agent_names(
     stmt = select(AgentTable.id, AgentTable.name).where(AgentTable.id.in_(set(agent_ids)))
     rows = (await session.execute(stmt)).all()
     return {row.id: row.name for row in rows}
+
+
+# ---------------------------------------------------------------- 子流程、智能体工具用（M2.4）
+
+
+@dataclass(frozen=True, slots=True)
+class AgentHead:
+    """智能体的基本信息，不含草稿：子流程的校验、输入输出只要这些（第 28.4 节）。"""
+
+    id: uuid.UUID
+    name: str
+    description: str
+    kind: str
+    owner_id: str
+    current_version_id: uuid.UUID | None
+
+
+_HEAD_COLUMNS = (
+    AgentTable.id,
+    AgentTable.name,
+    AgentTable.description,
+    AgentTable.kind,
+    AgentTable.owner_id,
+    AgentTable.current_version_id,
+)
+
+
+def _head(row: Any) -> AgentHead:
+    return AgentHead(
+        id=row.id,
+        name=row.name,
+        description=row.description,
+        kind=row.kind,
+        owner_id=row.owner_id,
+        current_version_id=row.current_version_id,
+    )
+
+
+async def get_agent_heads(
+    session: AsyncSession, agent_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, AgentHead]:
+    """未删除的智能体的基本信息，一次 IN 查询（运行时复查用，不取版本）。"""
+    wanted = set(agent_ids)
+    if not wanted:
+        return {}
+    stmt = select(*_HEAD_COLUMNS).where(AgentTable.id.in_(wanted), AgentTable.status == _ACTIVE)
+    rows = (await session.execute(stmt)).all()
+    return {row.id: _head(row) for row in rows}
+
+
+async def get_agents_with_current(
+    session: AsyncSession, agent_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, tuple[AgentHead, AgentVersionTable | None]]:
+    """未删除的智能体和各自的当前版本，左连接一次查询；没发布过的版本为 None。"""
+    wanted = set(agent_ids)
+    if not wanted:
+        return {}
+    version = AgentVersionTable
+    stmt = (
+        select(version, *_HEAD_COLUMNS)
+        .select_from(AgentTable)
+        .outerjoin(version, version.id == AgentTable.current_version_id)
+        .where(AgentTable.id.in_(wanted), AgentTable.status == _ACTIVE)
+    )
+    rows = (await session.execute(stmt)).all()
+    return {row.id: (_head(row), row[0]) for row in rows}
+
+
+async def get_versions_of_active_agents(
+    session: AsyncSession, version_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, tuple[AgentVersionTable, AgentHead]]:
+    """按版本 id 取版本和它的智能体，一次查询；已删除的智能体的版本不返回。"""
+    wanted = set(version_ids)
+    if not wanted:
+        return {}
+    version = AgentVersionTable
+    stmt = (
+        select(version, *_HEAD_COLUMNS)
+        .join(AgentTable, AgentTable.id == version.agent_id)
+        .where(version.id.in_(wanted), AgentTable.status == _ACTIVE)
+    )
+    rows = (await session.execute(stmt)).all()
+    return {row[0].id: (row[0], _head(row)) for row in rows}
+
+
+async def get_version_agent_ids(
+    session: AsyncSession, version_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, uuid.UUID]:
+    """版本 id → 智能体 id，不管智能体删没删：调用链判环只看 id，复查只看版本在不在。"""
+    wanted = set(version_ids)
+    if not wanted:
+        return {}
+    version = AgentVersionTable
+    stmt = select(version.id, version.agent_id).where(version.id.in_(wanted))
+    rows = (await session.execute(stmt)).all()
+    return {row.id: row.agent_id for row in rows}

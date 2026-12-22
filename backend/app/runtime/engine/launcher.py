@@ -20,6 +20,11 @@ start 的顺序：
 保证客户端看到的待处理项都已经落库；事件流不过期（恢复后接着写），没检索到的查询等运行结束再报。
 存的时候已经收到取消的，按 paused 直接取消、发 run.end。
 恢复的一段不再发 run.start，恢复时准备不了按失败处理（用量照旧）。
+
+子运行（第 28.5 节）：每次运行都装配 engine/children.py 的 EngineChildRuns。子运行建好行以后经
+start_child 走同一条路（认领在 children.py，之后准备、执行、收尾在这里），结果交回调用方；
+截止时间取它自己的超时和父运行剩下的时间中较早的一个，执行器包一层 no_pause，父节点被取消时
+经 ChildControl 取消它。
 """
 
 from __future__ import annotations
@@ -29,10 +34,12 @@ import logging
 import uuid
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Any, Literal
 
 from app.agent.enums import AgentKind
 from app.knowledge.retrieval import report_missed_query
+from app.runtime.engine.children import ChildControl, EngineChildRuns, no_pause
 from app.runtime.engine.context import NodeError
 from app.runtime.engine.events import (
     PendingItem,
@@ -77,7 +84,15 @@ from app.runtime.nodes import executor_for
 if TYPE_CHECKING:
     from app.runtime.engine import EngineDeps
 
-__all__ = ["Launch", "cancel_run", "drive", "parking", "pending_event", "start_run"]
+__all__ = [
+    "Launch",
+    "cancel_run",
+    "drive",
+    "parking",
+    "pending_event",
+    "start_child",
+    "start_run",
+]
 
 logger = logging.getLogger("app.runtime.engine")
 
@@ -86,11 +101,12 @@ Prepare = Callable[[], Awaitable[PreparedRun]]
 
 @dataclass(frozen=True, slots=True)
 class Launch:
-    """认领到的一段执行：从开始节点跑起，或者暂停后恢复（resumed）。"""
+    """认领到的一段执行：从开始节点跑起，或者暂停后恢复（resumed）。child 只有子运行有。"""
 
     run: ClaimedRun
     prepare: Prepare
     resumed: bool = False
+    child: ChildControl | None = None
 
 
 async def start_run(run_id: uuid.UUID, deps: EngineDeps) -> bool:
@@ -102,20 +118,29 @@ async def start_run(run_id: uuid.UUID, deps: EngineDeps) -> bool:
     return True
 
 
-async def drive(launch: Launch, deps: EngineDeps) -> None:
-    """跑一段：准备、调度、收尾。进程退出时标为中断，没接住的异常按内部错误让运行失败。"""
+async def start_child(claimed: ClaimedRun, deps: EngineDeps, control: ChildControl) -> RunResult:
+    """子运行（children.py 建好行、认领到以后）：准备、执行、收尾，同 start。"""
+    prepare = partial(prepare_run, claimed, deps, lineage=control.lineage)
+    return await drive(Launch(claimed, prepare, child=control), deps)
+
+
+async def drive(launch: Launch, deps: EngineDeps) -> RunResult:
+    """跑一段：准备、调度、收尾，返回这一段的结果（子运行交回调用方）。
+
+    进程退出时标为中断，没接住的异常按内部错误让运行失败。
+    """
     claimed = launch.run
     publisher = EventPublisher(deps.events, str(claimed.id))
     steps = StepBuffer(deps.session_factory, max_io_bytes=deps.settings.runtime_step_io_max_bytes)
     try:
-        await _execute(launch, deps, (publisher, steps))
+        return await _execute(launch, deps, (publisher, steps))
     except asyncio.CancelledError:
         await asyncio.shield(_interrupt(claimed, deps, publisher, steps))
         raise
     except Exception:
         logger.exception("运行出错：%s", claimed.id)
         error = NodeError(RunErrorCode.INTERNAL_ERROR, INTERNAL_MESSAGE)
-        await _fail(launch, deps, publisher, error)
+        return await _fail(launch, deps, publisher, error)
 
 
 async def cancel_run(run_id: uuid.UUID, deps: EngineDeps) -> None:
@@ -136,23 +161,16 @@ async def cancel_run(run_id: uuid.UUID, deps: EngineDeps) -> None:
 
 async def _execute(
     launch: Launch, deps: EngineDeps, outlets: tuple[EventPublisher, StepBuffer]
-) -> None:
+) -> RunResult:
     claimed = launch.run
     publisher, steps = outlets
     try:
         prepared = await launch.prepare()
     except SetupError as exc:
-        await _fail(launch, deps, publisher, exc.error)
-        return
-    services = RunServices(
-        publisher=publisher,
-        steps=steps,
-        model_hub=deps.model_hub,
-        retrieval=deps.retrieval,
-        toolhub=deps.toolhub,
-        executors=executor_for,
-    )
-    execution = RunExecution(_spec(prepared, deps), services)
+        return await _fail(launch, deps, publisher, exc.error)
+    execution = RunExecution(_spec(prepared, deps, launch.child), _services(launch, deps, outlets))
+    if launch.child is not None:
+        launch.child.attach(execution)
     if not launch.resumed:
         await publisher.publish(RunEventName.RUN_START, _start_event(claimed))
     if await _cancel_requested(deps, claimed.id):
@@ -168,10 +186,28 @@ async def _execute(
     async with supervising(supervisor):
         result = await execution.execute()
     await _finish(claimed, deps, outlets, result)
+    return result
 
 
-def _spec(prepared: PreparedRun, deps: EngineDeps) -> RunSpec:
+def _services(
+    launch: Launch, deps: EngineDeps, outlets: tuple[EventPublisher, StepBuffer]
+) -> RunServices:
+    """子运行的执行器不能暂停；子运行里还能再调子运行，深度由 children.py 管。"""
+    publisher, steps = outlets
+    return RunServices(
+        publisher=publisher,
+        steps=steps,
+        model_hub=deps.model_hub,
+        retrieval=deps.retrieval,
+        toolhub=deps.toolhub,
+        executors=executor_for if launch.child is None else no_pause(executor_for),
+        children=EngineChildRuns(deps, start_child),
+    )
+
+
+def _spec(prepared: PreparedRun, deps: EngineDeps, child: ChildControl | None) -> RunSpec:
     limits = prepared.snapshot.limits
+    timeout = limits.timeout_seconds if child is None else child.timeout(limits.timeout_seconds)
     return RunSpec(
         run_id=prepared.run.id,
         meta=prepared.meta,
@@ -183,7 +219,7 @@ def _spec(prepared: PreparedRun, deps: EngineDeps) -> RunSpec:
         limits=ExecutionLimits(
             max_parallel=deps.settings.runtime_max_parallel_nodes,
             max_node_executions=limits.max_node_executions,
-            timeout_seconds=limits.timeout_seconds,
+            timeout_seconds=timeout,
             max_run_tokens=limits.max_run_tokens,
             pending_confirmation_minutes=deps.settings.runtime_pending_timeout_minutes,
             pending_max_minutes=deps.settings.runtime_pending_timeout_max_minutes,
@@ -329,7 +365,7 @@ async def _park(
 
 async def _fail(
     launch: Launch, deps: EngineDeps, publisher: EventPublisher, error: NodeError
-) -> None:
+) -> RunResult:
     """还没开始调度就失败：开始时没有步骤，用量为零；恢复时用量、变量池照旧，
     暂停中的步骤一并标 failed。"""
     claimed = launch.run
@@ -341,10 +377,11 @@ async def _fail(
             written = await finish_run(deps.session_factory, claimed.id, _ending(result))
     except Exception:
         logger.exception("写运行失败状态出错：%s", claimed.id)
-        return
+        return result
     if written:
         await publisher.publish(*_terminal_event(claimed.kind, result))
     await publisher.expire()
+    return result
 
 
 async def _interrupt(

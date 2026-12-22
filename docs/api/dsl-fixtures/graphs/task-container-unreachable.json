@@ -1,0 +1,146 @@
+{
+  "name": "task-container-unreachable",
+  "description": "容器内的节点要从容器的 body 走得到，否则报 NODE_UNREACHABLE；容器内的节点不要求走到结束节点，一轮在没有出线的节点结束，不报 PATH_NOT_TERMINATED。",
+  "limit_bounds": {
+    "max_node_executions": {"default": 100, "max": 200},
+    "timeout_seconds": {"default": 300, "max": 600},
+    "max_run_tokens": {"default": 200000, "max": 400000}
+  },
+  "graph": {
+    "dsl_version": 1,
+    "kind": "task",
+    "conversation_variables": [],
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "inputs": [
+            {
+              "name": "tags",
+              "type": "array[string]",
+              "label": "",
+              "description": "",
+              "required": true,
+              "default": null,
+              "options": [],
+              "max_length": null
+            }
+          ]
+        }
+      },
+      {
+        "id": "it_1",
+        "type": "iteration",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "items": {"ref": ["start", "tags"]},
+          "parallelism": 1,
+          "output": {"ref": ["first", "output"]},
+          "on_item_error": "terminate"
+        }
+      },
+      {
+        "id": "first",
+        "type": "template",
+        "title": "",
+        "parent_id": "it_1",
+        "error_policy": null,
+        "config": {"template": "{{#it_1.item#}}"}
+      },
+      {
+        "id": "lost",
+        "type": "template",
+        "title": "",
+        "parent_id": "it_1",
+        "error_policy": null,
+        "config": {"template": "{{#it_1.index#}}"}
+      },
+      {
+        "id": "end",
+        "type": "end",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"outputs": [{"name": "list", "value": {"ref": ["it_1", "output"]}}]}
+      }
+    ],
+    "edges": [
+      {"source": "start", "source_handle": "out", "target": "it_1"},
+      {"source": "it_1", "source_handle": "body", "target": "first"},
+      {"source": "it_1", "source_handle": "out", "target": "end"}
+    ],
+    "limits": {"max_node_executions": null, "timeout_seconds": null, "max_run_tokens": null},
+    "layout": {}
+  },
+  "expected": {
+    "shape": "custom",
+    "issues": [{"code": "NODE_UNREACHABLE", "level": "error", "node_id": "lost", "path": null}],
+    "variables": {
+      "start": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true}
+      ],
+      "it_1": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "tags"], "type": "array[string]", "source": "start", "trusted": false}
+      ],
+      "first": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "tags"], "type": "array[string]", "source": "start", "trusted": false},
+        {"ref": ["it_1", "item"], "type": "string", "source": "container", "trusted": false},
+        {"ref": ["it_1", "index"], "type": "number", "source": "container", "trusted": false}
+      ],
+      "lost": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "tags"], "type": "array[string]", "source": "start", "trusted": false},
+        {"ref": ["it_1", "item"], "type": "string", "source": "container", "trusted": false},
+        {"ref": ["it_1", "index"], "type": "number", "source": "container", "trusted": false}
+      ],
+      "end": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "tags"], "type": "array[string]", "source": "start", "trusted": false},
+        {"ref": ["it_1", "output"], "type": "array[string]", "source": "node", "trusted": false}
+      ]
+    }
+  }
+}

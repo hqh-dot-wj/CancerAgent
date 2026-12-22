@@ -21,6 +21,9 @@ check_bindings，绑定存在的报 TOOL_NOT_USABLE，不存在的报 TOOL_BINDI
 
 运行时复查（check_snapshot）用快照的图：工具节点查它的操作，智能体节点按快照 bindings 里记的操作
 逐个查（13.4），HTTP 请求节点查地址和凭据。问题同样带节点位置，不查定义。
+
+容器里的工具节点、智能体节点用到要确认的操作：CONTAINER_PAUSE_UNSUPPORTED（M2.4，pausing.py），
+按同一份描述判断。
 """
 
 from __future__ import annotations
@@ -35,6 +38,7 @@ from app.agent.dsl.scope import available_variables, nodes_by_id
 from app.agent.enums import AgentKind
 from app.agent.validation.http import CREDENTIAL_PATH, URL_PATH
 from app.agent.validation.ordering import node_order
+from app.agent.validation.pausing import container_pause_issues
 from app.agent.validation.report import Issue, IssueCode, make_issue
 from app.agent.validation.tool_uses import (
     BindingRef,
@@ -237,6 +241,7 @@ class ToolhubCheck:
         issues = [
             *_toolhub_issues(uses, findings),
             *_definition_issues(graph, kind, uses, findings),
+            *container_pause_issues(graph, uses, described, findings.flagged.keys()),
         ]
         return node_order(graph, issues)
 

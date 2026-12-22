@@ -30,6 +30,7 @@ from app.agent.tables import AgentTable
 from app.core.config import Settings
 from app.iam.ports import UserRecord
 from app.model_hub.domain import ChatRequest, ChatResponse, ModelGatewayError
+from app.runtime.engine.events import RunEventName
 from app.runtime.enums import RunStatus
 from app.runtime.router import RUNTIME_API_PREFIX
 from tests.helpers.acceptance import AcceptanceStack, RunTrace, build_acceptance_stack, echoing
@@ -296,3 +297,58 @@ async def test_incompatible_base_runs_are_rejected(stack: AcceptanceStack) -> No
     await session.save(Graph.model_validate(declared))
     problem = await session.rejected(mode="from_node", node_id="llm", base_run_id=base.run["id"])
     assert "节点 start 的输出" in problem["detail"]
+
+
+# ---------------------------------------------------------------- 容器（M2.4）
+
+
+def loop_graph() -> Graph:
+    """循环两轮，每轮把 query 接在上一轮的结果后面。"""
+    loop = {
+        "id": "loop",
+        "type": "loop",
+        "config": {
+            "max_iterations": 2,
+            "variables": [{"name": "last", "type": "string", "initial": {"value": ""}}],
+            "updates": [{"variable": "last", "value": {"ref": ["inner", "output"]}}],
+        },
+    }
+    inner = {
+        "id": "inner",
+        "type": "template",
+        "parent_id": "loop",
+        "config": {"template": "{{#loop.last#}}{{#start.query#}}"},
+    }
+    return graph_of(
+        AgentKind.CHAT,
+        [
+            {"id": "start", "type": "start", "config": {"inputs": []}},
+            loop,
+            inner,
+            {"id": "answer", "type": "answer", "config": {"text": "{{#loop.last#}}"}},
+        ],
+        [("start", "loop"), ("loop", "body", "inner"), ("loop", "out", "answer")],
+    )
+
+
+async def test_a_container_is_tried_with_its_body(stack: AcceptanceStack) -> None:
+    session, _ = await open_session(stack)
+    await session.save(loop_graph())
+    full = await session.run(inputs={"query": "问"})
+    assert full.run["status"] == "succeeded", full.run
+    assert full.run["answer"] == "问问"
+
+    refs = await session.refs("loop")
+    assert [item["ref"] for item in refs.json()["refs"]] == ["start.query"]
+    trace = await session.run(mode="single_node", node_id="loop", node_inputs={"start.query": "试"})
+    assert trace.run["status"] == "succeeded", trace.run
+    assert set(trace.steps) == {"loop", "inner"}
+    assert trace.steps["loop"]["output"] == {"last": "试试", "iterations": 2}
+    starts = [data for data in trace.events(RunEventName.NODE_START) if data["node_id"] == "inner"]
+    assert [data["iteration_index"] for data in starts] == [0, 1]
+
+    # 容器内的节点不能单独试，也不能从它往下跑：按草稿里没有它处理
+    problem = await session.rejected(mode="single_node", node_id="inner", node_inputs={})
+    assert (problem["code"], problem["detail"]) == ("DEBUG_NODE_INVALID", "草稿里没有节点 inner")
+    problem = await session.rejected(mode="from_node", node_id="inner", base_run_id=full.run["id"])
+    assert (problem["code"], problem["detail"]) == ("DEBUG_NODE_INVALID", "草稿里没有节点 inner")

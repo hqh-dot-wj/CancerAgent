@@ -76,6 +76,10 @@ class IssueCode(CodeEnum):
     SUBFLOW_NOT_USABLE = auto()
     CALL_CYCLE = auto()
     CALL_DEPTH_EXCEEDED = auto()
+    SUBFLOW_INPUT_MISSING = auto()
+    SUBFLOW_OUTPUTS_CHANGED = auto()
+    SUBFLOW_PAUSE_UNSUPPORTED = auto()
+    CONTAINER_PAUSE_UNSUPPORTED = auto()
 
 
 # 默认是 error；只有这几个是 warning，不阻止发布
@@ -135,6 +139,10 @@ ISSUE_MESSAGES: Mapping[IssueCode, str] = MappingProxyType(
         IssueCode.SUBFLOW_NOT_USABLE: "没有子流程智能体的使用权",
         IssueCode.CALL_CYCLE: "子流程的调用构成了环",
         IssueCode.CALL_DEPTH_EXCEEDED: "子流程嵌套太深",
+        IssueCode.SUBFLOW_INPUT_MISSING: "子流程缺少必填的输入：{name}",
+        IssueCode.SUBFLOW_OUTPUTS_CHANGED: "子流程的输出和目标的当前版本对不上",
+        IssueCode.SUBFLOW_PAUSE_UNSUPPORTED: "目标里有人工输入或要确认的工具，不能在这里调用",
+        IssueCode.CONTAINER_PAUSE_UNSUPPORTED: "容器里的节点不能等待确认",
     }
 )
 

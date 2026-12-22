@@ -69,6 +69,8 @@ class RunErrorCode(CodeEnum):
     TOOL_ARGUMENTS_INVALID = auto()
     SUBFLOW_FAILED = auto()
     ITERATION_TOO_MANY_ITEMS = auto()
+    # 容器里的节点、子运行要暂停（第 28.3 节）
+    PAUSE_UNSUPPORTED = auto()
     END_NOT_REACHED = auto()
     INTERRUPTED = auto()
     INTERNAL_ERROR = auto()

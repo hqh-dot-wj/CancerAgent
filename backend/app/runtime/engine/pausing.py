@@ -7,8 +7,8 @@
   记下它已经交出的文本；恢复后跟着 S 新的增量接着转发，S 之前的一段和 S 停下前的文本不再推一遍，
   步骤里的全文是两段拼起来。
 - 这一段以别的原因结束（失败、取消、超时）时，停下的步骤改为 cancelled（release）。
-- 恢复：步骤沿用原来的 id 和开始时间，重发 node.start；执行器的 resume 拿到暂停时的 resume_data
-  和处理结果。步骤的用量：执行器给了 usage 就用它（这个步骤到此为止的合计，整个覆盖），
+- 恢复：步骤沿用原来的 id、开始时间和第几次尝试，重发 node.start；执行器的 resume 拿到暂停时的
+  resume_data 和处理结果。步骤的用量：执行器给了 usage 就用它（这个步骤到此为止的合计，整个覆盖），
   没给就是暂停前的加上这一段计的。整次运行的 token、执行次数、活动时间接着上一段算。
 - resume_data 里可能有系统提示词、检索到的资料：只存进 run.state.paused，不进日志、不经接口返回。
 """
@@ -150,6 +150,7 @@ class PauseBook:
             node_type=planned.type.value,
             status=StepStatus.RUNNING,
             started_at=held.started_at,
+            attempt=held.attempt,
             input=step_input,
             usage=None if usage == StepUsage() else usage,
         )
@@ -188,6 +189,7 @@ class PauseBook:
             items=tuple(item.item_id for item in outcome.pending),
             resume_data=None if data is None else dict(data),
             usage=StoredUsage.of(usage),
+            attempt=step.attempt,
         )
         self._held[planned.id] = _Held(node, step, outcome.pending)
 

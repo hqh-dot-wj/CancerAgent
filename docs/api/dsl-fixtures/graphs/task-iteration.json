@@ -1,0 +1,204 @@
+{
+  "name": "task-iteration",
+  "description": "迭代：容器内的节点能用容器变量 item（items 的元素类型）、index（number），加上容器在主图里的上游和容器内的上游，容器自己的输出不能用；容器外的节点只能用容器的输出 output，类型是被收集输出的数组，结束节点的输出跟着推导。output 能引用容器内的全部节点（body_variables）。容器内没有出线的节点是一轮的终点，不报出口没连线。",
+  "limit_bounds": {
+    "max_node_executions": {"default": 100, "max": 200},
+    "timeout_seconds": {"default": 300, "max": 600},
+    "max_run_tokens": {"default": 200000, "max": 400000}
+  },
+  "graph": {
+    "dsl_version": 1,
+    "kind": "task",
+    "conversation_variables": [],
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "inputs": [
+            {
+              "name": "topics",
+              "type": "array[string]",
+              "label": "",
+              "description": "",
+              "required": true,
+              "default": null,
+              "options": [],
+              "max_length": null
+            }
+          ]
+        }
+      },
+      {
+        "id": "it_1",
+        "type": "iteration",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "items": {"ref": ["start", "topics"]},
+          "parallelism": 2,
+          "output": {"ref": ["polish", "text"]},
+          "on_item_error": "skip"
+        }
+      },
+      {
+        "id": "draft",
+        "type": "template",
+        "title": "",
+        "parent_id": "it_1",
+        "error_policy": null,
+        "config": {"template": "第 {{#it_1.index#}} 个：{{#it_1.item#}}"}
+      },
+      {
+        "id": "polish",
+        "type": "llm",
+        "title": "",
+        "parent_id": "it_1",
+        "error_policy": null,
+        "config": {
+          "model": {
+            "model_or_route": "@default/chat",
+            "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+          },
+          "fallback_models": [],
+          "system_prompt": "",
+          "prompt": "润色：{{#draft.output#}}",
+          "context": null,
+          "history_turns": 0,
+          "response_format": {"kind": "text"},
+          "max_output_tokens": 2000
+        }
+      },
+      {
+        "id": "join",
+        "type": "template",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"template": "{{#it_1.output#}}"}
+      },
+      {
+        "id": "end",
+        "type": "end",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "outputs": [
+            {"name": "drafts", "value": {"ref": ["it_1", "output"]}},
+            {"name": "summary", "value": {"ref": ["join", "output"]}}
+          ]
+        }
+      }
+    ],
+    "edges": [
+      {"source": "start", "source_handle": "out", "target": "it_1"},
+      {"source": "it_1", "source_handle": "body", "target": "draft"},
+      {"source": "draft", "source_handle": "out", "target": "polish"},
+      {"source": "it_1", "source_handle": "out", "target": "join"},
+      {"source": "join", "source_handle": "out", "target": "end"}
+    ],
+    "limits": {"max_node_executions": null, "timeout_seconds": null, "max_run_tokens": null},
+    "layout": {}
+  },
+  "expected": {
+    "shape": "custom",
+    "issues": [],
+    "variables": {
+      "start": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true}
+      ],
+      "it_1": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "topics"], "type": "array[string]", "source": "start", "trusted": false}
+      ],
+      "draft": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "topics"], "type": "array[string]", "source": "start", "trusted": false},
+        {"ref": ["it_1", "item"], "type": "string", "source": "container", "trusted": false},
+        {"ref": ["it_1", "index"], "type": "number", "source": "container", "trusted": false}
+      ],
+      "polish": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "topics"], "type": "array[string]", "source": "start", "trusted": false},
+        {"ref": ["draft", "output"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["it_1", "item"], "type": "string", "source": "container", "trusted": false},
+        {"ref": ["it_1", "index"], "type": "number", "source": "container", "trusted": false}
+      ],
+      "join": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "topics"], "type": "array[string]", "source": "start", "trusted": false},
+        {"ref": ["it_1", "output"], "type": "array[string]", "source": "node", "trusted": false}
+      ],
+      "end": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "topics"], "type": "array[string]", "source": "start", "trusted": false},
+        {"ref": ["it_1", "output"], "type": "array[string]", "source": "node", "trusted": false},
+        {"ref": ["join", "output"], "type": "string", "source": "node", "trusted": false}
+      ]
+    },
+    "body_variables": {
+      "it_1": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "topics"], "type": "array[string]", "source": "start", "trusted": false},
+        {"ref": ["draft", "output"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["it_1", "item"], "type": "string", "source": "container", "trusted": false},
+        {"ref": ["it_1", "index"], "type": "number", "source": "container", "trusted": false},
+        {"ref": ["polish", "text"], "type": "string", "source": "node", "trusted": false}
+      ]
+    }
+  }
+}

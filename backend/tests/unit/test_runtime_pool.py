@@ -10,7 +10,7 @@ import pytest
 from app.agent.dsl import OutputDecl, VarType
 from app.runtime.engine import pool as pool_module
 from app.runtime.engine.context import NodeExecutionError
-from app.runtime.engine.pool import VariablePool, value_matches
+from app.runtime.engine.pool import RoundPool, VariablePool, value_matches
 from app.runtime.enums import RunErrorCode
 
 pytestmark = pytest.mark.unit
@@ -191,3 +191,43 @@ def test_namespace_is_a_copy() -> None:
     copied["b"] = 2
     assert not pool.has("conv", "b")
     assert pool.namespace("missing") == {}
+
+
+# ---------------------------------------------------------------- 容器一轮的那一层（M2.4）
+
+
+def test_round_pool_reads_its_own_layer_first() -> None:
+    base = VariablePool()
+    base.put("start", "query", "问")
+    base.put("iter", "output", "主图的值")
+    layer = RoundPool(base, {"iter": {"item": "a", "index": 0}})
+    assert layer.get("iter", "item") == "a"
+    assert layer.has("iter", "index")
+    # 这一层有容器的命名空间：主图里同一命名空间的值读不到
+    assert layer.get("iter", "output") is None
+    assert not layer.has("iter", "output")
+    assert layer.get("start", "query") == "问"
+    assert layer.namespace("start") == {"query": "问"}
+    written = layer.write_outputs("inner", {"text": "这一轮的"}, DECLS)
+    assert written["text"] == "这一轮的"
+    assert layer.get("inner", "text") == "这一轮的"
+    assert not base.has("inner", "text")
+    assert "inner" not in base.to_state()
+
+
+def test_round_pool_writes_conversation_variables_to_the_main_pool() -> None:
+    base = VariablePool()
+    layer = RoundPool(base)
+    layer.put("conv", "topic", "新")
+    assert base.get("conv", "topic") == "新"
+    assert layer.get("conv", "topic") == "新"
+    layer.write_skipped("inner", DECLS)
+    assert layer.has("inner", "text")
+    assert not base.has("inner", "text")
+
+
+def test_round_pool_checks_its_own_limits() -> None:
+    base = VariablePool()
+    with pytest.raises(NodeExecutionError) as error:
+        RoundPool(base, {"iter": {"item": "x" * (pool_module.VALUE_MAX_BYTES + 1)}})
+    assert _invalid(error)

@@ -1,6 +1,8 @@
 """结构校验（docs/design/agent-v1.md 第 13.1 节）：每个问题码至少一个用例，以及分步和排序。
 
-第 7 步取值的各项规则在 test_agent_validation_values.py；整图的样例在 test_agent_dsl_fixtures.py。
+第 7 步取值的各项规则在 test_agent_validation_values.py，错误策略的在
+test_agent_validation_policy.py，容器的规则在 test_agent_validation_containers.py；
+整图的样例在 test_agent_dsl_fixtures.py。
 """
 
 from __future__ import annotations
@@ -94,6 +96,19 @@ def chat_ok(*middle: dict[str, Any], extra_edges: list[dict[str, str]] | None = 
     return chain("chat", [START, *middle, ANSWER], extra_edges, **extra)
 
 
+def in_loop(inner: dict[str, Any], *extra_edges: dict[str, str]) -> Graph:
+    """start → loop_1 → agent → answer，inner 放进 loop_1，由 body 连过去。"""
+    loop = {"id": "loop_1", "type": "loop"}
+    nodes = [START, loop, {**inner, "parent_id": "loop_1"}, agent(), ANSWER]
+    edges = [
+        link("start", "loop_1"),
+        link("loop_1", inner["id"], "body"),
+        link("loop_1", "agent"),
+        link("agent", "answer"),
+    ]
+    return make("chat", nodes, [*edges, *extra_edges])
+
+
 def check(graph: Graph) -> list[Issue]:
     bounds = CHAT_BOUNDS if graph.kind == AgentKind.CHAT else TASK_BOUNDS
     return check_structure(graph, graph.kind, bounds)
@@ -150,6 +165,14 @@ CODE_CASES: dict[IssueCode, Case] = {
     IssueCode.HANDLE_UNKNOWN: (
         lambda _: chat_ok(agent(), extra_edges=[link("agent", "answer", "else")]),
         [("HANDLE_UNKNOWN", "agent", None)],
+    ),
+    IssueCode.CONTAINER_EDGE_CROSSING: (
+        lambda _: in_loop(tpl("inner"), link("inner", "answer")),
+        [("CONTAINER_EDGE_CROSSING", "inner", None)],
+    ),
+    IssueCode.CONTAINER_NODE_FORBIDDEN: (
+        lambda _: in_loop({**ANSWER, "id": "reply"}),
+        [("CONTAINER_NODE_FORBIDDEN", "reply", "/parent_id")],
     ),
     IssueCode.NODE_UNREACHABLE: (
         lambda _: make(
@@ -226,15 +249,12 @@ _ALL_CODES = list(IssueCode)
 _FIRST = _ALL_CODES.index(IssueCode.START_MISSING)
 _LAST = _ALL_CODES.index(IssueCode.HANDLE_RESERVED)
 STRUCTURE_CODES = frozenset(_ALL_CODES[_FIRST : _LAST + 1])
-# M2.1 没有容器：填了 parent_id 报 FEATURE_UNAVAILABLE（见 test_parent_id_is_not_available_yet），
-# 这两个码到 M2.4 才可能出现
-DEFERRED_CODES = frozenset({IssueCode.CONTAINER_EDGE_CROSSING, IssueCode.CONTAINER_NODE_FORBIDDEN})
 
 
 def test_every_structure_code_has_a_case() -> None:
     # 截取的范围没把保存时拒绝的、引用的码带进来
     assert not STRUCTURE_CODES & {IssueCode.GRAPH_TOO_LARGE, IssueCode.REF_NOT_FOUND}
-    assert set(CODE_CASES) == STRUCTURE_CODES - DEFERRED_CODES
+    assert set(CODE_CASES) == STRUCTURE_CODES
 
 
 @pytest.mark.parametrize("code", list(CODE_CASES), ids=lambda code: code.value)
@@ -303,8 +323,9 @@ def test_kind_mismatch_is_reported_per_node() -> None:
     assert found(chat) == [("PATH_NOT_TERMINATED", None, None), ("KIND_NODE_MISMATCH", "end", None)]
 
 
-def test_error_policy_in_m2_1() -> None:
-    graph = chat_ok(
+def policy_nodes() -> list[dict[str, Any]]:
+    """三种错误策略各一个节点：终止、出错后输出默认值、重试后走失败分支。"""
+    return [
         agent(error_policy={"on_error": "terminate"}),
         {**llm(), "error_policy": {"on_error": "default", "default_output": {"text": "-"}}},
         {
@@ -313,8 +334,13 @@ def test_error_policy_in_m2_1() -> None:
             "config": {"query": "x", "kb_ids": ["kb_1"]},
             "error_policy": {"retry": {}, "on_error": "fail_branch"},
         },
-        tpl("tpl_1", error_policy={"on_error": "terminate"}),
-    )
+    ]
+
+
+def test_error_policy_before_m2_4(monkeypatch: pytest.MonkeyPatch) -> None:
+    """M2.4 之前只接受 on_error = terminate 且不带 retry；不支持错误策略的节点不能填。"""
+    monkeypatch.setattr(dsl_nodes, "CURRENT_MILESTONE", "M2.3")
+    graph = chat_ok(*policy_nodes(), tpl("tpl_1", error_policy={"on_error": "terminate"}))
     issues = check(graph)
     assert [(item.code.value, item.node_id, item.path, item.params) for item in issues] == [
         ("FEATURE_UNAVAILABLE", "llm", "/error_policy/on_error", {"feature": "error_default"}),
@@ -322,6 +348,20 @@ def test_error_policy_in_m2_1() -> None:
         ("FEATURE_UNAVAILABLE", "kb", "/error_policy/retry", {"feature": "error_retry"}),
         ("FIELD_INVALID", "tpl_1", "/error_policy", {}),
     ]
+
+
+def test_error_policy_in_m2_4() -> None:
+    """重试、默认值、失败分支都能用了；不支持错误策略的节点（含容器）照旧在第 1 步报。"""
+    loop = {"id": "loop_1", "type": "loop", "error_policy": {"on_error": "terminate"}}
+    graph = chat_ok(*policy_nodes(), tpl("tpl_1", error_policy={"on_error": "terminate"}), loop)
+    assert found(graph) == [
+        ("FIELD_INVALID", "tpl_1", "/error_policy"),
+        ("FIELD_INVALID", "loop_1", "/error_policy"),
+    ]
+    # 选了失败分支的节点多一个 error 出口，没连线和别的出口一样给 warning
+    assert found(chat_ok(*policy_nodes())) == [("OUTLET_UNCONNECTED", "kb", None)]
+    error_edge = [link("kb", "answer", "error")]
+    assert check(chat_ok(*policy_nodes(), extra_edges=error_edge)) == []
 
 
 def test_tool_bindings_open_in_m2_3(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -412,7 +452,8 @@ def test_edge_errors_stop_the_later_steps() -> None:
     assert found(graph) == [("EDGE_DANGLING", "agent", None)]
 
 
-def test_parent_id_is_not_available_yet() -> None:
+def test_parent_id_before_m2_4(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(dsl_nodes, "CURRENT_MILESTONE", "M2.3")
     [issue] = check(chat_ok(agent(), tpl("inner", parent_id="loop_1")))
     assert (issue.code, issue.node_id, issue.path, issue.params) == (
         IssueCode.FEATURE_UNAVAILABLE,
@@ -420,6 +461,14 @@ def test_parent_id_is_not_available_yet() -> None:
         "/parent_id",
         {"feature": "container"},
     )
+
+
+def test_parent_id_must_point_at_a_container() -> None:
+    """M2.4 起按容器的规则查：指向的节点不存在报 FIELD_INVALID，这个节点按主图上的算。"""
+    assert found(chat_ok(agent(), tpl("inner", parent_id="loop_1"))) == [
+        ("FIELD_INVALID", "inner", "/parent_id")
+    ]
+    assert found(in_loop(tpl("inner"))) == []
 
 
 # ---------------------------------------------------------------- 4 无环、5 可达、6 出口

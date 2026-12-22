@@ -1,0 +1,205 @@
+{
+  "name": "task-container-refs",
+  "description": "从容器外引用容器内节点的输出、容器变量报 REF_NOT_UPSTREAM（不是 REF_NOT_FOUND），容器内也不能用容器自己的输出。迭代的 items 要是数组，收集的不能是数组：都报 REF_TYPE_MISMATCH，这时 item、output 的类型推不出来。",
+  "limit_bounds": {
+    "max_node_executions": {"default": 100, "max": 200},
+    "timeout_seconds": {"default": 300, "max": 600},
+    "max_run_tokens": {"default": 200000, "max": 400000}
+  },
+  "graph": {
+    "dsl_version": 1,
+    "kind": "task",
+    "conversation_variables": [],
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "inputs": [
+            {
+              "name": "topic",
+              "type": "string",
+              "label": "",
+              "description": "",
+              "required": true,
+              "default": null,
+              "options": [],
+              "max_length": null
+            },
+            {
+              "name": "tags",
+              "type": "array[string]",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": null,
+              "options": [],
+              "max_length": null
+            }
+          ]
+        }
+      },
+      {
+        "id": "it_1",
+        "type": "iteration",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "items": {"ref": ["start", "topic"]},
+          "parallelism": 1,
+          "output": {"ref": ["pick", "missing"]},
+          "on_item_error": "terminate"
+        }
+      },
+      {
+        "id": "pick",
+        "type": "parameter_extractor",
+        "title": "",
+        "parent_id": "it_1",
+        "error_policy": null,
+        "config": {
+          "model": {
+            "model_or_route": "@default/chat",
+            "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+          },
+          "query": "{{#it_1.item#}}{{#it_1.output#}}",
+          "parameters": [
+            {
+              "name": "kw",
+              "type": "string",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": null,
+              "options": [],
+              "max_length": null
+            }
+          ],
+          "instruction": ""
+        }
+      },
+      {
+        "id": "after",
+        "type": "template",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"template": "{{#pick.kw#}}{{#it_1.index#}}{{#it_1.output#}}{{#ghost.x#}}"}
+      },
+      {
+        "id": "end",
+        "type": "end",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"outputs": [{"name": "text", "value": {"ref": ["after", "output"]}}]}
+      }
+    ],
+    "edges": [
+      {"source": "start", "source_handle": "out", "target": "it_1"},
+      {"source": "it_1", "source_handle": "body", "target": "pick"},
+      {"source": "it_1", "source_handle": "out", "target": "after"},
+      {"source": "after", "source_handle": "out", "target": "end"}
+    ],
+    "limits": {"max_node_executions": null, "timeout_seconds": null, "max_run_tokens": null},
+    "layout": {}
+  },
+  "expected": {
+    "shape": "custom",
+    "issues": [
+      {"code": "REF_TYPE_MISMATCH", "level": "error", "node_id": "it_1", "path": "/config/items"},
+      {"code": "REF_TYPE_MISMATCH", "level": "error", "node_id": "it_1", "path": "/config/output"},
+      {"code": "REF_NOT_UPSTREAM", "level": "error", "node_id": "pick", "path": "/config/query"},
+      {"code": "REF_NOT_UPSTREAM", "level": "error", "node_id": "after", "path": "/config/template"},
+      {"code": "REF_NOT_UPSTREAM", "level": "error", "node_id": "after", "path": "/config/template"},
+      {"code": "REF_NOT_FOUND", "level": "error", "node_id": "after", "path": "/config/template"}
+    ],
+    "variables": {
+      "start": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true}
+      ],
+      "it_1": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "topic"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "tags"], "type": "array[string]", "source": "start", "trusted": false}
+      ],
+      "pick": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "topic"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "tags"], "type": "array[string]", "source": "start", "trusted": false},
+        {"ref": ["it_1", "item"], "type": null, "source": "container", "trusted": false},
+        {"ref": ["it_1", "index"], "type": "number", "source": "container", "trusted": false}
+      ],
+      "after": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "topic"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "tags"], "type": "array[string]", "source": "start", "trusted": false},
+        {"ref": ["it_1", "output"], "type": null, "source": "node", "trusted": false}
+      ],
+      "end": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "topic"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "tags"], "type": "array[string]", "source": "start", "trusted": false},
+        {"ref": ["after", "output"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["it_1", "output"], "type": null, "source": "node", "trusted": false}
+      ]
+    },
+    "body_variables": {
+      "it_1": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "topic"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "tags"], "type": "array[string]", "source": "start", "trusted": false},
+        {"ref": ["it_1", "item"], "type": null, "source": "container", "trusted": false},
+        {"ref": ["it_1", "index"], "type": "number", "source": "container", "trusted": false},
+        {"ref": ["pick", "kw"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["pick", "missing"], "type": "array[string]", "source": "node", "trusted": false}
+      ]
+    }
+  }
+}

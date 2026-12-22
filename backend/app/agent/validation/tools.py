@@ -14,7 +14,8 @@
   多出来的参数报 FIELD_INVALID；
 - timeout_ms 超过工具的单次调用上限：FIELD_INVALID；
 - output_fields 和按当前已复核的输出结构重算的不一致：TOOL_OUTPUTS_CHANGED；
-- 智能体节点暴露给模型的函数合计超过 64 个：TOOL_FUNCTIONS_TOO_MANY（参数 max、count）。
+- 智能体节点暴露给模型的函数合计超过 64 个：TOOL_FUNCTIONS_TOO_MANY（参数 max、count）；
+  智能体工具每个也算一个（M2.4）。
 """
 
 from __future__ import annotations
@@ -82,9 +83,10 @@ def agent_binding_values(found: Found, binding_ids: Sequence[str]) -> None:
 def functions_issue(
     node: AgentNode, described: Mapping[str, Sequence[OperationDescriptor]]
 ) -> Issue | None:
-    """按绑定去重后数可调用的操作：每项操作是给模型的一个函数。"""
+    """按绑定去重后数可调用的操作：每项操作是给模型的一个函数；每个智能体工具也是一个（M2.4）。"""
     bindings = dict.fromkeys(node.config.tool_binding_ids)
     count = sum(len(described.get(binding_id, ())) for binding_id in bindings)
+    count += len(node.config.agent_tools)
     if count <= AGENT_FUNCTIONS_MAX:
         return None
     params = {"max": AGENT_FUNCTIONS_MAX, "count": count}

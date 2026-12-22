@@ -127,6 +127,7 @@
             "no_hit_policy": {"mode": "fixed_reply", "text": ""}
           },
           "tool_binding_ids": [],
+          "agent_tools": [],
           "history_turns": -1,
           "limits": {"max_steps": 0, "max_tool_calls": 0, "max_output_tokens": 0}
         }

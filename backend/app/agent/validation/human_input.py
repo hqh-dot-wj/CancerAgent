@@ -6,8 +6,7 @@
 - 字段同字段声明（第 3.1 节）：名字的格式和重复，不能叫 action；类型限 string、number、
   boolean、array[string]；默认值是常量时要符合类型，是引用时由引用校验（refs.py）查类型。
 
-不能放进容器：M2.3 还没有容器，填了 parent_id 的在第 3 步按 FEATURE_UNAVAILABLE 报；
-M2.4 起在那里报 CONTAINER_NODE_FORBIDDEN。
+不能放进容器（容器里的节点不能暂停）：在第 3 步报 CONTAINER_NODE_FORBIDDEN（containers.py）。
 """
 
 from __future__ import annotations

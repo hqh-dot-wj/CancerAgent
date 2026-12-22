@@ -7,7 +7,10 @@
 - 知识库：经 IAM 的知识库解析器取 ResourceRef，取不到就是不存在；使用权同上。
   解析器协议只有按 id 取一个的接口（会话不能并发），去重后每个库查一次；
 - 工具绑定、操作和 HTTP 目标（M2.3）：经 toolhub 查，规则在 tool_resources.py；图里用不到时
-  不调 toolhub。子流程从 M2.4 起。
+  不调 toolhub；
+- 子流程节点和智能体工具的目标（M2.4）：规则在 subflows.py，经 AgentLookup 查（默认查本模块
+  的表）；图里没有调用点时不查。保存草稿时只查目标在不在、发布没有，目标的输入输出、能否暂停、
+  调用链要查过使用权才查。智能体工具的取值（函数名、目标必填）也在这一步报，保存草稿时照样报。
 
 with_permissions 为假时只查存在、状态和能力，不查使用权：保存草稿很频繁，不扫授权表。
 principal 为 None 表示「按谁的权限查」的那个人已经不在了（停用、删除），什么都不能用。
@@ -15,7 +18,7 @@ principal 为 None 表示「按谁的权限查」的那个人已经不在了（�
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,8 +38,11 @@ from app.agent.dsl import (
     SnapshotResources,
 )
 from app.agent.enums import AgentKind
+from app.agent.validation.agent_targets import AgentLookup, SqlAgentLookup
+from app.agent.validation.call_sites import graph_call_sites, snapshot_agents
 from app.agent.validation.ordering import node_order
 from app.agent.validation.report import Issue, IssueCode, make_issue
+from app.agent.validation.subflows import SubflowCheck
 from app.agent.validation.tool_resources import ToolhubCheck
 from app.agent.validation.tool_uses import graph_tool_uses
 from app.iam.permissions import ResourceType
@@ -132,7 +138,8 @@ def _selection_uses(
 def _model_uses(node: AnyNode) -> list[ModelUse]:
     if isinstance(node, AgentNode):
         config = node.config
-        needs = (TOOL_CALLING,) if config.tool_binding_ids else ()
+        # 绑了工具、配了智能体工具，都要把函数交给模型
+        needs = (TOOL_CALLING,) if config.tool_binding_ids or config.agent_tools else ()
         return _selection_uses(node.id, config.model, config.fallback_models, needs)
     if isinstance(node, LlmNode):
         json_output = isinstance(node.config.response_format, JsonResponseFormat)
@@ -246,8 +253,10 @@ def _kb_issues(use: KbUse, found: ResourceRef | None, allowed: _Allowed | None) 
 class ResourceChecker:
     """ResourceCheck 的实现。grants、resources 要和 session 是同一个数据库会话。
 
-    同一个检查器里，模型和路由的描述、工具绑定的描述各只查一次：发布时先校验、再编译快照。
-    toolhub、agent_id 只在图里用到工具或 HTTP 请求时才需要，缺了抛 ToolhubUnavailableError。
+    同一个检查器里，模型和路由的描述、工具绑定的描述、调用目标各只查一次：发布时先校验、
+    再编译快照。toolhub、agent_id 只在图里用到工具或 HTTP 请求时才需要，缺了抛
+    ToolhubUnavailableError；agent_id 也是子流程调用链判环的起点。agents 不传时按 session
+    查本模块的表，单元测试换成替身。
     """
 
     def __init__(
@@ -259,6 +268,7 @@ class ResourceChecker:
         resources: BoundResources,
         toolhub: ToolhubService | None = None,
         agent_id: str | None = None,
+        agents: AgentLookup | None = None,
     ) -> None:
         self._session = session
         self._principal = principal
@@ -267,11 +277,36 @@ class ResourceChecker:
         self._described: dict[str, TargetDescription] = {}
         self._asked: set[str] = set()
         self._tools = ToolhubCheck(toolhub, agent_id=agent_id, principal=principal)
+        lookup = SqlAgentLookup(session) if agents is None else agents
+        self._agents = SubflowCheck(lookup, principal=principal, grants=grants, agent_id=agent_id)
 
     async def check(self, graph: Graph, *, kind: AgentKind, with_permissions: bool) -> list[Issue]:
+        return await self._check(graph, kind, with_permissions=with_permissions, pinned=None)
+
+    async def check_version(self, snapshot: Snapshot) -> list[Issue]:
+        """回滚（第 12.4 节）：按发布的标准复查目标版本的图，连使用权一起查。
+
+        子流程、智能体工具按快照里锁定的版本核对，不按目标现在的当前版本：回滚以后跑的是
+        锁定的版本，目标后来改了输入输出也不影响。
+        """
+        graph, kind = snapshot.graph, snapshot.kind
+        return await self._check(graph, kind, with_permissions=True, pinned=snapshot.subflows)
+
+    async def _check(
+        self,
+        graph: Graph,
+        kind: AgentKind,
+        *,
+        with_permissions: bool,
+        pinned: Mapping[str, str] | None,
+    ) -> list[Issue]:
         issues = await self.check_uses(graph_uses(graph), with_permissions=with_permissions)
         tools = await self._tools.check(graph, kind, with_permissions=with_permissions)
-        return node_order(graph, [*issues, *tools]) if tools else issues
+        agents = await self._agents.check(
+            graph, kind, with_permissions=with_permissions, pinned=pinned
+        )
+        extra = [*tools, *agents]
+        return node_order(graph, [*issues, *extra]) if extra else issues
 
     async def check_snapshot(self, resources: SnapshotResources) -> list[Issue]:
         """运行时复查：按快照的清单查存在、状态和使用权，问题不带节点位置。
@@ -282,10 +317,12 @@ class ResourceChecker:
 
     async def recheck(self, snapshot: Snapshot) -> list[Issue]:
         """运行时复查整份快照：清单里的模型、知识库同 check_snapshot，不带节点位置；
-        工具绑定、操作和 HTTP 目标按快照的图和 bindings 查，带节点位置（第 13.4 节）。
+        工具绑定、操作和 HTTP 目标按快照的图和 bindings 查，带节点位置（第 13.4 节）；
+        resources.agents 里的智能体和 subflows 里的版本见 subflows.py（M2.4）。
         """
         issues = await self.check_snapshot(snapshot.resources)
-        return [*issues, *await self._tools.check_snapshot(snapshot)]
+        tools = await self._tools.check_snapshot(snapshot)
+        return [*issues, *tools, *await self._agents.check_snapshot(snapshot)]
 
     async def check_uses(
         self, uses: Sequence[ResourceUse], *, with_permissions: bool
@@ -305,7 +342,7 @@ class ResourceChecker:
 
     async def snapshot_resources(self, graph: Graph) -> SnapshotResources:
         """校验通过以后编译快照用：按描述把模型和路由分开，路由记别名；
-        工具绑定和 HTTP 凭据记 ID，按图里第一次出现的顺序。
+        工具绑定和 HTTP 凭据记 ID，调用的智能体记规范的 ID，都按图里第一次出现的顺序。
         """
         uses = graph_uses(graph)
         tools = graph_tool_uses(graph)
@@ -318,11 +355,16 @@ class ResourceChecker:
             knowledge_bases=_distinct(use.kb_id for use in uses if isinstance(use, KbUse)),
             bindings=tools.binding_ids,
             http_credentials=tools.credential_ids,
+            agents=snapshot_agents(graph_call_sites(graph)),
         )
 
     async def snapshot_bindings(self, graph: Graph) -> dict[str, SnapshotBinding]:
         """快照的 bindings（第 12.3 节）：用到的每个绑定和其中给模型或工具节点用的操作。"""
         return await self._tools.snapshot_bindings(graph)
+
+    async def snapshot_subflows(self, graph: Graph) -> dict[str, str]:
+        """快照的 subflows（第 12.3、28.4 节）：调用点 → 目标在校验时的当前版本 id。"""
+        return await self._agents.snapshot_subflows(graph)
 
     async def _describe(self, targets: Collection[str]) -> dict[str, TargetDescription]:
         wanted = _distinct(targets)

@@ -62,6 +62,7 @@ VERSIONS = RouteCase("GET", "/{agent_id}/versions", "view")
 VERSION = RouteCase("GET", "/{agent_id}/versions/{version_id}", "view")
 ROLLBACK = RouteCase("POST", "/{agent_id}/rollback", "publish")
 RESTORE = RouteCase("POST", "/{agent_id}/versions/{version_id}/restore-draft", "edit")
+IO_SCHEMA = RouteCase("GET", "/{agent_id}/io-schema", "use")  # 子流程、智能体工具选目标（M2.4）
 AGENT_ROUTES = (
     VIEW,
     UPDATE,
@@ -75,6 +76,7 @@ AGENT_ROUTES = (
     VERSION,
     ROLLBACK,
     RESTORE,
+    IO_SCHEMA,
 )
 READ_ROUTES = tuple(case for case in AGENT_ROUTES if case.action == "view")
 WRITE_ROUTES = tuple(case for case in AGENT_ROUTES if case.action in {"edit", "publish"})
@@ -225,6 +227,15 @@ async def test_manage_any_cannot_read_edit_or_publish(harness: IamTestApp) -> No
     assert VIEW not in READ_ROUTES
     for case in (*READ_ROUTES, *WRITE_ROUTES):
         await _assert_rejected(actors.manager, case, HTTPStatus.FORBIDDEN, "PERMISSION_DENIED")
+
+
+async def test_io_schema_needs_use(harness: IamTestApp) -> None:
+    """子流程、智能体工具选目标（第 28.4 节）：只能看的人、只能管的人都不能拿来调用。"""
+    actors = await _seed(harness)
+    for who in (actors.viewer, actors.manager):
+        await _assert_rejected(who, IO_SCHEMA, HTTPStatus.FORBIDDEN, "PERMISSION_DENIED")
+    denied = [row for row in harness.audit.detached_rows if row.action == "authz.denied"]
+    assert {row.summary["action"] for row in denied} == {"use"}
 
 
 async def test_create_requires_the_permission_code(harness: IamTestApp) -> None:

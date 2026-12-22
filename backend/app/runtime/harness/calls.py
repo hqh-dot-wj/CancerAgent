@@ -172,6 +172,10 @@ class CallLog:
     def record_failure(self, request: ChatRequest, exc: AppError) -> None:
         self.steps.append({"requested": request.model_or_route, "error": exc.code})
 
+    def absorb(self, usage: StepUsage) -> None:
+        """不是调模型的用量（智能体工具的子运行）：只并进合计，不记一步。"""
+        self.total = usage if self.total is None else _added(self.total, usage)
+
     def annotate(self, **values: Any) -> None:
         """给最近一步补充信息，如智能体节点这一步要调的工具。"""
         if self.steps:

@@ -1,6 +1,8 @@
 """agent 模块对外的门面（docs/design/agent-v1.md 第 10.1 节）：runtime 只经这里读智能体和快照。
 
 接口层（app/agent/api/）不走这里，直接用 drafts.py、versions.py。
+子流程、智能体工具（第 28.4、28.5 节）经 describe_versions 按快照 subflows 里锁定的版本 id
+取目标的输入输出和类型（实现在 io_schema.py）；调用点的写法见 validation/call_sites.py。
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from app.agent.errors import (
     agent_version_not_found,
     draft_revision_mismatch,
 )
+from app.agent.io_schema import AgentIo, describe_current_io, describe_versions
 from app.agent.tables import AgentTable
 from app.agent.validation.report import Issue
 from app.agent.validation.resources import ResourceChecker
@@ -34,10 +37,13 @@ from app.toolhub.service import ToolhubService
 __all__ = [
     "AccessScope",
     "AgentBrief",
+    "AgentIo",
     "CompiledSnapshot",
     "ToolhubUnavailableError",
     "check_snapshot_resources",
     "compile_debug_snapshot",
+    "describe_current_io",
+    "describe_versions",
     "get_agent_brief",
     "load_published_snapshot",
     "snapshot_uses_toolhub",
@@ -175,6 +181,9 @@ async def check_snapshot_resources(
     返回空列表表示可以运行。模型、知识库按 resources 的清单查，问题不带节点位置；
     工具绑定、操作和 HTTP 目标按快照的图和 bindings 查，问题带节点位置，要 scope 里的
     toolhub 和 agent_id（snapshot_uses_toolhub 为真时），缺了抛 ToolhubUnavailableError。
+    子流程、智能体工具（M2.4）：resources.agents 里的智能体不存在、已删除或发布人没有 use，
+    subflows 里锁定的版本找不到，报 SUBFLOW_NOT_FOUND、SUBFLOW_NOT_USABLE（参数 agent_id
+    或 version_id）。
     """
     return await _checker(session, scope).recheck(snapshot)
 

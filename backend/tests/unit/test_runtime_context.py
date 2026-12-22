@@ -334,3 +334,20 @@ def test_usage_json_shape() -> None:
         "cost_cny": 0.5,
         "models": ["m"],
     }
+
+
+# ---------------------------------------------------------------- 尝试次数与幂等键（M2.4）
+
+
+def test_retries_keep_the_tool_path_and_add_the_attempt_to_agents() -> None:
+    setup = Setup()
+    tool = setup.node("tool", attempt=2)
+    assert tool.attempt == 2
+    first_tool = setup.node("tool")
+    assert tool.tool_call("node").node_path == "n1"
+    assert tool.tool_call("node").idempotency_key == first_tool.tool_call("node").idempotency_key
+    agent = setup.node("agent", attempt=2, node_path="loop/3/n1")
+    assert agent.tool_call("c1").node_path == "loop/3/n1@2"
+    first = setup.node("agent", node_path="loop/3/n1")
+    assert first.tool_call("c1").node_path == "loop/3/n1"
+    assert first.tool_call("c1").idempotency_key != agent.tool_call("c1").idempotency_key

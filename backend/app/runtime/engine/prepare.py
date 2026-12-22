@@ -6,6 +6,10 @@
 
 暂停后恢复（prepare_resume，第 14.7 节）：快照、发起人、调试会话的历史照样取；变量池、图上的进度和
 暂停的现场从 run.state 读回来。不再做运行时复查（第 13.4 节在开始时做过）。
+
+子流程、智能体工具（第 28.4、28.5 节）：快照的 subflows 进 RunMeta，各版本的输入输出
+（describe_versions）同一次会话里一起取好，没有调用点时不查。子运行（engine/children.py）多带一份
+Lineage：父运行、深度和计量用途取自它，其余照常从子运行自己的行里读。
 """
 
 from __future__ import annotations
@@ -19,8 +23,9 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent import service as agent_service
-from app.agent.dsl import Snapshot, SnapshotBinding
+from app.agent.dsl import Snapshot
 from app.agent.enums import AgentKind
+from app.agent.service import AgentIo
 from app.core.errors import AppError
 from app.iam.principal import Principal, StorePrincipalLoader
 from app.iam.repo import SqlAlchemyIamStore
@@ -54,6 +59,7 @@ if TYPE_CHECKING:
 __all__ = [
     "PLATFORM_TIMEZONE",
     "Initiator",
+    "Lineage",
     "PreparedRun",
     "SetupError",
     "build_meta",
@@ -90,6 +96,16 @@ class Initiator:
 
 
 @dataclass(frozen=True, slots=True)
+class Lineage:
+    """调用关系（第 28.5 节）。顶层运行没有父运行、深度为 0、计量用途按自己的运行；
+    子运行的深度比父运行多 1，计量用途同父运行。"""
+
+    parent_run_id: str | None
+    call_depth: int
+    purpose: UsagePurpose
+
+
+@dataclass(frozen=True, slots=True)
 class PreparedRun:
     run: ClaimedRun
     snapshot: Snapshot
@@ -104,7 +120,11 @@ class PreparedRun:
 
 
 async def prepare_run(
-    run: ClaimedRun, deps: EngineDeps, *, now: datetime | None = None
+    run: ClaimedRun,
+    deps: EngineDeps,
+    *,
+    now: datetime | None = None,
+    lineage: Lineage | None = None,
 ) -> PreparedRun:
     async with deps.session_factory() as session:
         snapshot = await _snapshot_of(session, run)
@@ -113,12 +133,13 @@ async def prepare_run(
             raise SetupError(denied)
         initiator = await load_initiator(session, run.created_by)
         history, conversation = await _debug_session(session, run)
+        targets = await _targets(session, snapshot)
     sys_values = system_values(run, initiator, now or datetime.now(tz=UTC))
     start = _start_point(run, snapshot, sys_values, conversation)
     return PreparedRun(
         run=run,
         snapshot=snapshot,
-        meta=build_meta(run, initiator, bindings=snapshot.bindings),
+        meta=build_meta(run, initiator, snapshot, targets=targets, lineage=lineage),
         plan=start.plan,
         pool=start.pool,
         history=history,
@@ -132,11 +153,12 @@ async def prepare_resume(resumed: ResumedRun, deps: EngineDeps) -> PreparedRun:
         snapshot = await _snapshot_of(session, run)
         initiator = await load_initiator(session, run.created_by)
         history, _conversation = await _debug_session(session, run)
+        targets = await _targets(session, snapshot)
     carried, plan, pool = _resumed_point(resumed, snapshot)
     return PreparedRun(
         run=run,
         snapshot=snapshot,
-        meta=build_meta(run, initiator, bindings=snapshot.bindings),
+        meta=build_meta(run, initiator, snapshot, targets=targets),
         plan=plan,
         pool=pool,
         history=history,
@@ -250,13 +272,25 @@ def _purpose(run: ClaimedRun) -> UsagePurpose:
     return UsagePurpose.CHAT if run.kind == AgentKind.CHAT else UsagePurpose.AGENT_TASK
 
 
+async def _targets(session: AsyncSession, snapshot: Snapshot) -> dict[str, AgentIo]:
+    """subflows 里各版本的输入输出，一次查询；智能体已删除的版本不在结果里（调到时失败）。"""
+    version_ids = sorted(set(snapshot.subflows.values()))
+    if not version_ids:
+        return {}
+    return await agent_service.describe_versions(session, version_ids)
+
+
 def build_meta(
     run: ClaimedRun,
     initiator: Initiator,
+    snapshot: Snapshot,
     *,
-    bindings: Mapping[str, SnapshotBinding] | None = None,
+    targets: Mapping[str, AgentIo] | None = None,
+    lineage: Lineage | None = None,
 ) -> RunMeta:
+    """bindings、subflows 取自快照；父运行、深度、计量用途取自 lineage，不给就是顶层运行。"""
     version_id = run.agent_version_id
+    calls = lineage if lineage is not None else Lineage(None, 0, _purpose(run))
     return RunMeta(
         run_id=str(run.id),
         agent_id=str(run.agent_id),
@@ -266,8 +300,12 @@ def build_meta(
         principal=initiator.principal,
         department_id=initiator.department_id,
         conversation_id=_conversation_id(run),
-        purpose=_purpose(run),
-        bindings=dict(bindings or {}),
+        purpose=calls.purpose,
+        bindings=dict(snapshot.bindings),
+        subflows=dict(snapshot.subflows),
+        call_depth=calls.call_depth,
+        parent_run_id=calls.parent_run_id,
+        targets=dict(targets or {}),
     )
 
 

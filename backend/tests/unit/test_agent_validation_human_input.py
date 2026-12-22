@@ -5,7 +5,7 @@
 - 字段：名字必填、格式、不能叫 action、不能重复；类型限 string、number、boolean、
   array[string]；常量默认值要符合类型，引用的默认值由引用校验按字段的类型查；
 - 内容模板里的引用同其他模板；
-- M2.3 还没有容器：填了 parent_id 报 FEATURE_UNAVAILABLE；
+- 不能放进容器（M2.4）：报 CONTAINER_NODE_FORBIDDEN，参数 node_type；
 - 对话型、任务型都能用；timeout 出口没连时给 warning。
 """
 
@@ -176,13 +176,20 @@ async def test_content_follows_the_template_rules() -> None:
     ]
 
 
-async def test_cannot_be_put_in_a_container_yet() -> None:
+async def test_cannot_be_put_in_a_container() -> None:
+    """容器里的节点不能暂停：放进循环报 CONTAINER_NODE_FORBIDDEN，落在表单上。"""
+    loop = {"id": "loop_1", "type": "loop"}
     graph = make(
-        [START, {**form(actions=[OK]), "parent_id": "loop"}, ANSWER],
-        [("start", "out", "form"), ("form", "ok", "answer"), ("form", "timeout", "answer")],
+        [START, loop, {**form(actions=[OK]), "parent_id": "loop_1"}, ANSWER],
+        [
+            ("start", "out", "loop_1"),
+            ("loop_1", "body", "form"),
+            ("loop_1", "out", "answer"),
+        ],
     )
-    assert [(item.code.value, item.node_id, item.path) for item in await issues_of(graph)] == [
-        ("FEATURE_UNAVAILABLE", "form", "/parent_id")
+    issues = await issues_of(graph)
+    assert [(item.code.value, item.node_id, item.path, item.params) for item in issues] == [
+        ("CONTAINER_NODE_FORBIDDEN", "form", "/parent_id", {"node_type": "human_input"})
     ]
 
 

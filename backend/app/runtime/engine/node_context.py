@@ -4,6 +4,11 @@
 回复节点的排序。执行器不碰数据库，步骤和状态由引擎写。
 
 协议之外多一个 answer_stream()：提前开始的回复节点从这里拿到 S 的分接口（engine/streaming.py）。
+
+容器的一轮（M2.4）用另一个 RunScope：pool 是这一轮的那一层（pool.py 的 RoundPool），其余照旧共用。
+按错误策略重试时每次尝试一个实例，attempt 从 1 起。幂等键的节点路径（第 27.1、28.5 节）：
+主图里是节点 id，容器里是「容器 id/第几轮/节点 id」；智能体节点从第 2 次尝试起再加「@n」，
+重试时模型重新决定调用，同一个调用 id 可能已经是另一次调用；工具、HTTP 请求节点的不变。
 """
 
 from __future__ import annotations
@@ -18,7 +23,15 @@ from app.agent.dsl import NS_CONV, ConstValue, NodeType, Ref, ValueOrRef, VarTyp
 from app.agent.enums import AgentKind
 from app.core.utils.ids import uuid7
 from app.runtime.engine.context import (
+    AgentCall,
+    AgentCallResult,
+    BodyResult,
+    BodyRound,
+    BodyRuns,
+    ChildRuns,
     HistoryTurn,
+    NoBodyRuns,
+    NoChildRuns,
     NodeExecutionError,
     PlannedNode,
     RunCancelledError,
@@ -129,10 +142,16 @@ class RunScope:
     toolhub: ToolhubService
     pending: PendingPolicy
     conversation_types: Mapping[str, VarType]
+    # 容器的一轮（engine/body.py）、子运行（engine/children.py），第 28.5 节
+    bodies: BodyRuns = field(default_factory=NoBodyRuns)
+    children: ChildRuns = field(default_factory=NoChildRuns)
 
 
 class EngineNodeContext:
-    """一个步骤的 NodeContext。warnings、charged 由引擎在步骤结束时收进 detail 和 usage。"""
+    """一个步骤一次尝试的 NodeContext。warnings、charged 由引擎在步骤结束时收进 detail 和 usage。
+
+    node_path 是幂等键的节点路径，容器里的节点由引擎给出；不给就是节点 id。
+    """
 
     def __init__(
         self,
@@ -142,12 +161,16 @@ class EngineNodeContext:
         step_id: str,
         tap: TextTap | None = None,
         stream: AnswerStream | None = None,
+        attempt: int = 1,
+        node_path: str | None = None,
     ) -> None:
         self._scope = scope
         self._node = node
         self._step_id = step_id
         self._tap = tap
         self._stream = stream
+        self._attempt = attempt
+        self._node_path = node.id if node_path is None else node_path
         self.warnings: list[str] = []
         self.charged = StepUsage()
 
@@ -161,8 +184,14 @@ class EngineNodeContext:
 
     @property
     def attempt(self) -> int:
-        # 重试在 M2.4 随错误策略放开，之前每个步骤都只跑一次
-        return 1
+        return self._attempt
+
+    @property
+    def node_path(self) -> str:
+        """幂等键的节点路径；智能体节点从第 2 次尝试起加「@n」。"""
+        if self._node.type == NodeType.AGENT and self._attempt > 1:
+            return f"{self._node_path}@{self._attempt}"
+        return self._node_path
 
     @property
     def model_hub(self) -> RuntimeModelHub:
@@ -201,11 +230,10 @@ class EngineNodeContext:
         )
 
     def tool_call(self, call_id: str) -> ToolCallContext:
-        # 容器内的节点路径（loop1/3/fetch）在 M2.4 加上，现在就是节点 id
         return tool_call_context(
             self._scope.meta,
             step_id=self._step_id,
-            node_path=self._node.id,
+            node_path=self.node_path,
             call_id=call_id,
             deadline=self._scope.budget.deadline,
         )
@@ -271,3 +299,11 @@ class EngineNodeContext:
 
     def answer_stream(self) -> AnswerStream | None:
         return self._stream
+
+    async def run_body(self, iteration: BodyRound) -> BodyResult:
+        return await self._scope.bodies.run(self._node, self._step_id, iteration)
+
+    async def call_agent(self, call: AgentCall) -> AgentCallResult:
+        return await self._scope.children.call(
+            self._scope.meta, call, remaining_seconds=self.remaining_seconds()
+        )

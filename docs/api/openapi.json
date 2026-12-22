@@ -12,8 +12,16 @@
       },
       "AgentConfig": {
         "additionalProperties": false,
-        "description": "智能体节点的配置。工具绑定从 M2.3 起才能填。",
+        "description": "智能体节点的配置。工具绑定从 M2.3 起、智能体工具从 M2.4 起才能填。",
         "properties": {
+          "agent_tools": {
+            "items": {
+              "$ref": "#/components/schemas/AgentTool"
+            },
+            "maxItems": 10,
+            "title": "Agent Tools",
+            "type": "array"
+          },
           "context": {
             "anyOf": [
               {
@@ -110,6 +118,72 @@
           "kind"
         ],
         "title": "AgentCreateIn",
+        "type": "object"
+      },
+      "AgentIoOut": {
+        "description": "当前版本的输入输出，子流程和智能体工具的面板用（第 28.4 节）。\n\ninputs：任务型是开始节点的 inputs，对话型是 query；\noutputs：任务型是结束节点的输出（类型已推导），对话型是 text。",
+        "properties": {
+          "agent_id": {
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/FieldDecl"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AgentKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/AgentIoOutput"
+            },
+            "title": "Outputs",
+            "type": "array"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent_id",
+          "version_id",
+          "name",
+          "description",
+          "kind",
+          "inputs",
+          "outputs"
+        ],
+        "title": "AgentIoOut",
+        "type": "object"
+      },
+      "AgentIoOutput": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/VarType"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "AgentIoOutput",
         "type": "object"
       },
       "AgentKind": {
@@ -385,6 +459,35 @@
         "title": "AgentOut",
         "type": "object"
       },
+      "AgentTool": {
+        "additionalProperties": false,
+        "description": "把另一个已发布的智能体当作一个函数交给模型（第 28.1 节）。\n\nname 是给模型的函数名：匹配 ^[a-z][a-z0-9_]{0,31}$、不含 __（工具的函数名都带 __），\n同一节点里不重复，由校验查。参数按目标的输入生成，目标的版本在发布时锁定，\n存进快照的 subflows，调用点是「节点 id/目标智能体 id」。",
+        "properties": {
+          "agent_id": {
+            "default": "",
+            "description": "目标智能体的 ID",
+            "maxLength": 64,
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "description": "给模型看的说明；为空时用目标智能体的说明，说明也为空时用名称",
+            "maxLength": 500,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "description": "给模型的函数名",
+            "maxLength": 64,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "title": "AgentTool",
+        "type": "object"
+      },
       "AgentUpdateIn": {
         "description": "只改名称和说明；类型不能改。",
         "properties": {
@@ -555,6 +658,110 @@
         "title": "AgentVersionOut",
         "type": "object"
       },
+      "AggregatorConfig": {
+        "additionalProperties": false,
+        "description": "聚合节点的配置。默认一组 output，取第一个有值的。",
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/AggregatorGroup"
+            },
+            "maxItems": 10,
+            "title": "Groups",
+            "type": "array"
+          }
+        },
+        "title": "AggregatorConfig",
+        "type": "object"
+      },
+      "AggregatorGroup": {
+        "additionalProperties": false,
+        "description": "一组：每组一个同名输出。",
+        "properties": {
+          "mode": {
+            "default": "first",
+            "enum": [
+              "first",
+              "all"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Name",
+            "type": "string"
+          },
+          "refs": {
+            "items": {
+              "$ref": "#/components/schemas/Ref"
+            },
+            "maxItems": 10,
+            "title": "Refs",
+            "type": "array"
+          }
+        },
+        "title": "AggregatorGroup",
+        "type": "object"
+      },
+      "AggregatorNode": {
+        "additionalProperties": false,
+        "description": "聚合节点。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/AggregatorConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "aggregator",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "AggregatorNode",
+        "type": "object"
+      },
       "AnswerConfig": {
         "additionalProperties": false,
         "description": "回复节点的配置。",
@@ -628,16 +835,20 @@
         "discriminator": {
           "mapping": {
             "agent": "#/components/schemas/AgentNode",
+            "aggregator": "#/components/schemas/AggregatorNode",
             "answer": "#/components/schemas/AnswerNode",
             "end": "#/components/schemas/EndNode",
             "http_request": "#/components/schemas/HttpRequestNode",
             "human_input": "#/components/schemas/HumanInputNode",
             "if_else": "#/components/schemas/IfElseNode",
+            "iteration": "#/components/schemas/IterationNode",
             "knowledge_retrieval": "#/components/schemas/KnowledgeRetrievalNode",
             "llm": "#/components/schemas/LlmNode",
+            "loop": "#/components/schemas/LoopNode",
             "parameter_extractor": "#/components/schemas/ParameterExtractorNode",
             "question_classifier": "#/components/schemas/QuestionClassifierNode",
             "start": "#/components/schemas/StartNode",
+            "subflow": "#/components/schemas/SubflowNode",
             "template": "#/components/schemas/TemplateNode",
             "tool": "#/components/schemas/ToolNode",
             "variable_assigner": "#/components/schemas/VariableAssignerNode"
@@ -686,6 +897,18 @@
           },
           {
             "$ref": "#/components/schemas/HttpRequestNode"
+          },
+          {
+            "$ref": "#/components/schemas/IterationNode"
+          },
+          {
+            "$ref": "#/components/schemas/LoopNode"
+          },
+          {
+            "$ref": "#/components/schemas/AggregatorNode"
+          },
+          {
+            "$ref": "#/components/schemas/SubflowNode"
           }
         ]
       },
@@ -4753,7 +4976,7 @@
       },
       "ErrorPolicy": {
         "additionalProperties": false,
-        "description": "重试也失败以后怎么办。M2.1 只接受 terminate 且不带 retry，其余在 M2.4 放开。",
+        "description": "重试也失败以后怎么办（第 2.8、28.1 节）。\n\nretry 的下限（1 次、100 毫秒）由校验查：M2.1–M2.3 存下的草稿里可能有 0，写进 schema 会读不出来。",
         "properties": {
           "default_output": {
             "anyOf": [
@@ -7322,7 +7545,11 @@
           "SUBFLOW_NOT_PUBLISHED",
           "SUBFLOW_NOT_USABLE",
           "CALL_CYCLE",
-          "CALL_DEPTH_EXCEEDED"
+          "CALL_DEPTH_EXCEEDED",
+          "SUBFLOW_INPUT_MISSING",
+          "SUBFLOW_OUTPUTS_CHANGED",
+          "SUBFLOW_PAUSE_UNSUPPORTED",
+          "CONTAINER_PAUSE_UNSUPPORTED"
         ],
         "title": "IssueCode",
         "type": "string"
@@ -7366,6 +7593,111 @@
         ],
         "title": "IssueScope",
         "type": "string"
+      },
+      "IterationConfig": {
+        "additionalProperties": false,
+        "description": "迭代节点的配置。items、output 发布前要选，缺了报 FIELD_REQUIRED。",
+        "properties": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ref"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "引用一个数组，最多 100 项"
+          },
+          "on_item_error": {
+            "default": "terminate",
+            "description": "某一项出错时：终止、丢掉这一项、这一项记为 null",
+            "enum": [
+              "terminate",
+              "skip",
+              "null"
+            ],
+            "title": "On Item Error",
+            "type": "string"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ref"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "容器内某个节点的一个输出，每项跑完收集起来"
+          },
+          "parallelism": {
+            "default": 1,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Parallelism",
+            "type": "integer"
+          }
+        },
+        "title": "IterationConfig",
+        "type": "object"
+      },
+      "IterationNode": {
+        "additionalProperties": false,
+        "description": "迭代节点。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/IterationConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "iteration",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "IterationNode",
+        "type": "object"
       },
       "JsonResponseFormat": {
         "additionalProperties": false,
@@ -8444,6 +8776,159 @@
           "password"
         ],
         "title": "LoginIn",
+        "type": "object"
+      },
+      "LoopConfig": {
+        "additionalProperties": false,
+        "description": "循环节点的配置。",
+        "properties": {
+          "break_condition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Condition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "每轮跑完、更新循环变量以后判断，成立就结束；不填一直跑到上限"
+          },
+          "max_iterations": {
+            "default": 10,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Max Iterations",
+            "type": "integer"
+          },
+          "updates": {
+            "items": {
+              "$ref": "#/components/schemas/LoopUpdate"
+            },
+            "maxItems": 10,
+            "title": "Updates",
+            "type": "array"
+          },
+          "variables": {
+            "items": {
+              "$ref": "#/components/schemas/LoopVariable"
+            },
+            "maxItems": 10,
+            "title": "Variables",
+            "type": "array"
+          }
+        },
+        "title": "LoopConfig",
+        "type": "object"
+      },
+      "LoopNode": {
+        "additionalProperties": false,
+        "description": "循环节点。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/LoopConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "loop",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "LoopNode",
+        "type": "object"
+      },
+      "LoopUpdate": {
+        "additionalProperties": false,
+        "description": "每轮跑完后把 value 写给循环变量 variable。",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ref"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "容器内节点的输出，或容器变量"
+          },
+          "variable": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Variable",
+            "type": "string"
+          }
+        },
+        "title": "LoopUpdate",
+        "type": "object"
+      },
+      "LoopVariable": {
+        "additionalProperties": false,
+        "description": "一个循环变量。名字、类型由校验查（第 28.1 节）。",
+        "properties": {
+          "initial": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueOrRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "初值，常量或引用；不填为 null"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/VarType",
+            "default": "string"
+          }
+        },
+        "title": "LoopVariable",
         "type": "object"
       },
       "MeOut": {
@@ -9820,6 +10305,17 @@
             ],
             "title": "Iteration Index"
           },
+          "iteration_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iteration Total"
+          },
           "node_id": {
             "title": "Node Id",
             "type": "string"
@@ -9993,6 +10489,7 @@
         "type": "object"
       },
       "NodeStartData": {
+        "description": "容器内的节点带 parent_step_id（容器的步骤）、iteration_index（从 0 起），\n迭代里的另带 iteration_total（总项数，循环为 null），第 28.5 节。",
         "properties": {
           "attempt": {
             "title": "Attempt",
@@ -10008,6 +10505,17 @@
               }
             ],
             "title": "Iteration Index"
+          },
+          "iteration_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iteration Total"
           },
           "node_id": {
             "title": "Node Id",
@@ -10066,7 +10574,7 @@
         "type": "object"
       },
       "NodeType": {
-        "description": "节点类型（第 3 节）。M2.4 的节点由对应的组加进来。",
+        "description": "节点类型（第 3 节）。",
         "enum": [
           "start",
           "agent",
@@ -10081,7 +10589,11 @@
           "end",
           "tool",
           "human_input",
-          "http_request"
+          "http_request",
+          "iteration",
+          "loop",
+          "aggregator",
+          "subflow"
         ],
         "title": "NodeType",
         "type": "string"
@@ -12950,6 +13462,7 @@
           "TOOL_ARGUMENTS_INVALID",
           "SUBFLOW_FAILED",
           "ITERATION_TOO_MANY_ITEMS",
+          "PAUSE_UNSUPPORTED",
           "END_NOT_REACHED",
           "INTERRUPTED",
           "INTERNAL_ERROR"
@@ -14027,6 +14540,119 @@
         "title": "StepTokensOut",
         "type": "object"
       },
+      "SubflowConfig": {
+        "additionalProperties": false,
+        "description": "子流程节点的配置。agent_id 发布前要选，缺了报 FIELD_REQUIRED。",
+        "properties": {
+          "agent_id": {
+            "default": "",
+            "description": "目标智能体的 ID",
+            "maxLength": 64,
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ValueOrRef"
+            },
+            "description": "{输入名: 常量或引用}",
+            "maxProperties": 20,
+            "propertyNames": {
+              "maxLength": 64
+            },
+            "title": "Inputs",
+            "type": "object"
+          },
+          "output_fields": {
+            "description": "选目标时按它当前版本的 io-schema 填",
+            "items": {
+              "$ref": "#/components/schemas/SubflowOutputField"
+            },
+            "maxItems": 20,
+            "title": "Output Fields",
+            "type": "array"
+          }
+        },
+        "title": "SubflowConfig",
+        "type": "object"
+      },
+      "SubflowNode": {
+        "additionalProperties": false,
+        "description": "子流程节点。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/SubflowConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "subflow",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "SubflowNode",
+        "type": "object"
+      },
+      "SubflowOutputField": {
+        "additionalProperties": false,
+        "description": "目标的一个输出：名字和类型都照目标当前版本的 io-schema。",
+        "properties": {
+          "name": {
+            "maxLength": 64,
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/VarType"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "SubflowOutputField",
+        "type": "object"
+      },
       "SubjectOut": {
         "description": "授权主体的展示信息：detail 对用户是用户名，对部门是上级路径（如「研发中心 / 平台部」）。",
         "properties": {
@@ -14548,13 +15174,32 @@
         "type": "object"
       },
       "ToolCallData": {
+        "description": "智能体工具（第 28.5 节）的调用没有 binding_id、operation，带 agent_id。",
         "properties": {
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id"
+          },
           "arguments_preview": {
             "title": "Arguments Preview"
           },
           "binding_id": {
-            "title": "Binding Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Binding Id"
           },
           "call_id": {
             "title": "Call Id",
@@ -14565,15 +15210,20 @@
             "type": "string"
           },
           "operation": {
-            "title": "Operation",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operation"
           }
         },
         "required": [
           "node_id",
-          "call_id",
-          "binding_id",
-          "operation"
+          "call_id"
         ],
         "title": "ToolCallData",
         "type": "object"
@@ -15606,10 +16256,22 @@
         "type": "object"
       },
       "ToolResultData": {
+        "description": "智能体工具的结果带 child_run_id：子运行的 ID，步骤在子运行里看。",
         "properties": {
           "call_id": {
             "title": "Call Id",
             "type": "string"
+          },
+          "child_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Child Run Id"
           },
           "elapsed_ms": {
             "default": 0,
@@ -18951,6 +19613,49 @@
         "summary": "Check Http Target Endpoint",
         "tags": [
           "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/agents/{agent_id}/io-schema": {
+      "get": {
+        "description": "当前版本的输入输出；没有当前版本 409 AGENT_NOT_PUBLISHED。",
+        "operationId": "get_agent_io_endpoint_api_admin_v1_agents__agent_id__io_schema_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentIoOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Agent Io Endpoint",
+        "tags": [
+          "agents"
         ]
       }
     },

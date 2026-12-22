@@ -6,19 +6,22 @@
 - 回复节点的模板在这里切段（第 14.6 节第 1 步）：找出能流式转发的直接上游 S（智能体或大模型，
   只有 out 一个出口），在模板里第一个 S.text 处切成前后两段；
 - scope 是容器作用域：主图为 None，只收 parent_id 为空的节点；迭代、循环的内部子图按容器 id
-  各编一份（M2.4），跨作用域的连线（容器的 body 出口）不进这一份；
+  各编一份（M2.4，第 28.5 节），编主图时一起编好放进 bodies，主图的计划里没有容器内的节点。
+  跨作用域的连线（容器的 body 出口）两份都不进，所以内部计划的起点就是没有内部入线的节点，
+  也就是 body 连向的节点；
 - 单节点试跑（第 17 节）的计划里只有选中的节点、没有连线，partial 为真：不要求走到结束节点，
-  选中的出口不再往下走。
+  选中的出口不再往下走。试的是容器时连同内部一起试，bodies 里照样有它的内部计划。
 """
 
 from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 
 from app.agent.dsl import (
+    CONTAINER_TYPES,
     HANDLE_OUT,
     NODE_SPECS,
     AnswerNode,
@@ -35,14 +38,17 @@ from app.runtime.engine.context import PlannedNode
 from app.runtime.engine.render import Segment, segments_text, template_refs, template_segments
 
 __all__ = [
+    "STREAM_OUTPUT",
     "STREAM_SOURCE_TYPES",
     "ExecutionPlan",
     "PlanError",
     "PlannedEdge",
     "StreamSplit",
+    "body_refs",
     "compile_plan",
     "node_of",
     "node_refs",
+    "outer_refs",
     "plan_node",
     "single_node_plan",
 ]
@@ -94,6 +100,8 @@ class ExecutionPlan:
     end_id: str | None
     # 单节点试跑：只有一个节点，不要求走到结束节点，回答只在试的是回复节点时有
     partial: bool = False
+    # 容器 id → 内部的执行计划（scope 为容器 id）；只有主图的计划有
+    bodies: Mapping[str, ExecutionPlan] = field(default_factory=lambda: MappingProxyType({}))
 
     def rank(self, node_id: str) -> tuple[int, str]:
         """就绪队列和输出顺序都按（层次，节点 id）排。"""
@@ -137,7 +145,36 @@ def node_refs(node: AnyNode) -> tuple[VarKey, ...]:
     return tuple(dict.fromkeys(found))
 
 
+def body_refs(node: AnyNode) -> tuple[VarKey, ...]:
+    """容器每轮跑完时在容器里取值的引用（规格的 body_ref_sites），按配置里的先后去重。
+
+    迭代是 output；循环是各 updates 的 value，再是 break_condition 里的引用。不是容器的节点为空。
+    """
+    sites = NODE_SPECS[node.type].body_ref_sites
+    if sites is None:
+        return ()
+    return tuple(dict.fromkeys((site.ref.namespace, site.ref.name) for site in sites(node.config)))
+
+
+def outer_refs(plan: ExecutionPlan, node_id: str) -> tuple[VarKey, ...]:
+    """节点要从它的作用域外面取的变量：单节点试跑按它往变量池里填 node_inputs。
+
+    普通节点就是它用到的变量；容器再加上内部各节点用到的、每轮取值的引用，去掉容器内的节点
+    和容器变量（这一轮里才有）。
+    """
+    body = plan.bodies.get(node_id)
+    if body is None:
+        return plan.inputs.get(node_id, ())
+    found = [*plan.inputs.get(node_id, ())]
+    for refs in body.inputs.values():
+        found.extend(refs)
+    found.extend(body_refs(plan.nodes[node_id].node))
+    inside = {node_id, *body.nodes}
+    return tuple(dict.fromkeys(key for key in found if key[0] not in inside))
+
+
 def compile_plan(graph: Graph, *, scope: str | None = None) -> ExecutionPlan:
+    """scope 为 None 编主图，容器的内部计划一起编进 bodies；给了容器 id 只编这个容器的内部。"""
     nodes = {
         node.id: plan_node(node, graph.kind) for node in graph.nodes if node.parent_id == scope
     }
@@ -173,15 +210,31 @@ def compile_plan(graph: Graph, *, scope: str | None = None) -> ExecutionPlan:
         inputs=MappingProxyType({node_id: node_refs(node.node) for node_id, node in nodes.items()}),
         conversation=tuple(graph.conversation_variables) if scope is None else (),
         end_id=end_ids[0] if end_ids else None,
+        bodies=MappingProxyType(_bodies(graph, nodes) if scope is None else {}),
     )
 
 
+def _bodies(graph: Graph, nodes: Mapping[str, PlannedNode]) -> dict[str, ExecutionPlan]:
+    """主图里每个容器的内部计划；容器不能嵌套，内部计划里没有容器。"""
+    return {
+        node_id: compile_plan(graph, scope=node_id)
+        for node_id, node in nodes.items()
+        if node.type in CONTAINER_TYPES
+    }
+
+
 def single_node_plan(graph: Graph, node_id: str) -> ExecutionPlan:
-    """只有这一个节点、没有连线的计划，会话变量的声明照常带上；节点不在图里抛 PlanError。"""
+    """只有这一个节点、没有连线的计划，会话变量的声明照常带上；节点不在图里抛 PlanError。
+
+    试的是容器时连同内部一起试：主图只有容器，内部的节点和连线编进 bodies。
+    """
     nodes = [node for node in graph.nodes if node.id == node_id and node.parent_id is None]
     if not nodes:
         raise PlanError(f"节点 {node_id} 不在图里")
-    alone = graph.model_copy(update={"nodes": nodes[:1], "edges": []})
+    inner = [node for node in graph.nodes if node.parent_id == node_id]
+    kept = {node.id for node in inner}
+    edges = [edge for edge in graph.edges if edge.source in kept and edge.target in kept]
+    alone = graph.model_copy(update={"nodes": [nodes[0], *inner], "edges": edges})
     return replace(compile_plan(alone), partial=True)
 
 

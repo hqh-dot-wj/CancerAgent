@@ -5,7 +5,8 @@ run.state 里和暂停有关的键：
 - pending：待处理项（第 5.3 节），GET /runs/{id} 原样返回；处理掉一项去掉一项，处理完是 []。
 - paused：引擎暂停时存的现场，恢复认领时置为 null（engine/runs.py 的 claim_resume）：
   - nodes：暂停中的节点，按暂停的先后。step_id 是同一个步骤，恢复后接着用；items 是它的待处理项
-    （顺序同 NodeOutcome.pending）；resume_data 原样交回执行器；usage 是步骤到暂停为止的用量。
+    （顺序同 NodeOutcome.pending）；resume_data 原样交回执行器；usage 是步骤到暂停为止的用量；
+    attempt 是停下时第几次尝试（错误策略的重试，第 28.5 节），恢复后不再重试。
     跟着来源 S 流式转发的回复节点随 S 一起停下：没有待处理项，stream_source 是 S，
     relayed 是它已经交出的文本；
   - ready：已经就绪、还没启动的节点；
@@ -101,6 +102,8 @@ class HeldNode(StoredModel):
     usage: StoredUsage = StoredUsage()
     stream_source: str | None = None
     relayed: str | None = None
+    # 按错误策略重试到第几次时停下的（M2.4）；恢复后的 node.start 接着用
+    attempt: int = 1
 
 
 class AnswerTexts(StoredModel):

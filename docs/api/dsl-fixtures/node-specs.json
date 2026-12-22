@@ -97,6 +97,7 @@
       "context": null,
       "knowledge": null,
       "tool_binding_ids": [],
+      "agent_tools": [],
       "history_turns": 0,
       "limits": {"max_steps": 8, "max_tool_calls": 10, "max_output_tokens": 2000}
     },
@@ -466,5 +467,92 @@
       {"name": "body", "type": "string"},
       {"name": "json", "type": "object"}
     ]
+  },
+  {
+    "type": "iteration",
+    "kind": "chat",
+    "config": {"items": null, "parallelism": 1, "output": null, "on_item_error": "terminate"},
+    "handles": ["body", "out"],
+    "outputs": [{"name": "output", "type": null}]
+  },
+  {
+    "type": "iteration",
+    "kind": "task",
+    "config": {
+      "items": {"ref": ["start", "orders"]},
+      "parallelism": 3,
+      "output": {"ref": ["llm_1", "text"]},
+      "on_item_error": "skip"
+    },
+    "handles": ["body", "out"],
+    "outputs": [{"name": "output", "type": null}]
+  },
+  {
+    "type": "loop",
+    "kind": "chat",
+    "config": {"max_iterations": 10, "variables": [], "break_condition": null, "updates": []},
+    "handles": ["body", "out"],
+    "outputs": [{"name": "iterations", "type": "number"}]
+  },
+  {
+    "type": "loop",
+    "kind": "task",
+    "config": {
+      "max_iterations": 5,
+      "variables": [
+        {"name": "count", "type": "number", "initial": {"value": 0}},
+        {"name": "", "type": "string", "initial": null},
+        {"name": "note", "type": "string", "initial": {"ref": ["start", "topic"]}}
+      ],
+      "break_condition": {
+        "logic": "and",
+        "items": [{"left": {"ref": ["loop_1", "count"]}, "op": "ge", "right": {"value": 3}}]
+      },
+      "updates": [{"variable": "count", "value": {"ref": ["llm_1", "score"]}}]
+    },
+    "handles": ["body", "out"],
+    "outputs": [
+      {"name": "count", "type": "number"},
+      {"name": "note", "type": "string"},
+      {"name": "iterations", "type": "number"}
+    ]
+  },
+  {
+    "type": "aggregator",
+    "kind": "chat",
+    "config": {"groups": [{"name": "output", "mode": "first", "refs": []}]},
+    "handles": ["out"],
+    "outputs": [{"name": "output", "type": null}]
+  },
+  {
+    "type": "aggregator",
+    "kind": "task",
+    "config": {
+      "groups": [
+        {"name": "answer", "mode": "first", "refs": [{"ref": ["llm_1", "text"]}, {"ref": ["llm_2", "text"]}]},
+        {"name": "", "mode": "first", "refs": []},
+        {"name": "texts", "mode": "all", "refs": [{"ref": ["llm_1", "text"]}, {"ref": ["llm_2", "text"]}]}
+      ]
+    },
+    "handles": ["out"],
+    "outputs": [{"name": "answer", "type": null}, {"name": "texts", "type": null}]
+  },
+  {
+    "type": "subflow",
+    "kind": "chat",
+    "config": {"agent_id": "", "inputs": {}, "output_fields": []},
+    "handles": ["out"],
+    "outputs": []
+  },
+  {
+    "type": "subflow",
+    "kind": "task",
+    "config": {
+      "agent_id": "agt_summary",
+      "inputs": {"text": {"ref": ["start", "doc"]}, "lang": {"value": "zh"}},
+      "output_fields": [{"name": "summary", "type": "string"}, {"name": "score", "type": "number"}]
+    },
+    "handles": ["out"],
+    "outputs": [{"name": "summary", "type": "string"}, {"name": "score", "type": "number"}]
   }
 ]

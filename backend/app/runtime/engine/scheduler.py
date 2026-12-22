@@ -5,9 +5,12 @@
   它的出线也全部标为断，一路往下传。汇合就是多条入线的节点，规则相同。
 - 就绪的节点用 asyncio 并发执行，同时最多 max_parallel 个；
   执行次数超过上限、整次运行超时都让运行失败。
+- 执行次数按整次运行算（第 28.5 节）：主图和容器每一轮的调度器共用一个 ExecutionCount，
+  截止时刻也是同一个。
 - 回复节点可以提前开始（第 14.6 节）：入线里只剩一条没定，来自正在跑的智能体或大模型节点 S，
   而且模板里 S.text 之前引用的变量都已经有值。
-- M2.1 的错误策略只有「终止」：节点失败，取消别的正在跑的节点，运行失败。
+- 节点的错误策略（重试、默认值、失败分支）由 NodeRunner 处理（engine/policy.py）：处理过的节点
+  在这里就是成功结束，带上所选的出口；交到这里的失败都是「终止」，取消别的正在跑的节点，运行失败。
 - 正在跑的节点和就绪队列都空了，调度结束；任务型有没有走到结束节点由调用方判断。
 - 可以按存下的进度接着调度（engine/progress.py 的 Resume）：从这里往下跑（M2.2）、暂停恢复（M2.3）。
   有了结论的节点不再执行，ready 里的直接就绪，其余的按连线状态照常判定；
@@ -38,6 +41,7 @@ from app.runtime.enums import RunErrorCode, RunStatus
 __all__ = [
     "INTERNAL_MESSAGE",
     "EdgeState",
+    "ExecutionCount",
     "GraphState",
     "NodeResult",
     "NodeRunner",
@@ -85,6 +89,22 @@ class Stop:
     status: RunStatus
     error: NodeError | None = None
     node_id: str | None = None
+
+
+@dataclass(slots=True)
+class ExecutionCount:
+    """整次运行的节点执行次数（第 14.10 节）：跳过的不算，暂停后接着跑的不再算；
+    容器里每一轮的每个节点各算一次，主图和各轮的调度器共用一个（第 28.5 节）。"""
+
+    limit: int
+    count: int = 0
+
+    def take(self) -> bool:
+        """再执行一个节点；已经到了上限时返回 False，不计数。"""
+        if self.count >= self.limit:
+            return False
+        self.count += 1
+        return True
 
 
 class NodeRunner(Protocol):
@@ -255,32 +275,30 @@ class Scheduler:
         runner: NodeRunner,
         *,
         max_parallel: int,
-        max_executions: int,
+        counter: ExecutionCount,
         deadline: float,
         clock: Callable[[], float] = time.monotonic,
         resume: Resume | None = None,
-        executions: int = 0,
     ) -> None:
         self._plan = plan
         self._graph = GraphState(plan)
         self._resume = resume
         self._runner = runner
         self._max_parallel = max_parallel
-        self._max_executions = max_executions
+        # 暂停恢复时接着上一段的次数，容器的各轮也计在这里：上限按整次运行算
+        self._counter = counter
         self._deadline = deadline
         self._clock = clock
         self._ready: list[str] = []
         self._running: dict[asyncio.Task[NodeResult], str] = {}
-        # 暂停恢复时接着上一段的次数：上限按整次运行算
-        self._executions = executions
         self._paused: list[str] = []
         self._stop: Stop | None = None
         self._stopped: asyncio.Future[None] | None = None
 
     @property
     def executions(self) -> int:
-        """已经开始执行的节点数（跳过的不算，暂停后接着跑的不再算）。"""
-        return self._executions
+        """整次运行已经开始执行的节点数（跳过的不算，暂停后接着跑的不再算）。"""
+        return self._counter.count
 
     @property
     def waiting(self) -> tuple[str, ...]:
@@ -350,12 +368,11 @@ class Scheduler:
             self._spawn(answer_id, source_id)
 
     def _spawn(self, node_id: str, stream_source: str | None) -> None:
-        if self._executions >= self._max_executions:
-            message = f"节点执行次数超过上限 {self._max_executions}"
+        if not self._counter.take():
+            message = f"节点执行次数超过上限 {self._counter.limit}"
             error = NodeError(RunErrorCode.NODE_LIMIT_EXCEEDED, message)
             self.stop(Stop(RunStatus.FAILED, error, node_id))
             return
-        self._executions += 1
         self._graph.mark_running(node_id)
         task = asyncio.create_task(
             self._runner.run_node(node_id, stream_source), name=f"run-node:{node_id}"

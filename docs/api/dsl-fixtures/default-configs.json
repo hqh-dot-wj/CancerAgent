@@ -9,6 +9,7 @@
     "context": null,
     "knowledge": null,
     "tool_binding_ids": [],
+    "agent_tools": [],
     "history_turns": 0,
     "limits": {"max_steps": 8, "max_tool_calls": 10, "max_output_tokens": 2000}
   },
@@ -72,5 +73,9 @@
     "body": {"kind": "none", "content": "", "form": []},
     "auth": {"kind": "none"},
     "timeout_ms": 10000
-  }
+  },
+  "iteration": {"items": null, "parallelism": 1, "output": null, "on_item_error": "terminate"},
+  "loop": {"max_iterations": 10, "variables": [], "break_condition": null, "updates": []},
+  "aggregator": {"groups": [{"name": "output", "mode": "first", "refs": []}]},
+  "subflow": {"agent_id": "", "inputs": {}, "output_fields": []}
 }

@@ -33,12 +33,14 @@ view_guard = require_resource(_AGENT, "agent_id", "view")
 edit_guard = require_resource(_AGENT, "agent_id", "edit")
 publish_guard = require_resource(_AGENT, "agent_id", "publish")
 delete_guard = require_resource(_AGENT, "agent_id", "delete")
+use_guard = require_resource(_AGENT, "agent_id", "use")
 
 ListedAgent = Annotated[AuthorizedResource, Depends(listed_guard)]
 ViewableAgent = Annotated[AuthorizedResource, Depends(view_guard)]
 EditableAgent = Annotated[AuthorizedResource, Depends(edit_guard)]
 PublishableAgent = Annotated[AuthorizedResource, Depends(publish_guard)]
 DeletableAgent = Annotated[AuthorizedResource, Depends(delete_guard)]
+UsableAgent = Annotated[AuthorizedResource, Depends(use_guard)]
 
 IfMatchHeader = Annotated[str | None, Header(alias="If-Match")]
 PageCursor = Annotated[str | None, Query()]

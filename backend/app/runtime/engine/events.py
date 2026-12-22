@@ -90,12 +90,16 @@ class RunStartData(EventModel):
 
 
 class NodeStartData(EventModel):
+    """容器内的节点带 parent_step_id（容器的步骤）、iteration_index（从 0 起），
+    迭代里的另带 iteration_total（总项数，循环为 null），第 28.5 节。"""
+
     node_id: str
     node_type: NodeType
     step_id: str
     attempt: int
     parent_step_id: str | None = None
     iteration_index: int | None = None
+    iteration_total: int | None = None
 
 
 class NodeEndData(EventModel):
@@ -105,6 +109,7 @@ class NodeEndData(EventModel):
     step_id: str
     parent_step_id: str | None = None
     iteration_index: int | None = None
+    iteration_total: int | None = None
     status: Literal["succeeded", "failed", "skipped", "paused"]
     elapsed_ms: int = 0
     tokens: TokenCount = Field(default_factory=TokenCount)
@@ -123,19 +128,25 @@ class DeltaData(EventModel):
 
 
 class ToolCallData(EventModel):
+    """智能体工具（第 28.5 节）的调用没有 binding_id、operation，带 agent_id。"""
+
     node_id: str
     call_id: str
-    binding_id: str
-    operation: str
+    binding_id: str | None = None
+    operation: str | None = None
+    agent_id: str | None = None
     arguments_preview: Any = None
 
 
 class ToolResultData(EventModel):
+    """智能体工具的结果带 child_run_id：子运行的 ID，步骤在子运行里看。"""
+
     node_id: str
     call_id: str
     status: Literal["succeeded", "failed", "rejected", "timeout"]
     elapsed_ms: int = 0
     result_preview: Any = None
+    child_run_id: str | None = None
 
 
 class RunUsage(EventModel):

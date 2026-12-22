@@ -4,7 +4,8 @@
 
 - 发布、回滚、覆盖草稿都先锁住智能体行（FOR NO KEY UPDATE），发布的版本号取已有最大值加 1；
 - current_version_id 的外键到提交时才检查：切换之前先确认版本属于这个智能体；
-- 回滚只切换当前版本、不动草稿；按目标版本发布人的权限查一遍资源，不通过就拒绝；
+- 回滚只切换当前版本、不动草稿；按目标版本发布人的权限查一遍资源，不通过就拒绝。
+  子流程、智能体工具按目标版本快照里锁定的版本核对（M2.4）；
 - 发布、回滚被 GRAPH_INVALID 拒绝时记失败审计：拒绝里有权限类的问题。
 """
 
@@ -42,14 +43,17 @@ from app.agent.dsl import (
     Snapshot,
     SnapshotLimits,
     SnapshotResources,
+    UnsupportedDslVersionError,
     graph_hash,
     graph_shape,
 )
+from app.agent.dsl.snapshot import load_snapshot
 from app.agent.enums import AgentKind
 from app.agent.errors import (
     agent_not_found,
     agent_not_published,
     agent_version_not_found,
+    dsl_version_unsupported,
     graph_invalid,
 )
 from app.agent.repo import version_cursor
@@ -63,6 +67,7 @@ from app.agent.schemas import (
 )
 from app.agent.tables import AgentTable, AgentVersionTable
 from app.agent.validation import Issue, has_errors, validate_for_publish
+from app.agent.validation.call_sites import graph_call_sites
 from app.agent.validation.resources import ResourceChecker
 from app.agent.validation.tool_uses import graph_tool_uses
 from app.core.config import Settings
@@ -116,28 +121,34 @@ async def compile_snapshot(
 ) -> Snapshot:
     """按发布的标准校验（checker 持有按谁的权限查），有 error 级问题抛 graph_invalid(issues)。
 
-    bindings 只在图里用到工具绑定时才编（第 12.3 节），用的是校验时取过的操作描述。
+    bindings 只在图里用到工具绑定时才编（第 12.3 节），用的是校验时取过的操作描述；
+    subflows 只在图里有子流程节点、智能体工具时才编（第 28.4 节），锁定的是校验时取到的
+    目标当前版本。调试运行也走这里，所以调试开始时就锁定了目标当时的当前版本。
     """
     bounds = kind_bounds(kind, settings)
     issues = await validate_for_publish(graph, kind=kind, bounds=bounds, resources=checker)
     if has_errors(issues):
         raise graph_invalid(issues)
     uses_tools = bool(graph_tool_uses(graph).bindings)
+    calls = bool(graph_call_sites(graph))
     return Snapshot(
         dsl_version=DSL_VERSION,
         kind=kind,
         graph=graph,
         limits=merge_limits(graph, limit_defaults(kind, settings)),
         bindings=await checker.snapshot_bindings(graph) if uses_tools else {},
+        subflows=await checker.snapshot_subflows(graph) if calls else {},
         resources=await checker.snapshot_resources(graph),
         published_by=published_by,
     )
 
 
 def parse_snapshot(raw: Mapping[str, Any]) -> Snapshot:
-    """版本里存的快照：graph 先经 migrate 升到当前版本（第 12.5 节）。"""
-    graph = parse_graph(raw.get("graph") or {})
-    return Snapshot.model_validate({**raw, "graph": graph})
+    """版本里存的快照：graph 先经 migrate 升到当前版本（第 12.5 节）；版本不认识抛 400。"""
+    try:
+        return load_snapshot(raw)
+    except UnsupportedDslVersionError as exc:
+        raise dsl_version_unsupported(exc.version) from exc
 
 
 def _resource_count(resources: SnapshotResources) -> int:
@@ -252,12 +263,13 @@ async def publish(
 async def _rollback_issues(ctx: AgentContext, target: AgentVersionTable) -> list[Issue]:
     """按目标版本发布人的权限查它的图里的资源，问题指向目标版本的图。
 
-    发布人已停用、已删除时什么都不能用：每个资源都报没有使用权。
+    发布人已停用、已删除时什么都不能用：每个资源都报没有使用权。子流程、智能体工具按
+    快照里锁定的版本核对：回滚以后跑的就是那些版本。
     """
     snapshot = parse_snapshot(target.snapshot)
     publisher = await StorePrincipalLoader(ctx.store).load_principal(target.published_by)
     checker = checker_for(ctx, publisher, agent_id=str(target.agent_id))
-    return await checker.check(snapshot.graph, kind=snapshot.kind, with_permissions=True)
+    return await checker.check_version(snapshot)
 
 
 async def rollback(ctx: AgentContext, resource: AuthorizedResource, data: RollbackIn) -> AgentOut:

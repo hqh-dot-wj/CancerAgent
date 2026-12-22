@@ -1,7 +1,10 @@
-"""节点执行器的接口（docs/design/agent-v1.md 第 14.4 节）。
+"""节点执行器的接口（docs/design/agent-v1.md 第 14.4、28.5 节）。
 
 执行器不碰数据库：读变量、渲染模板、发事件、调模型和检索都经 NodeContext；
 步骤和运行状态由引擎写。NodeContext 的具体实现在 R1 的引擎里，执行器（R1、R2）只依赖这里的协议。
+
+M2.4 多两件事，也经 NodeContext：容器的一轮（run_body，引擎的 BodyRuns 实现），
+子运行（call_agent，引擎的 ChildRuns 实现）。没装配的运行用 NoBodyRuns、NoChildRuns，调到就失败。
 """
 
 from __future__ import annotations
@@ -9,7 +12,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass, field
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from app.agent.dsl import AnyNode, NodeType, OutputDecl, Ref, SnapshotBinding, ValueOrRef
 from app.agent.enums import AgentKind
@@ -28,7 +31,13 @@ from app.runtime.engine.events import (
 from app.runtime.enums import RunErrorCode
 from app.toolhub.service import ToolCallContext, ToolhubService
 
+if TYPE_CHECKING:
+    # 只用作注解（RunMeta.targets）：执行器只依赖这里的协议，不跟着 agent 的服务层导入
+    from app.agent.service import AgentIo
+
 NodeStatus = Literal["succeeded", "failed", "paused"]
+# 变量池的键：（命名空间, 名字）
+VarKey = tuple[str, str]
 
 
 class RunCancelledError(Exception):
@@ -128,6 +137,88 @@ class RunMeta:
     purpose: UsagePurpose  # chat、agent_task 或 agent_debug（第 15.5 节）
     # 快照里各绑定暴露的操作、函数名和确认策略（第 12.3 节，M2.3）；键是绑定 ID
     bindings: Mapping[str, SnapshotBinding] = field(default_factory=dict)
+    # 快照的 subflows：调用点 → 锁定的目标版本（第 28.4 节，M2.4）
+    subflows: Mapping[str, str] = field(default_factory=dict)
+    # 子运行的深度：顶层为 0，子流程、智能体工具每调一层加 1（第 28.5 节）
+    call_depth: int = 0
+    parent_run_id: str | None = None
+    # subflows 里各版本的输入输出（app.agent.service.describe_versions），键是版本 id；
+    # 准备时一次取好。子运行建行、智能体工具生成函数都用它；已删除的智能体的版本不在里面
+    targets: Mapping[str, AgentIo] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class BodyRound:
+    """容器的一轮（第 28.5 节）。index 从 0 起；total 是迭代的总项数，循环为 None。"""
+
+    index: int
+    values: Mapping[str, Any]  # 容器变量：迭代 {item, index}，循环 {index, 各循环变量}
+    collect: tuple[VarKey, ...] = ()  # 这一轮跑完时要取回的值：规格的 body_ref_sites 里的引用
+    total: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class BodyResult:
+    """一轮的结果：collect 里各引用这一轮的值，没跑到的节点为 None。"""
+
+    status: Literal["succeeded", "failed"]
+    values: Mapping[VarKey, Any] = field(default_factory=dict)
+    error: NodeError | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AgentCall:
+    """调一个子运行（第 28.5 节）。call_site 是第 28.4 节的调用点，按它从 RunMeta.subflows 取版本。
+
+    inputs：任务型目标的输入；对话型目标是 {"query": …}。
+    """
+
+    call_site: str
+    inputs: Mapping[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class AgentCallResult:
+    """子运行的结果。outputs：任务型是结束节点的输出，对话型是 {"text": 回答}。"""
+
+    run_id: str
+    status: Literal["succeeded", "failed", "cancelled"]
+    kind: AgentKind
+    outputs: Mapping[str, Any] = field(default_factory=dict)
+    usage: StepUsage = field(default_factory=StepUsage)
+    error: NodeError | None = None
+
+
+class BodyRuns(Protocol):
+    """跑容器的一轮（engine/body.py）。step_id 是容器的步骤，内部节点的步骤挂在它下面。"""
+
+    async def run(
+        self, container: PlannedNode, step_id: str, iteration: BodyRound
+    ) -> BodyResult: ...
+
+
+class ChildRuns(Protocol):
+    """新建一个子运行，在当前进程里跑完（engine/children.py）。"""
+
+    async def call(
+        self, parent: RunMeta, call: AgentCall, *, remaining_seconds: float
+    ) -> AgentCallResult: ...
+
+
+class NoBodyRuns:
+    """没装配容器的运行（如单元测试里的替身）：调到就是引擎的错。"""
+
+    async def run(self, container: PlannedNode, step_id: str, iteration: BodyRound) -> BodyResult:
+        raise NodeExecutionError(RunErrorCode.INTERNAL_ERROR, "这次运行不能跑容器")
+
+
+class NoChildRuns:
+    """没装配子运行的运行：子流程、智能体工具按失败处理。"""
+
+    async def call(
+        self, parent: RunMeta, call: AgentCall, *, remaining_seconds: float
+    ) -> AgentCallResult:
+        raise NodeExecutionError(RunErrorCode.SUBFLOW_FAILED, "这次运行不能调用子流程")
 
 
 class RuntimeModelHub(Protocol):
@@ -219,6 +310,14 @@ class NodeContext(Protocol):
 
     def report_missed_query(self, kb_ids: tuple[str, ...], query: str) -> None:
         """记下没检索到的查询，运行结束后再异步上报；调试运行忽略（第 15.1 节）。"""
+        ...
+
+    async def run_body(self, iteration: BodyRound) -> BodyResult:
+        """跑容器的一轮，只有迭代、循环的执行器用（第 28.5 节）。"""
+        ...
+
+    async def call_agent(self, call: AgentCall) -> AgentCallResult:
+        """新建一个子运行并等它跑完：子流程节点、智能体工具用（第 28.5 节）。"""
         ...
 
 

@@ -2,8 +2,9 @@
 以及要不要按存下的进度接着调度。正式运行和完整调试运行一样走 full。
 
 - full：整张图；变量池是系统变量、会话变量和开始节点的输入；
-- single_node：计划里只有选中的节点；变量池是系统变量、会话变量和 node_inputs
-  （键是「命名空间.名字」）。会话变量填了的盖过会话里的值，节点用到的其余变量没填的是 null；
+- single_node：计划里只有选中的节点（容器连同它的内部）；变量池是系统变量、会话变量和
+  node_inputs（键是「命名空间.名字」）。会话变量填了的盖过会话里的值，节点用到的其余变量
+  （容器含内部节点从容器外取的）没填的是 null；
 - from_node：整张图；变量池是 run.state.resume 里沿用的那份，系统变量重算，
   会话变量按当前声明再校一遍；开始节点要重跑时按 run.inputs（建运行时抄自基准运行）重新填。
   沿用的节点直接记为完成，选中的节点直接就绪。
@@ -26,7 +27,13 @@ from app.agent.dsl import (
     StartNode,
 )
 from app.runtime.engine.context import PlannedNode
-from app.runtime.engine.plan import ExecutionPlan, compile_plan, node_of, single_node_plan
+from app.runtime.engine.plan import (
+    ExecutionPlan,
+    compile_plan,
+    node_of,
+    outer_refs,
+    single_node_plan,
+)
 from app.runtime.engine.pool import VariablePool, value_matches
 from app.runtime.engine.progress import Resume, ResumePoint
 from app.runtime.engine.runs import ClaimedRun
@@ -175,7 +182,8 @@ def _single_node(
     pool = VariablePool()
     _put_system(pool, sys_values)
     _put_conversation(pool, plan, {**conversation, **filled_conv})
-    for key in plan.inputs[run.debug_node_id]:
+    # 试的是容器时含内部节点从容器外取的变量
+    for key in outer_refs(plan, run.debug_node_id):
         if key[0] not in (NS_SYS, NS_CONV):
             pool.put(key[0], key[1], given.get(key))
     return StartPoint(plan, pool)

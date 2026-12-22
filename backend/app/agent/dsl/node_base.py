@@ -17,6 +17,7 @@ from pydantic import Field, JsonValue
 
 from app.agent.dsl.conditions import Condition
 from app.agent.dsl.types import (
+    HANDLE_BODY,
     HANDLE_OUT,
     LABEL_MAX_LENGTH,
     DslModel,
@@ -32,7 +33,7 @@ from app.knowledge.schemas.common import RetrievalOptions
 
 
 class NodeType(StrEnum):
-    """节点类型（第 3 节）。M2.4 的节点由对应的组加进来。"""
+    """节点类型（第 3 节）。"""
 
     START = "start"
     AGENT = "agent"
@@ -48,7 +49,20 @@ class NodeType(StrEnum):
     TOOL = "tool"
     HUMAN_INPUT = "human_input"
     HTTP_REQUEST = "http_request"
+    ITERATION = "iteration"
+    LOOP = "loop"
+    AGGREGATOR = "aggregator"
+    SUBFLOW = "subflow"
 
+
+# 容器（第 3.4 节）：内部节点的 parent_id 指向它，body 出口连向内部，out 连向容器之后
+CONTAINER_TYPES = frozenset({NodeType.ITERATION, NodeType.LOOP})
+# 不能放进容器的节点：开始、结束、回复、人工输入和另一个容器
+CONTAINER_FORBIDDEN_TYPES = frozenset(
+    {NodeType.START, NodeType.END, NodeType.ANSWER, NodeType.HUMAN_INPUT, *CONTAINER_TYPES}
+)
+# 迭代、循环都给内部节点的容器变量：第几项或第几轮，从 0 起
+CONTAINER_INDEX = "index"
 
 Milestone = Literal["M2.1", "M2.2", "M2.3", "M2.4", "M3", "M4"]
 # 从早到晚；判断某个里程碑到没到，比较它们在这里的位置
@@ -91,7 +105,10 @@ OnError = Literal["terminate", "default", "fail_branch"]
 
 
 class ErrorPolicy(DslModel):
-    """重试也失败以后怎么办。M2.1 只接受 terminate 且不带 retry，其余在 M2.4 放开。"""
+    """重试也失败以后怎么办（第 2.8、28.1 节）。
+
+    retry 的下限（1 次、100 毫秒）由校验查：M2.1–M2.3 存下的草稿里可能有 0，写进 schema 会读不出来。
+    """
 
     retry: RetryPolicy | None = None
     on_error: OnError = "terminate"
@@ -140,9 +157,20 @@ class TemplateSite:
     sys_only: bool = False
 
 
+# 推导类型时查一个引用的类型；推不出来为 None（第 28.1 节）
+type TypeOf = Callable[[Ref], VarType | None]
+
+
 @dataclass(frozen=True, slots=True)
 class NodeSpec[C: DslModel]:
-    """一种节点的规格。四个函数都只看配置，错误策略带来的 error 出口和输出另算。"""
+    """一种节点的规格。前四个函数都只看配置，错误策略带来的 error 出口和输出另算。
+
+    最后三个是第 28.1 节的钩子，没有的节点为 None：
+    - derived_outputs：输出类型跟着引用走的节点（结束、迭代、聚合），按 type_of 算出类型；
+      outputs 里这些输出的类型记 None；
+    - container_variables：容器给内部节点的变量（迭代的 item、index，循环的 index 和循环变量）；
+    - body_ref_sites：每轮跑完时在容器里取值的引用，可以引用容器内的全部节点，不在 ref_sites 里。
+    """
 
     type: NodeType
     node_model: builtins.type[NodeBase]
@@ -154,6 +182,9 @@ class NodeSpec[C: DslModel]:
     handles: Callable[[C], tuple[str, ...]]
     ref_sites: Callable[[C], tuple[RefSite, ...]]
     template_sites: Callable[[C], tuple[TemplateSite, ...]]
+    derived_outputs: Callable[[C, TypeOf], tuple[OutputDecl, ...]] | None = None
+    container_variables: Callable[[C, TypeOf], tuple[OutputDecl, ...]] | None = None
+    body_ref_sites: Callable[[C], tuple[RefSite, ...]] | None = None
 
 
 # 选了失败分支时，error 出口那一侧能引用的两个输出（第 2.8 节）
@@ -174,6 +205,11 @@ def no_outputs(config: DslModel, kind: AgentKind) -> tuple[OutputDecl, ...]:
 
 def out_handle(config: DslModel) -> tuple[str, ...]:
     return (HANDLE_OUT,)
+
+
+def container_handles(config: DslModel) -> tuple[str, ...]:
+    """迭代、循环：body 连向内部的第一个节点，out 连向容器之后。"""
+    return (HANDLE_BODY, HANDLE_OUT)
 
 
 def no_handles(config: DslModel) -> tuple[str, ...]:

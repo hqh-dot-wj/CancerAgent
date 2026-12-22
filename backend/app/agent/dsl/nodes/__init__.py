@@ -15,6 +15,9 @@ from typing import Annotated, Any
 from pydantic import Field
 
 from app.agent.dsl.node_base import (
+    CONTAINER_FORBIDDEN_TYPES,
+    CONTAINER_INDEX,
+    CONTAINER_TYPES,
     FAILURE_OUTPUTS,
     MILESTONES,
     Milestone,
@@ -23,18 +26,29 @@ from app.agent.dsl.node_base import (
     OutputDecl,
     RefSite,
     TemplateSite,
+    TypeOf,
 )
 from app.agent.dsl.nodes.agent import (
     AGENT_HARNESS,
     AGENT_SPEC,
+    AGENT_TOOLS_MAX,
     AgentConfig,
     AgentHarness,
     AgentKnowledge,
     AgentLimits,
     AgentNode,
+    AgentTool,
     NoHitAllowModel,
     NoHitFixedReply,
     NoHitPolicy,
+)
+from app.agent.dsl.nodes.aggregator import (
+    AGGREGATOR_REFS_MIN,
+    AGGREGATOR_SPEC,
+    AggregateMode,
+    AggregatorConfig,
+    AggregatorGroup,
+    AggregatorNode,
 )
 from app.agent.dsl.nodes.answer import ANSWER_SPEC, AnswerConfig, AnswerNode
 from app.agent.dsl.nodes.end import END_SPEC, EndConfig, EndNode, EndOutput
@@ -58,6 +72,15 @@ from app.agent.dsl.nodes.human_input import (
     HumanInputNode,
 )
 from app.agent.dsl.nodes.if_else import IF_ELSE_SPEC, IfElseCase, IfElseConfig, IfElseNode
+from app.agent.dsl.nodes.iteration import (
+    ITERATION_ITEM,
+    ITERATION_ITEMS_MAX,
+    ITERATION_OUTPUT,
+    ITERATION_SPEC,
+    IterationConfig,
+    IterationNode,
+    OnItemError,
+)
 from app.agent.dsl.nodes.knowledge_retrieval import (
     KNOWLEDGE_RETRIEVAL_SPEC,
     KnowledgeRetrievalConfig,
@@ -72,6 +95,16 @@ from app.agent.dsl.nodes.llm import (
     LlmNode,
     ResponseFormat,
     TextResponseFormat,
+)
+from app.agent.dsl.nodes.loop import (
+    LOOP_ITERATIONS_OUTPUT,
+    LOOP_RESERVED_NAMES,
+    LOOP_SPEC,
+    LOOP_VARIABLE_TYPES,
+    LoopConfig,
+    LoopNode,
+    LoopUpdate,
+    LoopVariable,
 )
 from app.agent.dsl.nodes.parameter_extractor import (
     PARAMETER_EXTRACTOR_SPEC,
@@ -93,6 +126,14 @@ from app.agent.dsl.nodes.start import (
     StartConfig,
     StartNode,
 )
+from app.agent.dsl.nodes.subflow import (
+    SUBFLOW_QUERY_INPUT,
+    SUBFLOW_SPEC,
+    SUBFLOW_TEXT_OUTPUT,
+    SubflowConfig,
+    SubflowNode,
+    SubflowOutputField,
+)
 from app.agent.dsl.nodes.template import TEMPLATE_SPEC, TemplateConfig, TemplateNode
 from app.agent.dsl.nodes.tool import (
     TOOL_RESERVED_OUTPUT_NAMES,
@@ -112,24 +153,42 @@ from app.agent.dsl.types import HANDLE_ERROR
 
 __all__ = [
     "AGENT_HARNESS",
+    "AGENT_TOOLS_MAX",
+    "AGGREGATOR_REFS_MIN",
+    "CONTAINER_FORBIDDEN_TYPES",
+    "CONTAINER_INDEX",
+    "CONTAINER_TYPES",
     "CURRENT_MILESTONE",
     "FAILURE_OUTPUTS",
     "HUMAN_INPUT_FIELD_TYPES",
     "HUMAN_INPUT_RESERVED_NAMES",
+    "ITERATION_ITEM",
+    "ITERATION_ITEMS_MAX",
+    "ITERATION_OUTPUT",
     "LLM_JSON_FIELD_TYPES",
     "LLM_JSON_RESERVED_NAMES",
+    "LOOP_ITERATIONS_OUTPUT",
+    "LOOP_RESERVED_NAMES",
+    "LOOP_VARIABLE_TYPES",
     "MILESTONES",
     "NODE_SPECS",
     "PARAMETER_RESERVED_NAMES",
     "PARAMETER_TYPES",
     "START_INPUT_TYPES",
     "START_RESERVED_INPUT_NAMES",
+    "SUBFLOW_QUERY_INPUT",
+    "SUBFLOW_TEXT_OUTPUT",
     "TOOL_RESERVED_OUTPUT_NAMES",
     "AgentConfig",
     "AgentHarness",
     "AgentKnowledge",
     "AgentLimits",
     "AgentNode",
+    "AgentTool",
+    "AggregateMode",
+    "AggregatorConfig",
+    "AggregatorGroup",
+    "AggregatorNode",
     "AnswerConfig",
     "AnswerNode",
     "AnyNode",
@@ -151,17 +210,24 @@ __all__ = [
     "IfElseCase",
     "IfElseConfig",
     "IfElseNode",
+    "IterationConfig",
+    "IterationNode",
     "JsonResponseFormat",
     "KnowledgeRetrievalConfig",
     "KnowledgeRetrievalNode",
     "LlmConfig",
     "LlmNode",
+    "LoopConfig",
+    "LoopNode",
+    "LoopUpdate",
+    "LoopVariable",
     "Milestone",
     "NoHitAllowModel",
     "NoHitFixedReply",
     "NoHitPolicy",
     "NodeSpec",
     "NodeType",
+    "OnItemError",
     "OutputDecl",
     "ParameterExtractorConfig",
     "ParameterExtractorNode",
@@ -172,6 +238,9 @@ __all__ = [
     "ResponseFormat",
     "StartConfig",
     "StartNode",
+    "SubflowConfig",
+    "SubflowNode",
+    "SubflowOutputField",
     "TemplateConfig",
     "TemplateNode",
     "TemplateSite",
@@ -179,6 +248,7 @@ __all__ = [
     "ToolConfig",
     "ToolNode",
     "ToolOutputField",
+    "TypeOf",
     "VariableAssignerConfig",
     "VariableAssignerNode",
     "VariableAssignment",
@@ -186,7 +256,7 @@ __all__ = [
     "node_handles",
 ]
 
-CURRENT_MILESTONE: Milestone = "M2.3"
+CURRENT_MILESTONE: Milestone = "M2.4"
 
 type AnyNode = Annotated[
     StartNode
@@ -202,7 +272,11 @@ type AnyNode = Annotated[
     | EndNode
     | ToolNode
     | HumanInputNode
-    | HttpRequestNode,
+    | HttpRequestNode
+    | IterationNode
+    | LoopNode
+    | AggregatorNode
+    | SubflowNode,
     Field(discriminator="type"),
 ]
 
@@ -224,6 +298,10 @@ NODE_SPECS: Mapping[NodeType, NodeSpec[Any]] = MappingProxyType(
             TOOL_SPEC,
             HUMAN_INPUT_SPEC,
             HTTP_REQUEST_SPEC,
+            ITERATION_SPEC,
+            LOOP_SPEC,
+            AGGREGATOR_SPEC,
+            SUBFLOW_SPEC,
         )
     }
 )

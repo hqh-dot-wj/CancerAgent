@@ -2,6 +2,8 @@
 
 from app.agent.schemas.agents import (
     AgentCreateIn,
+    AgentIoOut,
+    AgentIoOutput,
     AgentListItem,
     AgentOut,
     AgentUpdateIn,
@@ -25,6 +27,8 @@ from app.agent.schemas.versions import (
 
 __all__ = [
     "AgentCreateIn",
+    "AgentIoOut",
+    "AgentIoOutput",
     "AgentListItem",
     "AgentOut",
     "AgentUpdateIn",

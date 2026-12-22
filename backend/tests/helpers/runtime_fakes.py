@@ -44,6 +44,10 @@ from app.iam.principal import Principal
 from app.knowledge.retrieval import RetrievalRequest, RetrievalResult
 from app.model_hub.domain import ChatRequest, ChatResponse, ChatStreamEvent, UsagePurpose
 from app.runtime.engine.context import (
+    AgentCall,
+    AgentCallResult,
+    BodyResult,
+    BodyRound,
     HistoryTurn,
     NodeContext,
     NodeExecutionError,
@@ -183,6 +187,12 @@ class FakeNodeContext:
     charged: list[StepUsage] = field(default_factory=list)
     missed: list[tuple[tuple[str, ...], str]] = field(default_factory=list)
     conversation: dict[str, Any] = field(default_factory=dict)  # assign_conversation 写入的
+    # run_body 按它跑一轮（容器执行器的单测，M2.4）；没配时调到就失败
+    body: Callable[[BodyRound], Awaitable[BodyResult]] | None = None
+    rounds: list[BodyRound] = field(default_factory=list)
+    # call_agent 按它给子运行的结果（子流程、智能体工具的单测，M2.4）；没配时调到就失败
+    agents: Callable[[AgentCall], Awaitable[AgentCallResult]] | None = None
+    agent_calls: list[AgentCall] = field(default_factory=list)
 
     def set(self, namespace: str, name: str, value: Any) -> FakeNodeContext:
         """放一个变量，返回自己，方便连写。"""
@@ -270,6 +280,18 @@ class FakeNodeContext:
             call_id=call_id,
             deadline=self.remaining,
         )
+
+    async def run_body(self, iteration: BodyRound) -> BodyResult:
+        self.rounds.append(iteration)
+        if self.body is None:
+            raise NodeExecutionError(RunErrorCode.INTERNAL_ERROR, "FakeNodeContext 没有配 body")
+        return await self.body(iteration)
+
+    async def call_agent(self, call: AgentCall) -> AgentCallResult:
+        self.agent_calls.append(call)
+        if self.agents is None:
+            raise NodeExecutionError(RunErrorCode.SUBFLOW_FAILED, "FakeNodeContext 没有配 agents")
+        return await self.agents(call)
 
     def emitted(self, event: RunEventName) -> list[EventModel]:
         """某一种事件的 data，按发出的顺序。"""

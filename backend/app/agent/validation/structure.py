@@ -3,14 +3,16 @@
 按顺序分步查，前面一步有 error 级问题就不往下查，免得一个错误引出一串问题；同一步里的问题一次报全：
 
 1. 节点：类型在当前里程碑可用，没放错智能体类型；恰好一个开始节点，对话型至少一个回复，
-   任务型恰好一个结束；保留的节点 id；还没开放的功能；条件、类别和人工输入按钮的 id
-   （它们就是出口名）和问题分类的类别数。
+   任务型恰好一个结束；保留的节点 id；不支持错误策略的节点不能填，还没开放的功能；
+   条件、类别和人工输入按钮的 id（它们就是出口名）和问题分类的类别数。
 2. 连线：两端的节点存在，出口是源节点有的。
-3. 容器：M2.4 才有容器。
+3. 容器（第 28.2 节，containers.py）：parent_id 指向迭代或循环，容器里不放不能放的节点，
+   连线不跨容器的边界。
 4. 无环：Kahn 算法删不掉的节点里，在环上的每个报一条。
-5. 可达：从开始节点走得到；走得到的节点都能走到回复或结束节点。
-6. 没连线的出口（warning）。
-7. 取值：图上的 limits，以及会话变量和各节点配置的必填、范围、名字（values.py）。
+5. 可达：主图从开始节点、容器内从容器的 body 走得到；主图上走得到的节点都能走到回复或
+   结束节点，容器内的不要求。
+6. 没连线的出口（warning）；容器内没有出线的节点是一轮的终点，不报。
+7. 取值：图上的 limits，以及会话变量、各节点配置和错误策略的必填、范围、名字（values.py）。
 """
 
 from __future__ import annotations
@@ -33,9 +35,23 @@ from app.agent.dsl.nodes import (
     milestone_reached,
     node_handles,
 )
-from app.agent.dsl.scope import GraphLinks, graph_links, nodes_by_id, reachable
+from app.agent.dsl.scope import (
+    GraphLinks,
+    container_parents,
+    graph_links,
+    nodes_by_id,
+    reachable,
+)
 from app.agent.dsl.types import HANDLE_ELSE, RESERVED_HANDLES, RESERVED_NODE_IDS, START_NODE_ID
 from app.agent.enums import AgentKind
+from app.agent.validation.containers import (
+    PARENT_PATH,
+    Parents,
+    container_issues,
+    reached,
+    round_ends,
+    scoped_links,
+)
 from app.agent.validation.ordering import sort_issues
 from app.agent.validation.report import Issue, IssueCode, IssueEdge, has_errors, make_issue
 from app.agent.validation.values import check_values
@@ -81,6 +97,7 @@ class _Context:
     bounds: LimitBounds
     nodes: Mapping[str, AnyNode]
     links: GraphLinks
+    parents: Parents
 
     @property
     def terminal_type(self) -> NodeType:
@@ -94,8 +111,14 @@ def check_structure(graph: Graph, kind: AgentKind, bounds: LimitBounds) -> list[
     图上的 limits 按 bounds 查：每项不填或在 1 到 bound.max 之间，否则 FIELD_INVALID，
     node_id 为空，path 为 /limits/<名字>。返回前按节点顺序和路径排好。
     """
+    nodes = nodes_by_id(graph)
     context = _Context(
-        graph=graph, kind=kind, bounds=bounds, nodes=nodes_by_id(graph), links=graph_links(graph)
+        graph=graph,
+        kind=kind,
+        bounds=bounds,
+        nodes=nodes,
+        links=graph_links(graph),
+        parents=container_parents(nodes),
     )
     found: list[Issue] = []
     for step in _STEPS:
@@ -160,7 +183,11 @@ def _reserved_id(node: AnyNode) -> list[Issue]:
 
 
 def _policy_features(node: AnyNode, spec: NodeSpec[Any]) -> list[Issue]:
-    """不支持错误策略的节点不能填；M2.1 只接受 on_error = terminate 且不带 retry（第 2.8 节）。"""
+    """不支持错误策略的节点（含迭代、循环）不能填（第 2.8 节）。
+
+    重试、出错后输出默认值、走失败分支从 M2.4 起可用，之前报 FEATURE_UNAVAILABLE；
+    可用以后各项的取值在第 7 步查（policy.py）。
+    """
     policy = node.error_policy
     if policy is None:
         return []
@@ -254,15 +281,13 @@ def _edge_issue(nodes: Mapping[str, AnyNode], edge: Edge) -> Issue | None:
 
 
 def _check_containers(context: _Context) -> list[Issue]:
-    """M2.1 没有容器节点，填了 parent_id 的按「功能还不能用」报。
-
-    M2.4 起在这里查：parent_id 指向容器，连线不跨容器边界（CONTAINER_EDGE_CROSSING），
-    容器里不放开始、结束、回复、人工输入和另一个容器（CONTAINER_NODE_FORBIDDEN）。
-    """
+    """规则见 containers.py。M2.4 之前没有容器，填了 parent_id 的按「功能还不能用」报。"""
+    if milestone_reached(FEATURE_MILESTONES[FEATURE_CONTAINER]):
+        return container_issues(context.graph, context.nodes, context.parents)
     found: list[Issue] = []
     for node in context.graph.nodes:
         if node.parent_id is not None:
-            found.extend(_unavailable(node.id, FEATURE_CONTAINER, "/parent_id"))
+            found.extend(_unavailable(node.id, FEATURE_CONTAINER, PARENT_PATH))
     return found
 
 
@@ -292,25 +317,36 @@ def _kahn_leftover(links: GraphLinks) -> set[str]:
 
 
 def _check_reachability(context: _Context) -> list[Issue]:
-    """从开始节点走不到的只报 NODE_UNREACHABLE；走得到却走不到终点的报 PATH_NOT_TERMINATED。"""
-    links = context.links
-    from_start = reachable([START_NODE_ID], links.successors)
+    """走不到的只报 NODE_UNREACHABLE；主图上走得到却走不到终点的报 PATH_NOT_TERMINATED。
+
+    主图从开始节点走，容器内从容器的 body 走，都只沿同一作用域里的连线（containers.py）。
+    """
+    parents = context.parents
+    scoped = scoped_links(context.links, parents)
+    from_start = reached(context.graph, scoped, parents)
     terminal_type = context.terminal_type
-    ends = [node_id for node_id, node in context.nodes.items() if node.type == terminal_type]
-    to_end = reachable(ends, links.predecessors)
+    ends = [
+        node_id
+        for node_id, node in context.nodes.items()
+        if node.type == terminal_type and parents[node_id] is None
+    ]
+    to_end = reachable(ends, scoped.predecessors)
     found: list[Issue] = []
     for node_id in context.nodes:
         if node_id not in from_start:
             found.append(make_issue(IssueCode.NODE_UNREACHABLE, node_id=node_id))
-        elif node_id not in to_end:
+        elif parents[node_id] is None and node_id not in to_end:
             found.append(make_issue(IssueCode.PATH_NOT_TERMINATED, node_id=node_id))
     return found
 
 
 def _check_outlets(context: _Context) -> list[Issue]:
     connected = {(edge.source, edge.source_handle) for edge in context.graph.edges}
+    ends = round_ends(context.graph, context.parents)
     found: list[Issue] = []
     for node_id, node in context.nodes.items():
+        if node_id in ends:
+            continue
         missing = [out for out in _expected_outlets(node) if (node_id, out) not in connected]
         found.extend(
             make_issue(IssueCode.OUTLET_UNCONNECTED, node_id=node_id, params={"handle": handle})

@@ -4,6 +4,7 @@
 - 模型停用：MODEL_UNAVAILABLE；工具停用、操作待复核、绑定缺凭据：TOOL_UNAVAILABLE；
 - 地址不再被出网策略允许：HTTP_TARGET_NOT_ALLOWED；
 - HTTP 请求节点的凭据被删：REPUBLISH_REQUIRED；智能体节点的操作被搭建者去掉：不算失败；
+- 子流程、智能体工具调用的智能体没了、发布人失去 use，或锁定的版本找不到：REPUBLISH_REQUIRED；
 - warning 不影响运行；几项同时不通过时报处理最重的那一类，message 写明是哪个资源。
 """
 
@@ -41,6 +42,7 @@ SNAPSHOT = make_snapshot(default_graph(AgentKind.CHAT), published_by="u_publishe
         (IssueCode.TOOL_BINDING_NOT_FOUND, RunErrorCode.REPUBLISH_REQUIRED),
         (IssueCode.TOOL_NOT_USABLE, RunErrorCode.REPUBLISH_REQUIRED),
         (IssueCode.SUBFLOW_NOT_FOUND, RunErrorCode.REPUBLISH_REQUIRED),
+        (IssueCode.SUBFLOW_NOT_USABLE, RunErrorCode.REPUBLISH_REQUIRED),
         (IssueCode.HTTP_TARGET_NOT_ALLOWED, RunErrorCode.HTTP_TARGET_NOT_ALLOWED),
     ],
 )
@@ -87,3 +89,18 @@ def test_heaviest_problem_wins_and_message_names_the_resource() -> None:
     assert only_model is not None
     assert only_model.code == RunErrorCode.MODEL_UNAVAILABLE
     assert "mdl_chat" in only_model.message
+
+
+def test_subflow_problems_name_the_agent_or_version() -> None:
+    gone = make_issue(IssueCode.SUBFLOW_NOT_USABLE, params={"agent_id": "agt-weekly"})
+    error = snapshot_access_error([gone], SNAPSHOT)
+    assert error is not None
+    assert error.code == RunErrorCode.REPUBLISH_REQUIRED
+    assert "智能体 agt-weekly" in error.message
+    version = make_issue(
+        IssueCode.SUBFLOW_NOT_FOUND, node_id=SIMPLE_AGENT_ID, params={"version_id": "ver-1"}
+    )
+    missing = snapshot_access_error([version], SNAPSHOT)
+    assert missing is not None
+    assert missing.code == RunErrorCode.REPUBLISH_REQUIRED
+    assert f"节点 {SIMPLE_AGENT_ID}，版本 ver-1" in missing.message

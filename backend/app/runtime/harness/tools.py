@@ -15,20 +15,25 @@
 - call_id 用模型给的调用 id。有的模型不给 id，适配器每轮都从 call_0 编起：空的、和这个节点里
   已有的重复的加「#序号」，免得幂等键撞上、tool.call 和 tool.result 配错对；
   交回模型的结果仍对上模型给的 id。
+- 智能体工具（M2.4，见 agent_tools.py）和操作排在同一张函数表里，名字不会重（操作的都带 __）。
+  按顺序处理到它时跑一个子运行，不请用户确认；结果先记进详情，再把子运行的用量计入这个步骤
+  （CallLog 的合计）和整次运行，超了 token 上限让节点失败。
 """
 
 from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Any
 
 from app.model_hub.domain import CanonicalMessage, ToolCallPart, ToolSpec
-from app.runtime.engine.context import NodeContext, NodeExecutionError, Resolution
+from app.runtime.engine.context import NodeContext, NodeExecutionError, Resolution, StepUsage
 from app.runtime.engine.events import ToolConfirmationItem
 from app.runtime.enums import RunErrorCode
+from app.runtime.harness.agent_tools import AgentFunction, AgentToolCall, call_agent_tool
+from app.runtime.harness.calls import CallLog
 from app.runtime.harness.loop_state import PendingCall, TurnSlot
 from app.runtime.harness.prompting import tool_result_message
 from app.runtime.tool_calls import (
@@ -61,15 +66,20 @@ FALLBACK_CALL_ID = "call"
 CALL_ID_SUFFIX = "#"
 
 
+def _no_agents() -> Mapping[str, AgentFunction]:
+    return MappingProxyType({})
+
+
 @dataclass(frozen=True, slots=True)
 class FunctionTable:
-    """给模型的函数：函数名 → 操作。"""
+    """给模型的函数：函数名 → 操作；agents 是智能体工具，排在操作后面。"""
 
     targets: Mapping[str, ToolTarget]
+    agents: Mapping[str, AgentFunction] = field(default_factory=_no_agents)
 
     @property
     def specs(self) -> tuple[ToolSpec, ...]:
-        return tuple(
+        operations = tuple(
             ToolSpec(
                 name=name,
                 description=target.descriptor.description or target.descriptor.title,
@@ -77,6 +87,12 @@ class FunctionTable:
             )
             for name, target in self.targets.items()
         )
+        return (*operations, *(function.spec for function in self.agents.values()))
+
+    def with_agents(self, agents: Mapping[str, AgentFunction]) -> FunctionTable:
+        """加上智能体工具；和操作重名的不要（校验会拦住，这里只是兜底）。"""
+        kept = {name: item for name, item in agents.items() if name not in self.targets}
+        return replace(self, agents=MappingProxyType(kept))
 
 
 NO_FUNCTIONS = FunctionTable(MappingProxyType({}))
@@ -149,15 +165,23 @@ class ToolTurn:
     """一轮回复里的工具调用。
 
     records 是 detail.tool_calls：按决定调用的先后追加，等确认的那几项处理后原地改成最终结果。
+    log 是这个节点调模型的记录：智能体工具的子运行用量并进它的合计。
     """
 
     def __init__(
-        self, ctx: NodeContext, node_id: str, table: FunctionTable, records: list[dict[str, Any]]
+        self,
+        ctx: NodeContext,
+        node_id: str,
+        table: FunctionTable,
+        records: list[dict[str, Any]],
+        *,
+        log: CallLog,
     ) -> None:
         self._ctx = ctx
         self._node_id = node_id
         self._table = table
         self._records = records
+        self._log = log
         self._used = {str(item["call_id"]) for item in records}
 
     async def run(self, calls: Sequence[ToolCallPart]) -> TurnResult:
@@ -192,6 +216,9 @@ class ToolTurn:
         return messages
 
     async def _handle(self, part: ToolCallPart) -> CanonicalMessage | _Deferred:
+        function = self._table.agents.get(part.name)
+        if function is not None:
+            return await self._call_agent(part, function)
         target = self._table.targets.get(part.name)
         if target is None:
             return unknown_function_result(part)
@@ -207,6 +234,18 @@ class ToolTurn:
         self._records.append(record(call, outcome))
         self._stop_if_fatal(outcome)
         return _result_message(part.id, part.name, outcome)
+
+    async def _call_agent(self, part: ToolCallPart, function: AgentFunction) -> CanonicalMessage:
+        """智能体工具：先把这次调用记进详情，再记子运行的用量（可能超了上限，让节点失败）。"""
+        arguments = parse_arguments(part.arguments_json)
+        call_id = self._unique(part.id)
+        call = AgentToolCall(self._node_id, call_id, function, arguments, part.arguments_json)
+        outcome = await call_agent_tool(self._ctx, call)
+        self._records.append(outcome.record)
+        if outcome.usage != StepUsage():
+            self._log.absorb(outcome.usage)
+            self._ctx.charge_tokens(outcome.usage)
+        return tool_result_message(part.id, part.name, outcome.content, is_error=outcome.failed)
 
     async def _defer(self, deferred: _Deferred) -> tuple[ToolConfirmationItem, PendingCall]:
         call = deferred.call

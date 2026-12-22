@@ -72,6 +72,7 @@
             "no_hit_policy": {"mode": "fixed_reply", "text": "资料里没有找到相关内容。"}
           },
           "tool_binding_ids": [],
+          "agent_tools": [],
           "history_turns": 6,
           "limits": {"max_steps": 8, "max_tool_calls": 10, "max_output_tokens": 2000}
         }
