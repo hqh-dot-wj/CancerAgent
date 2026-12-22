@@ -82,6 +82,7 @@
 | `last_synced_at`、`next_sync_at` | timestamptz | — |
 | `sync_failures` | int | 连续同步失败的次数，用来退避 |
 | `last_sync_error` | str(512) | 脱敏后的错误 |
+| `sync_warnings` | jsonb | 工具级的同步提示，每项 `{code, params}`：操作超过 200 个（`too_many_operations`）、定义不合规被跳过（`definition_skipped`，`params.reason` 见 3.4）。操作级的提示在 `tool_operation.warnings` |
 | `last_call_error`、`last_call_error_at` | str(512)、timestamptz | 最近一次调用失败的原因和时间。成功调用不写库 |
 | `package_id`、`package_version`、`sha256`、`manifest` | — | M4 用，现在恒为空 |
 | `created_by` | str(64) | — |
@@ -142,7 +143,7 @@
 
 主键 `(binding_id, operation)`；唯一约束 `(agent_id, function_name)`。
 
-架构文档 8.2 里 `tool_binding` 的列名（`installed_tool_id`、`config_override_enc`）按本文更新，见 15.2。
+架构文档 8.2 里 toolhub 的表已按本文更新。
 
 ### 2.4 `http_credential`
 
@@ -166,7 +167,7 @@
 | `id` | str(64) | 主键，`egr_…` |
 | `scheme` | str(8) | 默认 `https`；`http` 只用于内网放行网段里的目标（见 5.2） |
 | `host` | str(253) | 小写，国际化域名转成 punycode。可以是精确主机，也可以是 `*.example.com`：只匹配一级子域，不匹配 `example.com` 本身 |
-| `port` | int | 默认按协议取 443 或 80 |
+| `port` | int | 默认按协议取 443 或 80。要在 `TOOLHUB_ALLOWED_PORTS` 里，否则规则永远匹配不上（5.2 先拒绝），录入时报 400；端口没变的修改不查，配置收紧以后还能改备注、启停 |
 | `path_prefix` | str(255) | 默认 `/`，必须以 `/` 开头 |
 | `enabled` | bool | — |
 | `note` | str(200) | 可空 |
@@ -473,7 +474,7 @@ MCP 服务地址和 HTTP 请求节点的地址用同一套规则，实现在 `ap
 | 重定向 | MCP 由 SDK 限定同源；HTTP 请求节点一律不跟随 |
 | 解析缓存 | 同一个主机的校验结果缓存 60 秒，只用于提前报错；真正拦截靠代理 |
 
-新增设置（`app/core/config.py`）：
+新增设置（`app/core/config_toolhub.py` 的 `ToolhubSettings`，`Settings` 继承它）：
 
 | 设置 | 默认 | 说明 |
 | --- | --- | --- |
@@ -552,6 +553,7 @@ URL、查询串、表单和 JSON 请求体里的占位符怎么编码，由 runt
 - **加密**：用 core 的 `EnvelopeCipher`，AAD 见 2.6。
 - **更换**：
   - 新值加密后覆盖，旧值不留，审计只记脱敏提示的变化；
+  - 改 HTTP 凭据的 `allowed_origin` 时必须同时填密钥，否则 400 `CREDENTIAL_SECRET_REQUIRED`：不然有编辑权的协作者不知道密钥，也能把别人建的密钥指到白名单里的另一个源；
   - 主密钥轮换时，按 `needs_rotation` 批量重加密，由本模块提供各表的重加密函数，任务入口随 core 的轮换方案统一安排。
 - **解密**：只在调用前解密。连接池里的 httpx2 客户端带着认证请求头，所以明文在内存里最多留到连接被回收（空闲 5 分钟）。
 - **不外流**：凭据不进日志、快照、`run_step`、事件、审计摘要和错误信息，`OperationDescriptor` 里也没有凭据字段。
@@ -591,11 +593,12 @@ URL、查询串、表单和 JSON 请求体里的占位符怎么编码，由 runt
 约定见 agent-v1.md 第 7 节：匹配 `^[a-zA-Z][a-zA-Z0-9_]{0,63}$`，同一个智能体内唯一。生成规则：
 
 1. **别名**：
-   - 不填时取工具名里的 ASCII 字母和数字，转小写，各段用 `_` 连接，截到 16 位，再去掉末尾的 `_`，必须以字母开头；
+   - 不填时取工具名里的 ASCII 字母和数字，转小写，各段用 `_` 连接，截到 16 位，再去掉末尾的 `_`，必须以字母开头：以数字开头时去掉开头的数字和 `_`（`2fa-helper` → `fa_helper`）；
    - 取不出来时（比如中文名），用 `tool` 加这个智能体里最小的未用序号：`tool1`、`tool2`……
+   - 不填时取出的别名已被这个智能体占用，加最小的未用序号（`crm` → `crm2`），仍截到 16 位；搭建者自己填的重复时 409 `BINDING_ALIAS_DUPLICATE`。
 2. **操作部分**：把操作名里 `[A-Za-z0-9_]` 以外的字符换成 `_`，连续的 `_` 合成一个，去掉首尾的 `_`；结果为空时用 `op`。
 3. **拼接**：`function_name = 别名 + "__" + 操作部分`，超过 64 位时截断操作部分。
-4. **冲突**：和这个智能体里已有的函数名冲突时，把末尾 7 位换成 `_` 加上 SHA-256（`binding_id + "\n" + 操作名`）的前 6 位十六进制。
+4. **冲突**：和这个智能体里已有的函数名冲突时，截到 57 位，再接 `_` 加上 SHA-256（`binding_id + "\n" + 操作名`）的前 6 位十六进制；还冲突时依次取后面的 6 位。原来写的「末尾 7 位换掉」会把短名字的操作名截掉，名字正好 64 位时两种写法一样。同一次修改里去掉的函数名，不分给这次新加的操作。
 
 - 函数名在操作被启用到绑定上时生成，存进 `tool_binding_operation`，之后不再重算。
 - 名字稳定，多轮对话的历史里引用的函数名才不会失效。
@@ -704,20 +707,19 @@ class ToolhubReferenceRegistry:
 
 整个过程不抛业务异常，结果都放在 `ToolCallResult` 里返回。只有程序错误才抛出去，由 runtime 记成 `INTERNAL_ERROR`。
 
-### 8.5 `check_http_target(url_prefix, *, agent_id, credential_id)`
+### 8.5 `check_http_target(url, *, agent_id, credential_id)`
 
-- `url_prefix` 是 URL 模板在第一个占位符之前的部分。按 agent-v1.md 3.3，它至少含协议、主机和端口。
-- 返回 `None` 表示允许，否则返回 `HTTP_TARGET_NOT_ALLOWED`。
+- `url` 是 HTTP 请求节点的地址模板原样，toolhub 只看第一个 `{{#` 之前写死的部分。按 agent-v1.md 3.3，写死的部分至少含协议、主机和端口。
+  - 调用方不自己截：只拿到截出来的前缀，分不清「后面还接着占位符」和「整个地址就到这里」（M2.3 实现时改，见 16.4）。
+- 返回 `None` 表示允许，否则返回问题码。
 - 检查项：
   - 协议和端口合规（5.2）；
   - 有一条启用的规则（5.3），协议、主机、端口都对得上；
-  - 规则有 `path_prefix` 时，`url_prefix` 里写死的路径必须已经覆盖它，而且停在段边界上。比如规则是 `/v1`：
-    - `https://h/{{#…#}}` 不行；
-    - `https://h/v1{{#…#}}` 也不行，渲染后可能是 `/v10`；
-    - `https://h/v1/{{#…#}}` 可以；
-    - 写死的部分已经到了查询串（含 `?`）时，路径是完整的，按 5.3 照常匹配。
+  - 规则有 `path_prefix` 时，先看路径是不是完整的：
+    - 没有占位符，或写死的部分已经到了查询串（含 `?`）：路径是完整的，按 5.3 照常匹配，`https://h/v1` 配规则 `/v1` 可以；
+    - 否则写死的路径必须已经覆盖规则的前缀，而且停在段边界上。比如规则是 `/v1`：`https://h/{{#…#}}` 不行；`https://h/v1{{#…#}}` 也不行，渲染后可能是 `/v10`；`https://h/v1/{{#…#}}` 可以。
 - 发布时不解析域名：域名指向会变，解析在每次请求时做。
-- 给了 `credential_id` 时再查凭据：属于 `agent_id`，而且凭据的 `allowed_origin` 和地址的源一致，否则返回 `CREDENTIAL_ORIGIN_MISMATCH`（15.2 第 5 条，已采纳）。
+- 给了 `credential_id` 时再查凭据：不存在或不属于 `agent_id` 返回 `CREDENTIAL_NOT_FOUND`；凭据的 `allowed_origin` 和地址的源不一致返回 `CREDENTIAL_ORIGIN_MISMATCH`（15.2 第 5 条，已采纳）。
 
 ### 8.6 `http_request(call, ctx)`
 
@@ -843,14 +845,18 @@ class HttpCallResult:
 | 409 | `TOOL_IN_USE`、`TOOL_BINDING_IN_USE`、`CREDENTIAL_IN_USE` | 被当前线上版本引用，扩展成员 `references` 列出智能体 |
 | 409 | `OPERATION_CHANGED` | 复核时看到的定义已经不是最新的 |
 | 409 | `TOOL_DISABLED` | 绑定到停用或吊销的工具 |
+| 409 | `TOOL_BINDING_LIMIT`、`EGRESS_RULE_LIMIT` | 一个智能体的绑定数到了 20，白名单到了 500 条 |
 | 412、428 | `ETAG_MISMATCH`、`PRECONDITION_REQUIRED` | core 已有 |
 | 403 | `TOOL_NOT_USABLE` | 绑定时对工具没有使用权 |
 | 400 | `TOOL_URL_NOT_ALLOWED` | 服务地址不符合 5.2 |
 | 400 | `TOOL_OPERATION_NOT_CALLABLE` | 绑定时选了不可调用的操作 |
 | 400 | `CREDENTIAL_MODE_MISMATCH` | 绑定的凭据和工具的 `credential_mode` 不符 |
+| 400 | `CREDENTIAL_KIND_MISMATCH` | 凭据的写法和认证方式不符：绑定凭据按工具的 `auth_kind` 填（请求头名要和 `auth_header_names` 一一对应），更换 HTTP 凭据的密钥要和它的 `kind` 一致 |
+| 400 | `CREDENTIAL_SECRET_REQUIRED` | 改 HTTP 凭据的 `allowed_origin` 时没有同时填密钥（第 6 节「更换」） |
 | 400 | `HEADER_NOT_ALLOWED` | 认证请求头或凭据的请求头名不合规 |
-| 400 | `EGRESS_RULE_INVALID` | 通配符太宽、路径前缀不合规 |
+| 400 | `EGRESS_RULE_INVALID` | 通配符太宽、路径前缀不合规、端口不在 `TOOLHUB_ALLOWED_PORTS` 里 |
 | 502 | `MCP_CONNECT_FAILED` | 注册、换地址、手动同步时连不上，或返回的不是合法的 MCP 响应。`detail` 是脱敏后的原因 |
+| 503 | `TOOLHUB_UNINITIALIZED` | 应用没装配加密器或 `ToolhubService`（不校验配置启动的测试应用） |
 
 - 业务校验用 400，和 model_hub、iam 的 `bad_request` 一致；请求体本身不合法仍是 core 的 422。
 - `409 … references` 和 agent-v1.md 9.1 的 `issues` 一样，靠 `AppError` 的 `extensions` 参数输出。
@@ -1031,13 +1037,15 @@ backend/app/toolhub/
   enums.py             # ToolType、ToolSource、ToolStatus、AuthKind、CredentialMode、ReviewStatus、HttpCredentialKind
   tables.py            # 第 2 节的六张表
   errors.py            # 第 9.3 节的错误
-  repo.py              # 只本模块用
-  service.py           # 对外门面：ToolhubService（第 8 节）、引用注册表、登记函数
+  repo/                # 只本模块用，按组分文件（见下面的分组）
+  service.py           # 对外门面：第 8 节的协议和数据类、ToolhubDeps、build_toolhub_service、
+                       # install_toolhub_service
   resources.py         # IAM 解析器、默认授权
   references.py        # ToolhubReference、引用源协议与注册表（7.3）
   router.py            # 汇总下面的路由
   schemas/             # tools.py、operations.py、bindings.py、http_credentials.py、egress.py
-  api/                 # tools.py、operations.py、bindings.py、http_credentials.py（含目标检查）、egress_rules.py
+  api/                 # deps.py（共用的依赖），tools.py、operations.py、bindings.py、
+                       # http_credentials.py（含目标检查）、egress_rules.py
   admin/
     tools_service.py   # 注册、修改、换连接、启停、删除
     sync.py            # 取列表、规范化、算哈希、比对（3.4）
@@ -1047,6 +1055,7 @@ backend/app/toolhub/
     http_credentials_service.py
     egress_service.py  # 白名单的增删改
   mcp/
+    contracts.py       # McpEndpoint、McpToolCall、McpCallOutcome、McpCaller：execution 调 MCP 的接口
     transport.py       # httpx2 客户端：代理、超时、TLS、直连时钉住 IP
     client_pool.py     # 连接池与协议版本（4.2）
     discovery.py       # list_tools 分页、校验定义、去不可见字符
@@ -1054,34 +1063,43 @@ backend/app/toolhub/
     errors.py          # 异常 → error_code（4.5）
     scanning.py        # 描述可疑提示（3.7）
   execution/
+    service_impl.py    # ToolhubServiceImpl：第 8 节的五个方法
     calls.py           # call_operation
     http_calls.py      # http_request
     egress.py          # 地址规则与白名单匹配（5.2、5.3）
     limits.py          # 限流、并发、熔断
     schemas.py         # 去掉 pattern 的 schema 校验器
-    secrets.py         # 解密、脱敏
+    secrets.py         # 加解密（AAD 见 2.6）、凭据转请求头、脱敏用的密钥列表和提示
   tasks.py             # sync_due_tools；poll_store_revocations 仍是占位
   store_client/        # M4
 ```
 
 文件不超过 500 行，函数不超过 60 行（代码形状检查）。按上面拆，一般不会超。
 
-**批次**：
+**分组**：按功能纵向分，每组从接口一直做到表的读写，只改自己的文件。共用的文件（`enums`、`tables`、`errors`、`schemas/common.py`、`api/deps.py`、`service.py`、`references.py`、`mcp/contracts.py`）归主控，要改时写进报告。
 
-| 批次 | 谁 | 内容 | 依赖 |
-| --- | --- | --- | --- |
-| A 骨架 | 一个人 | `enums`、`tables`、迁移 0011、`errors`、`schemas` 骨架、`service.py` 的协议和数据类、`resources.py`、`references.py`、新增设置 | agent-v1 的 0010 |
-| B1 MCP 客户端与同步 | 并行 | `mcp/*`、`admin/sync.py`、`admin/review.py`、`tasks.py` | A |
-| B2 执行 | 并行 | `execution/*`、`call_operation`、`http_request`，以及 core 的 `send_with_safe_redirects` 加 `follow_redirects` | A |
-| B3 管理接口 | 并行 | `admin/` 其余文件、`api/*`、`router.py` | A；删除和改动要用的引用源先用假实现 |
-| B4 前端 | 并行 | 第 12 节的页面 | A 的接口定下来以后，先 `make gen-api` |
-| C 集成 | 主控 | 见下 | B 全部完成 |
+| 组 | 内容 | 文件 |
+| --- | --- | --- |
+| A 骨架（已完成） | 表、迁移 0011、错误、请求和响应的 schema、占位路由（501，实现后已删）、解析器和默认授权、设置；对外门面和组之间的接口 | 上面的共用文件，`resources.py`、`router.py`、`schemas/`、`api/` 的占位、`repo/__init__.py`、`execution/secrets.py`、`execution/egress.py` 的 `origin_of` |
+| B1 MCP 客户端与工具 | 第 4 节；注册、连接测试、同步、修改、换连接、启停、删除、引用页签（3.1–3.4、3.7） | `mcp/*`（除 `contracts.py`）、`admin/tools_service.py`、`admin/sync.py`、`tasks.py`、`repo/tools.py`、`api/tools.py`、`schemas/tools.py` |
+| B2 执行 | 第 5 节、第 8 节：`ToolhubService` 的实现、出口检查、限流、HTTP 请求 | `execution/*`（`secrets.py` 只加不改）、`repo/execution.py`，core 的 `send_with_safe_redirects` 加 `follow_redirects` |
+| B3 复核与绑定 | 复核和改副作用（3.5、3.6）、绑定和函数名（7.2）、HTTP 凭据、出网白名单 | `admin/review.py`、`bindings_service.py`、`function_names.py`、`http_credentials_service.py`、`egress_service.py`，`repo/operations.py`、`bindings.py`、`egress.py`，`api/operations.py`、`bindings.py`、`http_credentials.py`、`egress_rules.py`，`schemas/` 里对应的文件 |
+| B4 前端 | 第 12 节的页面 | 12.6 |
+| C 集成 | 主控 | 见下 |
+
+组之间的接口：
+
+- execution 调 MCP 只经过 `McpCaller`：B1 的 `client_pool.shared_client_pool(settings)` 返回实现，`ToolhubServiceImpl` 没传 `caller` 时用它；B2 的测试注入假的 `McpCaller`。
+- 地址检查只有一处：`execution/egress.py` 的 `check_target_url(url, settings) -> CheckedTarget`，注册、连接测试、同步、调用、HTTP 请求都用它。B2 实现之前，B1 的测试用 monkeypatch 放行环回地址。
+- 读表各写各的：`repo/execution.py` 只读，给 `describe_bindings`、`check_bindings`、`call_operation` 用；`McpCallOutcome.resync` 为真时，B2 把这个工具的 `next_sync_at` 改成现在，由同步任务去重新取列表。
+- `tool_operation` 有两组写：同步和注册写上游定义（B1，`repo/tools.py`），复核写复核过的定义和状态（B3，`repo/operations.py`）。复核带上看到的 `definition_hash`，同步在这之间改了定义时复核失败。
+- 删除工具、删除绑定、停用操作前查引用，都经 `app.state.toolhub_references` 的 `find_all`；骨架里智能体的引用源还查不到引用，由 agent 那边的 R4b 补上（agent-v1.md 第 26 节）。
 
 C 集成由主控做：
 
 - `app/main.py`：登记解析器、挂路由、建 `toolhub_references` 和 `toolhub_service`；
 - `worker/beat_schedule.py`：加 `toolhub-sync-due-tools`，每 5 分钟；
-- `app/core/config.py`：生产和预发要求配置 `EGRESS_PROXY_URL`；
+- `app/core/config.py`：生产和预发要求配置 `EGRESS_PROXY_URL`；工具中心的设置项拆到 `config_toolhub.py`；校验失败的报错不带输入值（`hide_input_in_errors`）；
 - `app/core/logging.py`：降噪列表加 `httpx2`、`httpcore2`、`mcp`（4.1）；
 - `pyproject.toml`：`mcp>=2.4,<3`；
 - `make gen-api`；
@@ -1161,7 +1179,7 @@ C 集成由主控做：
 | 2 | agent-v1.md 第 4 节 | 新增问题码 `TOOL_OPERATION_PENDING_REVIEW` | 和「操作不存在」区分开，搭建者知道该找管理员 |
 | 3 | agent-v1.md 9.2 | 新增运行错误码 `TOOL_ARGUMENTS_INVALID`（不可重试） | 工具节点的参数不合法时，现在只能报成可重试的 `TOOL_FAILED` |
 | 4 | agent-v1.md 12.3 的快照、13.4 | 快照的 `bindings` 里给每个绑定记下发布时暴露的操作：`{"requires_confirmation": true, "operations": [{operation, function_name}]}`。运行时只给模型这些操作和当前可调用操作的交集；复查时按 `(binding_id, operation)` 逐个查，任何一个不可用就整次失败 | 绑定不分版本。不记这一项的话，往绑定里加操作会直接改变线上智能体能用的工具，违背「改草稿不影响线上」；逐个复查才符合「出错就拒绝」 |
-| 5 | agent-v1.md 第 4、7 节 | `check_http_target` 改成 `check_http_target(url_prefix, *, agent_id=None, credential_id=None)`，顺带检查凭据属于这个智能体，而且源和地址一致；新增问题码 `CREDENTIAL_ORIGIN_MISMATCH` | 发布时要报凭据的问题，现在的接口里没有地方做这件事 |
+| 5 | agent-v1.md 第 4、7 节 | `check_http_target` 改成 `check_http_target(url, *, agent_id=None, credential_id=None)`，顺带检查凭据属于这个智能体，而且源和地址一致；新增问题码 `CREDENTIAL_ORIGIN_MISMATCH` | 发布时要报凭据的问题，现在的接口里没有地方做这件事 |
 | 6 | agent-v1.md 2.6、3.3 | HTTP 请求节点的模板按位置编码：<br>- URL 路径里的占位符按路径段做百分号编码；<br>- `query`、`form` 按 `application/x-www-form-urlencoded` 编码；<br>- `json` 请求体里，引号内的占位符做 JSON 字符串转义，裸占位符替换成 JSON 值，发布时检查模板能解析成 JSON；<br>- 请求头的值拒绝 CR、LF | 只做原样替换的话，不可信的值能改写 JSON 的字段、跳出路径（`../`）、注入查询参数或请求头 |
 | 7 | agent-v1.md 3.3 | 写明 HTTP 请求节点的 `json` 只在根是对象时有值，数组等其他 JSON 为 `null`，内容仍在 `body` 里；需要时再加 `json_items`（array[object]） | 输出类型是 object，根是数组的响应现在没有定义 |
 | 8 | agent-v1.md 3.3 | 写明工具的结构化结果根不是对象时包成 `{"value": …}`，工具节点因此多一个 `value` 输出 | MCP 允许 `structuredContent` 是任意 JSON |
@@ -1172,6 +1190,119 @@ C 集成由主控做：
 | 13 | agent-v1.md 12.3 的快照 | `resources` 加 `http_credentials` | 运行时复查和 7.3 的引用反查都要用；现在只能到调用时才发现凭据被删 |
 | 14 | admin-agent-v1.md 4.4 | 绑定弹窗的「需要确认」开关不必在有副作用时锁定为打开：它只管没有副作用的操作，有副作用的操作恒要确认（9.2） | 锁定为打开会把同一绑定里只读的操作也变成每次都要确认 |
 | 15 | 架构文档第 6 节、8.2、11.4 | 出口代理的选型改成 Smokescreen；`tool_binding` 的列按本文 2.3 更新；11.4 的「按绑定加密保存」改成第 6 节的分法 | 和本文一致 |
+
+## 16 M2.3 实现时定下的细节
+
+### 16.1 后台接口：复核、绑定、HTTP 凭据、白名单（`admin/review.py`、`bindings_service.py`、`http_credentials_service.py`、`egress_service.py`）
+
+**共用的规则**（`admin/context.py`）
+
+- 新建和 PATCH 的响应头带 `ETag`，和响应体里的 `etag` 相同。没有任何变化的 PATCH 不加 `version`、不记审计、不写 outbox，`etag` 不变。
+- 幂等：scope 是「动作名:智能体 ID:用户 ID」，白名单是「动作名:用户 ID」；指纹里的 `SecretStr` 换成 HMAC-SHA256（键由 `session_secret_key` 派生），同一个键只换了令牌也会 409 `IDEMPOTENCY_KEY_CONFLICT`，密钥不进幂等表。
+- 失败审计：400、409 用同一个动作名记 `record_rejection`；403 只有 `TOOL_NOT_USABLE` 记一条 `authz.denied`；404、412、428、422 不记。
+- 并发：同一个智能体的绑定写操作先取事务级咨询锁（键 `toolhub.bindings:{agent_id}`），白名单新建也取咨询锁；别名、凭据名重复在保存点里按约束名转成 409，会话还能接着用。
+- 可空的 JSONB 列用 `JSONB(none_as_null=True)`：Python 的 None 存成 SQL 的 NULL，不是 JSON 的 null（否则 `approved_definition` 写 None 会撞 `ck_tool_operation_approved_pair`）。
+- 应用没装配加密器或 `ToolhubService` 时返回 503 `TOOLHUB_UNINITIALIZED`。
+
+**复核与开关**
+
+- 复核已移除的操作：409 `OPERATION_CHANGED`。已复核的可以再复核一次，用来同时改副作用和启停；副作用的值真的变了，来源才改成 `admin`。
+- 停用操作不阻止；审计摘要带 `affected_agents`：当前线上版本里工具节点用到它的、智能体节点整体使用的，按智能体去重。改副作用不数。
+
+**绑定**
+
+- 新建按这个顺序拒绝：工具不存在 404；对工具没有 `use` 403 `TOOL_NOT_USABLE`；工具停用或吊销 409 `TOOL_DISABLED`；凭据不合工具的写法 400；操作不能调用 400；最后在咨询锁里查数量（20 个，409）和别名重复（409）。
+- `per_binding` 的工具新建时不带凭据：400 `CREDENTIAL_MODE_MISMATCH`。请求头凭据先查请求头名合不合规（`HEADER_NOT_ALLOWED`），再查和工具的 `auth_header_names` 一一对应（不区分大小写，否则 `CREDENTIAL_KIND_MISMATCH`），存成工具上的写法。
+- 修改：加操作时工具必须启用（否则 409 `TOOL_DISABLED`），只去掉操作不要求；去掉操作时，只有 `operations` 不为空、而且和去掉的操作相交的引用才阻止，409 的 `references` 只列这些。
+- 凭据：`config_override.credential` 显式传 null 是清空，`per_binding` 的操作随后显示 `CREDENTIAL_NOT_FOUND`；`config_override: {}` 不动凭据。
+- 工具改成 `shared`，或 `per_binding` 的工具换了认证方式、请求头名：清掉各绑定自带的凭据（`repo/bindings.py` 的 `clear_binding_credentials`，各绑定 `version` 加 1），和工具的修改在同一个事务里。
+
+**HTTP 凭据**：改 `allowed_origin` 时必须同时填密钥（第 6 节「更换」）。
+
+**白名单**
+
+- 主机：精确主机可以是 IP；`*.` 后面至少两级、不能接 IP，`*` 只能在最前面。
+- 路径前缀：非保留字符的百分号编码解开，其余的转成大写，非 ASCII 字符编码成 UTF-8；消掉 `.`、`..` 段；拒绝 `%2F`、`%5C`、反斜杠、`//`、`?`、`#`、空白。执行侧匹配请求地址时用同一套规范化（`canonical_path`），只是不受规则列宽 255 的限制；`normalize_path` 在它外面再查长度，只用于存规则。
+- 端口：PATCH 不传不改，显式传 null 改回按（修改后的）协议取默认端口；要在 `TOOLHUB_ALLOWED_PORTS` 里（2.5）。
+
+**目标检查**：URL 原样交给 `check_http_target`（8.5）；返回认不出的问题码时按 `HTTP_TARGET_NOT_ALLOWED`；不记审计。
+
+**审计动作名**：`toolhub.operation.update`、`.approve` 记在工具上；`toolhub.binding.*`、`toolhub.http_credential.*`（create、update、delete）记在智能体上，摘要分别带 `binding_id`、`credential_id`；`toolhub.egress_rule.*` 记在规则上（资源类型 `egress_rule`）。
+
+### 16.2 后台页面：工具列表与注册、工具详情、白名单（`views/tools/`）
+
+- **复核**：确认框要放进差异视图，`confirm.ts` 的 message 只接受字符串，所以另做 `ApproveDialog`，里面有「有副作用」「启用」两个开关，对应 approve 请求体的两个字段。差异按段比较（标题、描述、输入结构、输出结构、标注）：结构按键排序后的 JSON 逐行比较，离改动超过 3 行的折叠，变化过大时退化成整段删掉再加上。复核时 409 `OPERATION_CHANGED`：提示后关掉弹窗，重新拉抽屉的数据。
+- **只有 `tool.read` 的人**：操作页签改用 `GET /tools/{id}/operations`，只列可调用的操作，开关只读、没有「启用」列，抽屉直接用这一行的数据；不请求目录和操作详情，也不显示写按钮。
+- **删除**：先拉引用，线上版本还在用时直接提示「N 个智能体的线上版本还在用它，不能删除」；并发下的 409 `TOOL_IN_USE` 也有文案。删除只放在列表行内，详情页头只有「同步」「停用／启用」。
+- **注册对话框**：地址或认证改了，上次的连接结果作废，进行中的测试中止；重新连接后名字和哈希都没变的操作保留上次的选择；重名（409）回到第一步，错误挂在名称下；`Idempotency-Key` 在弹窗打开时生成一次，重试沿用；注册成功后跳到详情页。
+- **开关**：已移除的操作开关锁定；启用、副作用从没有改成有，都不弹确认。同步失败也重新拉数据，让「连接失败」显示出来。
+- **设置与更换连接**：设置只提交改了的字段，超时按整秒比较；名称为空时「保存」不可用。更换连接时地址、令牌留空表示不改；改请求头时每个值都要重填；什么都没改时「保存」不可用。
+- **白名单**：端口留空表示用默认端口，占位随协议显示 443 或 80；编辑时按实际生效的端口比较，清空就传 null；路径前缀自动补上开头的 `/`；重复、不合规的错误挂在主机字段下。
+- **错误的 detail**：`MCP_CONNECT_FAILED`、`TOOL_URL_NOT_ALLOWED`、`HEADER_NOT_ALLOWED`、`EGRESS_RULE_INVALID`、`CREDENTIAL_MODE_MISMATCH`、`CREDENTIAL_KIND_MISMATCH` 把后端给的（已脱敏的）detail 接在文案后面（`views/tools/problems.ts`）。
+- 认证请求头名限 64 位，共用的请求头编辑器限 128，`toolForm.ts` 另加长度检查。
+
+### 16.3 MCP 客户端、注册与同步（`mcp/`、`admin/tools_*.py`、`admin/sync*.py`）
+
+**传输与连接**
+
+- 有代理时走代理；没有时钉住校验过的 IP：把 URL 的主机换成 IP，再用 `sni_hostname` 扩展保留原主机名（SNI 和 `Host` 不变），一个 IP 连不上换下一个，跨源请求拒绝。没有改写 httpcore 的 `NetworkBackend`：重写 `connect_tcp(timeout=)` 会触发 ruff 的 ASYNC109。
+- 不读环境变量、不跟随重定向，支持私有 CA；响应体按解压后的字节计数，超过 8 MiB 中断；每次调用单独设读超时，并记下 HTTP 状态码。
+- 连接池按 (tool_id, 凭据指纹, 工具版本) 复用，LRU，闲置 300 秒回收，最多 200 个；会话失效时重建一次；没有副作用的操作在请求发出前就连不上时重试一次；幂等键放进 `_meta`。
+- 结果按复核过的 `outputSchema` 校验，根不是对象的包成 `{"value": …}`（同 `output_schema_of`）；先脱敏再截断。脱敏是递归替换值里出现的密钥，长的先换；没用 core 的 `redact_value`，它按键名遮，会把 `next_token`、`input_tokens` 这类键也遮掉。
+
+**发现与同步**
+
+- 发现一律用 auto 模式，整体超时 15 秒（同连接测试），同步也一样；分页顺序取，最多 256 页，操作超过 200 个截断并给提示。
+- 跳过不合规的定义并给提示：名字不合规或重名（`INVALID_NAME`）、根不是对象、超过 32 层、超过 64 KiB、`x-mcp-header` 写错。嵌套超过约 250 层的 JSON 会被 SDK 的解析器整体拒掉，这时整个列表按协议错误失败；SDK 自己丢掉 `x-mcp-header` 写错的工具时给不出提示。
+- 描述截到 8000 字符；按规范化后的定义算哈希；副作用的初值取自 annotations。可疑文字的不可见字符另加 Tag 字符（U+E0000–E007F）。
+- `UNSUPPORTED_PROTOCOL_VERSION` 也要求重新同步。
+- 定时同步：用 SKIP LOCKED 加 600 秒的租约每批领 20 个，逐个工具分开读写，工具的 `version` 在这期间变了就丢掉这次结果；记系统审计和 outbox 事件。同步不增加工具的 `version`；手动同步失败用独立事务记下，请求按 502 回滚也不丢。
+
+**注册与修改**
+
+- 注册先校验地址再查重名：地址不合规的 400 排在重名的 409 之前。注册在同一个事务里调 `grant_everyone_use`，默认授权记进审计。
+- 启用时把 `next_sync_at` 设为现在；停用只对启用中的工具生效，不拦，返回 `affected_agent_count`。
+- 改成 `shared`、`per_binding` 的工具换了认证方式或请求头名时，清掉各绑定自带的凭据，个数记进审计摘要的 `cleared_binding_credentials`。
+- 删除有引用时 409 `TOOL_IN_USE`；没有时连同授权（`delete_tool_grants`）一起删，只发一条 `toolhub.tool.changed`（`deleted: true`，带 `binding_ids`），不逐个绑定发事件。
+- 工具相关的审计都记在资源类型 `tool` 上；引用页签每个绑定一行，线上版本没用到的 `in_use` 为 false、`version` 为 null。
+
+**指标**：`ap_toolhub_sync_total{status}`、`ap_toolhub_operation_changes_total{tool_id, kind}` 在 api 进程的注册表上按需登记。worker 进程现在没有指标出口（知识库、运行也一样），定时同步不计数，等 worker 的指标方案一起解决。
+
+### 16.4 执行：描述、检查、调用与 HTTP 请求（`execution/`、`repo/execution.py`）
+
+**描述与检查（8.2、8.3）**
+
+- 每个方法一个只读短会话、两条查询；`check_bindings` 在同一个会话里调一次 `batch_allowed_actions`。仓储都按 `agent_id` 过滤，拿到行以后再用 `belongs_to` 核对一遍。
+- 能不能调用用 16.1 的同一组函数（`binding_rules.py`），另补一条：操作不在绑定里报 `TOOL_OPERATION_NOT_FOUND`。发布人的使用权排在工具状态（吊销、停用）之后、缺凭据之前。有参数化测试穷举工具状态、凭据模式、复核状态、是否启用的组合，断言两边一致。
+- 描述只列可调用的操作，顺序同画布；描述截到 8000 字，`tool_name` 取工具名。
+
+**调用（8.4）**
+
+- 每次调用都重查能不能调用，不缓存。顺序：参数校验 → 截止时间 → 熔断 → 限流（先绑定的桶，再工具的桶）→ 并发 → 解密服务地址和凭据（行 id 作 AAD）→ 服务地址的源必须等于登记的 `server_origin` → 地址检查（5.2）。
+- 超时取工具的 `timeout_ms` 和运行剩余时间中较小的，外面再套 2 秒保护；结果按这次用到的密钥再脱敏一遍。
+- 参数校验没用 jsonschema 库，自己写了校验器（`schema_run.py`、`schema_keywords.py`、`schemas.py`）：jsonschema 没有类型标注，还会执行 `pattern` 里的正则。深度最多 64 层、最多 100000 步，问题最多列 5 条，不回显参数值。请用户确认前的校验（agent-v1.md 27.5）用的是同一个 `validate_arguments`。
+- 熔断：只有连不上、服务端出错、超时记失败，到了服务那一步的其余结果都记成功，本地就拒掉的不计；连续 5 次失败断开，30 秒后放一次试探。
+- 限流和并发：令牌桶的键是 `ratelimit:toolhub:tool:{id}`、`ratelimit:toolhub:binding:{id}`，令牌最多等 1 秒，并发位最多等 5 秒。Redis 不可用时退回进程内的桶和去重，记一条警告。
+- `last_call_error`：确认能调用以后的失败才写，先脱敏、截到 512 字，同一工具 60 秒内只写一次（`toolhub:call_error:{tool_id}`）。不能调用而被拒的、运行剩余时间已经用完的不写：前者没调到，后者不是工具的问题。写它和 `next_sync_at` 时不改 `version`，也不动 `updated_at`。
+- 排同步按冷却期去重（`toolhub:resync:{tool_id}`）。
+- 有副作用的操作用 `record_detached` 记 `toolhub.operation.call`，摘要只有参数的键名（最多 50 个，每个截到 64 字），调用中被取消的也记。
+
+**HTTP 请求节点（8.5、8.6）**
+
+- 目标检查改成收地址模板原样（8.5）。原来的约定是调用方截到第一个占位符再传，截出来的前缀分不清后面还有没有占位符：`https://h/v1` 配规则 `/v1`，发布时会被拒，运行时却放行。现在 agent 的发布校验、运行时复查、后台的即时检查接口和画布都传模板原样，由 toolhub 截。
+- 请求路径和规则用同一套规范化（`canonical_path`），但不受规则列宽 255 的限制，长路径照常放行。
+- query 按 form-urlencoded 编码后接在地址后面；请求头的值再查一遍 CR、LF、NUL，只能是 ASCII，最多 20 个，每个值最多 8 KiB。超时取 `min(节点 timeout_ms, 运行剩余时间)`。
+- 不跟随重定向：给 core 的 `send_with_safe_redirects` 加了 `follow_redirects` 参数，默认 True，其余行为不变。
+- 请求头：搭建者写的 Content-Type 优先，User-Agent 丢掉；凭据覆盖同名请求头；非 GET 请求没写 Idempotency-Key 时补上。非 2xx、3xx 都算 succeeded；代理的拒绝从 ProxyError 或响应头 `x-smokescreen-error` 识别。
+- 地址解析：直连和走代理都要在本地解析得到，解析不到就拒绝（原因记为 dns），超时 5 秒。只缓存解析成功的结果，60 秒，最多 1024 个，命中时照样按当前设置重新校验 IP。
+- 运行时凭据不存在或不属于这个智能体报 `REPUBLISH_REQUIRED`。说明里不带完整地址、IP 和凭据。
+
+**装配与关停**
+
+- api 关停时调 `close_toolhub_service`：关掉 HTTP 请求节点的客户端；用过本进程共用的 MCP 连接池时一起关（`close_shared_client_pool`），之后再取会新建一个。出错只记日志，不挡后面的收尾。
+- worker 不调：上下文按进程缓存，进程退出时由系统回收，MCP 会话不发 DELETE，服务端按超时清掉。
+
+**调节项**：上面的数字都是模块常量，没有加配置项。
 
 ## 附录：参考资料
 

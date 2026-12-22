@@ -1160,6 +1160,111 @@ M2.1 实现时补充或改动的地方，前面各节已就地改过的不再重
 - 单节点试跑、从这里往下跑还不支持容器里的节点（M2.4）。
 - 画布的样式、署名位置、面板宽度只在 jsdom 里测过，拖动、框选、缩放没有自动化测试，要在浏览器里人工过一遍。
 
+## 17 M2.3 开工前定下的契约
+
+**节点**
+
+- 三种节点的目录已经登记：卡片只有一行摘要，面板是空表单，由 FT1 填完整。默认配置同后端（agent-v1.md 第 26 节）：工具没选绑定；人工输入没有按钮，发布时报 `FIELD_REQUIRED`；HTTP 请求是 GET、超时 10000 毫秒（`HTTP_TIMEOUT_DEFAULT_MS`），人工输入等 30 分钟（`HUMAN_INPUT_TIMEOUT_DEFAULT_MINUTES`）。
+- 节点的输出、出口只看配置（`dsl/nodeIo.ts`），`NodeContext` 不加工具的缓存：
+  - 工具节点的输出是 `text`、`json` 加配置里的 `output_fields`；
+  - 人工输入的出口是各按钮的 `id` 加 `timeout`，输出是有名字的字段加 `action`；
+  - HTTP 请求的输出固定四个。
+- `output_fields` 由工具面板在选操作、点「刷新输出」时按操作的 `output_schema` 算出来写进配置，规则同后端的 `tool_outputs.py`。前端的实现放在 `workflow/nodes/tool/outputFields.ts`，测试读 `docs/api/dsl-fixtures/tool-output-fields.json`，和后端共用样例。发布校验报 `TOOL_OUTPUTS_CHANGED` 时，问题定位到 `/config/output_fields`，也就是「刷新输出」所在的那一行。
+- 工具节点的参数按操作的 `input_schema` 顶层属性逐个生成 `ValueOrRefInput`；操作的结构从绑定的接口取（`GET /agents/{id}/tool-bindings` 的操作，或 toolhub-v1.md 9.2 的目录接口），不进画布的数据。
+
+**接口**
+
+- `api/toolBindings.ts`：
+  - `listUsableTools(query)`：`GET /tools?action=use`，只要登录，返回 `ToolUsableItem`：名称、类型、状态、凭据方式（`shared`、`per_binding`）、认证方式和请求头名（自带凭据时按它出输入框）、操作数、`my_actions`；不含服务地址和凭据提示；
+  - `listToolOperations(toolId)`：可以绑的操作，每项带输入输出结构、是否有副作用、`timeout_ms`；
+  - 绑定：`listToolBindings`、`createToolBinding(agentId, body, idempotencyKey)`、`updateToolBinding(agentId, {id, etag}, body)`、`deleteToolBinding`；列表项的操作带 `function_name`、`available` 和 `unavailable_code`；
+  - HTTP 凭据：`listHttpCredentials`、`createHttpCredential`、`updateHttpCredential`、`deleteHttpCredential`，列表只有脱敏提示；
+  - `checkHttpTarget(agentId, {url, credential_id})`：返回 `{allowed, code}`。
+- `api/agentRuns.ts` 加 `submitConfirmations(runId, decisions)`、`submitHumanInput(runId, body)`，都返回 `{pending}`：剩下的待处理项，为空表示都处理完了、运行已经恢复。
+- 暂停期间 SSE 连接保持；空闲 10 分钟服务端关闭，客户端带 `Last-Event-ID` 重连（`chat-ui` 的 `sse/stream.ts` 已经支持）。恢复后的事件接着从同一个流来。
+
+**待处理项与工具调用**
+
+- 事件归并（`chat-ui` 的 `run/reducer.ts`）已经把 `tool.confirm_required`、`human_input.required` 按 `item_id` 并入 `pending`。提交后用接口返回的 `pending` 替换本地的；重放事件时，已经处理过的项靠 `GET /runs/{id}` 的 `pending` 去掉。
+- `tool.call`、`tool.result` 现在是空操作，由 FT2 记到对应节点的工具调用上：按 `call_id` 配对，`NodeRunState` 加 `toolCalls`。
+- 历史运行的工具调用从步骤详情取，结构见 agent-v1.md 第 26 节「步骤详情里的工具调用」。
+
+**文件归属**（替换 10.3 的第三批）
+
+| 代号 | 文件 | 产出 |
+| --- | --- | --- |
+| 骨架（主控） | `dsl/types.ts`、`dsl/nodeIo.ts`、`nodes/registry.ts`（`CURRENT_MILESTONE`）、三个节点目录的占位、`api/toolBindings.ts`、`api/agentRuns.ts` 的新接口、`locales/agentIssues/` 的新问题码 | 契约 |
+| FT1 节点与绑定 | `workflow/nodes/{tool,human_input,http_request}/`；智能体节点和简单表单里的「工具」：新建 `views/agents/build/ToolsSection.vue`，接进 `SimpleForm.vue` 和 `workflow/nodes/agent/` 的面板；新建 `views/agents/bindings/`（绑定弹窗、HTTP 凭据弹窗、它们的 composable）；`locales/agentNodes/`、新建 `locales/agentTools/` | 三种节点的卡片和面板、工具绑定、HTTP 凭据 |
+| FT2 待处理项 | `views/agents/debug/pending/`（新建）、`debug/` 里接入卡片的地方（`ChatDebug.vue`、`TaskDebug.vue`、`useDebugSession.ts`）、`StepDetail.vue` 的工具调用、`chat-ui` 的 `run/reducer.ts` 与 `run/types.ts` 的工具调用、`locales/agentRuns/` | 确认卡片、人工输入表单、刷新后重画、步骤里的工具调用 |
+| B4 工具管理 | toolhub-v1.md 12.6 | 工具列表、注册、详情、白名单 |
+
+- `router/routes.ts`、`router/menu.ts` 是共享文件：B4 在报告里写要加的路由和菜单，由主控合并。审计动作归 B4（toolhub-v1.md 12.6）。
+- 绑定和 HTTP 凭据接口的错误码文案归 `locales/tools/` 的 `errors:`（toolhub-v1.md 12.6），由 B4 写；FT1 按错误码取文案，没有的退回接口给的说明。
+
+## 18 M2.3 实现时定下的细节
+
+### 18.1 事件归并（`chat-ui` 的 `run/pending.ts`、`run/toolCalls.ts`）
+
+- **工具调用**按 `call_id` 配对，记在节点的 `toolCalls` 上：
+  - 和先后无关：`tool.result` 先到也记下，`tool.call` 后到时补上操作和参数，状态不回退；重复的事件只算一次；
+  - 本地状态比接口多三种：`pending`（待确认）、`cancelled`（已停止）、`skipped`（未执行）。节点暂停时，还没有结果的调用变成 `pending`；节点或运行结束时，等确认的记为 `skipped`，还在跑的记为 `cancelled`；
+  - 恢复时同一 `step_id` 的 `node.start` 让节点回到运行中，这一步的调用保留；重试、循环的下一轮从头记。
+- **待处理项**：
+  - 有待处理项时运行是暂停；之后来了别的事件就算已经恢复，运行回到运行中，这一批清掉；运行到了终态以后，再来的待处理项不会让它回到暂停；
+  - `RunState` 多三项：`seenItems`（流里到过的）、`handledItems`（处理过的，重放时不再加回来）、`serverItems`（接口给的那一批）；
+  - 两个动作（不是事件）：`replacePending(state, items)` 以接口给的为准，列表为空时不处理，比流旧的结果不用；`dismissPending(state, itemId)` 去掉一项并记为处理过的。提交成功后先 `dismissPending`，再用响应里的 `pending` 调 `replacePending`。
+
+### 18.2 确认卡片与人工输入表单（`views/agents/debug/pending/`）
+
+- **确认卡片**：
+  - 显示「工具名 / 操作」：工具名取 `tool_name`（工具的显示名），为空时只显示操作；操作取 `title`，为空时用 `operation`，后面跟等宽的操作名；参数是格式化的 JSON，不截断；
+  - 有副作用时，「有副作用」标签紧贴「拒绝」「执行」按钮，「执行」用 danger 样式；不另弹二次确认框，提交时只带这一项。
+- **人工输入表单**：
+  - 标题为空时用节点名；`content` 按 Markdown 渲染，原始 HTML 当文本显示；
+  - 字段复用调试表单的 `InputFields`，默认值取接口给的 `default`；空着的字段不提交，由服务端取默认值或报必填；
+  - 按钮按 `actions` 的顺序和样式排；`HUMAN_INPUT_INVALID` 带 `field` 时错误标在那个字段下，否则显示在表单顶部。
+- **共同的**：
+  - 倒计时「剩余 9:05」「剩余 1:02:03」，一天以上「剩余 2 天 3 小时」，悬停显示截止时间；到点后显示「已超时」，按钮不可点；
+  - 409（`PENDING_ITEM_NOT_FOUND`、`RUN_NOT_PAUSED`、`RUN_ALREADY_ENDED`）时卡片改成「已处理」，去掉按钮，再取一次 `GET /runs/{id}`；「已处理」的卡片留到换一轮，自己提交成功的直接去掉；其他错误按错误码提示；
+  - 多项逐项列出、逐项处理，有一项在提交时，其余卡片的按钮先锁住。
+- **位置**：对话型接在最后一轮回答后面，任务型在结果区上方，历史运行里一样。
+- **刷新以后**：页面刷新照 5.4 开新会话，不自动回到暂停的运行；从「历史」点开那次运行时，卡片按 `GET /runs/{id}` 的 `pending` 画，同时重新订阅事件流，重放带回来的已处理项以接口为准去掉。「重新连接」后再同步一次。
+
+### 18.3 步骤里的工具调用
+
+- 智能体节点读 `detail.tool_calls`，工具节点读 `detail.tool_call`，HTTP 请求节点读 `detail.http`。智能体、工具、HTTP 请求的步骤一展开就取一次详情（工具调用只在 `detail` 里），取不到不提示；「完整内容」复用这次的结果。
+- 每项显示函数名（工具节点用操作名）、状态、耗时、参数、结果或错误；确认被拒、待确认、未执行的不显示耗时。
+- 步骤已经结束，或运行已经结束（运行详情按运行的状态传 `runEnded`），这时 `pending` 的调用显示成「未执行」。
+- 画布「运行」页签：节点还在跑或停着时，最后一步的工具调用用事件流归并出的（`CanvasNodeRun.toolCalls`），不取详情。
+
+### 18.4 工具类问题的文案（`workflow/editor/issues.ts`）
+
+- 同一个问题码参数不齐时用基础句，齐了用 `agentIssues.detailed.<CODE>`；空串和 null 一样算没给。
+- `TOOL_OPERATION_NOT_FOUND`、`TOOL_OPERATION_PENDING_REVIEW`、`TOOL_OPERATION_REMOVED`：报在智能体节点上时按绑定整体查，`operation` 是空串，用基础句（「工具操作不存在」）；报在工具节点上时带操作名（「工具操作不存在：search」）。
+- `TOOL_FUNCTIONS_TOO_MANY` 写出实际个数和上限（`{count}`、`{max}`）。
+
+### 18.5 三种节点的面板、工具绑定与 HTTP 凭据（`workflow/nodes/{tool,human_input,http_request}/`、`views/agents/bindings/`）
+
+- **接入**：`AgentWorkspace` 调一次 `provideAgentTools`，一个智能体的绑定和凭据只拉一份，简单模式的「工具」一节（知识库和输入字段之间）、智能体节点的「工具」一组（知识库后面）、节点面板和弹窗共用；没有这份上下文时这一组不显示。绑了工具时模型选择按 `capability="tool_call"` 过滤。
+- **工具节点**：
+  - 卡片显示「工具名 / 操作名」，同一个工具绑了两次时工具名后带别名；
+  - 停用的绑定、不可用的操作带状态标签，不能选；参数按 `input_schema` 逐个生成，必填的标星；清空参数就删掉这个键，不写常量 null；
+  - 换绑定、换操作是一次改整份配置的操作，参数、超时、输出跟着清空或重算；「刷新输出」先重拉绑定，再按操作现在的输出结构算，没变就不改；本地算出来和配置对不上时就地标 `TOOL_OUTPUTS_CHANGED`。
+- **人工输入**：
+  - 表单字段没用 `FieldDeclEditor`（它的默认值只收常量），另写 `HumanInputFields`，列和样式照搬；
+  - 按钮 id 自动取 `action_N`，不显示，它的问题（保留名、重复）显示在这个按钮的名称下；只剩一个按钮时删除不可点；不能排序；
+  - 卡片按出口顺序每个按钮一行，最后一行「超时」。
+- **HTTP 请求**：地址的协议、主机或端口里有占位符时就地标红；地址失焦、换凭据时做目标检查（`useTargetCheck.ts`）：
+  - 只提示不放行的，不显示「已放行」；查询失败不提示（发布校验会再查）；只读或没有 edit 时不查；同一个地址加凭据只查一次；
+  - 发的是地址模板原样（只去掉首尾空白），写死的部分由后端截；为空、超过 2048 字、占位符在协议主机端口里时不查；
+  - 凭据不存在、凭据的源对不上显示在「认证」下，其余显示在地址下。
+- **工具绑定**：
+  - 选工具按 `status=enabled` 拉，搜索词截到 128 字；有副作用的操作标「有副作用」「需确认」；别名保存后不能改；`per_binding` 的工具编辑时只显示凭据的脱敏提示，点「更换凭据」才重填；更新时不换凭据就不带 `config_override`；
+  - 列表每行的「需确认」按操作的 `requires_confirmation` 算：全部要确认是「需确认」，部分要确认是「部分需确认」；
+  - 停用、吊销、已删除的绑定没勾的不能勾，已勾的仍可取消（设计原写「勾选框不可用」，那样就没法把它从 `tool_binding_ids` 里去掉）；`tool_binding_ids` 重复的、列表里没有的各占一行，问题按下标对上；
+  - 删除绑定成功后，从当前节点的 `tool_binding_ids` 里一并去掉；列表没拉成功时不显示「暂无工具」。
+- **HTTP 凭据**：类型和请求头名创建后显示但不可改；每次打开都重拉列表；编辑时目标源（按规范化后的写法比）改了，密钥字段出现并且必填，服务端仍返回 `CREDENTIAL_SECRET_REQUIRED` 时错误挂在密钥字段下；名称和目标源都没改时「保存」不可点。
+
 ## 附录 参考资料
 
 - @xyflow/vue（Vue Flow v2）：

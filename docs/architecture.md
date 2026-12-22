@@ -298,7 +298,7 @@ flowchart TB
 | worker | 文档解析、分块、向量化、网页同步、仓库同步、任务型智能体的运行 | Celery 5.7 | 按队列分别扩展 |
 | scheduler | 定时任务：同步、清理、吊销轮询、心跳检查 | Celery beat | 单实例 |
 | executor | 接收执行请求，创建和回收沙箱 | FastAPI，加上 containerd 或 Docker 和 gVisor runsc | 独立主机，按并发扩容 |
-| 出口代理 | 沙箱和 MCP 流量唯一的出网通道，按本次执行的令牌校验域名 | Squid、Envoy 等 | 和 executor 部署在同一区域 |
+| 出口代理 | MCP、HTTP 请求节点、网页抓取和沙箱流量唯一的出网通道；建连时自己解析域名，拒绝内网地址。按执行令牌放行域名随 M3 的 executor 一起做 | Smokescreen | 和 executor 部署在同一区域 |
 | PostgreSQL | 业务数据、向量、全文索引 | PostgreSQL 17 或 18，pgvector 1.0，btree_gin | 主备，后续加读副本 |
 | Redis | 缓存、Celery broker、限流、SSE 事件流、取消信号 | Redis 7 及以上，或 Valkey | 主从加哨兵 |
 | 对象存储 | 原文件、解析中间结果、图片、包 | S3 兼容 | 云厂商 OSS 或自建 |
@@ -335,9 +335,9 @@ flowchart LR
 | iam | 用户、用户组、角色、资源授权、登录（本地账号加 OIDC）、会话、API Key、组织架构同步 | user、user_group、resource_grant、api_key | `authorize(subject, action, resource)`、`filter_visible(subject, type, ids)` |
 | model_hub | 供应商、模型、向量空间；模型网关；限流、重试、降级、计量；查询向量缓存 | provider、model、embedding_space | `chat()`、`embed()`、`rerank()` |
 | knowledge | 知识库、文档、段落、分块、关联问题、术语库与同义词；入库流水线与问答表、网页导入；混合检索与命中测试；评测集与待优化问题回流池；换向量模型 | knowledge_base、kb_document、kb_paragraph、kb_chunk、kb_chunk_vector、kb_space_migration | `RetrievalService.retrieve()`，runtime 只经由 `knowledge.retrieval` 调用 |
-| toolhub | 已安装工具、绑定、MCP 连接、仓库客户端、执行调度、生成工具规格 | installed_tool、tool_binding | `resolve_tools(binding_ids)`、`execute(call)` |
+| toolhub | 已安装工具与操作的复核、绑定与函数名、凭据、出网白名单、MCP 连接与同步、调用的限流与熔断、HTTP 请求的执行；M4 加仓库客户端 | installed_tool、tool_operation、tool_binding、http_credential、egress_rule | `ToolhubService`：`describe_bindings()`、`check_bindings()`、`call_operation()`、`http_request()`、`check_http_target()`，见 `docs/design/toolhub-v1.md` 第 8 节 |
 | agent | 智能体草稿，即图 DSL 和各类节点的配置模型；结构与引用校验、版本快照、发布校验、调试会话 | agent、agent_version | `get_published(agent_id)`、`publish()`；DSL 的类型供 runtime 读取 |
-| runtime | 一次运行的执行：加载快照，由图引擎按图调度节点（变量池、暂停与恢复、上限、事件流、取消、超时）；各类节点的执行器；智能体节点里的检索、上下文组装、工具调用循环和人工确认 | run、run_step | `start_run()`、`resume_run()`、`cancel_run()` |
+| runtime | 一次运行的执行：加载快照，由图引擎按图调度节点（变量池、暂停与恢复、上限、事件流、取消、超时）；各类节点的执行器；智能体节点里的检索、上下文组装、工具调用循环和人工确认 | run、run_step | `start_run()`、`cancel_run()`；待处理项处理完即恢复运行 |
 | conversation | 会话、消息、引用、反馈、SSE 订阅与续传 | conversation、message | 前台 API |
 | openapi | API Key 鉴权、OpenAI 兼容的对话接口、调用配额 | — | 开放 API |
 
@@ -466,8 +466,12 @@ erDiagram
 | kb_eval_case | kb_id, question, expected_paragraph_ids, expected_paragraph_shas | 评测集；按段落内容哈希匹配，重建、改分块策略后仍然有效；期望段落的正文改了或删了才失效，评测时跳过 |
 | kb_eval_run | id, kb_id, status, options, requested_by, attempts, lease_token, lease_until, report, error_code | 评测作业，在 worker 里执行；status 取 queued、running、succeeded、failed，一个库同时只有一个未结束的作业，每库保留最近 20 条已结束的 |
 | kb_missed_query | id, kb_id, query_norm, query_text, source, status, hit_count, top_score, occurrences, last_seen_at | 待优化问题回流池；source 取 runtime、hit_test，status 取 open、resolved、ignored；同库同一规范化问题在 open 时只有一条，再出现就累加 occurrences |
-| installed_tool | id, package_id, version, type, manifest, config_enc, status, sha256 | status 取 disabled、enabled、revoked |
-| tool_binding | id, agent_id, installed_tool_id, config_override_enc, require_confirmation | 密钥放在这里，不进版本快照 |
+| installed_tool | id, name, type, source, status, server_origin, server_url_enc, auth_kind, secret_enc, credential_mode, protocol_version, timeout_ms, max_concurrency, rate_limit_per_minute, sync_status, next_sync_at, sync_warnings, last_call_error, package_id, package_version, sha256, manifest, version | status 取 enabled、disabled、revoked（revoked 只由 M4 的吊销同步写入）；完整地址和工具级凭据信封加密；package_* 留给 M4 |
+| tool_operation | tool_id, name, current_definition, current_hash, approved_definition, approved_hash, review_status, enabled, side_effect | 一个工具里的一个操作；模型和画布只看复核过的定义，同步发现定义变了就退回待复核 |
+| tool_binding | id, agent_id, tool_id, alias, require_confirmation, secret_enc, secret_hint, config_override, rate_limit_per_minute, version | 别名是函数名前缀，同一个智能体内唯一；工具设成每个绑定自带凭据时，凭据加密存在这里；不进版本快照 |
+| tool_binding_operation | binding_id, agent_id, operation, function_name | 绑定启用了哪些操作和分到的函数名，函数名同一个智能体内唯一 |
+| http_credential | id, agent_id, name, kind, header_name, secret_enc, allowed_origin, version | HTTP 请求节点的凭据，跟着智能体，只附在发往 allowed_origin 的请求上 |
+| egress_rule | id, scheme, host, port, path_prefix, enabled | HTTP 请求节点能访问的地址；MCP 服务的地址由注册时的复核把关，不查这张表 |
 | agent | id, name, description, kind, owner_id, status, draft, draft_revision, draft_hash, draft_updated_by, draft_updated_at, current_version_id | kind 取 chat、task，创建后不能改；status 取 active、deleted；draft 是图 DSL，存为 JSONB，结构见 10.1；draft_revision 每次保存加 1，ETag 由它生成；draft_hash 和当前版本的 graph_hash 比较，得出有没有未发布的修改 |
 | agent_version | id, agent_id, version, snapshot, graph_hash, note, published_by, published_at | 不可变（触发器拒绝 UPDATE）；snapshot 是发布时的图加资源 ID，不含密钥 |
 | api_key | id, agent_id, key_hash, prefix, quota, expires_at | 只存哈希 |
@@ -1161,8 +1165,8 @@ douyin-publisher-1.2.0.agentpkg        # zip 文件
   - 旧的 HTTP+SSE 传输方式已废弃，有一年的过渡期。
   - 列表类响应带 `ttlMs` 缓存提示，平台据此缓存工具列表。
 - **客户端**：用官方 Python SDK。
-- **地址校验**：绑定时和每次连接时都要校验。先解析域名，拒绝内网地址，以防 DNS 重绑定；流量经过出口代理。
-- **认证**：v1 只支持静态凭据（放在请求头里），按绑定加密保存。需要按用户做 OAuth 授权的 MCP 服务放到后续版本，届时按规范校验授权响应里的 `iss`（RFC 9207），并用 Client ID Metadata Documents 代替动态客户端注册。
+- **地址校验**：注册工具时和每次连接时都要校验。先解析域名，拒绝内网地址，以防 DNS 重绑定；流量经过出口代理。
+- **认证**：v1 只支持静态凭据（放在请求头里），信封加密、只写不读。工具级凭据跟着工具，由管理员配；工具设成每个绑定自带时跟着绑定；HTTP 请求节点的凭据跟着智能体并绑定目标源（见 `docs/design/toolhub-v1.md` 第 6 节）。需要按用户做 OAuth 授权的 MCP 服务放到后续版本，届时按规范校验授权响应里的 `iss`（RFC 9207），并用 Client ID Metadata Documents 代替动态客户端注册。
 
 ### 11.5 仓库服务
 
