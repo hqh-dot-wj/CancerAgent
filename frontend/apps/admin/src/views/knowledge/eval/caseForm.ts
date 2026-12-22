@@ -1,4 +1,9 @@
-import type { EvalCaseIn, EvalCaseOut, HitOut } from '@/api/knowledgeRetrieval';
+import type {
+  EvalCaseIn,
+  EvalCaseOut,
+  ExpectedParagraphOut,
+  HitOut,
+} from '@/api/knowledgeRetrieval';
 
 /** 用例弹窗里已选的期望段落：label 是给人看的名称，stale 表示段落已失效（文档被删或重建） */
 export interface PickedParagraph {
@@ -7,8 +12,8 @@ export interface PickedParagraph {
   stale: boolean;
 }
 
-const SHORT_ID_LENGTH = 8;
 const SNIPPET_LENGTH = 24;
+const TITLE_SEPARATOR = ' / ';
 
 /** 段落名称：文档名 · 最近一级标题（没有标题时取正文开头） */
 export function paragraphLabel(hit: HitOut): string {
@@ -16,17 +21,33 @@ export function paragraphLabel(hit: HitOut): string {
   return `${hit.document_name} · ${heading}`;
 }
 
-/** 编辑已有用例时只知道段落 id：先显示短 id，搜到对应段落后再换成名称 */
-export function pickedFromCase(evalCase: EvalCaseOut | undefined): PickedParagraph[] {
+/** 期望段落的名称：文档名 · 标题路径（没有标题时只写文档名） */
+export function paragraphName(
+  paragraph: Pick<ExpectedParagraphOut, 'document_name' | 'title_path'>,
+): string {
+  const path = paragraph.title_path.join(TITLE_SEPARATOR);
+  return path ? `${paragraph.document_name} · ${path}` : paragraph.document_name;
+}
+
+/**
+ * 编辑已有用例：名称取自 expected_paragraphs（文档名 · 最近一级标题）；
+ * 已失效的段落不在里面，统一叫 staleLabel（如「已失效的段落」）。
+ */
+export function pickedFromCase(
+  evalCase: EvalCaseOut | undefined,
+  staleLabel: string,
+): PickedParagraph[] {
   if (!evalCase) {
     return [];
   }
   const stale = new Set(evalCase.stale_paragraph_ids);
-  return evalCase.expected_paragraph_ids.map((id) => ({
-    id,
-    label: `#${id.slice(0, SHORT_ID_LENGTH)}`,
-    stale: stale.has(id),
-  }));
+  const known = new Map((evalCase.expected_paragraphs ?? []).map((item) => [item.id, item]));
+  return evalCase.expected_paragraph_ids.map((id) => {
+    const found = known.get(id);
+    const heading = found?.title_path.at(-1) ?? found?.snippet.slice(0, SNIPPET_LENGTH);
+    const label = found ? `${found.document_name} · ${heading}` : staleLabel;
+    return { id, label, stale: stale.has(id) || !found };
+  });
 }
 
 export function togglePicked(

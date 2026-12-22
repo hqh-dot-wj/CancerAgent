@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from http import HTTPStatus
 from typing import Any
 
+import httpx
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record_audit
@@ -21,9 +24,15 @@ from app.core.http_safety import (
 )
 from app.core.logging import request_id_var
 from app.core.utils.ids import new_prefixed_id
-from app.core.utils.json_util import dumps_str
+from app.core.utils.json_util import dumps_str, loads
 from app.model_hub.catalog import ProviderPreset, get_preset, list_presets
-from app.model_hub.credential_checks import validate_credential_secret
+from app.model_hub.credential_checks import (
+    AuthProbeOptions,
+    pick_probe_credential,
+    probe_credential_auth,
+    supports_auth_probe,
+    validate_credential_secret,
+)
 from app.model_hub.domain import (
     AttributionContext,
     AuthType,
@@ -31,14 +40,23 @@ from app.model_hub.domain import (
     ChatRequest,
     CredentialStatus,
     HostingType,
+    ModelCapability,
     ModelCategory,
     ModelGatewayError,
     ModelHubAdminStore,
     ModerationRequest,
     RerankRequest,
     ResourceStatus,
+    RouteDecisionTrace,
     SovereigntyViolationError,
     SpeechSynthesizeRequest,
+    UsagePurpose,
+)
+from app.model_hub.domain.ports import (
+    CredentialHealth,
+    EndpointHealth,
+    ModelHubManageStore,
+    RowMeta,
 )
 from app.model_hub.domain.snapshots import (
     CredentialSnapshot,
@@ -49,9 +67,14 @@ from app.model_hub.domain.snapshots import (
     ProviderSnapshot,
     RouteGroupSnapshot,
 )
+from app.model_hub.execution import pin_channel
 from app.model_hub.gateway import ModelGateway
+from app.model_hub.manage_repo import SqlAlchemyManageStore
 from app.model_hub.routing import extract_self_hosted_allowed_hosts
+from app.model_hub.routing.key_pool import effective_credential_status
 from app.model_hub.schemas import (
+    MAX_INDEXABLE_DIMS,
+    MIN_SPACE_DIMS,
     ConnectivityTestOut,
     CredentialCreateIn,
     CredentialOut,
@@ -69,8 +92,121 @@ from app.model_hub.schemas import (
     ProviderOut,
     ProviderPresetOut,
 )
+from app.model_hub.usage_recorder import UsageFailureRecorder
 
 logger = logging.getLogger("app.model_hub.admin")
+
+# PostgreSQL unique_violation：并发建同名时先查没查到，插入撞上唯一约束
+_UNIQUE_VIOLATION = "23505"
+_PROBE_MAX_OUTPUT_TOKENS = 16
+_PROBE_PREVIEW_CHARS = 80
+_PROBE_UNSUPPORTED = "该类别暂不支持连通测试"
+_MS_PER_SECOND = 1000.0
+# 经网关调上游的探针：成功行由网关记，失败行由 UsageFailureRecorder 记；只验鉴权的不计量
+_METERED_PROBES = frozenset(
+    {
+        ModelCategory.LLM,
+        ModelCategory.EMBEDDING,
+        ModelCategory.RERANK,
+        ModelCategory.MODERATION,
+        ModelCategory.SPEECH_TTS,
+    }
+)
+
+type ProbeFn = Callable[[ModelSnapshot, ProviderSnapshot], Awaitable[ConnectivityTestOut]]
+
+
+def _bad_request(code: str, title: str, detail: str) -> AppError:
+    return AppError(status_code=HTTPStatus.BAD_REQUEST, code=code, title=title, detail=detail)
+
+
+def _conflict(code: str, title: str, detail: str) -> AppError:
+    return AppError(status_code=HTTPStatus.CONFLICT, code=code, title=title, detail=detail)
+
+
+def _is_unique_violation(exc: IntegrityError) -> bool:
+    """只把唯一约束冲突当重名；外键等其他约束错误照常抛出。"""
+    return getattr(exc.orig, "sqlstate", None) == _UNIQUE_VIOLATION
+
+
+def _space_name_conflict(name: str) -> AppError:
+    return _conflict("MODEL_SPACE_NAME_CONFLICT", "向量空间名称已存在", f"向量空间 {name} 已存在")
+
+
+def _route_alias_conflict(alias: str) -> AppError:
+    return _conflict(
+        "MODEL_ROUTE_ALIAS_CONFLICT", "模型路由别名已存在", f"路由别名 {alias} 已被占用"
+    )
+
+
+def _has_custom_headers(headers: dict[str, str] | None) -> bool:
+    return any(name.strip() and value.strip() for name, value in (headers or {}).items())
+
+
+def _ensure_auth_config(auth_type: AuthType, custom_headers: dict[str, str] | None) -> None:
+    """拦下建出来也调不通的鉴权配置。"""
+    if auth_type == AuthType.MTLS:
+        # 建上游连接时从不带客户端证书，mtls 供应商建出来调不通
+        raise _bad_request(
+            "MODEL_AUTH_TYPE_UNSUPPORTED", "暂不支持 mTLS 鉴权", "请改用其他鉴权方式"
+        )
+    if auth_type == AuthType.CUSTOM_HEADERS and not _has_custom_headers(custom_headers):
+        raise _bad_request(
+            "MODEL_CUSTOM_HEADERS_REQUIRED",
+            "自定义请求头鉴权缺少请求头",
+            "custom_headers 至少要有一个名称和值都不为空的请求头",
+        )
+
+
+def _upgrade_target_issue(target: ModelSnapshot | None, *, need_vision: bool) -> str | None:
+    if target is None:
+        return "不存在"
+    if target.category != ModelCategory.LLM:
+        return f"类别为 {target.category.value}，不是对话模型"
+    if need_vision and ModelCapability.VISION not in target.capabilities:
+        return "没有视觉能力"
+    return None
+
+
+def _probe_dims(model: ModelSnapshot) -> int | None:
+    """default_params 里配了维度才传；没配就不传，让模型按原生维度返回。"""
+    raw = model.default_params.get("dims")
+    if isinstance(raw, str) and raw.strip().isdigit():
+        raw = int(raw)
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0:
+        return None
+    return raw
+
+
+def _probe_attr(provider: ProviderSnapshot) -> AttributionContext:
+    return AttributionContext(
+        max_data_residency=provider.data_residency, purpose=UsagePurpose.CONNECTIVITY_TEST
+    )
+
+
+def _elapsed_ms(started: float) -> float:
+    return round((time.perf_counter() - started) * _MS_PER_SECOND, 2)
+
+
+def _probe_ok(
+    model: ModelSnapshot, latency_ms: float, detail: str, route: RouteDecisionTrace
+) -> ConnectivityTestOut:
+    """credential_id、endpoint_url 取自实际执行的那次调用。"""
+    return ConnectivityTestOut(
+        ok=True,
+        model_id=model.id,
+        category=model.category,
+        latency_ms=latency_ms,
+        detail=detail,
+        credential_id=route.credential_id,
+        endpoint_url=route.endpoint_url,
+    )
+
+
+def _probe_failed(model: ModelSnapshot, latency_ms: float, detail: str) -> ConnectivityTestOut:
+    return ConnectivityTestOut(
+        ok=False, model_id=model.id, category=model.category, latency_ms=latency_ms, detail=detail
+    )
 
 
 def mask_secret_prefix(raw_key: str) -> str:
@@ -97,6 +233,7 @@ def _preset_to_out(preset: ProviderPreset) -> ProviderPresetOut:
         default_base_url=preset.default_base_url,
         default_rerank_url=preset.default_rerank_url,
         embed_batch_limit=preset.embed_batch_limit,
+        default_rate_limits=dict(preset.default_rate_limits),
         recommended_models=[
             ModelTemplateOut(
                 model_name=m.model_name,
@@ -113,7 +250,11 @@ def _preset_to_out(preset: ProviderPreset) -> ProviderPresetOut:
     )
 
 
-def _credential_to_out(snap: CredentialSnapshot) -> CredentialOut:
+def credential_to_out(
+    snap: CredentialSnapshot, health: CredentialHealth | None = None
+) -> CredentialOut:
+    """health 来自 ModelHubManageStore；没有数据库的装配里按「无失败」显示。"""
+    seen = health or CredentialHealth()
     return CredentialOut(
         id=snap.id,
         provider_id=snap.provider_id,
@@ -121,12 +262,16 @@ def _credential_to_out(snap: CredentialSnapshot) -> CredentialOut:
         secret_prefix=snap.secret_prefix,
         weight=snap.weight,
         priority=snap.priority,
-        status=snap.status,
+        # 冷却、额度用尽过了截止时刻就显示 enabled；只在读取时算，不写库
+        status=effective_credential_status(snap),
         cooldown_until=snap.cooldown_until,
+        consecutive_failures=seen.consecutive_failures,
+        last_error=seen.last_error,
     )
 
 
-def _endpoint_to_out(snap: EndpointSnapshot) -> EndpointOut:
+def endpoint_to_out(snap: EndpointSnapshot, health: EndpointHealth | None = None) -> EndpointOut:
+    seen = health or EndpointHealth()
     return EndpointOut(
         id=snap.id,
         provider_id=snap.provider_id,
@@ -135,10 +280,22 @@ def _endpoint_to_out(snap: EndpointSnapshot) -> EndpointOut:
         max_concurrency=snap.max_concurrency,
         weight=snap.weight,
         status=snap.status,
+        last_latency_ms=seen.last_latency_ms,
+        last_checked_at=seen.last_checked_at,
+        last_error=seen.last_error,
     )
 
 
-def _provider_to_out(snap: ProviderSnapshot) -> ProviderOut:
+def provider_to_out(
+    snap: ProviderSnapshot,
+    cipher: EnvelopeCipher,
+    *,
+    credential_health: Mapping[str, CredentialHealth] | None = None,
+    endpoint_health: Mapping[str, EndpointHealth] | None = None,
+) -> ProviderOut:
+    """自定义请求头只解出名称回显，值不出接口。"""
+    creds = credential_health or {}
+    eps = endpoint_health or {}
     return ProviderOut(
         id=snap.id,
         preset_key=snap.preset_key,
@@ -156,12 +313,21 @@ def _provider_to_out(snap: ProviderSnapshot) -> ProviderOut:
         rate_limits=dict(snap.rate_limits),
         embed_batch_limit=snap.embed_batch_limit,
         status=snap.status,
-        credentials=[_credential_to_out(c) for c in snap.credentials],
-        endpoints=[_endpoint_to_out(e) for e in snap.endpoints],
+        credentials=[credential_to_out(c, creds.get(c.id)) for c in snap.credentials],
+        endpoints=[endpoint_to_out(e, eps.get(e.id)) for e in snap.endpoints],
+        custom_header_names=(
+            sorted(
+                loads(cipher.decrypt(snap.custom_headers_enc, aad=f"provider_headers:{snap.id}"))
+            )
+            if snap.custom_headers_enc
+            else []
+        ),
     )
 
 
-def _model_to_out(snap: ModelSnapshot) -> ModelOut:
+def model_to_out(
+    snap: ModelSnapshot, *, provider_name: str, meta: RowMeta | None = None
+) -> ModelOut:
     return ModelOut(
         id=snap.id,
         provider_id=snap.provider_id,
@@ -189,6 +355,8 @@ def _model_to_out(snap: ModelSnapshot) -> ModelOut:
         protocol_override=snap.protocol_override,
         api_options=dict(snap.api_options),
         status=snap.status,
+        provider_name=provider_name,
+        updated_at=meta.updated_at if meta is not None else None,
     )
 
 
@@ -204,7 +372,7 @@ def _space_to_out(snap: EmbeddingSpaceSnapshot) -> EmbeddingSpaceOut:
     )
 
 
-def _route_to_out(snap: RouteGroupSnapshot) -> ModelRouteOut:
+def route_to_out(snap: RouteGroupSnapshot, meta: RowMeta | None = None) -> ModelRouteOut:
     return ModelRouteOut(
         id=snap.id,
         alias=snap.alias,
@@ -214,6 +382,8 @@ def _route_to_out(snap: RouteGroupSnapshot) -> ModelRouteOut:
         fallback_model_ids=list(snap.fallback_model_ids),
         max_data_residency=snap.max_data_residency,
         status=snap.status,
+        description=meta.description if meta is not None else None,
+        updated_at=meta.updated_at if meta is not None else None,
     )
 
 
@@ -230,6 +400,7 @@ class ModelHubAdminService:
         allowed_cidrs: Sequence[IPNetwork] | None = None,
         require_explicit_cidr: bool = False,
         host_resolver: HostResolver | None = None,
+        auth_probe_transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._store = store
         self._gateway = gateway
@@ -240,6 +411,21 @@ class ModelHubAdminService:
         )
         self._require_explicit_cidr = require_explicit_cidr
         self._host_resolver = host_resolver
+        # 列表与新建的返回要带快照里没有的展示字段（失败计数、节点健康、更新时间），从管理端口读；
+        # 只有真实数据库会话才有，内存存储的装配里这些字段取默认值
+        self._manage: ModelHubManageStore | None = (
+            SqlAlchemyManageStore(audit_session)
+            if isinstance(audit_session, AsyncSession)
+            else None
+        )
+        self._recorder = UsageFailureRecorder(store, telemetry=gateway.telemetry)
+        # 鉴权探针不经执行内核，出网约束单独带上；transport 只给测试注入假上游
+        self._auth_probe = AuthProbeOptions(
+            allowed_cidrs=self._allowed_cidrs,
+            require_explicit_cidr=require_explicit_cidr,
+            resolver=host_resolver,
+            transport=auth_probe_transport,
+        )
 
     async def _audit(
         self,
@@ -337,6 +523,7 @@ class ModelHubAdminService:
             else None
         )
         eff_auth_type = payload.auth_type or preset.auth_type
+        _ensure_auth_config(eff_auth_type, payload.custom_headers)
 
         provider_id = new_prefixed_id("prv")
         headers_enc: str | None = None
@@ -422,11 +609,24 @@ class ModelHubAdminService:
             },
             client_ip=client_ip,
         )
-        return _provider_to_out(saved)
+        return provider_to_out(saved, self._cipher)
 
     async def list_providers(self) -> list[ProviderOut]:
         rows = await self._store.list_providers()
-        return [_provider_to_out(r) for r in rows]
+        cred_health: dict[str, CredentialHealth] = {}
+        ep_health: dict[str, EndpointHealth] = {}
+        if self._manage is not None:
+            cred_ids = [c.id for r in rows for c in r.credentials]
+            cred_health = await self._manage.load_credential_health(cred_ids)
+            ep_health = await self._manage.load_endpoint_health(
+                [e.id for r in rows for e in r.endpoints]
+            )
+        return [
+            provider_to_out(
+                r, self._cipher, credential_health=cred_health, endpoint_health=ep_health
+            )
+            for r in rows
+        ]
 
     async def add_credential(
         self,
@@ -477,7 +677,7 @@ class ModelHubAdminService:
             },
             client_ip=client_ip,
         )
-        return _credential_to_out(saved)
+        return credential_to_out(saved)
 
     async def add_endpoint(
         self,
@@ -527,7 +727,34 @@ class ModelHubAdminService:
             },
             client_ip=client_ip,
         )
-        return _endpoint_to_out(saved)
+        return endpoint_to_out(saved)
+
+    async def _ensure_model_creatable(self, payload: ModelCreateIn) -> None:
+        """同一供应商下不重名，升级目标存在且是对话模型；视觉升级目标还要有视觉能力。"""
+        model_name = payload.model_name.strip()
+        # 不同供应商下同名是跨渠道容灾，允许；同一供应商下同名就是重复登记
+        existing = await self._store.list_models()
+        if any(
+            m.provider_id == payload.provider_id and m.model_name == model_name for m in existing
+        ):
+            raise _conflict(
+                "MODEL_NAME_CONFLICT",
+                "该供应商下已有同名模型",
+                f"供应商 {payload.provider_id} 下已登记模型 {model_name}",
+            )
+        refs = (
+            (payload.long_context_upgrade_model_id, False),
+            (payload.vision_upgrade_model_id, True),
+        )
+        targets = await self._store.get_models_by_ids([ref for ref, _ in refs if ref])
+        for ref, need_vision in refs:
+            issue = (
+                _upgrade_target_issue(targets.get(ref), need_vision=need_vision) if ref else None
+            )
+            if issue is not None:
+                raise _bad_request(
+                    "MODEL_UPGRADE_TARGET_INVALID", "升级目标模型无效", f"升级目标 {ref} {issue}"
+                )
 
     async def create_model(
         self,
@@ -544,7 +771,7 @@ class ModelHubAdminService:
                 title="关联的模型供应商不存在",
                 detail=f"找不到供应商 provider_id={payload.provider_id}",
             )
-
+        await self._ensure_model_creatable(payload)
         model = ModelSnapshot(
             id=new_prefixed_id("mdl"),
             provider_id=payload.provider_id,
@@ -558,14 +785,8 @@ class ModelHubAdminService:
             ttft_timeout_seconds=payload.ttft_timeout_seconds,
             total_timeout_seconds=payload.total_timeout_seconds,
             default_params=dict(payload.default_params),
-            pricing=ModelPricingSpec(
-                input_per_1m_cny=payload.pricing.input_per_1m_cny,
-                output_per_1m_cny=payload.pricing.output_per_1m_cny,
-                reasoning_per_1m_cny=payload.pricing.reasoning_per_1m_cny,
-                cached_input_per_1m_cny=payload.pricing.cached_input_per_1m_cny,
-                unit_price_cny=payload.pricing.unit_price_cny,
-                unit_scale=payload.pricing.unit_scale,
-            ),
+            # PricingConfigIn 与 ModelPricingSpec 字段一一对应
+            pricing=ModelPricingSpec(**payload.pricing.model_dump()),
             rate_limits=dict(payload.rate_limits),
             long_context_upgrade_model_id=payload.long_context_upgrade_model_id,
             vision_upgrade_model_id=payload.vision_upgrade_model_id,
@@ -587,11 +808,42 @@ class ModelHubAdminService:
             },
             client_ip=client_ip,
         )
-        return _model_to_out(saved)
+        meta = await self._manage.load_model_meta([saved.id]) if self._manage else {}
+        return model_to_out(saved, provider_name=provider.name, meta=meta.get(saved.id))
 
     async def list_models(self, *, category: ModelCategory | None = None) -> list[ModelOut]:
         rows = await self._store.list_models(category=category.value if category else None)
-        return [_model_to_out(r) for r in rows]
+        providers = await self._store.get_providers_by_ids([r.provider_id for r in rows])
+        names = {pid: p.name for pid, p in providers.items()}
+        meta = await self._manage.load_model_meta([r.id for r in rows]) if self._manage else {}
+        return [
+            model_to_out(
+                r, provider_name=names.get(r.provider_id, r.provider_id), meta=meta.get(r.id)
+            )
+            for r in rows
+        ]
+
+    async def _insert_embedding_space(
+        self, payload: EmbeddingSpaceCreateIn, dims: int
+    ) -> EmbeddingSpaceSnapshot:
+        """先查重名；并发建同名时先查都没查到，再由唯一约束兜住，同样返回 409。"""
+        name = payload.name.strip()
+        spaces = await self._store.list_embedding_spaces()
+        if any(space.name == name for space in spaces):
+            raise _space_name_conflict(name)
+        try:
+            return await self._store.create_embedding_space(
+                name=name,
+                model_id=payload.model_id,
+                model_version=payload.model_version.strip(),
+                dims=dims,
+                input_format=payload.input_format,
+                vector_type=payload.vector_type,
+            )
+        except IntegrityError as exc:
+            if not _is_unique_violation(exc):
+                raise
+            raise _space_name_conflict(name) from exc
 
     async def create_embedding_space(
         self,
@@ -618,14 +870,25 @@ class ModelHubAdminService:
                 ),
             )
 
-        saved = await self._store.create_embedding_space(
-            name=payload.name.strip(),
-            model_id=payload.model_id,
-            model_version=payload.model_version.strip(),
-            dims=payload.dims,
-            input_format=payload.input_format,
-            vector_type=payload.vector_type,
-        )
+        dims = payload.dims
+        if dims is None:
+            # 不填维度：不带维度发一次探针，按模型实际返回的维度建；探测失败照原错误返回
+            attr = AttributionContext(purpose=UsagePurpose.CONNECTIVITY_TEST)
+            probed = await self._recorder.guard(
+                self._gateway.probe_embedding_model(model.id, dims=None, attribution=attr),
+                category=ModelCategory.EMBEDDING,
+                requested_target=model.id,
+                attribution=attr,
+            )
+            dims = probed[0]
+            limit = MAX_INDEXABLE_DIMS[payload.vector_type]
+            if not MIN_SPACE_DIMS <= dims <= limit:
+                raise _bad_request(
+                    "MODEL_SPACE_DIMS_UNSUPPORTED",
+                    "探测到的向量维度建不了索引",
+                    f"模型返回 {dims} 维，{payload.vector_type} 支持 {MIN_SPACE_DIMS}–{limit} 维",
+                )
+        saved = await self._insert_embedding_space(payload, dims)
         await self._audit(
             actor_id=actor_id,
             action="model_hub.embedding_space.create",
@@ -635,6 +898,7 @@ class ModelHubAdminService:
                 "name": saved.name,
                 "model_id": saved.model_id,
                 "dims": saved.dims,
+                "dims_probed": payload.dims is None,
             },
             client_ip=client_ip,
         )
@@ -651,14 +915,16 @@ class ModelHubAdminService:
         actor_id: str = "system",
         client_ip: str | None = None,
     ) -> ModelRouteOut:
+        if payload.category == ModelCategory.EMBEDDING:
+            # 向量化只认向量空间，不经路由别名；建了也没有调用方会用
+            raise _bad_request(
+                "MODEL_ROUTE_CATEGORY_UNSUPPORTED",
+                "向量模型不支持路由别名",
+                "向量化按向量空间调用，请改建向量空间",
+            )
         existing = await self._store.get_route_by_alias(payload.alias)
         if existing is not None:
-            raise AppError(
-                status_code=409,
-                code="MODEL_ROUTE_ALIAS_CONFLICT",
-                title="模型路由别名已存在",
-                detail=f"路由别名 {payload.alias} 已被占用",
-            )
+            raise _route_alias_conflict(payload.alias)
 
         all_referenced = [payload.primary_model_id]
         if payload.economy_model_id:
@@ -703,7 +969,13 @@ class ModelHubAdminService:
             max_data_residency=payload.max_data_residency,
             status=ResourceStatus.ENABLED,
         )
-        saved = await self._store.create_route(route, description=payload.description)
+        try:
+            saved = await self._store.create_route(route, description=payload.description)
+        except IntegrityError as exc:
+            # 并发建同一别名：先查都没查到，插入撞上唯一约束
+            if not _is_unique_violation(exc):
+                raise
+            raise _route_alias_conflict(payload.alias) from exc
         await self._audit(
             actor_id=actor_id,
             action="model_hub.route.create",
@@ -718,145 +990,168 @@ class ModelHubAdminService:
             },
             client_ip=client_ip,
         )
-        return _route_to_out(saved)
+        meta = await self._manage.load_route_meta([saved.id]) if self._manage else {}
+        return route_to_out(saved, meta.get(saved.id, RowMeta(description=payload.description)))
 
     async def list_routes(self) -> list[ModelRouteOut]:
         rows = await self._store.list_routes()
-        return [_route_to_out(r) for r in rows]
+        meta = await self._manage.load_route_meta([r.id for r in rows]) if self._manage else {}
+        return [route_to_out(r, meta.get(r.id)) for r in rows]
 
-    async def test_model_connectivity(self, model_id: str) -> ConnectivityTestOut:
-        """对指定模型发起真实最小开销探针请求（M0 核心验收能力：后台添加模型并测试连通）。"""
+    async def test_model_connectivity(
+        self, model_id: str, *, actor_id: str = "system", client_ip: str | None = None
+    ) -> ConnectivityTestOut:
+        """对指定模型发起真实最小开销探针，只走它自己这条渠道（本供应商下的这个模型）。
+
+        同名的其他渠道、备用链、升级模型都不参与，返回的凭据与地址就是实际调用的那一条。
+        成功、失败都写审计 model_hub.model.test。
+        """
         model = await self._store.get_model(model_id)
         if model is None:
             raise AppError(
-                status_code=404,
+                status_code=HTTPStatus.NOT_FOUND,
                 code="MODEL_NOT_FOUND",
                 title="待测试的模型不存在",
                 detail=f"找不到模型 model_id={model_id}",
             )
-
         provider = await self._store.get_provider(model.provider_id)
         if provider is None:
             raise AppError(
-                status_code=404,
+                status_code=HTTPStatus.NOT_FOUND,
                 code="PROVIDER_NOT_FOUND",
                 title="模型关联的供应商不存在",
                 detail=f"找不到供应商 provider_id={model.provider_id}",
             )
 
-        probe_attr = AttributionContext(max_data_residency=provider.data_residency)
         started = time.perf_counter()
-        try:
-            if model.category == ModelCategory.LLM:
-                chat_resp = await self._gateway.chat(
-                    ChatRequest(
-                        model_or_route=model.id,
-                        messages=(CanonicalMessage.user("ping"),),
-                        max_output_tokens=16,
-                        temperature=0.0,
-                        attribution=probe_attr,
-                    )
-                )
-                preview = chat_resp.text.strip()[:80] or "<ok>"
-                return ConnectivityTestOut(
-                    ok=True,
-                    model_id=model.id,
-                    category=model.category,
-                    latency_ms=chat_resp.latency_ms,
-                    detail=f"对话探针响应正常: {preview}",
-                    credential_id=chat_resp.route_trace.credential_id,
-                    endpoint_url=chat_resp.route_trace.endpoint_url,
-                )
-
-            if model.category == ModelCategory.MODERATION:
-                mod_resp = await self._gateway.moderate(
-                    ModerationRequest(model_or_route=model.id, text="ping", attribution=probe_attr)
-                )
-                return ConnectivityTestOut(
-                    ok=True,
-                    model_id=model.id,
-                    category=model.category,
-                    latency_ms=mod_resp.latency_ms,
-                    detail=f"安全审核探针响应正常 (flagged={mod_resp.flagged})",
-                    credential_id=mod_resp.route_trace.credential_id,
-                    endpoint_url=mod_resp.route_trace.endpoint_url,
-                )
-
-            if model.category == ModelCategory.SPEECH_TTS:
-                tts_resp = await self._gateway.synthesize(
-                    SpeechSynthesizeRequest(
-                        model_or_route=model.id,
-                        text="ping",
-                        attribution=probe_attr,
-                    )
-                )
-                return ConnectivityTestOut(
-                    ok=True,
-                    model_id=model.id,
-                    category=model.category,
-                    latency_ms=tts_resp.latency_ms,
-                    detail=f"语音合成探针响应正常 ({len(tts_resp.audio_bytes)}B)",
-                    credential_id=tts_resp.route_trace.credential_id,
-                    endpoint_url=tts_resp.route_trace.endpoint_url,
-                )
-
-            if model.category == ModelCategory.EMBEDDING:
-                default_dims = int(model.default_params.get("dims", 1024) or 1024)
-                dims, lat, cred_id, ep_url = await self._gateway.probe_embedding_model(
-                    model.id,
-                    dims=default_dims,
-                )
-                return ConnectivityTestOut(
-                    ok=True,
-                    model_id=model.id,
-                    category=model.category,
-                    latency_ms=lat,
-                    detail=f"向量化探针响应正常，实际返回向量维度: {dims}",
-                    credential_id=cred_id,
-                    endpoint_url=ep_url,
-                )
-
-            if model.category == ModelCategory.RERANK:
-                rerank_resp = await self._gateway.rerank(
-                    RerankRequest(
-                        model_or_route=model.id,
-                        query="ping",
-                        documents=("ping",),
-                        top_n=1,
-                        attribution=probe_attr,
-                    )
-                )
-                return ConnectivityTestOut(
-                    ok=True,
-                    model_id=model.id,
-                    category=model.category,
-                    latency_ms=rerank_resp.latency_ms,
-                    detail=f"重排探针响应正常，返回条目数: {len(rerank_resp.items)}",
-                    credential_id=rerank_resp.route_trace.credential_id,
-                    endpoint_url=rerank_resp.route_trace.endpoint_url,
-                )
-
-            lat = round((time.perf_counter() - started) * 1000.0, 2)
-            return ConnectivityTestOut(
-                ok=True,
-                model_id=model.id,
+        call = self._probe_for(model.category)(model, provider)
+        if model.category in _METERED_PROBES:
+            call = self._recorder.guard(
+                call,
                 category=model.category,
-                latency_ms=lat,
-                detail=f"扩展模型类别 {model.category.value} 配置语法校验通过",
-                endpoint_url=provider.base_url,
+                requested_target=model.id,
+                attribution=_probe_attr(provider),
             )
+        try:
+            with pin_channel(model.id):
+                result = await call
         except ModelGatewayError as exc:
-            lat = round((time.perf_counter() - started) * 1000.0, 2)
             logger.warning(
                 "Connectivity test failed model_id=%s code=%s upstream_detail=%r",
                 model.id,
                 exc.code,
                 exc.upstream_detail,
             )
-            return ConnectivityTestOut(
-                ok=False,
-                model_id=model.id,
-                category=model.category,
-                latency_ms=lat,
-                detail=f"[{exc.code}] {exc.detail or exc.title}",
+            detail = f"[{exc.code}] {exc.detail or exc.title}"
+            result = _probe_failed(model, _elapsed_ms(started), detail)
+        await self._audit(
+            actor_id=actor_id,
+            action="model_hub.model.test",
+            resource_type="model",
+            resource_id=model.id,
+            summary={"ok": result.ok, "category": model.category.value},
+            client_ip=client_ip,
+        )
+        return result
+
+    def _probe_for(self, category: ModelCategory) -> ProbeFn:
+        probes: dict[ModelCategory, ProbeFn] = {
+            ModelCategory.LLM: self._probe_chat,
+            ModelCategory.EMBEDDING: self._probe_embedding,
+            ModelCategory.RERANK: self._probe_rerank,
+            ModelCategory.MODERATION: self._probe_moderation,
+            ModelCategory.SPEECH_TTS: self._probe_tts,
+        }
+        # 文档解析、语音识别、生图调一次就计费，只做不花钱的鉴权检查
+        return probes.get(category, self._probe_auth_only)
+
+    async def _probe_chat(
+        self, model: ModelSnapshot, provider: ProviderSnapshot
+    ) -> ConnectivityTestOut:
+        resp = await self._gateway.chat(
+            ChatRequest(
+                model_or_route=model.id,
+                messages=(CanonicalMessage.user("ping"),),
+                max_output_tokens=_PROBE_MAX_OUTPUT_TOKENS,
+                temperature=0.0,
+                attribution=_probe_attr(provider),
             )
+        )
+        preview = resp.text.strip()[:_PROBE_PREVIEW_CHARS] or "<ok>"
+        return _probe_ok(model, resp.latency_ms, f"对话探针响应正常: {preview}", resp.route_trace)
+
+    async def _probe_embedding(
+        self, model: ModelSnapshot, provider: ProviderSnapshot
+    ) -> ConnectivityTestOut:
+        _ = provider
+        dims, latency_ms, cred_id, endpoint_url = await self._gateway.probe_embedding_model(
+            model.id, dims=_probe_dims(model)
+        )
+        return ConnectivityTestOut(
+            ok=True,
+            model_id=model.id,
+            category=model.category,
+            latency_ms=latency_ms,
+            detail=f"向量化探针响应正常，实际返回向量维度: {dims}",
+            credential_id=cred_id,
+            endpoint_url=endpoint_url,
+        )
+
+    async def _probe_rerank(
+        self, model: ModelSnapshot, provider: ProviderSnapshot
+    ) -> ConnectivityTestOut:
+        resp = await self._gateway.rerank(
+            RerankRequest(
+                model_or_route=model.id,
+                query="ping",
+                documents=("ping",),
+                top_n=1,
+                attribution=_probe_attr(provider),
+            )
+        )
+        detail = f"重排探针响应正常，返回条目数: {len(resp.items)}"
+        return _probe_ok(model, resp.latency_ms, detail, resp.route_trace)
+
+    async def _probe_moderation(
+        self, model: ModelSnapshot, provider: ProviderSnapshot
+    ) -> ConnectivityTestOut:
+        resp = await self._gateway.moderate(
+            ModerationRequest(
+                model_or_route=model.id, text="ping", attribution=_probe_attr(provider)
+            )
+        )
+        detail = f"安全审核探针响应正常 (flagged={resp.flagged})"
+        return _probe_ok(model, resp.latency_ms, detail, resp.route_trace)
+
+    async def _probe_tts(
+        self, model: ModelSnapshot, provider: ProviderSnapshot
+    ) -> ConnectivityTestOut:
+        resp = await self._gateway.synthesize(
+            SpeechSynthesizeRequest(
+                model_or_route=model.id, text="ping", attribution=_probe_attr(provider)
+            )
+        )
+        detail = f"语音合成探针响应正常 ({len(resp.audio_bytes)}B)"
+        return _probe_ok(model, resp.latency_ms, detail, resp.route_trace)
+
+    async def _probe_auth_only(
+        self, model: ModelSnapshot, provider: ProviderSnapshot
+    ) -> ConnectivityTestOut:
+        """换一次令牌验证凭据，不调模型；做不了免费检查的如实返回失败，不报假成功。"""
+        started = time.perf_counter()
+        if not supports_auth_probe(provider.auth_type):
+            return _probe_failed(model, _elapsed_ms(started), _PROBE_UNSUPPORTED)
+        cred = pick_probe_credential(provider)
+        if cred is None:
+            return _probe_failed(model, _elapsed_ms(started), "没有可用凭据")
+        secret = self._cipher.decrypt(cred.secret_enc, aad=f"provider_credential:{cred.id}")
+        endpoint_url = await probe_credential_auth(provider, secret, self._auth_probe)
+        return ConnectivityTestOut(
+            ok=True,
+            model_id=model.id,
+            category=model.category,
+            latency_ms=_elapsed_ms(started),
+            detail="鉴权通过，未调用模型",
+            credential_id=cred.id,
+            endpoint_url=endpoint_url,
+        )

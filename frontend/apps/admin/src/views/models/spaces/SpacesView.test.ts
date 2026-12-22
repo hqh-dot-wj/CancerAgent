@@ -1,6 +1,12 @@
 import { ProblemDetailError } from '@agent-platform/api-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEmbeddingSpace, listEmbeddingSpaces, listModels, listRoutes } from '@/api/modelHub';
+import {
+  createEmbeddingSpace,
+  listEmbeddingSpaces,
+  listModels,
+  listRoutes,
+  listSpaceReferences,
+} from '@/api/modelHub';
 import { findByText, flush, mount, probeTableColumns, typeInto, unmountAll } from '@/testing';
 import {
   acceptConfirm,
@@ -10,6 +16,9 @@ import {
   model,
   optionTexts,
   pickOption,
+  reference,
+  referenceRows,
+  rowButton,
   space,
 } from '../shared/fixtures';
 import SpacesView from '../SpacesView.vue';
@@ -20,6 +29,7 @@ vi.mock('@/api/modelHub', async (original) => ({
   listRoutes: vi.fn(),
   listEmbeddingSpaces: vi.fn(),
   createEmbeddingSpace: vi.fn(),
+  listSpaceReferences: vi.fn(),
 }));
 
 const MANAGER = { permissions: ['model.read', 'model.manage'] };
@@ -49,6 +59,7 @@ describe('SpacesView', () => {
       .mockReset()
       .mockResolvedValue([space(3, { name: '通用', model_id: 'emb', vector_type: 'halfvec' })]);
     vi.mocked(createEmbeddingSpace).mockReset();
+    vi.mocked(listSpaceReferences).mockReset().mockResolvedValue({ items: [] });
   });
 
   afterEach(unmountAll);
@@ -86,7 +97,7 @@ describe('SpacesView', () => {
     expect(root.querySelectorAll('.empty-state button')).toHaveLength(1);
   });
 
-  it('confirms that the space cannot change, then creates it with the default dimensions', async () => {
+  it('confirms that the space cannot change, then creates it with detected dimensions', async () => {
     vi.mocked(createEmbeddingSpace).mockResolvedValue(space(4));
     mount(SpacesView, {}, MANAGER);
     await flush();
@@ -95,7 +106,7 @@ describe('SpacesView', () => {
     expect(optionTexts(box.querySelector('.space-form__model'))).toEqual([
       '百炼向量 v4 · text-embedding-v4',
     ]);
-    expect(inputNamed('dims', box).placeholder).toBe('1024');
+    expect(inputNamed('dims', box).placeholder).toBe('自动探测');
     findByText('创建', 'button', box)?.click();
 
     expect(await acceptConfirm()).toBe('创建后不能修改；换模型要新建空间再迁移。');
@@ -103,7 +114,6 @@ describe('SpacesView', () => {
       expect(createEmbeddingSpace).toHaveBeenCalledWith({
         name: '通用 1024',
         model_id: 'emb',
-        dims: 1024,
         vector_type: 'vector',
         model_version: 'v1',
         input_format: 'passage_query',
@@ -130,5 +140,43 @@ describe('SpacesView', () => {
 
     await vi.waitFor(() => expect(messageTexts()).toContain('向量空间只能用向量模型'));
     expect(dialog().querySelector('input[name="name"]')).not.toBeNull();
+  });
+
+  it('lists who uses a space, for managers only', async () => {
+    vi.mocked(listSpaceReferences).mockResolvedValue({
+      items: [
+        reference('knowledge_base', 'kb1', { label: '产品手册', field: 'space_id' }),
+        reference('space_migration', 'mig1', { label: '产品手册', field: 'pending_space_id' }),
+      ],
+    });
+    const reader = mount(SpacesView, {}, READER);
+    await flush();
+    expect(rowButton(reader.root.querySelector('.el-table__body tr') ?? undefined, '引用')).toBe(
+      undefined,
+    );
+    unmountAll();
+
+    const { root } = mount(SpacesView, {}, MANAGER);
+    await flush();
+    rowButton(root.querySelector('.el-table__body tr') ?? undefined, '引用')?.click();
+    await flush();
+
+    const box = dialog();
+    expect(box.querySelector('.el-dialog__title')?.textContent).toBe('「通用」的引用');
+    await vi.waitFor(() =>
+      expect(referenceRows(box)).toEqual([
+        '知识库 产品手册 向量空间',
+        '换模型 产品手册 迁移中的新空间',
+      ]),
+    );
+    expect(listSpaceReferences).toHaveBeenCalledWith(3, expect.any(AbortSignal));
+  });
+
+  it('says so when nothing uses the space', async () => {
+    const { root } = mount(SpacesView, {}, MANAGER);
+    await flush();
+    rowButton(root.querySelector('.el-table__body tr') ?? undefined, '引用')?.click();
+
+    await vi.waitFor(() => expect(dialog().textContent).toContain('暂无引用'));
   });
 });

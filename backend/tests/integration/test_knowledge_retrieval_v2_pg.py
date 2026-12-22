@@ -159,6 +159,7 @@ async def test_tags_expiration_neighbors_and_query_rewrite(
         )
     top = win_res.paragraphs[0]
     assert top.paragraph_id == middle_pid
+    assert win_res.trace.neighbor_ms is not None  # 开了邻段补全才记耗时
     assert top.context_before == ("前置条件：客户需完成企业实名认证。",)
     assert top.context_after == ("补充条款：不可抗力免除违约责任。",)
 
@@ -177,6 +178,14 @@ async def test_tags_expiration_neighbors_and_query_rewrite(
         )
     assert rewritten_res.trace.rewritten_queries == ("黄金套餐违约金", "不可抗力免责条款")
     assert any(r.route.endswith("#2") for r in rewritten_res.trace.routes)
+    rewrite = rewritten_res.trace.rewrite
+    assert rewrite is not None and rewrite.model_or_route == "@fast-chat"
+    assert rewrite.degraded is None and rewrite.ms is not None
+    # 子查询的路名带 #2，候选的原始分按同样的路名记
+    assert any(
+        any(name.endswith("#2") for name in item.route_scores)
+        for item in rewritten_res.trace.candidates
+    )
 
     def _fail_chat(_req: ChatRequest) -> ChatResponse:
         raise ModelGatewayError(status_code=503, code="CHAT_DOWN")
@@ -191,4 +200,6 @@ async def test_tags_expiration_neighbors_and_query_rewrite(
             )
         )
     assert degraded.trace.rewritten_queries == ()
+    assert degraded.trace.rewrite is not None
+    assert (degraded.trace.rewrite.degraded, degraded.trace.rewrite.error) == ("error", "CHAT_DOWN")
     assert degraded.paragraphs[0].paragraph_id == middle_pid

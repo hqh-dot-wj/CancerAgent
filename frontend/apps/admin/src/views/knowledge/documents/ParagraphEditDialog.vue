@@ -5,6 +5,8 @@ import { useI18n } from 'vue-i18n';
 import type { ParagraphOut } from '@/api/knowledgeDocuments';
 import { createParagraph, updateParagraph } from '@/api/knowledgeParagraphs';
 import { showProblem } from '@/api/problem';
+import { MAX_PARAGRAPH_CHARS, MAX_TITLE_DEPTH, MAX_TITLE_LENGTH } from '../limits';
+import TagListInput from '../TagListInput.vue';
 
 const CONTENT_ROWS = 8;
 
@@ -23,7 +25,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const titleText = ref('');
+const titlePath = ref<string[]>([]);
 const content = ref('');
 const submitting = ref(false);
 
@@ -35,36 +37,25 @@ watch(
     if (!open) {
       return;
     }
-    titleText.value = current?.title_path?.join(' / ') ?? '';
+    titlePath.value = [...(current?.title_path ?? [])];
     content.value = current?.content ?? '';
   },
   { immediate: true },
 );
-
-function parseTitlePath(raw: string): string[] {
-  return raw
-    .split('/')
-    .map((part) => part.trim())
-    .filter(Boolean);
-}
 
 async function submit(): Promise<void> {
   if (!canSubmit.value || submitting.value) {
     return;
   }
   submitting.value = true;
-  const titlePath = parseTitlePath(titleText.value);
-  const bodyContent = content.value.trim();
+  const body = { title_path: titlePath.value, content: content.value.trim() };
   try {
     const saved = props.paragraph
       ? await updateParagraph(
           { kbId: props.kbId, documentId: props.documentId, paragraphId: props.paragraph.id },
-          { title_path: titlePath, content: bodyContent },
+          body,
         )
-      : await createParagraph(props.kbId, props.documentId, {
-          title_path: titlePath,
-          content: bodyContent,
-        });
+      : await createParagraph(props.kbId, props.documentId, body);
     ElMessage.success(t('kbDocuments.toast.saved'));
     visible.value = false;
     emit('saved', saved);
@@ -86,10 +77,23 @@ async function submit(): Promise<void> {
   >
     <ElForm label-position="top" @submit.prevent="submit">
       <ElFormItem :label="t('kbDocuments.detail.paragraphTitlePath')">
-        <ElInput v-model="titleText" name="paragraph_title_path" />
+        <TagListInput
+          v-model="titlePath"
+          name="paragraph_title_path"
+          :max="MAX_TITLE_DEPTH"
+          :max-length="MAX_TITLE_LENGTH"
+          :placeholder="t('kbDocuments.detail.paragraphTitlePath')"
+        />
       </ElFormItem>
       <ElFormItem :label="t('kbDocuments.detail.paragraphContent')" required>
-        <ElInput v-model="content" name="paragraph_content" type="textarea" :rows="CONTENT_ROWS" />
+        <ElInput
+          v-model="content"
+          name="paragraph_content"
+          type="textarea"
+          :rows="CONTENT_ROWS"
+          :maxlength="MAX_PARAGRAPH_CHARS"
+          show-word-limit
+        />
       </ElFormItem>
     </ElForm>
     <template #footer>

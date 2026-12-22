@@ -9,7 +9,7 @@ from http import HTTPStatus
 
 from fastapi import APIRouter
 
-from app.knowledge import sources_service
+from app.knowledge import sources_faq, sources_web
 from app.knowledge.api.bases import EditableKb
 from app.knowledge.bases_service import KnowledgeContextDep
 from app.knowledge.deps import ObjectStorageDep, TaskQueueDep, WebFetcherDep
@@ -31,7 +31,7 @@ async def import_faq_endpoint(
     storage: ObjectStorageDep,
     queue: TaskQueueDep,
 ) -> DocumentOut:
-    return await sources_service.import_faq(ctx, kb, data, storage=storage, queue=queue)
+    return await sources_faq.import_faq(ctx, kb, data, storage=storage, queue=queue)
 
 
 @router.post(f"{DOCUMENTS_PATH}/web", response_model=DocumentOut, status_code=HTTPStatus.CREATED)
@@ -45,7 +45,7 @@ async def import_web_endpoint(
     fetcher: WebFetcherDep,
     queue: TaskQueueDep,
 ) -> DocumentOut:
-    return await sources_service.import_web_page(
+    return await sources_web.import_web_page(
         ctx, kb, data, storage=storage, fetcher=fetcher, queue=queue
     )
 
@@ -61,6 +61,6 @@ async def refresh_web_endpoint(
     fetcher: WebFetcherDep,
     queue: TaskQueueDep,
 ) -> WebRefreshOut:
-    return await sources_service.refresh_web_document(
+    return await sources_web.refresh_web_document(
         ctx, kb, document_id, storage=storage, fetcher=fetcher, queue=queue
     )

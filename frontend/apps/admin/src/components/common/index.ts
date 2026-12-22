@@ -10,4 +10,6 @@ export { default as HiddenSubmit } from './HiddenSubmit.vue';
 export { default as OnceSecretDialog } from './OnceSecretDialog.vue';
 export { default as PageHeader } from './PageHeader.vue';
 export { default as StatusTag } from './StatusTag.vue';
+export { default as TrendChart } from './TrendChart.vue';
+export type { TrendKind, TrendSeries } from './trendChart';
 export type { StatusTone } from './types';

@@ -5,7 +5,9 @@ from __future__ import annotations
 import base64
 import dataclasses
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 from urllib.parse import quote, urlparse
 
@@ -80,6 +82,7 @@ from app.model_hub.domain import (
     TextPart,
     ThinkingPart,
     TokenUsage,
+    UsagePurpose,
 )
 from app.model_hub.domain.snapshots import EndpointSnapshot, ProviderSnapshot, ResolvedCandidate
 from app.model_hub.execution import ResilientExecutionEngine, UnaryExecutionOutcome
@@ -94,6 +97,24 @@ from app.model_hub.routing import (
     ModelRoutingPlanner,
     SelfHostedClusterManager,
 )
+from app.model_hub.routing.policy import ensure_enabled_target
+
+_PINNED_CREDENTIAL: ContextVar[str | None] = ContextVar("model_hub_pinned_credential", default=None)
+_PROBE_TEXT = "ping"
+
+
+@contextmanager
+def pin_credential(credential_id: str) -> Iterator[None]:
+    """凭据单测用：块内的单次调用指定这把凭据，冷却中、失效的也直接用它（同 execute_unary）。
+
+    和 pin_channel 一起用才只走这一条渠道。流式（语音合成）的执行内核不支持指定凭据，
+    块内照常选 Key。
+    """
+    token = _PINNED_CREDENTIAL.set(credential_id)
+    try:
+        yield
+    finally:
+        _PINNED_CREDENTIAL.reset(token)
 
 
 class ModelGateway:
@@ -143,6 +164,11 @@ class ModelGateway:
             allowed_cidrs=allowed_cidrs,
             require_explicit_cidr=require_explicit_cidr,
         )
+
+    @property
+    def telemetry(self) -> TelemetryManager | None:
+        """失败计量（usage_recorder）和成功行用同一组 Prometheus 指标。"""
+        return self._engine.telemetry
 
     @staticmethod
     def _finalize_chat_usage(
@@ -196,6 +222,7 @@ class ModelGateway:
             resolve_trace_url=resolve_trace_url,
             affinity_key=self._affinity_key(attribution.agent_id, attribution.conversation_id),
             idempotent=idempotent,
+            preferred_credential_id=_PINNED_CREDENTIAL.get(),
         )
         usage = extract_usage(outcome.raw)
         cost = await self._engine.record_usage_and_span(
@@ -256,6 +283,7 @@ class ModelGateway:
                 prepared.attribution.conversation_id,
             ),
             allow_context_window_upgrade=True,
+            preferred_credential_id=_PINNED_CREDENTIAL.get(),
         )
         raw_res, need_cleanup = outcome.raw
         parts = list(raw_res.parts)
@@ -290,7 +318,7 @@ class ModelGateway:
             upstream_response_id=raw_res.upstream_response_id,
         )
 
-    async def chat_stream(self, request: ChatRequest) -> AsyncIterator[ChatStreamEvent]:
+    async def chat_stream(self, request: ChatRequest) -> AsyncGenerator[ChatStreamEvent]:
         prepared = await inline_internal_images(request, self._storage_fetcher)
         est_input = estimate_messages_tokens(prepared.messages, prepared.tools)
         plan = await self._planner.build_chat_plan(
@@ -391,6 +419,8 @@ class ModelGateway:
                 code="EMBEDDING_PROVIDER_UNAVAILABLE",
                 title="向量供应商不可用或不支持向量化",
             )
+        # 停用要立即生效，查询向量缓存也不再命中
+        ensure_enabled_target(model, provider)
         if not request.attribution.max_data_residency.allows_target(provider.data_residency):
             residency = request.attribution.max_data_residency
             raise SovereigntyViolationError(
@@ -478,7 +508,9 @@ class ModelGateway:
                         await self._cache.set(ckey, list(vec), ttl_seconds=3600)
 
         final_vectors = tuple(v for v in results if v is not None)
-        usage = TokenUsage(input_tokens=total_in_tokens)
+        # 部分命中缓存：这一行只算没命中的那些，命中数记进 usage_metrics；全部命中不调上游、不记行
+        hit_metrics = {"cache_hits": float(cache_hits)} if cache_hits else {}
+        usage = TokenUsage(input_tokens=total_in_tokens, extra_metrics=hit_metrics)
         latency_ms = round((time.perf_counter() - started) * 1000.0, 2)
 
         if missing_indices:
@@ -512,9 +544,14 @@ class ModelGateway:
         self,
         model_id: str,
         *,
-        dims: int = 1024,
+        dims: int | None = None,
+        attribution: AttributionContext | None = None,
     ) -> tuple[int, float, str | None, str]:
-        """对单个向量模型发起最小连通性探针（无须预先创建 EmbeddingSpace）。"""
+        """对单个向量模型发起最小连通性探针（无须预先创建 EmbeddingSpace）。
+
+        dims 为 None 时不传维度，模型按原生维度返回，返回值里的维度就是它的真实维度。
+        探针也是一次上游调用，照常记一行；不传归属时用途记为连通测试。
+        """
         model = await self._store.get_model(model_id)
         if model is None:
             raise ModelGatewayError(
@@ -530,6 +567,7 @@ class ModelGateway:
                 code="EMBEDDING_PROVIDER_UNAVAILABLE",
                 title="供应商不支持向量化接口",
             )
+        ensure_enabled_target(model, provider)
         driver = self._drivers.get_embed_driver(eff_proto)
         outcome = await self._engine.execute_unary(
             plan=[ResolvedCandidate(model=model, provider=provider)],
@@ -537,10 +575,16 @@ class ModelGateway:
             resolve_default_protocol=lambda p: p.embed_protocol,
             invoke_fn=lambda _c, conn: driver.embed(
                 conn,
-                ("ping",),
+                (_PROBE_TEXT,),
                 dims=dims,
                 input_kind=EmbedInputKind.QUERY,
             ),
+            preferred_credential_id=_PINNED_CREDENTIAL.get(),
+        )
+        await self._record_embed_probe(
+            outcome,
+            outcome.raw.usage,
+            attribution or AttributionContext(purpose=UsagePurpose.CONNECTIVITY_TEST),
         )
         actual_dims = len(outcome.raw.vectors[0]) if outcome.raw.vectors else 0
         return (
@@ -548,6 +592,29 @@ class ModelGateway:
             outcome.latency_ms,
             outcome.route_trace.credential_id,
             outcome.route_trace.endpoint_url,
+        )
+
+    async def _record_embed_probe(
+        self,
+        outcome: UnaryExecutionOutcome[Any],
+        raw_usage: TokenUsage,
+        attribution: AttributionContext,
+    ) -> None:
+        # 上游没报 Token 时按探针文本估算，并标为估算
+        reported = not raw_usage.estimated and raw_usage.input_tokens > 0
+        tokens = raw_usage.input_tokens if reported else estimate_text_tokens(_PROBE_TEXT)
+        await self._engine.record_usage_and_span(
+            span_name="model_hub.embed_probe",
+            requested_target=outcome.route_trace.requested_target,
+            candidate=outcome.candidate,
+            credential_id=outcome.route_trace.credential_id,
+            category=ModelCategory.EMBEDDING,
+            usage=TokenUsage(input_tokens=tokens, estimated=not reported),
+            latency_ms=outcome.latency_ms,
+            ttft_ms=None,
+            transition=outcome.route_trace.transition,
+            reason=outcome.route_trace.reason,
+            attribution=attribution,
         )
 
     # --- 3. 统一重排管道（Rerank） ---
@@ -654,7 +721,7 @@ class ModelGateway:
     async def synthesize_stream(
         self,
         request: SpeechSynthesizeRequest,
-    ) -> AsyncIterator[SpeechAudioChunk]:
+    ) -> AsyncGenerator[SpeechAudioChunk]:
         plan = await self._planner.build_category_plan(
             category=ModelCategory.SPEECH_TTS,
             target=request.model_or_route,
@@ -902,9 +969,11 @@ class ModelGateway:
                 proxy_url=provider.proxy_url,
                 allow_private=provider.hosting_type == HostingType.SELF_HOSTED,
             )
+            # 记提交时调用方请求的目标（可能是别名），句柄里只有解析后的模型
+            target = handle.route_trace.requested_target if handle.route_trace else handle.model_id
             cost = await self._engine.record_usage_and_span(
                 span_name="model_hub.media_job.poll_complete",
-                requested_target=handle.model_id,
+                requested_target=target,
                 candidate=outcome.candidate,
                 credential_id=outcome.route_trace.credential_id,
                 category=ModelCategory.IMAGE_GEN,

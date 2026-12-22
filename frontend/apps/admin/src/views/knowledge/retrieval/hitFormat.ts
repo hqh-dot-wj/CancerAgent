@@ -47,9 +47,31 @@ export function pageRange(
 
 export type RouteKind = 'keyword' | 'vector' | 'other';
 
+const SUB_QUERY_MARK = '#';
+
+/** 改写出的子查询各跑一遍，路名带「#序号」（从 2 起），如 kw#2、v:1#2；原问题的路没有序号 */
+export function splitRoute(route: string): { base: string; subQuery: number | null } {
+  const at = route.lastIndexOf(SUB_QUERY_MARK);
+  const index = at > 0 ? Number(route.slice(at + 1)) : Number.NaN;
+  return Number.isInteger(index)
+    ? { base: route.slice(0, at), subQuery: index }
+    : { base: route, subQuery: null };
+}
+
 export function routeKind(route: string): RouteKind {
-  if (route === KEYWORD_ROUTE) {
+  const { base } = splitRoute(route);
+  if (base === KEYWORD_ROUTE) {
     return 'keyword';
   }
-  return route.startsWith(VECTOR_ROUTE_PREFIX) ? 'vector' : 'other';
+  return base.startsWith(VECTOR_ROUTE_PREFIX) ? 'vector' : 'other';
+}
+
+type Translate = (key: string, values?: Record<string, unknown>) => string;
+
+/** 路的显示名：「关键词」「向量」，子查询的路加「· 子查询 2」；认不出的路原样显示 */
+export function routeLabel(route: string, t: Translate): string {
+  const kind = routeKind(route);
+  const { base, subQuery } = splitRoute(route);
+  const name = kind === 'other' ? base : t(`kbRetrieval.trace.${kind}`);
+  return subQuery === null ? name : `${name} · ${t('kbRetrieval.trace.subQuery', { n: subQuery })}`;
 }

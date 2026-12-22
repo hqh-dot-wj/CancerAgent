@@ -14,6 +14,14 @@ export type HitTestOut = Schemas['HitTestOut'];
 export type HitOut = Schemas['HitOut'];
 export type RetrievalTraceOut = Schemas['RetrievalTraceOut'];
 export type CandidatePreviewOut = Schemas['CandidatePreviewOut'];
+/** 一条候选：route_scores 是各路原始分（向量路是距离，越小越近），outcome 是它的去向 */
+export type TraceCandidateOut = Schemas['TraceCandidateOut'];
+export type CandidateOutcome = Schemas['CandidateOutcome'];
+/** 查询改写：degraded 为 no_model、timeout、error 时改写没有生效 */
+export type TraceRewriteOut = Schemas['TraceRewriteOut'];
+export type TraceBudgetOut = Schemas['TraceBudgetOut'];
+/** 期望段落的展示信息：文档名、标题路径、摘要 */
+export type ExpectedParagraphOut = Schemas['ExpectedParagraphOut'];
 
 /** 评测用例：stale_paragraph_ids 是期望段落里已失效的（文档被删或重建） */
 export type EvalCaseOut = Schemas['EvalCaseOut'];

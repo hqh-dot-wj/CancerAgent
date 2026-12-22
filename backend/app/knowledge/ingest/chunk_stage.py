@@ -1,9 +1,10 @@
 """分块阶段与术语重算（docs/design/knowledge-v1.md 第 5、6.3、6.4 节）。
 
-分块：build_version = active_version + 1。读 blocks.json（有 FIGURE 块时再读 figures.json，
-把图片描述插回原文，knowledge-figures-v1.md 第 6 节）→ 清洗 → 分段 → 分块 →
-拼 tsv（带术语前缀树），在一个事务里删掉非当前版本的残留、写入新版本的段落和分块
-（enabled = false）、推进到 embed 阶段。旧版本照常提供检索，直到收尾。
+分块：build_version = active_version + 1。读 blocks.json（有 FIGURE 块时再读 figures.json），
+清洗原文 → 插回图片描述（knowledge-figures-v1.md 第 6 节）→ 分段 → 分块 → 拼 tsv（带术语
+前缀树），纯计算在 version_rows.py。在一个事务里删掉非当前版本的残留、写入新版本的段落和分块
+（enabled = false）、把手改继承结果和清洗统计并进 parse_report、推进到 embed 阶段。
+旧版本照常提供检索，直到收尾。
 
 术语重算：术语增删后 term_version 加 1，按 id 游标分批重算落后分块的 tsv，不调模型。
 """
@@ -14,8 +15,9 @@ import asyncio
 import logging
 import uuid
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Sequence
+from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from pydantic import ValidationError
@@ -28,15 +30,21 @@ from app.core.storage import (
     parsed_figures_key,
     parsed_markdown_key,
 )
-from app.core.utils import sha256_hex, uuid7
 from app.knowledge import task_names
 from app.knowledge.enums import ChunkSourceType, DocumentStage, KnowledgeBaseStatus
 from app.knowledge.errors import DocumentErrorCode
-from app.knowledge.ingest.chunking import ParagraphDraft, build_chunks, build_paragraphs
-from app.knowledge.ingest.cleaning import clean
+from app.knowledge.ingest import manual_edits
+from app.knowledge.ingest.cleaning import NOISE_HIGH_WARNING, noise_warning
 from app.knowledge.ingest.figures.insert import describe_blocks
 from app.knowledge.ingest.figures.state import FigureItem, load_figures
-from app.knowledge.ingest.parsing import Block, BlockKind, load_blocks, render_markdown
+from app.knowledge.ingest.parsing import (
+    Block,
+    BlockKind,
+    ParsedDocument,
+    load_blocks,
+    render_markdown,
+)
+from app.knowledge.ingest.report_update import merge_parse_report
 from app.knowledge.ingest.stages import (
     StageClaim,
     StageFailure,
@@ -48,18 +56,16 @@ from app.knowledge.ingest.stages import (
     send_task,
     write_object,
 )
+from app.knowledge.ingest.version_rows import (
+    ParagraphCarryOver,
+    VersionRows,
+    VersionTarget,
+    build_version_rows,
+)
 from app.knowledge.runtime import KnowledgeWorkerContext
 from app.knowledge.schemas.common import ChunkPolicy
 from app.knowledge.tables import ChunkTable, DocumentTable, KnowledgeBaseTable, ParagraphTable
-from app.knowledge.text import (
-    ANALYZER_VERSION,
-    TermTrie,
-    build_tsvector,
-    embed_text,
-    paragraph_sha,
-    term_trie_for,
-)
-from app.model_hub.catalog import estimate_text_tokens
+from app.knowledge.text import ANALYZER_VERSION, TermTrie, build_tsvector, term_trie_for
 
 __all__ = [
     "VersionRows",
@@ -72,118 +78,10 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 MARKDOWN_CONTENT_TYPE = "text/markdown; charset=utf-8"
+# parse_report 里放清洗统计的键（knowledge-figures-v1.md 第 8.1 节）
+CLEANING_REPORT_KEY = "cleaning"
 RETOKENIZE_BATCH = 500
 RETOKENIZE_BATCHES_PER_RUN = 20
-
-
-@dataclass(frozen=True, slots=True)
-class VersionTarget:
-    """要写的版本：分块时的 term_version 一并记下，术语再变时据此补算。"""
-
-    document_id: uuid.UUID
-    kb_id: uuid.UUID
-    version: int
-    term_version: int
-
-
-@dataclass(slots=True)
-class VersionRows:
-    """一个版本的段落行和分块行（列名即 ORM 属性名），position 都从 0 连续编号。"""
-
-    paragraphs: list[dict[str, Any]] = field(default_factory=list)
-    chunks: list[dict[str, Any]] = field(default_factory=list)
-
-
-@dataclass(frozen=True, slots=True)
-class ParagraphCarryOver:
-    """文档重建时按段落 content_sha 从旧版本继承的人工设置：启停状态与关联问题。"""
-
-    enabled: bool = True
-    questions: tuple[str, ...] = ()
-
-
-class _RowBuilder:
-    def __init__(
-        self,
-        target: VersionTarget,
-        policy: ChunkPolicy,
-        terms: TermTrie,
-        carry_over: Mapping[str, ParagraphCarryOver] | None = None,
-    ) -> None:
-        self._target = target
-        self._policy = policy
-        self._terms = terms
-        self._carry_over = carry_over or {}
-        self.rows = VersionRows()
-
-    def add(self, draft: ParagraphDraft) -> None:
-        paragraph_id = uuid7()
-        sha = paragraph_sha(draft.content)
-        carried = self._carry_over.get(sha)
-        para_enabled = carried.enabled if carried is not None else True
-        self.rows.paragraphs.append(
-            {
-                "id": paragraph_id,
-                "kb_id": self._target.kb_id,
-                "document_id": self._target.document_id,
-                "doc_version": self._target.version,
-                "position": len(self.rows.paragraphs),
-                "title_path": list(draft.title_path),
-                "content": draft.content,
-                "content_sha": sha,
-                "page_start": draft.page_start,
-                "page_end": draft.page_end,
-                "token_count": estimate_text_tokens(draft.content),
-                "enabled": para_enabled,
-            }
-        )
-        for content in build_chunks(draft, self._policy):
-            self.rows.chunks.append(
-                self._chunk(paragraph_id, draft.title_path, content, ChunkSourceType.BODY)
-            )
-        if carried is not None:
-            for question in carried.questions:
-                self.rows.chunks.append(
-                    self._chunk(paragraph_id, draft.title_path, question, ChunkSourceType.QUESTION)
-                )
-
-    def _chunk(
-        self,
-        paragraph_id: uuid.UUID,
-        title_path: Sequence[str],
-        content: str,
-        source_type: ChunkSourceType = ChunkSourceType.BODY,
-    ) -> dict[str, Any]:
-        return {
-            "id": uuid7(),
-            "kb_id": self._target.kb_id,
-            "document_id": self._target.document_id,
-            "paragraph_id": paragraph_id,
-            "doc_version": self._target.version,
-            "position": len(self.rows.chunks),
-            "source_type": source_type.value,
-            "content": content,
-            "content_sha": sha256_hex(embed_text(title_path, content)),
-            "tsv": build_tsvector(title_path, content, self._terms),
-            "analyzer_version": ANALYZER_VERSION,
-            "term_version": self._target.term_version,
-            "enabled": False,
-        }
-
-
-def build_version_rows(
-    target: VersionTarget,
-    blocks: Sequence[Block],
-    policy: ChunkPolicy,
-    terms: TermTrie,
-    *,
-    carry_over: Mapping[str, ParagraphCarryOver] | None = None,
-) -> VersionRows:
-    """清洗 → 分段 → 分块 → tsv 与 content_sha。纯计算，在线程里跑（jieba 分词是 CPU 活）。"""
-    builder = _RowBuilder(target, policy, terms, carry_over)
-    for draft in build_paragraphs(clean(blocks), policy):
-        builder.add(draft)
-    return builder.rows
 
 
 def _policy(raw: dict[str, Any] | None) -> ChunkPolicy:
@@ -201,6 +99,7 @@ class _Inputs:
     policy: ChunkPolicy
     terms: TermTrie
     carry_over: dict[str, ParagraphCarryOver]
+    manual: manual_edits.ManualEdits = manual_edits.NO_MANUAL_EDITS
 
 
 async def _load_carry_over(
@@ -252,8 +151,9 @@ async def _load_inputs(ctx: KnowledgeWorkerContext, claim: StageClaim) -> _Input
         active_version, term_version, chunk_policy = row
         terms = await term_trie_for(session, {claim.kb_id: term_version})
         carry_over = await _load_carry_over(session, claim.document_id, active_version)
+        manual = await manual_edits.load_manual_edits(session, claim.document_id, active_version)
     target = VersionTarget(claim.document_id, claim.kb_id, active_version + 1, term_version)
-    return _Inputs(target, _policy(chunk_policy), terms, carry_over)
+    return _Inputs(target, _policy(chunk_policy), terms, carry_over, manual)
 
 
 async def run_chunk_stage(ctx: KnowledgeWorkerContext, document_id: uuid.UUID) -> None:
@@ -263,12 +163,12 @@ async def run_chunk_stage(ctx: KnowledgeWorkerContext, document_id: uuid.UUID) -
     await run_claimed_stage(ctx, document_id, DocumentStage.CHUNK, work)
 
 
-def _decode(raw: bytes) -> tuple[Block, ...]:
+def _decode(raw: bytes) -> ParsedDocument:
     try:
         parsed, _ = load_blocks(raw)
     except ValueError as exc:
         raise StageFailure(DocumentErrorCode.PARSE_FAILED, "解析结果已损坏，请重新解析") from exc
-    return parsed.blocks
+    return parsed
 
 
 async def _figure_items(ctx: KnowledgeWorkerContext, document_id: str) -> dict[str, FigureItem]:
@@ -287,16 +187,19 @@ async def _figure_items(ctx: KnowledgeWorkerContext, document_id: str) -> dict[s
 
 
 async def _with_figures(
-    ctx: KnowledgeWorkerContext, document_id: str, blocks: tuple[Block, ...]
-) -> tuple[Block, ...]:
-    """把描述插回原文，并按插回后的内容重写 content.md（给人看的版本也带上描述）。"""
+    ctx: KnowledgeWorkerContext, document_id: str, blocks: Sequence[Block]
+) -> dict[str, FigureItem]:
+    """读图片描述，并按插回后的内容重写 content.md（给人看的版本也带上描述，不清洗，同解析阶段）。
+
+    分块用的插回在清洗之后做（version_rows.prepare_blocks），这里只返回描述。
+    """
     if not any(block.kind is BlockKind.FIGURE for block in blocks):
-        return blocks
-    described = describe_blocks(blocks, await _figure_items(ctx, document_id))
-    markdown = render_markdown(described).encode("utf-8")
+        return {}
+    items = await _figure_items(ctx, document_id)
+    markdown = render_markdown(describe_blocks(blocks, items)).encode("utf-8")
     key = parsed_markdown_key(document_id)
     await write_object(ctx.storage, key, markdown, content_type=MARKDOWN_CONTENT_TYPE)
-    return described
+    return items
 
 
 async def _chunk(ctx: KnowledgeWorkerContext, claim: StageClaim) -> None:
@@ -306,12 +209,15 @@ async def _chunk(ctx: KnowledgeWorkerContext, claim: StageClaim) -> None:
     document_id = str(claim.document_id)
     key = parsed_blocks_key(document_id)
     raw = await read_object(ctx.storage, key, missing="解析结果不存在，请重新解析")
-    blocks = await _with_figures(ctx, document_id, _decode(raw))
-    rows = await asyncio.to_thread(
-        lambda: build_version_rows(
-            inputs.target, blocks, inputs.policy, inputs.terms, carry_over=inputs.carry_over
-        )
+    parsed = _decode(raw)
+    build = partial(
+        build_version_rows,
+        carry_over=inputs.carry_over,
+        manual=inputs.manual,
+        figures=await _with_figures(ctx, document_id, parsed.blocks),
+        ocr_pages=parsed.ocr_pages,
     )
+    rows = await asyncio.to_thread(build, inputs.target, parsed.blocks, inputs.policy, inputs.terms)
     if not rows.chunks:
         raise StageFailure(DocumentErrorCode.EMPTY_DOCUMENT, "文档里没有可入库的文字")
     stale_terms = await _write_version(ctx, claim, inputs.target, rows)
@@ -355,6 +261,15 @@ async def _write_version(
         )
         await session.execute(insert(ParagraphTable), rows.paragraphs)
         await session.execute(insert(ChunkTable), rows.chunks)
+        if rows.manual is not None:
+            await manual_edits.save_manual_plan(session, target.document_id, rows.manual)
+        # 按告警码替换：重新分块不重新解析时，上次的 noise_high 不会留下或重复
+        await merge_parse_report(
+            session,
+            target.document_id,
+            {CLEANING_REPORT_KEY: rows.cleaning.dump()},
+            warnings={NOISE_HIGH_WARNING: noise_warning(rows.cleaning)},
+        )
         values = {"build_version": target.version}
         if not await advance_stage(session, claim, DocumentStage.EMBED, values=values):
             return None

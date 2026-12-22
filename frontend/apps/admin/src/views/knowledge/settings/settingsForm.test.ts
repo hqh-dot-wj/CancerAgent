@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { KnowledgeBaseOut } from '@/api/knowledge';
 import { CHUNK_FIELDS, chunkOrderValid, chunkRange, type ChunkKey } from './numberFields';
-import { settingsComplete, settingsFormOf, settingsPatch } from './settingsForm';
+import {
+  rewriteModelMissing,
+  settingsComplete,
+  settingsFormOf,
+  settingsPatch,
+} from './settingsForm';
 
 const CHUNK_POLICY = {
   paragraph_max_chars: 1500,
@@ -19,6 +24,7 @@ const RETRIEVAL = {
   keyword_weight: 1,
   token_budget: 3000,
   neighbor_window: 0,
+  rewrite_query: false,
 };
 
 function kb(overrides: Partial<KnowledgeBaseOut> = {}): KnowledgeBaseOut {
@@ -43,6 +49,11 @@ function kb(overrides: Partial<KnowledgeBaseOut> = {}): KnowledgeBaseOut {
     access_controlled: false,
     document_count: 3,
     chunk_count: 30,
+    paragraph_count: 12,
+    question_count: 0,
+    storage_bytes: 4096,
+    processing_count: 0,
+    failed_count: 0,
     created_at: '2026-12-01T00:00:00Z',
     updated_at: '2026-12-02T00:00:00Z',
     my_actions: ['view', 'edit'],
@@ -125,6 +136,40 @@ describe('settingsPatch', () => {
         neighbor_window: 0,
       },
     });
+  });
+});
+
+describe('query rewriting', () => {
+  it('sends the switch inside the retrieval defaults and the model on its own', () => {
+    const base = kb();
+    const form = settingsFormOf(base);
+    expect(form).toMatchObject({ rewrite_query: false, query_model_or_route: null });
+    form.rewrite_query = true;
+    form.query_model_or_route = '@chat';
+    expect(settingsPatch(form, base)).toEqual({
+      query_model_or_route: '@chat',
+      retrieval_defaults: {
+        ...RETRIEVAL,
+        rewrite_query: true,
+        rerank_threshold: null,
+        max_vector_distance: null,
+      },
+    });
+  });
+
+  it('keeps the switch when only a number changes, and needs a model once it is on', () => {
+    const base = kb({
+      query_model_or_route: '@chat',
+      retrieval_defaults: { ...RETRIEVAL, rewrite_query: true },
+    });
+    const form = settingsFormOf(base);
+    form.retrieval_defaults = { ...form.retrieval_defaults, top_n: 8 };
+    expect(settingsPatch(form, base).retrieval_defaults?.rewrite_query).toBe(true);
+    expect(rewriteModelMissing(form)).toBe(false);
+    expect(rewriteModelMissing({ ...form, query_model_or_route: null })).toBe(true);
+    expect(rewriteModelMissing({ ...form, rewrite_query: false, query_model_or_route: null })).toBe(
+      false,
+    );
   });
 });
 

@@ -6,6 +6,8 @@ PDFium 不是线程安全的，本模块对它的调用都放在同一把锁里�
 不等垃圾回收，几千页的文件也不会把内存攒满。
 有文字层的页登记页上的图片对象（含 Form XObject 里的），排在这一页的文字块之后；
 扫描页本身就是一张图，交给 OCR，不在这里取图。
+文本层没有标题信息：编号标题行（「一、」「1.1」等，numbered_headings.py）单独成标题块，
+层级等全部页读完、知道用了哪几种编号之后再定。
 """
 
 from __future__ import annotations
@@ -26,6 +28,11 @@ from app.knowledge.errors import DocumentErrorCode
 from app.knowledge.ingest.parsing.figures import FigureCollector, classify_size
 from app.knowledge.ingest.parsing.ir import Block, BlockKind, FigureSkip, ParsedDocument
 from app.knowledge.ingest.parsing.limits import ParseError, ParseLimits, TextBudget
+from app.knowledge.ingest.parsing.numbered_headings import (
+    NumberKind,
+    split_numbered_headings,
+    with_heading_levels,
+)
 
 __all__ = ["MIN_TEXT_CHARS", "PdfPlugin", "build_sub_pdf", "page_count", "render_pages"]
 
@@ -137,6 +144,7 @@ def _extract(pdf: Any, limits: ParseLimits) -> ParsedDocument:
     limits.check_pages(count)
     budget = TextBudget(limits)
     blocks: list[Block] = []
+    numbered: dict[int, NumberKind] = {}  # 编号标题块的下标 → 编号种类
     ocr_pages: list[int] = []
     figures = FigureCollector(limits)
     for number in range(1, count + 1):
@@ -145,11 +153,13 @@ def _extract(pdf: Any, limits: ParseLimits) -> ParsedDocument:
             if len(_WHITESPACE.sub("", text)) < MIN_TEXT_CHARS:
                 ocr_pages.append(number)
                 continue
-            for part in _paragraphs(text):
-                blocks.append(Block(BlockKind.PARAGRAPH, budget.take(part), page=number))
+            for kind, block in _text_blocks(text, number, budget):
+                if kind is not None:
+                    numbered[len(blocks)] = kind
+                blocks.append(block)
             _page_figures(page, number, figures, position=len(blocks))
     return ParsedDocument(
-        blocks=tuple(blocks),
+        blocks=tuple(with_heading_levels(blocks, numbered)),
         page_count=count,
         ocr_pages=tuple(ocr_pages),
         figures=figures.finish(),
@@ -196,6 +206,16 @@ def _image_bytes(image: Any, figures: FigureCollector) -> bytes | FigureSkip:
 def _paragraphs(text: str) -> list[str]:
     parts = (part.strip() for part in _BLANK_LINES.split(text))
     return [part for part in parts if part]
+
+
+def _text_blocks(text: str, page: int, budget: TextBudget) -> list[tuple[NumberKind | None, Block]]:
+    """一页的文字块：按空行分段，段里的编号标题行单独成标题块（层级先不填）。"""
+    pieces = [piece for part in _paragraphs(text) for piece in split_numbered_headings(part)]
+    blocks: list[tuple[NumberKind | None, Block]] = []
+    for kind, piece in pieces:
+        block_kind = BlockKind.PARAGRAPH if kind is None else BlockKind.HEADING
+        blocks.append((kind, Block(block_kind, budget.take(piece), page=page)))
+    return blocks
 
 
 def _check_page_numbers(pages: Sequence[int], count: int) -> None:

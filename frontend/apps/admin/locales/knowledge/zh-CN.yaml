@@ -3,7 +3,6 @@
 knowledge:
   notFound: 知识库不存在或无权访问
   baseStatus:
-    active: 正常
     deleting: 删除中
   status:
     uploading: 上传中
@@ -67,6 +66,7 @@ errors:
   DOCUMENT_DUPLICATE: 已存在
   UPLOAD_INCOMPLETE: 文件还没有上传完成
   DOCUMENT_STATE_CONFLICT: 文档当前的状态不允许这个操作
+  WRITE_SET_CHANGED: 知识库正在换向量模型，请稍后重试
   KNOWLEDGE_BASE_DELETING: 知识库正在删除
   SPACE_MIGRATION_ACTIVE: 已有未结束的换模型任务
   SPACE_SAME_AS_CURRENT: 目标向量空间就是当前空间

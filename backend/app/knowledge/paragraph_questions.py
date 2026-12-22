@@ -2,7 +2,8 @@
 
 把用户真实提问或 AI 反向生成的口语问法作为 source_type = 1 的分块挂载到目标段落：
 - 检索命中关联问题分块时，经 fusion.group_paragraphs 自动归并回所属段落并返回原段落正文；
-- 手工绑定与 AI 生成均同步写入写集合全部向量空间，即绑即搜。
+- 手工绑定与 AI 生成均同步写入写集合全部向量空间，即绑即搜；
+- 生成不指定模型时用知识库检索设置里的查询改写模型（knowledge-admin-v2.md 第 1.4 节）。
 """
 
 from __future__ import annotations
@@ -48,13 +49,15 @@ from app.knowledge.schemas.paragraphs import (
     ParagraphQuestionsGeneratedOut,
     ParagraphQuestionsGenerateIn,
 )
-from app.knowledge.tables import ChunkTable
+from app.knowledge.tables import ChunkTable, KnowledgeBaseTable
 from app.knowledge.text import embed_text, fold
 from app.model_hub.domain import (
+    AttributionContext,
     CanonicalMessage,
     ChatRequest,
     ReasoningConfig,
     ResponseFormatConfig,
+    UsagePurpose,
 )
 
 __all__ = [
@@ -82,6 +85,14 @@ _QUESTION_PROMPT = """你是一名企业知识库检索增强专家。请根据�
 3. 每个提问控制在 6 到 60 个字之间，简洁自然；
 4. 只输出严格合法的 JSON 对象，格式为：{{"questions": ["问题1", "问题2"]}}，不要输出任何额外说明。
 """
+
+
+def _attribution(
+    ctx: KnowledgeContext, kb_id: uuid.UUID, document_id: uuid.UUID, purpose: UsagePurpose
+) -> AttributionContext:
+    return knowledge_attribution(
+        ctx.principal.user_id, kb_id=kb_id, document_id=document_id, purpose=purpose
+    )
 
 
 def _question_uuid(raw: str) -> uuid.UUID:
@@ -170,7 +181,7 @@ async def add_paragraph_questions(
         model_hub,
         space_ids=spec.write_set,
         texts=embed_inputs,
-        user_id=ctx.principal.user_id,
+        attribution=_attribution(ctx, kb_id, doc_preview.id, UsagePurpose.INGEST_EMBED),
     )
     return await _commit_questions(
         ctx, resource, target, fresh, embeddings=embeddings, model_hub=model_hub
@@ -196,7 +207,7 @@ async def _commit_questions(
             ctx.session,
             model_hub,
             texts=[embed_text(titles, q) for q in questions],
-            user_id=ctx.principal.user_id,
+            attribution=_attribution(ctx, kb_id, doc.id, UsagePurpose.INGEST_EMBED),
             existing=embeddings,
             write_set=write_set,
         )
@@ -295,6 +306,13 @@ async def delete_paragraph_question(
     await refresh_kb_counts_after_commit(ctx.session, kb_id)
 
 
+async def _kb_query_model(session: AsyncSession, kb_id: uuid.UUID) -> str:
+    """知识库上的查询改写模型（knowledge_base.query_model_or_route）；没设时为空串。"""
+    stmt = select(KnowledgeBaseTable.query_model_or_route).where(KnowledgeBaseTable.id == kb_id)
+    value = (await session.execute(stmt)).scalar_one_or_none()
+    return value.strip() if value else ""
+
+
 def _extract_questions(raw_text: str, limit: int) -> list[str]:
     """优先解析 JSON {"questions": [...]}，回退按行解析列表项。"""
     stripped = _CODE_FENCE.sub("", raw_text.strip()).strip()
@@ -325,10 +343,12 @@ async def generate_paragraph_questions(
     model_hub: ModelHubPort,
 ) -> ParagraphQuestionsGeneratedOut:
     """调用对话模型为目标段落反向生成常见提问，save=True 时直接绑定为关联问题索引。"""
+    kb_id = kb_id_of(resource)
     target_model = (data.model_or_route or "").strip()
     if not target_model:
+        target_model = await _kb_query_model(ctx.session, kb_id)
+    if not target_model:
         raise model_target_required()
-    kb_id = kb_id_of(resource)
     doc = await find_document(ctx.session, kb_id, target.document_id)
     if doc.status != _READY or doc.active_version <= 0:
         raise document_state_conflict("只有已就绪的文档可以生成关联问题")
@@ -351,7 +371,7 @@ async def generate_paragraph_questions(
             max_output_tokens=GENERATE_MAX_TOKENS,
             response_format=ResponseFormatConfig(kind="json_object"),
             reasoning=_NO_THINKING,
-            attribution=knowledge_attribution(ctx.principal.user_id),
+            attribution=_attribution(ctx, kb_id, doc.id, UsagePurpose.QUESTION_GENERATE),
         )
     )
     questions = _extract_questions(response.text, data.count)

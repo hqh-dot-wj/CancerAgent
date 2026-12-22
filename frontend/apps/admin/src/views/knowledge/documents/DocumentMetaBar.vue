@@ -17,8 +17,8 @@ import {
   updateDocumentMeta,
 } from '@/api/knowledgeDocuments';
 import { showProblem } from '@/api/problem';
+import { DOCUMENT_TAG_MAX_LENGTH, DOCUMENT_TAGS_MAX } from '../limits';
 
-const TAG_MAX_LENGTH = 32;
 const COLUMNS = 2;
 
 defineOptions({ name: 'DocumentMetaBar' });
@@ -132,12 +132,13 @@ async function save(): Promise<void> {
           {{ tag }}
         </ElTag>
         <ElInput
-          v-if="editable"
+          v-if="editable && tags.length < DOCUMENT_TAGS_MAX"
           v-model="tagInput"
           size="small"
           class="document-meta__tag-input"
-          :maxlength="TAG_MAX_LENGTH"
-          :placeholder="t('kbDocuments.detail.tagsPlaceholder')"
+          :maxlength="DOCUMENT_TAG_MAX_LENGTH"
+          :placeholder="t('kbDocuments.fields.tags')"
+          :aria-label="t('kbDocuments.fields.tags')"
           @keydown.enter.prevent="addTag"
           @blur="addTag"
         />

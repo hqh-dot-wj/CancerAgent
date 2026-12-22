@@ -4,6 +4,80 @@
 models:
   advanced: 高级
   created: 已新建
+  latency: '{ms} ms'
+  actions:
+    edit: 编辑
+    enable: 启用
+    disable: 停用
+    delete: 删除
+    test: 测试
+    rotate: 换 Key
+    check: 检查
+    references: 引用
+    save: 保存
+  toast:
+    enabled: 已启用
+    disabled: 已停用
+    deleted: 已删除
+    saved: 已保存
+    rotated: 已换 Key
+  # 停用、删除确认框（docs/design/model-hub-v2.md 第 7.3 节）；refs 形如「2 个知识库、1 条路由」
+  confirm:
+    disableTitle: 停用「{name}」
+    deleteTitle: 删除「{name}」
+    then: '{first}{second}'
+    disablePlain: 停用后不能再调用。
+    deleteIrreversible: 删除后不能恢复。
+    deleteInUse: '{refs}在用，不能删除。'
+    cascade: 同时删除 {parts}。
+    modelInUse: '{refs}在用。停用后路由会跳过它，直接选用它的知识库调用会失败。'
+    providerModels: 名下 {models}都将不能调用。
+    credential: 不再使用这把 Key。
+    lastHealthy: 供应商下的模型都将调用失败。
+    endpoint: 不再向这个节点分流。
+    routeInUse: '{refs}在用，停用后它们的调用会失败。'
+    rotate: 保存后立即改用新 Key。
+    primaryInUse: '{refs}会改用新模型。'
+  # 引用列表；单位前面由代码拼上数量，英文按数量取单复数
+  references:
+    title: 引用
+    empty: 暂无引用
+    count: '{n} {unit}'
+    separator: 、
+    kind:
+      knowledge_base: 知识库
+      route: 路由
+      embedding_space: 向量空间
+      model: 模型
+      space_migration: 换模型
+      config: 配置
+    unit:
+      knowledge_base: 个知识库
+      route: 条路由
+      embedding_space: 个向量空间
+      model: 个模型
+      space_migration: 个迁移
+      config: 项配置
+      credential: 把凭据
+      endpoint: 个节点
+    field:
+      space_id: 向量空间
+      pending_space_id: 迁移中的新空间
+      previous_space_id: 旧空间
+      ocr_model_or_route: OCR
+      rerank_model_or_route: 重排
+      figure_model_or_route: 图片理解
+      query_model_or_route: 查询改写
+      primary_model_id: 主模型
+      economy_model_id: 经济模型
+      fallback_model_ids: 备用模型
+      model_id: 向量模型
+      long_context_upgrade_model_id: 长上下文升级
+      vision_upgrade_model_id: 视觉升级
+      provider_id: 供应商
+      KNOWLEDGE_OCR_DEFAULT_ROUTE: 默认 OCR 路由
+      KNOWLEDGE_RERANK_DEFAULT_ROUTE: 默认重排路由
+      KNOWLEDGE_FIGURE_DEFAULT_ROUTE: 默认图片理解路由
   category:
     llm: 对话
     embedding: 向量
@@ -69,6 +143,26 @@ models:
     flagship: 旗舰
     balanced: 均衡
     economy: 经济
+  dialect:
+    standard: 标准
+    qwen: 通义千问
+    deepseek: DeepSeek
+    glm: 智谱 GLM
+    openai_reasoning: OpenAI 推理模型
+    vllm: vLLM
+    sglang: SGLang
+    ollama: Ollama
+    tei: TEI
+  # 非 Token 计价的用量单位；英文按数量取单复数
+  billingUnit:
+    page: 页
+    request: 次
+    second: 秒
+    character: 字符
+    image: 张
+  rateLimit:
+    rpm: 每分钟请求数
+    burst: 突发上限
   providers:
     create: 新建供应商
     empty: 暂无供应商
@@ -79,22 +173,38 @@ models:
       residency: 驻留
       credentials: 凭据
       status: 状态
+      actions: 操作
     form:
       title: 新建供应商
+      editTitle: 编辑供应商
       preset: 预设
       name: 名称
       baseUrl: 地址
       authType: 鉴权方式
-      protocol: 协议
+      protocol: 对话协议
       residency: 驻留
       apiKey: API Key
       secretKey: Secret Key
       secretPair: 两项都要填写
+      hosting: 托管类型
+      dialect: 方言
+      embedProtocol: 向量协议
+      rerankProtocol: 重排协议
       rerankUrl: 重排地址
       proxyUrl: 代理
-      rpm: 每分钟请求数
-      burst: 突发上限
+      embedBatchLimit: 向量批量上限
+      headers: 自定义请求头
       submit: 新建
+    headers:
+      name: 名称
+      value: 值
+      add: 添加请求头
+      remove: 移除
+      required: 至少添加一个请求头
+      incomplete: 名称和值都要填写
+      duplicate: 请求头重名
+    config:
+      title: 配置
     credentials:
       title: 凭据
       add: 添加凭据
@@ -107,12 +217,19 @@ models:
         weight: 权重
         status: 状态
         cooldownUntil: 冷却至
+        failures: 连续失败
+        lastError: 最近错误
+        actions: 操作
       form:
         title: 添加凭据
+        editTitle: 编辑凭据
         label: 标签
+        prefix: 前缀
         priority: 优先级
         weight: 权重
         submit: 添加
+      rotate:
+        title: 换 Key：{label}
     endpoints:
       title: 节点
       add: 添加节点
@@ -124,8 +241,14 @@ models:
         maxConcurrency: 并发上限
         weight: 权重
         status: 状态
+        latency: 延迟
+        checkedAt: 检查时间
+        actions: 操作
+      checkOk: 检查通过，耗时 {ms} ms
+      checkFailed: 检查未通过
       form:
         title: 添加节点
+        editTitle: 编辑节点
         name: 名称
         baseUrl: 地址
         maxConcurrency: 并发上限
@@ -143,10 +266,17 @@ models:
       modelName: 模型名
       category: 类别
       provider: 供应商
+      calls7d: 近 {days} 天调用
+      cost7d: 近 {days} 天费用（元）
       status: 状态
       actions: 操作
+    drawer:
+      lastTest: 最近测试
+      testOk: 正常
+      testFailed: 失败
     form:
       title: 新建模型
+      editTitle: 编辑模型
       provider: 供应商
       category: 类别
       template: 从推荐中选
@@ -158,12 +288,24 @@ models:
       maxOutput: 最大输出（Token）
       ttftTimeout: 首字超时（秒）
       totalTimeout: 总超时（秒）
-      inputPrice: 输入单价（元 / 百万 Token）
-      outputPrice: 输出单价（元 / 百万 Token）
+      pricing: 单价
+      pricingHint: 只影响之后的调用
+      limits: 限制
+      protocolOverride: 协议覆盖
+      longContextUpgrade: 长上下文升级
+      visionUpgrade: 视觉升级
+      defaultParams: 默认参数
       apiOptions: 接口选项
-      apiOptionsInvalid: 不是有效的 JSON
-      apiOptionsNotObject: 要是 JSON 对象
+      jsonInvalid: 不是有效的 JSON
+      jsonNotObject: 要是 JSON 对象
       submit: 新建
+    pricing:
+      input: 输入（元/百万 Token）
+      output: 输出（元/百万 Token）
+      cachedInput: 缓存输入（元/百万 Token）
+      reasoning: 思考（元/百万 Token）
+      unit: 单价（元/{unit}）
+      unitScale: 计价步长（{unit}）
   spaces:
     create: 新建向量空间
     empty: 暂无向量空间
@@ -174,11 +316,14 @@ models:
       dims: 维度
       type: 类型
       version: 模型版本
+      actions: 操作
+    referencesTitle: 「{name}」的引用
     form:
       title: 新建向量空间
       name: 名称
       model: 向量模型
       dims: 维度
+      dimsAuto: 自动探测
       type: 类型
       version: 模型版本
       submit: 创建
@@ -191,21 +336,28 @@ models:
       alias: 别名
       category: 类别
       primary: 主模型
+      economy: 经济模型
       fallbacks: 备用模型
       residency: 驻留上限
+      description: 描述
       status: 状态
+      actions: 操作
+    testOk: 实际使用 {model}，耗时 {ms} ms
     form:
       title: 新建路由
+      editTitle: 编辑路由
       alias: 别名
       aliasStart: 以小写字母或数字开头
       category: 类别
       primary: 主模型
+      economy: 经济模型
       fallbacks: 备用模型
       addFallback: 添加备用模型
       residency: 驻留上限
       moveUp: 上移
       moveDown: 下移
       remove: 移除
+      description: 描述
       submit: 新建
 errors:
   MODEL_HUB_UNINITIALIZED: 模型中心服务尚未完成初始化
@@ -219,3 +371,17 @@ errors:
   ROUTE_TARGET_MODEL_NOT_FOUND: 路由里的模型不存在
   ROUTE_CATEGORY_MISMATCH: 模型的类别与路由不一致
   MODEL_DATA_SOVEREIGNTY_VIOLATION: 有模型的数据驻留超出了驻留上限
+  MODEL_SPACE_NAME_CONFLICT: 已有同名的向量空间
+  MODEL_NAME_CONFLICT: 这个供应商下已有同名模型
+  MODEL_UPGRADE_TARGET_INVALID: 升级模型要是启用的对话模型，视觉升级还要有视觉能力
+  MODEL_ROUTE_CATEGORY_UNSUPPORTED: 这个类别不能建路由
+  MODEL_AUTH_TYPE_UNSUPPORTED: 不支持这种鉴权方式
+  MODEL_CUSTOM_HEADERS_REQUIRED: 自定义请求头鉴权至少要有一个请求头
+  MODEL_HUB_RESOURCE_IN_USE: 还在被引用，不能删除
+  MODEL_HUB_FIELD_LOCKED: 已被向量空间使用，不能改维度
+  CREDENTIAL_NOT_FOUND: 凭据不存在
+  ENDPOINT_NOT_FOUND: 节点不存在
+  ROUTE_NOT_FOUND: 路由不存在
+  ROUTE_TARGET_MODEL_DISABLED: 主模型已停用
+  CREDENTIAL_TEST_MODEL_MISMATCH: 这个模型不属于该供应商
+  MODEL_SPACE_DIMS_UNSUPPORTED: 探测到的维度超出了这种向量类型支持的范围

@@ -5,7 +5,9 @@ from __future__ import annotations
 from pydantic import Field
 
 from app.core.schemas import BaseSchema
+from app.knowledge.enums import CandidateOutcome
 from app.knowledge.retrieval import RetrievalResult, RetrievedParagraph
+from app.knowledge.retrieval.details import ChunkDetail
 from app.knowledge.schemas.common import RetrievalDefaults, RetrievalOptions
 
 __all__ = [
@@ -15,9 +17,11 @@ __all__ = [
     "HitTestIn",
     "HitTestOut",
     "RetrievalTraceOut",
+    "TraceBudgetOut",
     "TraceCandidateOut",
     "TraceOptionsOut",
     "TraceRerankOut",
+    "TraceRewriteOut",
     "TraceRouteOut",
 ]
 
@@ -50,6 +54,7 @@ class HitOut(BaseSchema):
     context_before: list[str] = Field(default_factory=list)
     context_after: list[str] = Field(default_factory=list)
     matched_questions: list[str] = Field(default_factory=list)
+    token_count: int = 0
 
     @classmethod
     def from_paragraph(cls, paragraph: RetrievedParagraph) -> HitOut:
@@ -70,6 +75,7 @@ class HitOut(BaseSchema):
             context_before=list(paragraph.context_before),
             context_after=list(paragraph.context_after),
             matched_questions=list(paragraph.matched_questions),
+            token_count=paragraph.token_count,
         )
 
 
@@ -79,7 +85,6 @@ class TraceOptionsOut(RetrievalDefaults):
     rerank: bool = True
     tags: list[str] = Field(default_factory=list)
     include_expired: bool = False
-    rewrite_query: bool = False
 
 
 class TraceRouteOut(BaseSchema):
@@ -103,15 +108,41 @@ class TraceRerankOut(BaseSchema):
 
 
 class TraceCandidateOut(BaseSchema):
+    """一条融合候选（最多 100 条，按 RRF 名次）。
+
+    route_scores 是各路原始分：向量路是余弦距离（越小越近），关键词路是 ts_rank_cd；
+    token_count 是所在段落的 token 数；outcome 是这条候选的去向（knowledge-admin-v2.md 第 3.5 节）。
+    """
+
     chunk_id: str
     paragraph_id: str
     ranks: dict[str, int]
     rrf: float
     rerank: float | None
+    route_scores: dict[str, float] = Field(default_factory=dict)
+    token_count: int = 0
+    outcome: CandidateOutcome | None = None
+
+
+class TraceRewriteOut(BaseSchema):
+    """查询改写这一步；degraded 取 no_model、timeout、error，正常时为空。"""
+
+    model_or_route: str | None
+    resolved_model: str | None = None
+    ms: float | None = None
+    degraded: str | None = None
+    error: str | None = None
+
+
+class TraceBudgetOut(BaseSchema):
+    """token 预算：limit 是参数，used 是结果段落本身的 token 数之和（预算不约束邻段）。"""
+
+    limit: int
+    used: int
 
 
 class CandidatePreviewOut(BaseSchema):
-    """仅供具有 view 权限的后台命中测试「逆向诊断手术台」透视各候选分块内容与淘汰原因。"""
+    """命中测试里候选分块的预览：分块正文的开头。要看段落全文时按段落 id 取（决策 5）。"""
 
     chunk_id: str
     paragraph_id: str
@@ -120,10 +151,23 @@ class CandidatePreviewOut(BaseSchema):
     title_path: list[str]
     source_type: int
     snippet: str
-    paragraph_content: str
+
+    @classmethod
+    def from_detail(cls, detail: ChunkDetail) -> CandidatePreviewOut:
+        return cls(
+            chunk_id=str(detail.chunk_id),
+            paragraph_id=str(detail.paragraph_id),
+            document_id=str(detail.document_id),
+            document_name=detail.document_name,
+            title_path=list(detail.title_path),
+            source_type=detail.source_type,
+            snippet=detail.chunk_content[:PREVIEW_SNIPPET_CHARS],
+        )
 
 
 class RetrievalTraceOut(BaseSchema):
+    """rewrite 为空表示没开改写；neighbor_ms 为空表示没补邻段（neighbor_window 为 0）。"""
+
     query_terms: list[str]
     expanded_terms: list[str] = Field(default_factory=list)
     rewritten_queries: list[str] = Field(default_factory=list)
@@ -132,6 +176,9 @@ class RetrievalTraceOut(BaseSchema):
     rerank: TraceRerankOut | None
     candidates: list[TraceCandidateOut]
     total_ms: float
+    rewrite: TraceRewriteOut | None = None
+    neighbor_ms: float | None = None
+    budget: TraceBudgetOut | None = None
 
 
 class HitTestOut(BaseSchema):

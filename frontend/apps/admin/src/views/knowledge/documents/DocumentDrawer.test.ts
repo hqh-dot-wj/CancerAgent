@@ -38,11 +38,17 @@ function detail(patch: Partial<DocumentDetailOut> = {}): DocumentDetailOut {
     source_type: 'file',
     tags: [],
     uploaded_by: 'u-alice',
+    attempts: 0,
+    stage_timings: {},
     created_at: '2026-12-20T08:00:00Z',
     updated_at: '2026-12-20T08:00:00Z',
     parse_report: {},
     paragraph_count: 2,
     chunk_count: 4,
+    question_count: 0,
+    edited_paragraph_count: 0,
+    added_paragraph_count: 0,
+    removed_paragraph_count: 0,
     ...patch,
   };
 }
@@ -58,6 +64,7 @@ function paragraph(id: string, patch: Partial<ParagraphOut> = {}): ParagraphOut 
     token_count: 10,
     enabled: true,
     question_count: 0,
+    origin: 'parsed',
     ...patch,
   };
 }
@@ -124,6 +131,7 @@ describe('DocumentDrawer', () => {
     const root = await open();
 
     expect(root.textContent).toContain('解析报告');
+    expect(valueOf(root, '解析器')).toBe('pdf');
     expect(valueOf(root, '总页数')).toBe('12');
     expect(valueOf(root, '本地页数')).toBe('10');
     expect(valueOf(root, 'OCR 页数')).toBe('2');
@@ -249,14 +257,14 @@ describe('DocumentDrawer', () => {
   });
 
   it('leaves out the parse report when it has nothing to show', async () => {
-    vi.mocked(getDocument).mockResolvedValue(detail({ parse_report: { plugin: 'text' } }));
+    vi.mocked(getDocument).mockResolvedValue(detail({ parse_report: { warnings: [] } }));
     const root = await open();
     expect(root.textContent).not.toContain('解析报告');
   });
 
   it('leaves out the parse report when no figures were found and nothing else is there', async () => {
     vi.mocked(getDocument).mockResolvedValue(
-      detail({ parse_report: { plugin: 'docx', figures: { found: 0, content: 0 } } }),
+      detail({ parse_report: { figures: { found: 0, content: 0 } } }),
     );
     const root = await open();
     expect(root.textContent).not.toContain('解析报告');

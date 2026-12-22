@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from app.knowledge.retrieval.trace import is_vector_route
 
@@ -39,7 +39,10 @@ class RouteHit:
 
 @dataclass(frozen=True, slots=True)
 class Fused:
-    """distance 是各向量路里最小的距离，只在向量路召回过时才有。"""
+    """distance 是各向量路里最小的距离，只在向量路召回过时才有。
+
+    scores 是各路的原始分（RouteHit.score），键同 ranks，给执行详情用。
+    """
 
     chunk_id: uuid.UUID
     paragraph_id: uuid.UUID
@@ -47,6 +50,7 @@ class Fused:
     ranks: Mapping[str, int]
     distance: float | None = None
     rerank: float | None = None
+    scores: Mapping[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +71,7 @@ def fuse(
     """各路的 hits 已按名次排好。融合分相同的，按最好的名次、再按 chunk_id 排，结果可复现。"""
     scores: dict[uuid.UUID, float] = {}
     ranks: dict[uuid.UUID, dict[str, int]] = {}
+    raw: dict[uuid.UUID, dict[str, float]] = {}
     paragraphs: dict[uuid.UUID, uuid.UUID] = {}
     distances: dict[uuid.UUID, float] = {}
     for route, hits in routes.items():
@@ -75,6 +80,7 @@ def fuse(
         for rank, hit in enumerate(hits, start=1):
             scores[hit.chunk_id] = scores.get(hit.chunk_id, 0.0) + weight / (rrf_k + rank)
             ranks.setdefault(hit.chunk_id, {})[route] = rank
+            raw.setdefault(hit.chunk_id, {})[route] = hit.score
             paragraphs[hit.chunk_id] = hit.paragraph_id
             if vector:
                 distances[hit.chunk_id] = min(distances.get(hit.chunk_id, hit.score), hit.score)
@@ -85,6 +91,7 @@ def fuse(
             rrf=score,
             ranks=ranks[chunk_id],
             distance=distances.get(chunk_id),
+            scores=raw[chunk_id],
         )
         for chunk_id, score in scores.items()
     ]

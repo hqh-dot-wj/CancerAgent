@@ -48,6 +48,7 @@ dev = [
   "grpcio-tools>=1.80.0",
   "types-protobuf>=5.29.0",
   "testcontainers>=4.9.0",
+  "pyyaml>=6.0",
 ]
 
 [tool.ruff]
@@ -245,6 +246,11 @@ forbidden_modules = [
   "app.model_hub.credential_checks",
   "app.model_hub.admin_service",
   "app.model_hub.router",
+  "app.model_hub.api",
+  "app.model_hub.admin",
+  "app.model_hub.usage_repo",
+  "app.model_hub.manage_repo",
+  "app.model_hub.usage_recorder",
 ]
 # 只禁直接 import：经由 model_hub.service 间接用到上面这些模块，正是要求走的路径
 allow_indirect_imports = true
@@ -253,11 +259,15 @@ allow_indirect_imports = true
 name = "model_hub 内部六边形分层单向依赖契约（Ports & Adapters）"
 type = "layers"
 containers = ["app.model_hub"]
+# v2（docs/design/model-hub-v2.md 第 8.1 节）：api 是 router 汇总的子路由；admin 是管理面子门面，
+# 在 admin_service 之上；usage_repo、manage_repo、usage_recorder 和 repo 同层、彼此不 import
 layers = [
   "router | tasks",
+  "api",
   "service",
+  "admin",
   "admin_service",
-  "gateway | doc_jobs | repo | credential_checks",
+  "gateway | doc_jobs | repo | credential_checks | usage_repo | manage_repo | usage_recorder",
   "execution",
   "routing | adapters | media | tables",
   "catalog | schemas",

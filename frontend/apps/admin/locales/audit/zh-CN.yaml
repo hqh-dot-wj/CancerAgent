@@ -87,16 +87,41 @@ audit:
     model_hub:
       provider:
         create: 新建模型供应商
+        update: 修改模型供应商
+        disable: 停用模型供应商
+        enable: 启用模型供应商
+        delete: 删除模型供应商
       credential:
         add: 添加供应商凭据
+        update: 修改供应商凭据
+        disable: 停用供应商凭据
+        enable: 启用供应商凭据
+        rotate: 更换供应商凭据
+        test: 测试供应商凭据
+        delete: 删除供应商凭据
       endpoint:
         add: 添加供应商节点
+        update: 修改供应商节点
+        disable: 停用供应商节点
+        enable: 启用供应商节点
+        check: 检查供应商节点
+        delete: 删除供应商节点
       model:
         create: 新建模型
+        update: 修改模型
+        disable: 停用模型
+        enable: 启用模型
+        delete: 删除模型
+        test: 测试模型连通
       embedding_space:
         create: 新建向量空间
       route:
         create: 新建模型路由
+        update: 修改模型路由
+        disable: 停用模型路由
+        enable: 启用模型路由
+        delete: 删除模型路由
+        test: 测试模型路由
     knowledge:
       base:
         create: 新建知识库
@@ -115,6 +140,8 @@ audit:
         enable: 启用文档
         disable: 停用文档
         delete: 删除文档
+        batch: 批量处理文档
+        download: 下载文档原文件
       paragraph:
         create: 新增段落
         update: 编辑段落

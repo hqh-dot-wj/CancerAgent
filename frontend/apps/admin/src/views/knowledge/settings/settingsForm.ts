@@ -30,6 +30,10 @@ export interface SettingsForm {
   /** 输入框清空时回到默认值，不会是 null（后端不收 null） */
   figure_max_per_document: number;
   rerank_model_or_route: string | null;
+  /** 查询改写模型；为空时改写不执行 */
+  query_model_or_route: string | null;
+  /** retrieval_defaults.rewrite_query：开关单独放，数值表单里没有它 */
+  rewrite_query: boolean;
   retrieval_defaults: NumberValues<RetrievalKey>;
   chunk_policy: NumberValues<ChunkKey>;
 }
@@ -44,6 +48,7 @@ const SCALAR_KEYS = [
   'figure_model_or_route',
   'figure_max_per_document',
   'rerank_model_or_route',
+  'query_model_or_route',
 ] as const;
 
 function valuesOf<K extends string>(
@@ -72,6 +77,8 @@ export function settingsFormOf(kb: KnowledgeBaseOut): SettingsForm {
     figure_model_or_route: kb.figure_model_or_route,
     figure_max_per_document: kb.figure_max_per_document,
     rerank_model_or_route: kb.rerank_model_or_route,
+    query_model_or_route: kb.query_model_or_route ?? null,
+    rewrite_query: kb.retrieval_defaults.rewrite_query ?? false,
     retrieval_defaults: valuesOf(kb.retrieval_defaults, RETRIEVAL_FIELDS),
     chunk_policy: valuesOf(kb.chunk_policy, CHUNK_FIELDS),
   };
@@ -102,13 +109,27 @@ export function settingsPatch(form: SettingsForm, kb: KnowledgeBaseOut): Knowled
       Object.assign(patch, { [key]: form[key] });
     }
   }
-  if (!sameValues(form.retrieval_defaults, saved.retrieval_defaults, RETRIEVAL_FIELDS)) {
-    patch.retrieval_defaults = { ...form.retrieval_defaults } as RetrievalDefaults;
+  const rewriteChanged = form.rewrite_query !== saved.rewrite_query;
+  if (
+    rewriteChanged ||
+    !sameValues(form.retrieval_defaults, saved.retrieval_defaults, RETRIEVAL_FIELDS)
+  ) {
+    // 整份提交：表单里没有的项沿用库上的值，不被重置
+    patch.retrieval_defaults = {
+      ...kb.retrieval_defaults,
+      ...form.retrieval_defaults,
+      rewrite_query: form.rewrite_query,
+    } as RetrievalDefaults;
   }
   if (!sameValues(form.chunk_policy, saved.chunk_policy, CHUNK_FIELDS)) {
     patch.chunk_policy = { ...form.chunk_policy } as ChunkPolicy;
   }
   return patch;
+}
+
+/** 开了查询改写却没选改写模型：后端不改写，提交前拦下（knowledge-admin-v2.md 第 5.4 节） */
+export function rewriteModelMissing(form: SettingsForm): boolean {
+  return form.rewrite_query && !form.query_model_or_route;
 }
 
 /** 能提交：名称不空、必填数值都已填、分块次序成立 */

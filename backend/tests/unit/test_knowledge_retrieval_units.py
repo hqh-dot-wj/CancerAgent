@@ -8,6 +8,7 @@ import uuid
 import pytest
 from sqlalchemy.dialects import postgresql
 
+from app.knowledge.enums import CandidateOutcome
 from app.knowledge.retrieval.candidates import CandidateQuery, VectorRoute, build_statement
 from app.knowledge.retrieval.fusion import (
     Fused,
@@ -215,7 +216,16 @@ def test_trace_dump_is_json_and_has_no_text() -> None:
         ),
         rerank=RerankTrace(model_or_route="@rerank", candidates=1, ms=1.234),
         candidates=(
-            CandidateTrace(chunk_id, paragraph_id, ranks={V1: 1}, rrf=0.0163934426, rerank=0.9),
+            CandidateTrace(
+                chunk_id,
+                paragraph_id,
+                ranks={V1: 1},
+                rrf=0.0163934426,
+                rerank=0.9,
+                route_scores={V1: 0.123456789},
+                token_count=42,
+                outcome=CandidateOutcome.RETURNED,
+            ),
         ),
         total_ms=12.345,
     )
@@ -227,6 +237,9 @@ def test_trace_dump_is_json_and_has_no_text() -> None:
         "ranks": {V1: 1},
         "rrf": 0.016393,
         "rerank": 0.9,
+        "route_scores": {V1: 0.123457},
+        "token_count": 42,
+        "outcome": "returned",
     }
     assert dumped["rerank"]["ms"] == pytest.approx(1.2)
     assert dumped["total_ms"] == pytest.approx(12.3)

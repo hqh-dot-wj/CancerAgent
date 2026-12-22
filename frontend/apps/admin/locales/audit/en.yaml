@@ -87,16 +87,41 @@ audit:
     model_hub:
       provider:
         create: Create provider
+        update: Update provider
+        disable: Disable provider
+        enable: Enable provider
+        delete: Delete provider
       credential:
         add: Add provider credential
+        update: Update provider credential
+        disable: Disable provider credential
+        enable: Enable provider credential
+        rotate: Rotate provider credential
+        test: Test provider credential
+        delete: Delete provider credential
       endpoint:
         add: Add provider endpoint
+        update: Update provider endpoint
+        disable: Disable provider endpoint
+        enable: Enable provider endpoint
+        check: Check provider endpoint
+        delete: Delete provider endpoint
       model:
         create: Create model
+        update: Update model
+        disable: Disable model
+        enable: Enable model
+        delete: Delete model
+        test: Test model connectivity
       embedding_space:
         create: Create embedding space
       route:
         create: Create model route
+        update: Update model route
+        disable: Disable model route
+        enable: Enable model route
+        delete: Delete model route
+        test: Test model route
     knowledge:
       base:
         create: Create knowledge base
@@ -115,6 +140,8 @@ audit:
         enable: Enable document
         disable: Disable document
         delete: Delete document
+        batch: Batch update documents
+        download: Download document file
       paragraph:
         create: Create paragraph
         update: Edit paragraph

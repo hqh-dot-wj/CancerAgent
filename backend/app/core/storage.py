@@ -16,6 +16,7 @@ import hashlib
 import re
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import quote
 
 import anyio
 import boto3
@@ -26,6 +27,8 @@ from app.core.config import Settings
 
 _SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+# Content-Disposition 的 ASCII 兜底文件名里不能出现的字符
+_UNSAFE_ASCII_RE = re.compile(r'[^\x20-\x7e]|["\\]')
 # S3 DeleteObjects 一次最多 1000 个键
 _DELETE_BATCH_SIZE = 1000
 _NOT_FOUND_CODES = frozenset({"404", "NoSuchKey", "NotFound"})
@@ -85,6 +88,16 @@ def sanitize_filename(filename: str) -> str:
         raise ValueError(f"非法文件名: {filename!r}")
     cleaned = re.sub(r"[\x00-\x1f\x7f]+", "_", base)
     return cleaned[:255]
+
+
+def attachment_disposition(filename: str) -> str:
+    """下载用的 Content-Disposition：filename 是 ASCII 兜底，filename* 按 RFC 6266 带原名（UTF-8）。
+
+    兜底名里非 ASCII、引号、反斜杠、控制字符都换成下划线，老浏览器至少能拿到扩展名。
+    """
+    name = sanitize_filename(filename)
+    fallback = _UNSAFE_ASCII_RE.sub("_", name)
+    return f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(name, safe='')}"
 
 
 def raw_document_key(kb_id: str, document_id: str, filename: str) -> str:
@@ -232,11 +245,16 @@ class S3StorageClient:
             expires_in=ttl,
         )
 
-    def presign_get_url(self, key: str, *, expires_in: int | None = None) -> str:
-        """生成预签名下载 URL。"""
+    def presign_get_url(
+        self, key: str, *, expires_in: int | None = None, filename: str | None = None
+    ) -> str:
+        """生成预签名下载 URL。给了 filename 时响应带 Content-Disposition，浏览器按这个名字保存。"""
+        params: dict[str, str] = {"Bucket": self.bucket, "Key": key}
+        if filename:
+            params["ResponseContentDisposition"] = attachment_disposition(filename)
         url: str = self._presign_client.generate_presigned_url(
             ClientMethod="get_object",
-            Params={"Bucket": self.bucket, "Key": key},
+            Params=params,
             ExpiresIn=expires_in or self.default_presign_expires,
         )
         return url

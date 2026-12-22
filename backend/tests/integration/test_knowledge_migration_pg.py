@@ -4,7 +4,8 @@
 - 向量父表是按 space_id 的 LIST 分区表，应用建的分区不影响迁移；
 - downgrade 到上一版本删掉全部知识库表（连同分区），再升级仍然成功；
 - 评测作业表单独降级、再升级：只增删 kb_eval_run，其余知识库表不动；
-- 图片设置单独降级、再升级：老库补成 off、50，停在 figure 阶段的文档降级后改记成 chunk。
+- 图片设置单独降级、再升级：老库补成 off、50，停在 figure 阶段的文档降级后改记成 chunk；
+- 0009 单独降级、再升级：改写模型在 JSON 键和新列之间来回搬，库级统计按新口径重算。
 
 写法同 test_iam_migration_pg.py：同一容器里另建空库，Selector 事件循环驱动 env.py 的 asyncio.run。
 """
@@ -34,6 +35,17 @@ PREVIOUS_REVISION = "20261220_0002"
 BEFORE_EVAL_RUNS_REVISION = "20261221_0004"
 BEFORE_FIGURES_REVISION = "20261221_0005"
 BEFORE_V2_REVISION = "20261221_0006"
+BEFORE_ADMIN_REVISION = "20261222_0008"
+ADMIN_KB_COLUMNS = {
+    "paragraph_count",
+    "question_count",
+    "storage_bytes",
+    "processing_count",
+    "failed_count",
+    "content_updated_at",
+    "query_model_or_route",
+}
+ADMIN_DOCUMENT_COLUMNS = {"stage_timings", "build_started_at", "ready_at", "removed_paragraph_shas"}
 FIGURE_COLUMNS = {"figure_mode", "figure_model_or_route", "figure_max_per_document"}
 V2_DOCUMENT_COLUMNS = {"source_type", "source_url", "tags", "expires_at"}
 EVAL_RUN_TABLE = "kb_eval_run"
@@ -278,5 +290,101 @@ def test_v2_downgrade_and_upgrade(alembic_config: Config, engine: Engine) -> Non
     doc_cols = {str(c["name"]) for c in inspect(engine).get_columns("kb_document")}
     assert doc_cols.isdisjoint(V2_DOCUMENT_COLUMNS)
     assert MISSED_QUERY_TABLE not in inspect(engine).get_table_names()
+    command.upgrade(alembic_config, "head")
+    assert _schema_diff(engine) == []
+
+
+def _seed_admin_fixture(engine: Engine) -> uuid.UUID:
+    """0008 时的一个库：改写模型在 JSON 里，一份就绪文档，一个正文分块加一个关联问题分块。"""
+    kb_id, doc_id, para_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO knowledge_base (id, name, owner_id, status, space_id, parse_mode, "
+                "allow_external_parse, figure_mode, figure_max_per_document, chunk_policy, "
+                "retrieval_defaults, access_controlled, term_version, chunk_count, "
+                "document_count) VALUES (:id, '老库', 'u_1', 'active', 1, 'auto', false, 'off', "
+                "50, '{}', CAST(:defaults AS jsonb), false, 0, 0, 0)"
+            ),
+            {"id": kb_id, "defaults": '{"top_n": 3, "query_model_or_route": "@rewrite"}'},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO kb_document (id, kb_id, name, mime_type, size_bytes, sha256, "
+                "storage_key, status, enabled, active_version, parse_report, attempts, "
+                "uploaded_by, source_type, tags) VALUES (:id, :kb, 'a.txt', 'text/plain', 10, "
+                "repeat('1', 64), 'k', 'ready', true, 1, '{}', 0, 'u_1', 'file', '{}')"
+            ),
+            {"id": doc_id, "kb": kb_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO kb_paragraph (id, kb_id, document_id, doc_version, position, "
+                "title_path, content, content_sha, token_count, enabled) "
+                "VALUES (:id, :kb, :doc, 1, 0, '{}', '正文', repeat('2', 64), 2, true)"
+            ),
+            {"id": para_id, "kb": kb_id, "doc": doc_id},
+        )
+        for position, source_type in enumerate((0, 1)):
+            conn.execute(
+                text(
+                    "INSERT INTO kb_chunk (id, kb_id, document_id, paragraph_id, doc_version, "
+                    "position, source_type, content, content_sha, tsv, analyzer_version, "
+                    "term_version, enabled) VALUES (:id, :kb, :doc, :para, 1, :pos, :st, '正文', "
+                    "repeat('3', 64), ''::tsvector, 1, 0, true)"
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "kb": kb_id,
+                    "doc": doc_id,
+                    "para": para_id,
+                    "pos": position,
+                    "st": source_type,
+                },
+            )
+    return kb_id
+
+
+def test_admin_downgrade_and_upgrade(alembic_config: Config, engine: Engine) -> None:
+    command.upgrade(alembic_config, BEFORE_ADMIN_REVISION)
+    kb_id = _seed_admin_fixture(engine)
+    command.upgrade(alembic_config, "head")
+    with engine.connect() as conn:
+        row = conn.execute(
+            text(
+                "SELECT query_model_or_route, retrieval_defaults, chunk_count, question_count, "
+                "paragraph_count, document_count, storage_bytes, processing_count, failed_count, "
+                "content_updated_at IS NOT NULL FROM knowledge_base WHERE id = :id"
+            ),
+            {"id": kb_id},
+        ).one()
+        para = conn.execute(
+            text("SELECT origin, origin_sha FROM kb_paragraph WHERE kb_id = :id"), {"id": kb_id}
+        ).one()
+        doc = conn.execute(
+            text(
+                "SELECT stage_timings, removed_paragraph_shas, build_started_at, ready_at "
+                "FROM kb_document WHERE kb_id = :id"
+            ),
+            {"id": kb_id},
+        ).one()
+    assert tuple(row) == ("@rewrite", {"top_n": 3}, 1, 1, 1, 1, 10, 0, 0, True)
+    assert tuple(para) == ("parsed", None)
+    assert tuple(doc) == ({}, [], None, None)
+    assert _schema_diff(engine) == []
+    expected = _model_names(Base.metadata.tables["kb_paragraph"])
+    assert _database_names(engine, "kb_paragraph") == expected
+
+    command.downgrade(alembic_config, BEFORE_ADMIN_REVISION)
+    assert _kb_columns(engine).isdisjoint(ADMIN_KB_COLUMNS)
+    doc_cols = {str(c["name"]) for c in inspect(engine).get_columns("kb_document")}
+    assert doc_cols.isdisjoint(ADMIN_DOCUMENT_COLUMNS)
+    with engine.connect() as conn:
+        defaults, chunk_count = conn.execute(
+            text("SELECT retrieval_defaults, chunk_count FROM knowledge_base WHERE id = :id"),
+            {"id": kb_id},
+        ).one()
+    assert defaults == {"top_n": 3, "query_model_or_route": "@rewrite"}
+    assert chunk_count == 2
     command.upgrade(alembic_config, "head")
     assert _schema_diff(engine) == []

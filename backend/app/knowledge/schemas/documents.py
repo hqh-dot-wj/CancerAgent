@@ -7,11 +7,16 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Any, Self
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 
 from app.core.schemas import BaseSchema
 from app.iam.schemas.names import NAME_RULE
-from app.knowledge.enums import DocumentSourceType, DocumentStage, DocumentStatus
+from app.knowledge.enums import (
+    DocumentSourceType,
+    DocumentStage,
+    DocumentStatus,
+    ParagraphOrigin,
+)
 from app.knowledge.errors import tag_invalid
 from app.knowledge.tables import DocumentTable, ParagraphTable
 
@@ -22,6 +27,7 @@ __all__ = [
     "DocumentOut",
     "DocumentUpdateIn",
     "ParagraphOut",
+    "StageTimingOut",
     "UploadCreateIn",
     "UploadCreatedOut",
     "UploadTicketOut",
@@ -109,10 +115,35 @@ def _report_warnings(report: Mapping[str, Any] | None) -> list[str]:
     return [code for code in raw if isinstance(code, str) and code]
 
 
+class StageTimingOut(BaseSchema):
+    """本次构建里一个阶段的时间（knowledge-admin-v2.md 第 2.2 节）；runs 是被认领的次数。"""
+
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    ms: float | None = None
+    runs: int = 0
+
+
+def _stage_timings(raw: Mapping[str, Any] | None) -> dict[str, StageTimingOut]:
+    """读不懂的阶段名、写坏的条目跳过：时间只是读数，不让文档读失败。"""
+    if not isinstance(raw, Mapping):
+        return {}
+    timings: dict[str, StageTimingOut] = {}
+    for stage, entry in raw.items():
+        if not isinstance(entry, Mapping):
+            continue
+        try:
+            timings[str(stage)] = StageTimingOut.model_validate(entry)
+        except ValidationError:
+            continue
+    return timings
+
+
 class DocumentOut(BaseSchema):
     """stage：processing 时是下一个或正在执行的阶段，failed 时是失败的阶段。
 
     warnings：parse_report.warnings 的告警码（如 figures_not_described:3），列表上据此显示告警图标。
+    stage_timings、build_started_at、ready_at 只描述本次构建；attempts 是当前阶段已重试的次数。
     """
 
     id: str
@@ -135,6 +166,10 @@ class DocumentOut(BaseSchema):
     source_url: str | None = None
     tags: list[str] = Field(default_factory=list)
     expires_at: datetime | None = None
+    attempts: int = 0
+    stage_timings: dict[str, StageTimingOut] = Field(default_factory=dict)
+    build_started_at: datetime | None = None
+    ready_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -162,6 +197,10 @@ class DocumentOut(BaseSchema):
             "source_url": row.source_url,
             "tags": list(row.tags or ()),
             "expires_at": row.expires_at,
+            "attempts": row.attempts or 0,
+            "stage_timings": _stage_timings(row.stage_timings),
+            "build_started_at": row.build_started_at,
+            "ready_at": row.ready_at,
             "created_at": row.created_at,
             "updated_at": row.updated_at,
         }
@@ -172,11 +211,19 @@ class DocumentOut(BaseSchema):
 
 
 class DocumentDetailOut(DocumentOut):
-    """paragraph_count、chunk_count 只数正在提供检索的版本（active_version）。"""
+    """各项计数只数正在提供检索的版本（active_version）。
+
+    chunk_count 只数正文分块，关联问题在 question_count；edited、added、removed 三项是手工修改的
+    段落数，重新分块、重新解析的确认框据此提示（knowledge-admin-v2.md 第 4 节）。
+    """
 
     parse_report: dict[str, Any]
     paragraph_count: int
     chunk_count: int
+    question_count: int = 0
+    edited_paragraph_count: int = 0
+    added_paragraph_count: int = 0
+    removed_paragraph_count: int = 0
 
 
 class UploadTicketOut(BaseSchema):
@@ -202,6 +249,7 @@ class ParagraphOut(BaseSchema):
     token_count: int
     enabled: bool = True
     question_count: int = 0
+    origin: ParagraphOrigin = ParagraphOrigin.PARSED
 
     @classmethod
     def from_row(cls, row: ParagraphTable, *, question_count: int = 0) -> ParagraphOut:
@@ -215,4 +263,5 @@ class ParagraphOut(BaseSchema):
             token_count=row.token_count,
             enabled=True if row.enabled is None else row.enabled,
             question_count=question_count,
+            origin=ParagraphOrigin(row.origin or ParagraphOrigin.PARSED),
         )

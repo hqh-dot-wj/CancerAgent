@@ -4,7 +4,6 @@
 knowledge:
   notFound: The knowledge base does not exist or you have no access
   baseStatus:
-    active: Active
     deleting: Deleting
   status:
     uploading: Uploading
@@ -68,6 +67,7 @@ errors:
   DOCUMENT_DUPLICATE: Already exists
   UPLOAD_INCOMPLETE: The file has not finished uploading
   DOCUMENT_STATE_CONFLICT: Not allowed in the document's current state
+  WRITE_SET_CHANGED: The embedding model is being switched; try again shortly
   KNOWLEDGE_BASE_DELETING: The knowledge base is being deleted
   SPACE_MIGRATION_ACTIVE: A model migration is already in progress
   SPACE_SAME_AS_CURRENT: The target is the current embedding space

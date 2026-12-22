@@ -1,13 +1,14 @@
 """检索第 1 步：定范围（docs/design/knowledge-v1.md 第 8.2 节）。
 
 只读 status='active' 的知识库，按服务空间分组（评测时按 space_override 分组），合并检索参数。
+重排、改写模型：本次调用的参数优先，其次是所有库都相同的设置（knowledge-admin-v2.md 决策 2）。
 """
 
 from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -22,7 +23,14 @@ from app.knowledge.enums import KnowledgeBaseStatus
 from app.knowledge.schemas.common import RetrievalDefaults, RetrievalOptions
 from app.knowledge.tables import KnowledgeBaseTable
 
-__all__ = ["KbScope", "RetrievalScope", "SpaceGroup", "load_scope", "resolve_rerank_target"]
+__all__ = [
+    "KbScope",
+    "RetrievalScope",
+    "SpaceGroup",
+    "load_scope",
+    "resolve_rerank_target",
+    "resolve_rewrite_target",
+]
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +45,7 @@ class KbScope:
     term_version: int
     chunk_count: int
     rerank_model_or_route: str | None
+    query_model_or_route: str | None = None  # 库上配的查询改写模型
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,6 +124,7 @@ async def load_scope(
         kb.chunk_count,
         kb.retrieval_defaults,
         kb.rerank_model_or_route,
+        kb.query_model_or_route,
     ).where(*conditions)
     result = await session.execute(stmt)
     rows = {row.id: row for row in result.all()}
@@ -127,12 +137,22 @@ async def load_scope(
             term_version=row.term_version,
             chunk_count=row.chunk_count,
             rerank_model_or_route=row.rerank_model_or_route,
+            query_model_or_route=row.query_model_or_route,
         )
         for row in ordered
     )
     first = _defaults_of(ordered[0].retrieval_defaults, ordered[0].id) if ordered else None
     params = (first or _CODE_DEFAULTS).merged(options)
     return RetrievalScope(kbs=scopes, params=params)
+
+
+def _shared(values: Iterable[str | None]) -> str | None:
+    """所有库都配了同一个非空值时返回它，否则返回 None。"""
+    configured = set(values)
+    if len(configured) != 1:
+        return None
+    (shared,) = configured
+    return shared or None
 
 
 def resolve_rerank_target(
@@ -143,9 +163,15 @@ def resolve_rerank_target(
         return None
     if options is not None and options.rerank_model_or_route:
         return options.rerank_model_or_route
-    configured = {kb.rerank_model_or_route for kb in kbs}
-    if len(configured) == 1:
-        (shared,) = configured
-        if shared:
-            return shared
-    return default_route.strip() or None
+    shared = _shared(kb.rerank_model_or_route for kb in kbs)
+    return shared or default_route.strip() or None
+
+
+def resolve_rewrite_target(options: RetrievalOptions | None, kbs: Sequence[KbScope]) -> str | None:
+    """本次调用的参数 > 所有库都相同的改写模型；都没有时返回 None，开了改写也不执行（no_model）。
+
+    只有 view 的人不能在请求里自选模型（接口层 403），但能用库上配的。
+    """
+    if options is not None and options.query_model_or_route:
+        return options.query_model_or_route
+    return _shared(kb.query_model_or_route for kb in kbs)

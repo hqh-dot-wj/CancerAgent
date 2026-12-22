@@ -7,6 +7,9 @@
 - 函数只执行语句、不提交，事务由调用方掌握；run_claimed_stage 是给阶段任务用的完整流程。
 - attempts 是当前阶段的认领次数：推进、失败时归零；续跑（处理完一批、重新投递自己）时可以归零，
   可重试错误时保留，用它判断重试是否用完。
+- 阶段时间（stage_timings，knowledge-admin-v2.md 第 2.2 节）：认领时记开始时间和 runs，
+  推进、收尾时记结束时间和耗时，时间的计算在 ingest/stage_timings.py。
+- 失败改变了知识库的失败数：失败提交之后另起短事务刷新统计（app/knowledge/counts.py）。
 """
 
 from __future__ import annotations
@@ -15,15 +18,18 @@ import logging
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import ColumnElement, and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.storage import ObjectNotFoundError
+from app.core.utils import utcnow
+from app.knowledge.counts import refresh_kb_counts
 from app.knowledge.enums import DocumentStage, DocumentStatus
 from app.knowledge.errors import DocumentErrorCode
+from app.knowledge.ingest.stage_timings import claimed_timings, finished_timings
 from app.knowledge.ports import ObjectStorage, TaskQueue
 from app.knowledge.runtime import KnowledgeWorkerContext
 from app.knowledge.tables import DocumentTable
@@ -159,6 +165,7 @@ async def claim_stage(
     """认领：文档是 processing、阶段对得上、没有有效租约时成功，attempts 加 1。调用方提交。
 
     返回 None 表示阶段已经变了或者别人正在做，直接返回即可，重复投递不会出错。
+    同时记阶段的开始时间和 runs；build_started_at 为空（FAQ、网页导入直接建成 processing）时补上。
     """
     doc = DocumentTable
     token = uuid.uuid4()
@@ -174,16 +181,21 @@ async def claim_stage(
             lease_token=token,
             lease_until=_lease_until(lease_seconds),
             attempts=doc.attempts + 1,
+            build_started_at=func.coalesce(doc.build_started_at, func.now()),
             updated_at=func.now(),
         )
-        .returning(doc.kb_id, doc.attempts)
+        .returning(doc.kb_id, doc.attempts, doc.stage_timings)
         .execution_options(synchronize_session=False)
     )
     row = (await session.execute(stmt)).one_or_none()
     if row is None:
         return None
-    kb_id, attempts = row
-    return StageClaim(document_id, kb_id, stage, token, attempts)
+    kb_id, attempts, timings = row
+    claim = StageClaim(document_id, kb_id, stage, token, attempts)
+    updated = claimed_timings(timings, stage.value, attempts=attempts, now=utcnow())
+    if updated is not None:
+        await _update_held(session, claim, {"stage_timings": updated})
+    return claim
 
 
 async def lock_claim(session: AsyncSession, claim: StageClaim) -> bool:
@@ -204,10 +216,13 @@ async def advance_stage(
     *,
     values: Mapping[str, Any] | None = None,
 ) -> bool:
-    """提交：阶段推进到 next_stage，清空租约和错误，attempts 归零。
+    """提交：阶段推进到 next_stage，清空租约和错误，attempts 归零，记下这一阶段的结束时间。
 
     values 是同时要写的其他列（ORM 属性名，如 parse_report、page_count、build_version）。
     """
+    timings = await _finished_stage_timings(session, claim, utcnow())
+    if timings is None:
+        return False
     base: dict[str, Any] = {
         "stage": next_stage.value,
         "lease_token": None,
@@ -215,14 +230,37 @@ async def advance_stage(
         "attempts": 0,
         "error_code": None,
         "error_detail": None,
+        "stage_timings": timings,
     }
     return await _update_held(session, claim, base | dict(values or {}))
 
 
+async def _finished_stage_timings(
+    session: AsyncSession, claim: StageClaim, now: datetime
+) -> dict[str, Any] | None:
+    """租约还在自己手里时，返回记上结束时间的 stage_timings；否则 None。"""
+    stmt = select(DocumentTable.stage_timings).where(_held(claim))
+    row = (await session.execute(stmt)).first()
+    if row is None:
+        return None
+    return finished_timings(row[0], claim.stage.value, now=now)
+
+
 async def complete_document(
-    session: AsyncSession, claim: StageClaim, *, active_version: int
+    session: AsyncSession,
+    claim: StageClaim,
+    *,
+    active_version: int,
+    ready_at: datetime | None = None,
 ) -> bool:
-    """收尾的最后一步：status = ready、stage = NULL，active_version 换成新版本。"""
+    """收尾的最后一步：status = ready、stage = NULL，active_version 换成新版本。
+
+    ready_at 由收尾（finalize.py）给出，同时是最后一个阶段的结束时间；不给时取当前时间。
+    """
+    ready_at = ready_at or utcnow()
+    timings = await _finished_stage_timings(session, claim, ready_at)
+    if timings is None:
+        return False
     values: dict[str, Any] = {
         "status": DocumentStatus.READY.value,
         "stage": None,
@@ -233,6 +271,8 @@ async def complete_document(
         "attempts": 0,
         "error_code": None,
         "error_detail": None,
+        "stage_timings": timings,
+        "ready_at": ready_at,
     }
     return await _update_held(session, claim, values)
 
@@ -318,9 +358,12 @@ async def _fail(
     ctx: KnowledgeWorkerContext, claim: StageClaim, code: DocumentErrorCode, detail: str
 ) -> None:
     async with ctx.session_factory() as session:
-        if await fail_stage(session, claim, code, detail):
+        failed = await fail_stage(session, claim, code, detail)
+        if failed:
             await session.commit()
-            logger.warning("文档 %s 在 %s 阶段失败: %s", claim.document_id, claim.stage, code)
+    if failed:
+        logger.warning("文档 %s 在 %s 阶段失败: %s", claim.document_id, claim.stage, code)
+        await refresh_kb_counts(ctx.session_factory, [claim.kb_id])
 
 
 async def _retry_or_fail(
@@ -368,3 +411,17 @@ async def run_claimed_stage(
         await _fail(ctx, claim, failure.code, failure.detail)
     except TransientStageError as error:
         await _retry_or_fail(ctx, claim, error)
+    else:
+        await _refresh_if_failed(ctx, claim)
+
+
+async def _refresh_if_failed(ctx: KnowledgeWorkerContext, claim: StageClaim) -> None:
+    """work 自己把文档置为失败（如 OCR 作业失败、超时）时，同样刷新知识库的失败数。"""
+    doc = DocumentTable
+    stmt = select(doc.id).where(
+        doc.id == claim.document_id, doc.status == DocumentStatus.FAILED.value
+    )
+    async with ctx.session_factory() as session:
+        failed = (await session.execute(stmt)).first() is not None
+    if failed:
+        await refresh_kb_counts(ctx.session_factory, [claim.kb_id])

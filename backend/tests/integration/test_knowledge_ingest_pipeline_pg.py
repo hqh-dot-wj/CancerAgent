@@ -6,6 +6,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from sqlalchemy import update
 
 from app.core.config import Settings
 from app.core.storage import parsed_blocks_key, parsed_local_key, parsed_markdown_key
@@ -144,6 +145,19 @@ async def test_text_document_becomes_ready(harness: IngestHarness) -> None:
         assert call.input_kind is EmbedInputKind.DOCUMENT
         assert call.attribution.user_id == SEED_OWNER_ID
         assert call.attribution.max_data_residency is DataResidency.OVERSEAS
+    assert_stage_timings(row, ("parse", "chunk", "embed"))
+
+
+def assert_stage_timings(row: DocumentTable, stages: tuple[str, ...]) -> None:
+    """一次完整入库后各阶段都有开始、结束、耗时，且只跑了一次；就绪晚于构建开始。"""
+    assert set(row.stage_timings) == set(stages)
+    for stage in stages:
+        entry = row.stage_timings[stage]
+        assert entry["runs"] == 1, stage
+        assert entry["started_at"] <= entry["finished_at"], stage
+        assert entry["ms"] >= 0, stage
+    assert row.build_started_at is not None and row.ready_at is not None
+    assert row.ready_at > row.build_started_at
 
 
 async def test_markdown_headings_become_title_path(harness: IngestHarness) -> None:
@@ -180,6 +194,61 @@ async def test_figures_are_counted_without_changing_text(harness: IngestHarness)
     assert row.parse_report["warnings"] == ["figures_unreadable:2"]
     paragraphs = await load_paragraphs(harness.factory, document_id)
     assert [(p.title_path, p.content) for p in paragraphs] == [(["文章"], body)]
+    assert row.parse_report["cleaning"] == {
+        "chars_in": 2 + len(body),
+        "chars_removed": 0,
+        "page_edges": 0,
+        "watermarks": 0,
+        "boilerplate": 0,
+    }
+
+
+BOILERPLATE = ("点击上方蓝字关注我们", "预览时标签不可点", "继续滑动看下一个", "轻触阅读原文")
+
+
+async def test_chunk_stage_writes_cleaning_stats_and_replaces_noise_warning(
+    harness: IngestHarness,
+) -> None:
+    """分块阶段把清洗统计并进 parse_report.cleaning；去掉的字超过 30% 时告警 noise_high，
+    重新分块时按告警码替换，不会留下旧的、也不会重复。"""
+    body = "正文内容。" * 10
+    noise = "\n\n".join(BOILERPLATE * 2)
+    data = f"# 文章\n\n{body}\n\n{noise}\n".encode()
+    _, document_id = await seed_upload(harness, data, name="文章.md")
+    await run_pipeline(harness, document_id)
+    row = await document(harness.factory, document_id)
+    assert row.status == DocumentStatus.READY.value
+    removed = 2 * sum(len(line) for line in BOILERPLATE)
+    chars_in = 2 + len(body) + removed
+    assert row.parse_report["cleaning"] == {
+        "chars_in": chars_in,
+        "chars_removed": removed,
+        "page_edges": 0,
+        "watermarks": 0,
+        "boilerplate": 2 * len(BOILERPLATE),
+    }
+    warning = f"noise_high:{round(removed / chars_in * 100)}"
+    assert row.parse_report["warnings"] == [warning]
+    assert row.parse_report["plugin"] == "markdown"  # 按键合并，解析阶段写的内容还在
+
+    # 只重新分块：上次的 noise_high（连同一条过时的）按码换成这次的，别的告警不动
+    stale = [*row.parse_report["warnings"], "figures_unreadable:1", "noise_high:99"]
+    async with harness.factory() as session:
+        await session.execute(
+            update(DocumentTable)
+            .where(DocumentTable.id == document_id)
+            .values(
+                status=DocumentStatus.PROCESSING.value,
+                stage=DocumentStage.CHUNK.value,
+                parse_report=row.parse_report | {"warnings": stale},
+            )
+        )
+        await session.commit()
+    await run_chunk_stage(harness.ctx, document_id)
+    row = await document(harness.factory, document_id)
+    assert (row.stage, row.build_version) == (DocumentStage.EMBED.value, 2)
+    assert row.parse_report["warnings"] == ["figures_unreadable:1", warning]
+    assert row.parse_report["cleaning"]["boilerplate"] == 2 * len(BOILERPLATE)
 
 
 @pytest.mark.parametrize("stored", [b"HELLO WORLD", b"short"])

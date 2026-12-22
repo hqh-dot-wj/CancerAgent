@@ -9,6 +9,7 @@ import {
   model,
   optionTexts,
   pickOption,
+  problem,
   route,
 } from '../shared/fixtures';
 import RoutesView from '../RoutesView.vue';
@@ -62,7 +63,7 @@ describe('RoutesView', () => {
 
   afterEach(unmountAll);
 
-  it('lists alias, category, primary, ordered fallbacks, residency and status', async () => {
+  it('lists alias, category, primary, economy, ordered fallbacks, residency, description and status', async () => {
     const { root } = mount(RoutesView, {}, READER);
     await flush();
 
@@ -70,7 +71,16 @@ describe('RoutesView', () => {
     const cells = [...root.querySelectorAll('.el-table__body td')].map((td) =>
       td.textContent?.trim(),
     );
-    expect(cells).toEqual(['@ocr', '文档解析', 'Paddle', 'MinerU → gone', '国内', '正常']);
+    expect(cells).toEqual([
+      '@ocr',
+      '文档解析',
+      'Paddle',
+      '—',
+      'MinerU → gone',
+      '国内',
+      '—',
+      '正常',
+    ]);
     expect(findByText('新建路由')).toBeUndefined();
     expect(probeTableColumns().failures).toEqual([]);
   });
@@ -177,5 +187,71 @@ describe('RoutesView', () => {
     typeInto(inputNamed('alias', box), 'ocr2');
     await flush();
     expect(box.textContent).not.toContain('别名已被使用');
+  });
+
+  it('shows the economy model of a route', async () => {
+    vi.mocked(listRoutes).mockResolvedValue([
+      route('@chat', { primary_model_id: 'c1', economy_model_id: 'o3' }),
+    ]);
+    const { root } = mount(RoutesView, {}, READER);
+    await flush();
+
+    const cells = [...root.querySelectorAll('.el-table__body td')].map((td) =>
+      td.textContent?.trim(),
+    );
+    expect(cells.slice(0, 4)).toEqual(['@chat', '对话', 'Qwen', 'Unl']);
+  });
+
+  it('leaves embedding out of the categories and sends the economy model and description', async () => {
+    vi.mocked(createRoute).mockResolvedValue(route('@kb/ocr'));
+    mount(RoutesView, {}, MANAGER);
+    await flush();
+    const box = await openCreate();
+    const category = box.querySelector('.route-form__category');
+    expect(optionTexts(category)).not.toContain('向量');
+    expect(optionTexts(category)).toContain('文档解析');
+
+    typeInto(inputNamed('alias', box), 'kb/ocr');
+    await pickOption(category, '文档解析');
+    await pickOption(box.querySelector('.route-form__primary'), 'Paddle · paddle');
+    const economy = box.querySelector('.route-form__economy');
+    expect(optionTexts(economy)).toEqual(['MinerU · mineru', 'Unl · unl']);
+    await pickOption(economy, 'Unl · unl');
+    typeInto(inputNamed('description', box), ' 知识库解析 ');
+    await flush();
+    findByText('新建', 'button', box)?.click();
+    await flush();
+
+    expect(createRoute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        primary_model_id: 'o1',
+        economy_model_id: 'o3',
+        description: '知识库解析',
+      }),
+    );
+  });
+
+  it('clears the economy model when it becomes the primary', async () => {
+    mount(RoutesView, {}, MANAGER);
+    await flush();
+    const box = await openCreate();
+    await pickOption(box.querySelector('.route-form__category'), '文档解析');
+    await pickOption(box.querySelector('.route-form__economy'), 'MinerU · mineru');
+    await pickOption(box.querySelector('.route-form__primary'), 'MinerU · mineru');
+
+    expect(box.querySelector('.route-form__economy')?.textContent).not.toContain('MinerU');
+  });
+
+  it('explains a category the backend does not route', async () => {
+    vi.mocked(createRoute).mockRejectedValue(problem('MODEL_ROUTE_CATEGORY_UNSUPPORTED'));
+    mount(RoutesView, {}, MANAGER);
+    await flush();
+    const box = await openCreate();
+    typeInto(inputNamed('alias', box), 'chat');
+    await pickOption(box.querySelector('.route-form__category'), '对话');
+    await pickOption(box.querySelector('.route-form__primary'), 'Qwen · qwen');
+    findByText('新建', 'button', box)?.click();
+
+    await vi.waitFor(() => expect(messageTexts()).toContain('这个类别不能建路由'));
   });
 });

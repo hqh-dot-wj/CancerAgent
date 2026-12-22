@@ -9,12 +9,14 @@ import {
   deleteParagraphQuestion,
   generateParagraphQuestions,
   listParagraphQuestions,
+  PARAGRAPH_QUESTION_MAX_LENGTH,
   type ParagraphQuestionOut,
   type ParagraphRef,
 } from '@/api/knowledgeParagraphs';
 import { showProblem } from '@/api/problem';
 import EmptyState from '@/components/common/EmptyState.vue';
 import ModelTargetSelect from '@/components/model/ModelTargetSelect.vue';
+import { MAX_QUESTIONS_PER_BATCH } from '../limits';
 
 const INPUT_ROWS = 3;
 const DEFAULT_GENERATE_COUNT = 3;
@@ -57,6 +59,32 @@ const draftQuestions = computed(() => [
   ),
 ]);
 
+const draftError = computed(() => {
+  if (draftQuestions.value.length > MAX_QUESTIONS_PER_BATCH) {
+    return t('kbDocuments.detail.questionsTooMany', { max: MAX_QUESTIONS_PER_BATCH });
+  }
+  const tooLong = draftQuestions.value.some((item) => item.length > PARAGRAPH_QUESTION_MAX_LENGTH);
+  return tooLong
+    ? t('kbDocuments.detail.questionTooLong', { max: PARAGRAPH_QUESTION_MAX_LENGTH })
+    : '';
+});
+
+const canAdd = computed(() => draftQuestions.value.length > 0 && draftError.value === '');
+
+/** 后端把已有的问法跳过，只返回新加的；一条都没加时提示「已存在」，不算成功 */
+function notifySaved(saved: number, submitted: number): void {
+  if (saved === 0) {
+    ElMessage.info(t('kbDocuments.toast.questionsExist'));
+    return;
+  }
+  const skipped = submitted - saved;
+  ElMessage.success(
+    skipped > 0
+      ? t('kbDocuments.toast.questionsAddedSkipped', { n: saved, skipped })
+      : t('kbDocuments.toast.questionsAdded', { n: saved }),
+  );
+}
+
 async function reload(): Promise<void> {
   const current = targetRef.value;
   if (!current) {
@@ -85,16 +113,19 @@ watch(
 
 async function submitManual(): Promise<void> {
   const current = targetRef.value;
-  if (!current || draftQuestions.value.length === 0 || adding.value) {
+  if (!current || !canAdd.value || adding.value) {
     return;
   }
+  const batch = draftQuestions.value;
   adding.value = true;
   try {
-    await addParagraphQuestions(current, draftQuestions.value);
+    const saved = await addParagraphQuestions(current, batch);
     draft.value = '';
-    ElMessage.success(t('kbDocuments.toast.saved'));
-    await reload();
-    emit('changed');
+    notifySaved(saved.length, batch.length);
+    if (saved.length > 0) {
+      await reload();
+      emit('changed');
+    }
   } catch (error) {
     showProblem(error);
   } finally {
@@ -109,14 +140,21 @@ async function generateWithAi(): Promise<void> {
   }
   generating.value = true;
   try {
-    await generateParagraphQuestions(current, {
+    const result = await generateParagraphQuestions(current, {
       count: DEFAULT_GENERATE_COUNT,
       model_or_route: modelOrRoute.value,
       save: true,
     });
-    ElMessage.success(t('kbDocuments.toast.saved'));
-    await reload();
-    emit('changed');
+    const saved = result.saved ?? [];
+    if (result.questions.length === 0) {
+      ElMessage.info(t('kbDocuments.toast.questionsNoneGenerated'));
+      return;
+    }
+    notifySaved(saved.length, result.questions.length);
+    if (saved.length > 0) {
+      await reload();
+      emit('changed');
+    }
   } catch (error) {
     showProblem(error);
   } finally {
@@ -166,19 +204,18 @@ async function removeQuestion(questionId: string): Promise<void> {
         </ElButton>
       </div>
       <div class="paragraph-questions__add">
-        <ElInput
-          v-model="draft"
-          name="paragraph_questions"
-          type="textarea"
-          :rows="INPUT_ROWS"
-          :placeholder="t('kbDocuments.detail.questionPlaceholder')"
-        />
-        <ElButton
-          type="primary"
-          :disabled="draftQuestions.length === 0"
-          :loading="adding"
-          @click="submitManual"
-        >
+        <div class="paragraph-questions__draft">
+          <ElInput
+            v-model="draft"
+            name="paragraph_questions"
+            type="textarea"
+            :rows="INPUT_ROWS"
+            :placeholder="t('kbDocuments.detail.questionPlaceholder')"
+            :aria-label="t('kbDocuments.detail.questionPlaceholder')"
+          />
+          <p v-if="draftError" class="paragraph-questions__error">{{ draftError }}</p>
+        </div>
+        <ElButton type="primary" :disabled="!canAdd" :loading="adding" @click="submitManual">
           {{ t('kbDocuments.detail.addQuestions') }}
         </ElButton>
       </div>
@@ -222,6 +259,20 @@ async function removeQuestion(questionId: string): Promise<void> {
     display: flex;
     gap: 8px;
     align-items: flex-start;
+  }
+
+  &__draft {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  &__error {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--el-color-danger);
   }
 
   &__list {

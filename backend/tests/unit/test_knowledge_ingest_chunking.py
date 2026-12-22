@@ -102,11 +102,12 @@ def test_paragraphs_follow_heading_stack() -> None:
         Block(BlockKind.TABLE, table, page=3),
         Block(BlockKind.CODE, "print(1)\n"),
     ]
-    # 正文都不短于分块下限，不触发短段合并；「空章节」在别的小节，也不合并
+    # 正文都不短于分块下限，不触发短段合并；「空章节」在别的小节，也不合并。
+    # 没有正文的标题自己成段，路径含它自己
     assert build_paragraphs(blocks, policy(chunk_min_chars=20)) == [
         ParagraphDraft(("安装",), f"{install}\n再配置好环境变量和网络代理。", 1, 2),
         ParagraphDraft(("安装", "配置"), configure, 2, 2),
-        ParagraphDraft(("附录",), "空章节"),
+        ParagraphDraft(("附录", "空章节"), "空章节"),
         ParagraphDraft(("FAQ",), faq),
         ParagraphDraft(("FAQ",), table, 3, 3, ParagraphKind.TABLE),
         ParagraphDraft(("FAQ",), "print(1)", kind=ParagraphKind.CODE),
@@ -120,10 +121,10 @@ def test_heading_level_zero_counts_as_level_one() -> None:
         Block(BlockKind.PARAGRAPH, "正文"),
     ]
     paragraphs = build_paragraphs(blocks, policy())
-    # 「甲」与「乙」同级：「甲」没有正文，自己成一段，又因为太短并进了「乙」那段。
-    # 要是 0 级被当成「乙」的上级，路径会是 ("甲", "乙")
-    assert [p.title_path for p in paragraphs] == [("乙",)]
-    assert [p.content for p in paragraphs] == ["甲\n正文"]
+    # 「甲」与「乙」同级：「甲」没有正文，自己成一段（路径是它自己），和「乙」不是同一节，不合并。
+    # 要是 0 级被当成「乙」的上级，「乙」那段的路径会是 ("甲", "乙")
+    assert [p.title_path for p in paragraphs] == [("甲",), ("乙",)]
+    assert [p.content for p in paragraphs] == ["甲", "正文"]
 
 
 def test_long_body_splits_at_sentence_ends() -> None:
@@ -248,9 +249,29 @@ LONG = "长" * 30
 
 def test_short_paragraph_merges_forward_into_its_subsection() -> None:
     merged = merge_short_paragraphs(
-        [draft((), "专题系列七", 1), draft(("6月数据",), LONG, 2)], min_chars=20, max_chars=100
+        [draft(("专题",), "专题系列七", 1), draft(("专题", "6月数据"), LONG, 2)],
+        min_chars=20,
+        max_chars=100,
     )
-    assert merged == [ParagraphDraft(("6月数据",), f"专题系列七\n{LONG}", 1, 2)]
+    assert merged == [ParagraphDraft(("专题", "6月数据"), f"专题系列七\n{LONG}", 1, 2)]
+
+
+def test_empty_path_short_paragraph_only_merges_with_empty_paths() -> None:
+    # 空路径是任何路径的前缀：按前缀判断，第一个标题前的短段（或标题没认出来的图表结论句）
+    # 会被并进不相干的章节
+    preamble, section = draft((), "专题系列七", 1), draft(("6月数据",), LONG, 2)
+    assert merge_short_paragraphs([preamble, section], min_chars=20, max_chars=100) == [
+        preamble,
+        section,
+    ]
+    assert merge_short_paragraphs([section, preamble], min_chars=20, max_chars=100) == [
+        section,
+        preamble,
+    ]
+    # 都没有标题时照常合并
+    plain = [draft((), "短句", 1), draft((), LONG, 2)]
+    merged = merge_short_paragraphs(plain, min_chars=20, max_chars=100)
+    assert merged == [ParagraphDraft((), f"短句\n{LONG}", 1, 2)]
 
 
 def test_short_paragraph_merges_backward_when_next_is_another_section() -> None:
@@ -295,3 +316,131 @@ def test_short_paragraphs_cascade_and_respect_limits() -> None:
         [draft(("甲",), "短"), draft(("甲",), LONG)], min_chars=20, max_chars=len(LONG) + 1
     )
     assert over == [draft(("甲",), "短"), draft(("甲",), LONG)]
+
+
+# ---------------------------------------------------------------- 标题、OCR 页、表格的邻段
+
+
+def test_heading_only_slide_keeps_its_own_title_path() -> None:
+    """只有标题的幻灯片：标题段的路径是它自己，不会因为路径为空并进上一页。"""
+    blocks = [
+        Block(BlockKind.HEADING, "团队介绍", level=1, page=4),
+        Block(BlockKind.PARAGRAPH, "研发中心 120 人。", page=4),
+        Block(BlockKind.HEADING, "谢谢", level=1, page=5),
+    ]
+    assert build_paragraphs(blocks, policy()) == [
+        ParagraphDraft(("团队介绍",), "研发中心 120 人。", 4, 4),
+        ParagraphDraft(("谢谢",), "谢谢", 5, 5),
+    ]
+
+
+BODY = "这一页的正文足够长，不会被当成短段合并到别处去。"
+
+
+def test_ocr_page_headings_do_not_carry_over_to_local_pages() -> None:
+    blocks = [
+        Block(BlockKind.HEADING, "一、概况", level=1, page=1),
+        Block(BlockKind.PARAGRAPH, BODY, page=1),
+        Block(BlockKind.HEADING, "二、估值", level=1, page=2),  # 第 2 页是 OCR 页
+        Block(BlockKind.HEADING, "2.1 可比公司", level=2, page=2),
+        Block(BlockKind.PARAGRAPH, BODY, page=2),
+        Block(BlockKind.PARAGRAPH, BODY, page=3),  # 本地页，认不出「风险提示」这类标题
+    ]
+    paragraphs = build_paragraphs(blocks, policy(chunk_min_chars=20), ocr_pages=(2,))
+    assert [(p.title_path, p.page_start) for p in paragraphs] == [
+        (("一、概况",), 1),
+        (("二、估值", "2.1 可比公司"), 2),
+        ((), 3),
+    ]
+    # 没有 OCR 页时，标题照旧一直管到下一个标题
+    plain = build_paragraphs(blocks, policy(chunk_min_chars=20))
+    assert [p.title_path for p in plain][-1] == ("二、估值", "2.1 可比公司")
+
+
+def test_local_headings_survive_an_ocr_page_without_headings() -> None:
+    blocks = [
+        Block(BlockKind.HEADING, "一、概况", level=1, page=1),
+        Block(BlockKind.PARAGRAPH, BODY, page=1),
+        Block(BlockKind.PARAGRAPH, BODY, page=2),  # OCR 页上没有标题
+        Block(BlockKind.PARAGRAPH, BODY, page=3),
+        Block(BlockKind.HEADING, "附表", level=1, page=4),  # OCR 页上只有标题：自己成段
+    ]
+    paragraphs = build_paragraphs(blocks, policy(chunk_min_chars=20), ocr_pages=(2, 4))
+    assert [(p.title_path, p.content.count(BODY)) for p in paragraphs] == [
+        (("一、概况",), 3),
+        (("附表",), 0),
+    ]
+
+
+SMALL_TABLE = "| 指标 | 2025A |\n| --- | --- |\n| 营收 | 42.8 |"
+
+
+def test_caption_right_before_a_table_goes_with_the_table() -> None:
+    long_text = "预计公司未来三年营业收入保持较快增长，其中软镜业务增速快于整体。"
+    blocks = [
+        Block(BlockKind.HEADING, "盈利预测", level=1, page=4),
+        Block(BlockKind.PARAGRAPH, long_text, page=4),
+        Block(BlockKind.CAPTION, "表 1:盈利预测", page=4),
+        Block(BlockKind.TABLE, SMALL_TABLE, page=4),
+        Block(BlockKind.CAPTION, "图 2:可比公司估值", page=4),  # 后面不是表格：照旧当正文
+        Block(BlockKind.PARAGRAPH, long_text, page=4),
+    ]
+    paragraphs = build_paragraphs(blocks, policy(chunk_min_chars=20))
+    assert [(p.kind, p.content) for p in paragraphs] == [
+        (ParagraphKind.TEXT, long_text),
+        (ParagraphKind.TABLE, f"表 1:盈利预测\n{SMALL_TABLE}"),
+        (ParagraphKind.TEXT, f"图 2:可比公司估值\n{long_text}"),
+    ]
+
+
+def test_short_lead_in_and_note_join_the_table() -> None:
+    path = ("审批",)
+    table = ParagraphDraft(path, SMALL_TABLE, 2, 2, ParagraphKind.TABLE)
+    merged = merge_short_paragraphs(
+        [
+            draft(path, LONG, 1),
+            draft(path, "各级审批人见下表。", 2),
+            table,
+            draft(path, "注：金额单位为元。", 2),
+            draft(("打款",), LONG, 3),
+        ],
+        min_chars=20,
+        max_chars=200,
+    )
+    assert merged == [
+        draft(path, LONG, 1),
+        ParagraphDraft(
+            path,
+            f"各级审批人见下表。\n{SMALL_TABLE}\n注：金额单位为元。",
+            2,
+            2,
+            ParagraphKind.TABLE,
+        ),
+        draft(("打款",), LONG, 3),
+    ]
+
+
+def test_note_after_a_table_prefers_the_table_over_the_next_paragraph() -> None:
+    path = ("审批",)
+    table = ParagraphDraft(path, SMALL_TABLE, kind=ParagraphKind.TABLE)
+    merged = merge_short_paragraphs(
+        [table, draft(path, "数据来源：公司公告"), draft(path, LONG)], min_chars=20, max_chars=200
+    )
+    assert [p.content for p in merged] == [f"{SMALL_TABLE}\n数据来源：公司公告", LONG]
+    # 别的小节里的表格不收
+    other = ParagraphDraft(("附表",), SMALL_TABLE, kind=ParagraphKind.TABLE)
+    apart = merge_short_paragraphs(
+        [other, draft(path, "注：单位为元。")], min_chars=20, max_chars=200
+    )
+    assert apart == [other, draft(path, "注：单位为元。")]
+
+
+def test_split_table_repeats_lead_lines_with_the_header() -> None:
+    text = f"表 3：项目清单\n{TABLE}\n注：按项目编号排序。"
+    pieces = split_table(text, 200)
+    assert len(pieces) > 1
+    assert all(piece.startswith(f"表 3：项目清单\n{TABLE_HEADER}\n") for piece in pieces)
+    assert all(len(piece) <= 200 for piece in pieces)
+    assert pieces[-1].endswith("注：按项目编号排序。")
+    rows = [line for piece in pieces for line in piece.split("\n")[3:]]
+    assert rows == [*TABLE_ROWS, "注：按项目编号排序。"]

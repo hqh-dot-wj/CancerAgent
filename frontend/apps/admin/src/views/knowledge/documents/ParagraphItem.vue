@@ -4,17 +4,22 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { ParagraphOut } from '@/api/knowledgeDocuments';
 import ConfirmAction from '@/components/common/ConfirmAction.vue';
+import StatusTag from '@/components/common/StatusTag.vue';
+import ChunkList from './ChunkList.vue';
 
 /**
- * 一个段落：标题路径、页码、正文（超过 6 行折叠）；
+ * 一个段落：标题路径、页码、token 数，手改过标「已修改」、手工新增标「手工添加」；正文超过 6 行折叠。
+ * 给了 kbId、documentId 时可展开「分块」（按需请求）。
  * editable 时支持单段独立启停、在线编辑、关联问题治理与删除。
  */
 const props = withDefaults(
   defineProps<{
     paragraph: Partial<ParagraphOut>;
     editable?: boolean;
+    kbId?: string;
+    documentId?: string;
   }>(),
-  { editable: false },
+  { editable: false, kbId: undefined, documentId: undefined },
 );
 
 const emit = defineEmits<{
@@ -28,11 +33,17 @@ const { t } = useI18n();
 const body = ref<HTMLElement>();
 const expanded = ref(false);
 const overflowing = ref(false);
+const chunksOpen = ref(false);
 let observer: ResizeObserver | undefined;
 
 const titlePath = computed(() => props.paragraph.title_path?.join(' / ') ?? '');
 const questionCount = computed(() => props.paragraph.question_count ?? 0);
 const paragraphEnabled = computed(() => props.paragraph.enabled ?? true);
+const chunkable = computed(() => Boolean(props.kbId && props.documentId && props.paragraph.id));
+const origin = computed(() => {
+  const value = props.paragraph.origin;
+  return value === 'edited' || value === 'added' ? t(`kbDocuments.detail.${value}`) : '';
+});
 
 const pages = computed(() => {
   const { page_start: start, page_end: end } = props.paragraph;
@@ -65,10 +76,14 @@ onBeforeUnmount(() => observer?.disconnect());
 
 <template>
   <article class="paragraph-item" :class="{ 'is-disabled': !paragraphEnabled }">
-    <div v-if="titlePath || pages || editable || questionCount > 0" class="paragraph-item__bar">
+    <div class="paragraph-item__bar">
       <div class="paragraph-item__meta">
         <span v-if="titlePath" class="paragraph-item__path">{{ titlePath }}</span>
         <span v-if="pages" class="paragraph-item__pages">{{ pages }}</span>
+        <span v-if="paragraph.token_count !== undefined" class="paragraph-item__tokens">
+          {{ t('kbDocuments.detail.tokens', { n: paragraph.token_count }) }}
+        </span>
+        <StatusTag v-if="origin" tone="warning" :label="origin" />
         <ElTag v-if="!editable && questionCount > 0" size="small" type="info">
           {{ t('kbDocuments.detail.questionCount', { n: questionCount }) }}
         </ElTag>
@@ -105,17 +120,36 @@ onBeforeUnmount(() => observer?.disconnect());
       :class="{ 'is-folded': !expanded }"
       v-text="paragraph.content"
     />
-    <ElButton
-      v-if="expanded || overflowing"
-      class="paragraph-item__toggle"
-      link
-      type="primary"
-      size="small"
-      :aria-expanded="expanded"
-      @click="expanded = !expanded"
-    >
-      {{ expanded ? t('kbDocuments.detail.collapse') : t('kbDocuments.detail.expand') }}
-    </ElButton>
+    <div class="paragraph-item__toggles">
+      <ElButton
+        v-if="expanded || overflowing"
+        class="paragraph-item__toggle"
+        link
+        type="primary"
+        size="small"
+        :aria-expanded="expanded"
+        @click="expanded = !expanded"
+      >
+        {{ expanded ? t('kbDocuments.detail.collapse') : t('kbDocuments.detail.expand') }}
+      </ElButton>
+      <ElButton
+        v-if="chunkable"
+        class="paragraph-item__chunks"
+        link
+        type="primary"
+        size="small"
+        :aria-expanded="chunksOpen"
+        @click="chunksOpen = !chunksOpen"
+      >
+        {{ t('kbDocuments.actions.chunks') }}
+      </ElButton>
+    </div>
+    <ChunkList
+      v-if="chunksOpen && kbId && documentId && paragraph.id"
+      :kb-id="kbId"
+      :document-id="documentId"
+      :paragraph-id="paragraph.id"
+    />
   </article>
 </template>
 
@@ -164,6 +198,16 @@ $folded-lines: 6;
 
   &__path {
     color: var(--el-text-color-regular);
+  }
+
+  &__toggles {
+    display: inline-flex;
+    gap: 12px;
+    align-items: center;
+
+    :deep(.el-button + .el-button) {
+      margin-left: 0;
+    }
   }
 
   &__content {

@@ -15,7 +15,8 @@ export type NumberParam =
   | 'rerank_candidates'
   | 'rerank_threshold'
   | 'max_vector_distance'
-  | 'neighbor_window';
+  | 'neighbor_window'
+  | 'token_budget';
 
 export interface ParamSpec {
   key: NumberParam;
@@ -41,7 +42,12 @@ const DISTANCE_MIN = 0.01;
 const DISTANCE_MAX = 2;
 const DECIMALS = 2;
 const NEIGHBOR_WINDOW_MAX = 3;
-const TAG_SEPARATORS = /[,，、]+/u;
+const TOKEN_BUDGET_MIN = 200;
+const TOKEN_BUDGET_MAX = 32000;
+const TOKEN_BUDGET_STEP = 100;
+
+/** 标签过滤最多几个：RetrievalOptions.tags 的 maxItems */
+export const RETRIEVAL_TAGS_MAX = 20;
 
 function integer(key: NumberParam, min: number, max: number, rerankOnly = false): ParamSpec {
   return { key, min, max, step: 1, precision: 0, rerankOnly };
@@ -62,15 +68,23 @@ export const PARAM_SPECS: readonly ParamSpec[] = [
   decimal('rerank_threshold', [0, 1], FRACTION_STEP),
   decimal('max_vector_distance', [DISTANCE_MIN, DISTANCE_MAX], FRACTION_STEP),
   integer('neighbor_window', 0, NEIGHBOR_WINDOW_MAX),
+  {
+    key: 'token_budget',
+    min: TOKEN_BUDGET_MIN,
+    max: TOKEN_BUDGET_MAX,
+    step: TOKEN_BUDGET_STEP,
+    precision: 0,
+    rerankOnly: false,
+  },
 ];
 
-/** 面板的取值：数值项 null 表示用默认值 */
+/** 面板的取值：数值项、改写开关为 null 表示用知识库默认值 */
 export type RetrievalOverrides = Record<NumberParam, number | null> & {
   rerank: boolean;
   rerank_model_or_route: string | null;
-  tags_text: string;
+  tags: string[];
   include_expired: boolean;
-  rewrite_query: boolean;
+  rewrite_query: boolean | null;
   query_model_or_route: string | null;
 };
 
@@ -80,40 +94,30 @@ export function emptyOverrides(): RetrievalOverrides {
     ...(numbers as Record<NumberParam, null>),
     rerank: true,
     rerank_model_or_route: null,
-    tags_text: '',
+    tags: [],
     include_expired: false,
-    rewrite_query: false,
+    rewrite_query: null,
     query_model_or_route: null,
   };
 }
 
-export function splitFilterTags(raw: string): string[] {
-  return [
-    ...new Set(
-      raw
-        .split(TAG_SEPARATORS)
-        .map((item) => item.trim())
-        .filter(Boolean),
-    ),
-  ];
-}
-
 function applyExtraOptions(options: RetrievalOptions, overrides: RetrievalOverrides): boolean {
   let changed = false;
-  const tags = splitFilterTags(overrides.tags_text);
-  if (tags.length > 0) {
-    options.tags = tags;
+  if (overrides.tags.length > 0) {
+    options.tags = [...overrides.tags];
     changed = true;
   }
   if (overrides.include_expired) {
     options.include_expired = true;
     changed = true;
   }
-  if (overrides.rewrite_query) {
-    options.rewrite_query = true;
-    if (overrides.query_model_or_route) {
-      options.query_model_or_route = overrides.query_model_or_route;
-    }
+  if (overrides.rewrite_query !== null) {
+    options.rewrite_query = overrides.rewrite_query;
+    changed = true;
+  }
+  // 改写模型只在改写可能执行时带上：开关为 null 时跟库默认，库上开着就用得上
+  if (overrides.rewrite_query !== false && overrides.query_model_or_route) {
+    options.query_model_or_route = overrides.query_model_or_route;
     changed = true;
   }
   return changed;
@@ -167,4 +171,9 @@ export function defaultValue(defaults: RetrievalDefaults, key: NumberParam): num
     return defaults.neighbor_window ?? 0;
   }
   return defaults[key] ?? null;
+}
+
+/** 改写开关的显示值：没改过时跟知识库默认 */
+export function rewriteOn(overrides: RetrievalOverrides, defaults: RetrievalDefaults): boolean {
+  return overrides.rewrite_query ?? defaults.rewrite_query ?? false;
 }

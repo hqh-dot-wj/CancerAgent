@@ -42,6 +42,7 @@ from app.knowledge.runtime import KnowledgeWorkerContext
 from app.knowledge.schemas.common import RetrievalOptions
 from app.knowledge.schemas.eval import EvalRunStatus
 from app.knowledge.tables import EvalRunTable, KnowledgeBaseTable
+from app.model_hub.domain import UsagePurpose
 
 __all__ = [
     "DISPATCH_CONCURRENCY",
@@ -200,7 +201,7 @@ async def _kb_serving(ctx: KnowledgeWorkerContext, kb_id: uuid.UUID) -> bool:
 async def evaluate_with_retrieval(ctx: KnowledgeWorkerContext, lease: EvalLease) -> EvalReport:
     """默认评测器：在 worker 的会话上建检索服务，按提交时的参数跑这个库当前的全部用例。
 
-    归因用 knowledge_attribution(提交人)：驻留上限同第 0 节，计量记在提交人名下。
+    归因用 knowledge_attribution(提交人)：驻留上限同第 0 节，计量记在提交人名下、用途 eval_run。
     """
     options = None if lease.options is None else RetrievalOptions.model_validate(lease.options)
     async with ctx.session_factory() as session:
@@ -211,7 +212,9 @@ async def evaluate_with_retrieval(ctx: KnowledgeWorkerContext, lease: EvalLease)
             kb_id=lease.kb_id,
             cases=cases,
             options=options,
-            attribution=knowledge_attribution(lease.requested_by),
+            attribution=knowledge_attribution(
+                lease.requested_by, kb_id=lease.kb_id, purpose=UsagePurpose.EVAL_RUN
+            ),
         )
 
 

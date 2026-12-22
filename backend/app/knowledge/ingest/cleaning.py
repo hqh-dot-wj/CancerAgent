@@ -1,7 +1,12 @@
-"""清洗（docs/design/knowledge-v1.md 第 5 节）：统一字符、去控制字符、合并断行、去页眉页脚和水印。
+"""清洗（docs/design/knowledge-v1.md 第 5 节）：统一字符、去控制字符、合并断行，去页眉页脚、
+水印和公众号样板文字。
 
 纯计算：输入解析出的块，输出清洗后的块，分块前调用一次。
 表格和代码保留换行：表格要按行切，代码的缩进有意义，代码也不做 NFKC。
+FIGURE 块原样留着：图片描述在清洗之后才插回，页眉页脚、水印只在原文里找；插回的描述只用
+normalize_blocks 逐块规整。
+clean_with_stats 另给清洗统计（knowledge-figures-v1.md 第 8.1 节），供 parse_report.cleaning
+和 noise_high 告警用；clean 只要块。
 """
 
 from __future__ import annotations
@@ -12,14 +17,27 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 
+from app.knowledge.ingest.boilerplate import is_boilerplate
 from app.knowledge.ingest.parsing.ir import Block, BlockKind
 from app.knowledge.text.normalize import fold
 
-__all__ = ["clean", "join_lines"]
+__all__ = [
+    "NOISE_HIGH_RATIO",
+    "NOISE_HIGH_WARNING",
+    "CleaningStats",
+    "clean",
+    "clean_with_stats",
+    "join_lines",
+    "noise_warning",
+    "normalize_blocks",
+]
 
 EDGE_LINES = 2  # 页眉页脚只看每页前两行和后两行
 MIN_PAGES_FOR_EDGES = 4  # 页数不少于 4 才判断页眉页脚
 MIN_WATERMARK_PAGES = 3  # 单独成行的网址在这么多个不同的页上出现，当水印删掉
+NOISE_HIGH_RATIO = 0.3  # 去掉的字符超过这个比例，告警 noise_high
+NOISE_HIGH_WARNING = "noise_high"
+_PERCENT = 100
 
 # 统一成 \n 的换行写法；其余控制字符（C0、C1）和常见的不可见格式字符直接去掉，保留 \t 和 \n
 _LINE_BREAKS = re.compile(r"\r\n?|[\x0b\x0c\x1c-\x1e\x85\u2028\u2029]")
@@ -47,6 +65,42 @@ _EDGE_KINDS = frozenset(
 class _Item:
     block: Block
     lines: list[str]
+
+
+@dataclass(frozen=True, slots=True)
+class CleaningStats:
+    """一次清洗的统计。字符数不计空白：压空白、合并断行不算去掉了内容。
+
+    chars_removed 是清洗前后的差（不小于 0），含页眉页脚、水印、样板文字和不可见字符；
+    page_edges、watermarks、boilerplate 是当页眉页脚、水印、公众号样板文字删掉的行数。
+    """
+
+    chars_in: int = 0
+    chars_removed: int = 0
+    page_edges: int = 0
+    watermarks: int = 0
+    boilerplate: int = 0
+
+    @property
+    def noise_ratio(self) -> float:
+        return self.chars_removed / self.chars_in if self.chars_in else 0.0
+
+    def dump(self) -> dict[str, int]:
+        """写进 parse_report.cleaning 的格式。"""
+        return {
+            "chars_in": self.chars_in,
+            "chars_removed": self.chars_removed,
+            "page_edges": self.page_edges,
+            "watermarks": self.watermarks,
+            "boilerplate": self.boilerplate,
+        }
+
+
+def noise_warning(stats: CleaningStats) -> str | None:
+    """去掉的字符超过 NOISE_HIGH_RATIO 时给 noise_high:<百分比>（四舍五入取整），否则为 None。"""
+    if stats.noise_ratio <= NOISE_HIGH_RATIO:
+        return None
+    return f"{NOISE_HIGH_WARNING}:{round(stats.noise_ratio * _PERCENT)}"
 
 
 def _is_han(ch: str) -> bool:
@@ -99,6 +153,8 @@ def join_lines(lines: Sequence[str], *, force: bool = False) -> str:
 
 def _assemble(item: _Item) -> Block | None:
     kind = item.block.kind
+    if kind is BlockKind.FIGURE:
+        return item.block
     if kind in _VERBATIM_KINDS:
         text = "\n".join(item.lines)
     else:
@@ -136,21 +192,22 @@ def _repeated_keys(edges: dict[int, list[tuple[str, tuple[int, int]]]], pages: i
     return {key for key, seen in counts.items() if key and seen * 2 >= pages}
 
 
-def _drop_page_edges(items: list[_Item]) -> None:
-    """一页前两行或后两行里的文字，在至少一半的页上重复出现，就当页眉页脚删掉。"""
+def _drop_page_edges(items: list[_Item]) -> int:
+    """一页前两行或后两行里的文字，在至少一半的页上重复出现，就当页眉页脚删掉。返回删掉的行数。"""
     pages = {item.block.page for item in items if item.block.page is not None}
     if len(pages) < MIN_PAGES_FOR_EDGES:
-        return
+        return 0
     edges = {
         page: [(_edge_key(items[i].lines[j]), (i, j)) for i, j in _edges(positions)]
         for page, positions in _page_positions(items).items()
     }
     repeated = _repeated_keys(edges, len(pages))
     if not repeated:
-        return
+        return 0
     doomed = _doomed_positions(edges.values(), repeated)
     for index, item in enumerate(items):
         item.lines = [line for j, line in enumerate(item.lines) if (index, j) not in doomed]
+    return len(doomed)
 
 
 def _doomed_positions(
@@ -166,10 +223,10 @@ def _text_items(items: Sequence[_Item]) -> list[_Item]:
     ]
 
 
-def _drop_watermarks(items: list[_Item]) -> None:
+def _drop_watermarks(items: list[_Item]) -> int:
     """单独成行的网址在至少 MIN_WATERMARK_PAGES 个不同的页上出现，不管位置都当水印删掉。
 
-    OCR 只在部分页上认得出水印，达不到页眉页脚「一半的页」的门槛。
+    OCR 只在部分页上认得出水印，达不到页眉页脚「一半的页」的门槛。返回删掉的行数。
     """
     pages: defaultdict[str, set[int | None]] = defaultdict(set)
     candidates = _text_items(items)
@@ -179,15 +236,55 @@ def _drop_watermarks(items: list[_Item]) -> None:
                 pages[fold(line)].add(item.block.page)
     marks = {key for key, seen in pages.items() if len(seen) >= MIN_WATERMARK_PAGES}
     if not marks:
-        return
+        return 0
+    removed = 0
     for item in candidates:
-        item.lines = [line for line in item.lines if fold(line) not in marks]
+        kept = [line for line in item.lines if fold(line) not in marks]
+        removed += len(item.lines) - len(kept)
+        item.lines = kept
+    return removed
+
+
+def _drop_boilerplate(items: list[_Item]) -> int:
+    """整行就是公众号样板文字的删掉（规则见 boilerplate.py），返回删掉的行数。"""
+    removed = 0
+    for item in items:
+        if item.block.kind not in _EDGE_KINDS:
+            continue
+        kept = [line for line in item.lines if not is_boilerplate(line)]
+        removed += len(item.lines) - len(kept)
+        item.lines = kept
+    return removed
+
+
+def _visible_chars(texts: Iterable[str]) -> int:
+    return sum(len(text) - sum(1 for ch in text if ch.isspace()) for text in texts)
+
+
+def _assembled(items: Iterable[_Item]) -> tuple[Block, ...]:
+    return tuple(block for block in (_assemble(item) for item in items) if block is not None)
+
+
+def clean_with_stats(blocks: Sequence[Block]) -> tuple[tuple[Block, ...], CleaningStats]:
+    """同 clean，另返回清洗统计。"""
+    items = [_Item(block, _normalize_lines(block)) for block in blocks]
+    boilerplate = _drop_boilerplate(items)
+    page_edges = _drop_page_edges(items)
+    watermarks = _drop_watermarks(items)
+    cleaned = _assembled(items)
+    chars_in = _visible_chars(block.text for block in blocks)
+    removed = max(chars_in - _visible_chars(block.text for block in cleaned), 0)
+    return cleaned, CleaningStats(chars_in, removed, page_edges, watermarks, boilerplate)
 
 
 def clean(blocks: Sequence[Block]) -> tuple[Block, ...]:
-    """清洗后为空的块会被丢掉；块的类型、层级、页码不变。"""
-    items = [_Item(block, _normalize_lines(block)) for block in blocks]
-    _drop_page_edges(items)
-    _drop_watermarks(items)
-    assembled = (_assemble(item) for item in items)
-    return tuple(block for block in assembled if block is not None)
+    """清洗后为空的块会被丢掉；块的类型、层级、页码不变。FIGURE 块原样留着。"""
+    return clean_with_stats(blocks)[0]
+
+
+def normalize_blocks(blocks: Sequence[Block]) -> tuple[Block, ...]:
+    """只做逐块的规整：NFKC、去不可见字符、压空白、块内合并断行，不看页眉页脚、水印、样板文字。
+
+    给清洗之后才插回的图片描述用：描述是模型写的，不是原文的版面。对已经清洗过的块不起作用。
+    """
+    return _assembled(_Item(block, _normalize_lines(block)) for block in blocks)

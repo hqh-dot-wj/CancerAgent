@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator
 from http import HTTPStatus
 
 import pytest
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
@@ -18,8 +19,10 @@ from app.knowledge.ingest.chunk_stage import (
 from app.knowledge.ingest.parsing import Block, BlockKind
 from app.knowledge.router import router as knowledge_router
 from app.knowledge.schemas.common import ChunkPolicy
+from app.knowledge.tables import DocumentTable, KnowledgeBaseTable
 from app.knowledge.text import EMPTY_TRIE, paragraph_sha
 from app.knowledge.vectors import SpaceLayout
+from app.model_hub.domain import UsagePurpose
 from tests.helpers.knowledge_app import KnowledgeTestApp, build_knowledge_app, create_user
 from tests.helpers.knowledge_bases_support import kb_url
 from tests.helpers.knowledge_fakes import FakeModelHub, chat_response
@@ -119,6 +122,16 @@ async def test_online_edit_toggle_create_delete_and_hit_test(kapp: KnowledgeTest
     assert protected.status_code == HTTPStatus.CONFLICT
     assert protected.json()["code"] == "LAST_PARAGRAPH_PROTECTED"
 
+    # 在线改段、补段的向量化记在操作人名下（ingest_embed，带库和文档）；命中测试的查询向量另记
+    used = {
+        (item.purpose, item.kb_id, item.document_id, item.user_id)
+        for item in kapp.model_hub.attributed("embed")
+    }
+    assert used == {
+        (UsagePurpose.INGEST_EMBED, str(kb_id), str(doc_id), owner.id),
+        (UsagePurpose.HIT_TEST, str(kb_id), None, owner.id),
+    }
+
 
 async def test_reverse_questions_bind_generate_and_carry_over(kapp: KnowledgeTestApp) -> None:
     owner = await create_user(kapp.factory, "q_owner")
@@ -138,15 +151,37 @@ async def test_reverse_questions_bind_generate_and_carry_over(kapp: KnowledgeTes
     assert top["paragraph_id"] == str(p2)
     assert "财务冲销需提交纸质审批单" in top["content"]
 
-    # 2. 调 AI 反向生成关联问题并自动保存
+    # 2. 调 AI 反向生成关联问题并自动保存：不指定模型时用库上的查询改写模型，都没有时 400
     kapp.model_hub.chat_handler = lambda req: chat_response(
         '{"questions": ["红字冲账找谁签字", "费用冲销单怎么办理"]}', model=req.model_or_route
     )
-    gen = await client.post(
-        f"{q_url}/generate", json={"model_or_route": "fake-chat", "count": 2, "save": True}
-    )
+    no_model = await client.post(f"{q_url}/generate", json={"count": 2, "save": True})
+    assert no_model.status_code == HTTPStatus.BAD_REQUEST
+    assert no_model.json()["code"] == "MODEL_TARGET_REQUIRED"
+    async with kapp.factory() as session:
+        await session.execute(
+            update(KnowledgeBaseTable)
+            .where(KnowledgeBaseTable.id == kb_id)
+            .values(query_model_or_route="kb-chat")
+        )
+        await session.commit()
+    gen = await client.post(f"{q_url}/generate", json={"count": 2, "save": True})
     assert gen.status_code == HTTPStatus.OK, gen.text
     assert len(gen.json()["saved"]) == 2
+    [chat] = kapp.model_hub.chat_calls
+    assert chat.model_or_route == "kb-chat"
+    assert (chat.attribution.purpose, chat.attribution.kb_id, chat.attribution.document_id) == (
+        UsagePurpose.QUESTION_GENERATE,
+        str(kb_id),
+        str(doc_id),
+    )
+    bound_embeds = [
+        item
+        for item in kapp.model_hub.attributed("embed")
+        if item.purpose is UsagePurpose.INGEST_EMBED
+    ]
+    assert bound_embeds
+    assert {(item.kb_id, item.document_id) for item in bound_embeds} == {(str(kb_id), str(doc_id))}
 
     listed = await client.get(q_url)
     assert len(listed.json()) == 3
@@ -172,3 +207,41 @@ async def test_reverse_questions_bind_generate_and_carry_over(kapp: KnowledgeTes
     assert rows.paragraphs[0]["enabled"] is False
     assert [c["source_type"] for c in rows.chunks] == [0, 1]
     assert rows.chunks[1]["content"] == "红字冲账找谁签字"
+
+
+async def test_get_paragraph_reads_only_the_serving_version(kapp: KnowledgeTestApp) -> None:
+    owner = await create_user(kapp.factory, "get_para_owner")
+    client = await kapp.login(owner)
+    kb_id, doc_id, [p1, _] = await _seed_two_space_doc(kapp, owner.id)
+    para_url = kb_url(kb_id, "documents", doc_id, "paragraphs", p1)
+
+    got = await client.get(para_url)
+    assert got.status_code == HTTPStatus.OK, got.text
+    body = got.json()
+    assert body["id"] == str(p1)
+    assert "五百元" in body["content"]
+    assert body["title_path"] == ["财务制度"]
+    assert body["question_count"] == 0
+
+    bound = await client.post(f"{para_url}/questions", json={"questions": ["出差住酒店能报多少"]})
+    assert bound.status_code == HTTPStatus.CREATED, bound.text
+    assert (await client.get(para_url)).json()["question_count"] == 1
+
+    missing = await client.get(kb_url(kb_id, "documents", doc_id, "paragraphs", uuid.uuid4()))
+    assert missing.status_code == HTTPStatus.NOT_FOUND
+    assert missing.json()["code"] == "PARAGRAPH_NOT_FOUND"
+    no_doc = await client.get(kb_url(kb_id, "documents", uuid.uuid4(), "paragraphs", p1))
+    assert no_doc.status_code == HTTPStatus.NOT_FOUND
+    assert no_doc.json()["code"] == "DOCUMENT_NOT_FOUND"
+
+    # 文档重建出新版本后，旧版本的段落不再可读
+    async with kapp.factory() as session:
+        await session.execute(
+            update(DocumentTable)
+            .where(DocumentTable.id == doc_id)
+            .values(active_version=DocumentTable.active_version + 1)
+        )
+        await session.commit()
+    stale = await client.get(para_url)
+    assert stale.status_code == HTTPStatus.NOT_FOUND
+    assert stale.json()["code"] == "PARAGRAPH_NOT_FOUND"

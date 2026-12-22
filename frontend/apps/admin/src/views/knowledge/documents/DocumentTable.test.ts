@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type DocumentOut, reindexDocument } from '@/api/knowledgeDocuments';
+import {
+  type DocumentDetailOut,
+  type DocumentOut,
+  getDocument,
+  reindexDocument,
+} from '@/api/knowledgeDocuments';
 import { useCursorList } from '@/composables/useCursorList';
 import { setI18nLocale } from '@/plugins/i18n';
 import { findByText, flush, menuItemOf, mount, probeTableColumns, unmountAll } from '@/testing';
@@ -8,6 +13,7 @@ import DocumentTable from './DocumentTable.vue';
 vi.mock('@/api/knowledgeDocuments', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/knowledgeDocuments')>()),
   reindexDocument: vi.fn(),
+  getDocument: vi.fn(),
   setDocumentEnabled: vi.fn(),
   retryDocument: vi.fn(),
   deleteDocument: vi.fn(),
@@ -35,6 +41,8 @@ function doc(id: string, patch: Partial<DocumentOut> = {}): DocumentOut {
     source_type: 'file',
     tags: [],
     uploaded_by: 'u-me',
+    attempts: 0,
+    stage_timings: {},
     created_at: '2026-12-20T08:00:00Z',
     updated_at: '2026-12-20T08:00:00Z',
     ...patch,
@@ -85,6 +93,11 @@ async function reparseMessage(row: HTMLElement | undefined): Promise<string> {
 describe('DocumentTable', () => {
   beforeEach(() => {
     vi.mocked(reindexDocument).mockReset().mockResolvedValue(doc('d1'));
+    vi.mocked(getDocument).mockResolvedValue({
+      ...doc('d1'),
+      edited_paragraph_count: 0,
+      removed_paragraph_count: 0,
+    } as DocumentDetailOut);
   });
 
   afterEach(() => {

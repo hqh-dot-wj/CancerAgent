@@ -55,7 +55,7 @@
 | `app/iam/resource_deps.py` | A3 授权引擎 | `authorize_resource`、`batch_allowed_actions`、`require_resource` |
 | `app/iam/audit_query.py`、`app/iam/schemas/audit.py`、`app/iam/api/audit.py` | A4 审计查询 | 审计查询、导出 |
 | `app/iam/auth_service.py`、`app/iam/auth_limits.py`、`app/iam/usernames.py`、`app/iam/bootstrap.py`、`app/iam/schemas/auth.py`、`app/iam/api/auth.py`、`cli.py` | B1 登录 | 登录、退出、me、改密、命令行；登录与改密限流；用户名规则 |
-| `app/iam/user_service.py`、`app/iam/group_service.py`、`app/iam/schemas/{users,groups,directory}.py`、`app/iam/api/{users,groups,directory}.py` | B2 用户部门 | 用户、部门、成员、会话管理、选人 |
+| `app/iam/user_service.py`、`app/iam/group_service.py`、`app/iam/directory_service.py`、`app/iam/schemas/{users,groups,directory}.py`、`app/iam/api/{users,groups,directory}.py` | B2 用户部门 | 用户、部门、成员、会话管理、选人、按 id 批量查姓名 |
 | `app/iam/role_service.py`、`app/iam/schemas/roles.py`、`app/iam/api/roles.py` | B3 角色 | 角色、权限目录、角色绑定 |
 | `app/iam/grant_service.py`、`app/iam/schemas/grants.py`、`app/iam/api/grants.py` | B4 资源授权 | 资源授权、转移所有者 |
 | `app/main.py`、`app/iam/service.py`、`app/model_hub/router.py`、`tests/security/test_security_baseline.py`、部署文件 | 主控集成 | 装配、下线静态令牌、模型中心切换到会话权限 |
@@ -269,10 +269,16 @@
 | DELETE | `/users/{user_id}/sessions/{session_id}` | `iam.session.revoke` | — | 204 |
 | DELETE | `/users/{user_id}/sessions` | `iam.session.revoke` | — | 204 |
 | GET | `/directory/search` | `iam.directory.read` | 查询参数 q（1–64，只匹配用户名、姓名）、limit（1–50，默认 20） | `list[SubjectOut]` |
+| GET | `/directory/users` | 只要求登录 | 查询参数 ids（可重复，1–100 个，去重） | `list[UserNameOut]` |
 
 - `UserOut`：id、username、display_name、email、status（active / disabled）、locked、must_change_password、is_super_admin、last_login_at、created_at、groups（`GroupBrief[]`，直属）、roles（`RoleBrief[]`，直接绑定）。
 - `SessionOut`：session_id、created_at、last_seen_at、ip、user_agent、current（是否当前请求的会话）。
 - 选人结果：启用中的用户（detail 为用户名）和部门（detail 为上级路径，如「研发中心 / 平台部」）；不返回「全员」，由前端在有权限时自行加这一项。
+- 按 id 批量查姓名（knowledge-admin-v2.md 第 2.5 节）：界面上把上传人、创建人、提交人等 id 显示成姓名用。
+  - `UserNameOut`：id、display_name、username、status，不返回邮箱；
+  - 已停用的用户照样返回；不存在、已删除的不返回，前端退回显示 id；按请求里第一次出现的顺序返回；
+  - 只要求登录：结果和审计里能看到的操作人姓名是同一类信息，不含联系方式；路由覆盖测试按「挂了守卫」（authenticated）计；
+  - 实现在 `app/iam/directory_service.py`，复用存储端口已有的 `list_users_by_ids`（默认不含已删除，含停用；SQL 版一条 `IN` 查询），契约用例 `list_users_by_ids_keeps_disabled_and_drops_deleted` 两套存储都跑。
 
 ### 5.3 部门 `/api/admin/v1/iam`（B2）
 

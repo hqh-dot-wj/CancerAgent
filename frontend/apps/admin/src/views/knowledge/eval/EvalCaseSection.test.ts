@@ -1,5 +1,6 @@
 import { type ProblemDetail, ProblemDetailError } from '@agent-platform/api-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolveUserNames } from '@/api/directory';
 import type { KnowledgeBaseOut } from '@/api/knowledge';
 import {
   createEvalCase,
@@ -7,6 +8,7 @@ import {
   EVAL_CASE_PARAGRAPHS_MAX,
   EVAL_CASES_MAX,
   type EvalCaseOut,
+  type ExpectedParagraphOut,
   hitTest,
   type HitOut,
   type HitTestOut,
@@ -16,6 +18,7 @@ import {
   updateEvalCase,
 } from '@/api/knowledgeRetrieval';
 import type { CursorPage } from '@/composables/useCursorList';
+import { resetUserNames } from '@/composables/useUserNames';
 import { findByText, flush, mount, probeTableColumns, typeInto, unmountAll } from '@/testing';
 import EvalTab from './EvalTab.vue';
 
@@ -29,6 +32,11 @@ vi.mock('@/api/knowledgeRetrieval', async (original) => ({
   updateEvalCase: vi.fn(),
   deleteEvalCase: vi.fn(),
   hitTest: vi.fn(),
+}));
+
+vi.mock('@/api/directory', async (original) => ({
+  ...(await original<typeof import('@/api/directory')>()),
+  resolveUserNames: vi.fn(),
 }));
 
 function kb(actions: string[]): KnowledgeBaseOut {
@@ -64,7 +72,18 @@ function hit(n: number): HitOut {
     page_start: n,
     page_end: n,
     chunk_ids: [`c${n}`],
+    token_count: 20,
     scores: { rrf: 0.03, rerank: null, vector_distance: null },
+  };
+}
+
+function expected(n: number): ExpectedParagraphOut {
+  return {
+    id: `p${n}`,
+    document_id: 'd1',
+    document_name: '员工手册.pdf',
+    title_path: ['第一章', `第${n}节`],
+    snippet: `段落${n}的正文`,
   };
 }
 
@@ -120,6 +139,10 @@ describe('EvalTab cases', () => {
     vi.mocked(updateEvalCase).mockReset();
     vi.mocked(deleteEvalCase).mockReset();
     vi.mocked(deleteEvalCase).mockResolvedValue();
+    resetUserNames();
+    vi.mocked(resolveUserNames)
+      .mockReset()
+      .mockResolvedValue([{ id: 'u2', display_name: '王五', username: 'wang', status: 'active' }]);
   });
 
   afterEach(unmountAll);
@@ -138,6 +161,43 @@ describe('EvalTab cases', () => {
     const probe = probeTableColumns();
     expect(probe.failures).toEqual([]);
     expect(probe.probed).toBeGreaterThan(0);
+  });
+
+  it('names expected paragraphs by document and heading, and who made the case', async () => {
+    vi.mocked(listEvalCases).mockResolvedValue(
+      page([
+        {
+          ...evalCase('case3', ['p1', 'p2', 'p3', 'old1'], ['old1']),
+          created_by: 'u2',
+          expected_paragraphs: [expected(1), expected(2), expected(3)],
+        },
+      ]),
+    );
+    vi.mocked(hitTest).mockResolvedValue(outcome([]));
+    mount(EvalTab, { kb: EDITOR });
+    await flush();
+
+    const row = caseRows()[0] as HTMLElement;
+    const names = [...row.querySelectorAll('.expected-paragraphs__name')].map((el) =>
+      el.textContent?.trim(),
+    );
+    expect(names).toEqual(['员工手册.pdf · 第一章 / 第1节', '员工手册.pdf · 第一章 / 第2节']);
+    expect(row.textContent).toContain('段落1的正文');
+    expect(row.querySelector('.expected-paragraphs__more')?.textContent?.trim()).toBe('+1');
+    expect(row.textContent).not.toContain('old1');
+    await vi.waitFor(() => expect(row.textContent).toContain('王五'));
+    expect(resolveUserNames).toHaveBeenCalledWith(['u2']);
+
+    // 编辑时已选段落直接用名称，不显示 id；失效的叫「已失效的段落」
+    findByText('编辑', 'button', row)?.click();
+    await vi.waitFor(() => expect(pickedTags()).toHaveLength(4));
+    expect(pickedTags().map((tag) => tag.textContent?.trim())).toEqual([
+      '员工手册.pdf · 第1节',
+      '员工手册.pdf · 第2节',
+      '员工手册.pdf · 第3节',
+      '已失效的段落',
+    ]);
+    expect(pickedTags()[3]?.classList.contains('el-tag--warning')).toBe(true);
   });
 
   it('gives create, edit and delete only to editors', async () => {

@@ -7,11 +7,15 @@ kbBases:
   empty: 暂无知识库
   migrating: 换模型中
   modelDefault: 默认
+  queryModelUnset: 未设置
   fields:
     name: 名称
     description: 描述
     documents: 文档
     chunks: 分块
+    paragraphs: 段落
+    questions: 关联问题
+    storage: 存储
     space: 向量空间
     status: 状态
     updatedAt: 更新时间
@@ -22,9 +26,35 @@ kbBases:
     figureModel: 视觉模型
     figureMax: 每份文档最多识别
     rerankModel: 重排模型
+    rewriteQuery: 查询改写
+    queryModel: 改写模型
     accessControlled: 访问控制
   externalParseHint: 开启后，扫描页会发给所选的 OCR 服务
   figureHint: 开启后，文档里的图片会发给外部视觉模型识别，产生费用
+  accessControlledHint: 开启后，只有被授予使用权限的人和智能体能检索这个库
+  rewriteHint: 开启后，检索前先用改写模型改写问题，产生费用
+  # 列表向量空间下的小字
+  spaceModel: '{model} · {dims} 维'
+  readings:
+    recall: "Recall{'@'}5"
+    mrr: MRR
+    cost: 近 30 天花费
+    failed: 失败 {n}
+    processing: 处理中 {n}
+  # 花费按用途拆开（键与 model_hub 的 UsagePurpose 值一致；没有文案的用途原样显示）
+  usage:
+    calls: '{n} 次'
+    unlabeled: 未标注
+    purposes:
+      ingest_embed: 入库向量化
+      ocr: OCR
+      figure_describe: 图片识别
+      question_generate: 生成问法
+      space_backfill: 换模型回填
+      hit_test: 命中测试
+      eval_run: 评测
+      eval_synthesize: 合成评测题
+      retrieval: 检索
   figureUnit: 张
   delete: 删除
   deleteConfirm: 删除「{name}」后，文档、分块和向量都会清除，不能恢复。
@@ -37,7 +67,13 @@ kbBases:
     save: 保存
     saved: 已保存
     reindex: 全部重建
-    reindexConfirm: 会重新分块和向量化所有文档，期间检索结果可能变化。
+    reindexConfirm: 会重新分块和向量化所有文档，期间检索结果可能变化；手工修改过的段落，源文件里对应内容变了的会被覆盖。
+    reparseAll: 全部重新解析
+    # 按知识库是否允许外发、是否开了图片理解选一条
+    reparseAllConfirm: 会从原文件重新解析所有文档；手工修改过的段落，源文件里对应内容变了的会被覆盖。
+    reparseAllConfirmOcr: 会从原文件重新解析所有文档，扫描页会再次发给 OCR 服务，产生费用；手工修改过的段落，源文件里对应内容变了的会被覆盖。
+    reparseAllConfirmFigures: 会从原文件重新解析所有文档，扫描页会再次发给 OCR 服务，图片会发给视觉模型，产生费用；手工修改过的段落，源文件里对应内容变了的会被覆盖。
+    queryModelRequired: 开启查询改写需要选择改写模型
     reindexQueued: 已排入 {n} 个文档
     unlimited: 不限
     retrieval:
@@ -58,6 +94,7 @@ kbBases:
       overlap_sentences: 重叠句数
   terms:
     add: 添加术语
+    search: 术语
     input: 术语
     placeholder: |-
       混合检索
@@ -71,7 +108,6 @@ kbBases:
     empty: 暂无术语
     me: 我
     editSynonyms: 同义词
-    synonymsPlaceholder: 一行一个或用逗号分隔
     savedSynonyms: 已保存
     delete: 删除
     deleteConfirm: 删除后，检索时不再把「{term}」当作一个词。

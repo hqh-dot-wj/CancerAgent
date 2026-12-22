@@ -2,9 +2,22 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import StrEnum
 
 from app.core.errors import AppError
+
+
+@dataclass(frozen=True, slots=True)
+class FailedAttempt:
+    """一次失败的尝试落在哪条渠道上：全部失败时，失败计量按最后一次尝试记供应商、模型和凭据。
+
+    不需要凭据的供应商（自建）没有凭据可取，provider_id 为空，由计量按模型补上。
+    """
+
+    provider_id: str | None
+    model_id: str
+    credential_id: str | None
 
 
 class CooldownScope(StrEnum):
@@ -51,6 +64,8 @@ class ModelGatewayError(AppError):
         self.mark_key_invalid = mark_key_invalid
         self.request_possibly_sent = request_possibly_sent
         self.cooldown_scope = cooldown_scope
+        # 执行内核每次尝试失败时填写（handle_cred_error）；选出候选之前就失败的为空
+        self.attempt: FailedAttempt | None = None
 
 
 class ModelRateLimitedError(ModelGatewayError):

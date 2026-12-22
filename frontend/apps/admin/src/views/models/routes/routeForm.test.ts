@@ -50,19 +50,22 @@ describe('routeForm', () => {
     expect(routeModelChoices([ocr, off, chat], '')).toEqual([]);
   });
 
-  it('clears the models when the category changes and keeps the primary out of fallbacks', () => {
+  it('clears the models when the category changes and keeps the primary out of the others', () => {
     const form = { ...routeFormOf(), category: 'llm' as const, primaryModelId: 'a' };
-    const withFallbacks = { ...form, fallbackIds: ['b', 'c'] };
+    const withFallbacks = { ...form, economyModelId: 'e', fallbackIds: ['b', 'c'] };
     expect(withCategory(withFallbacks, 'llm')).toBe(withFallbacks);
     expect(withCategory(withFallbacks, 'rerank')).toMatchObject({
       category: 'rerank',
       primaryModelId: '',
+      economyModelId: '',
       fallbackIds: [],
     });
     expect(withPrimary(withFallbacks, 'b')).toMatchObject({
       primaryModelId: 'b',
+      economyModelId: 'e',
       fallbackIds: ['c'],
     });
+    expect(withPrimary(withFallbacks, 'e')).toMatchObject({ economyModelId: '' });
   });
 
   it('moves a fallback to a new position', () => {
@@ -91,5 +94,23 @@ describe('routeForm', () => {
       fallback_model_ids: ['f2', 'f1'],
       max_data_residency: 'domestic',
     });
+  });
+
+  it('sends the economy model and the description only when filled in', () => {
+    const form = {
+      ...routeFormOf(),
+      aliasBody: 'chat',
+      category: 'llm' as const,
+      primaryModelId: 'p',
+      economyModelId: 'e',
+      description: '  默认对话  ',
+    };
+    expect(routeCreateInput(form)).toMatchObject({
+      economy_model_id: 'e',
+      description: '默认对话',
+    });
+    const blank = routeCreateInput({ ...form, economyModelId: '', description: ' ' });
+    expect(blank).not.toHaveProperty('economy_model_id');
+    expect(blank).not.toHaveProperty('description');
   });
 });

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncIterator
+from datetime import datetime
 from http import HTTPStatus
 from typing import Any
 
@@ -22,7 +23,9 @@ from app.iam.ports import UserRecord
 from app.knowledge import task_names
 from app.knowledge.api import spaces
 from app.knowledge.router import KNOWLEDGE_API_PREFIX
+from app.model_hub.domain import UsagePurpose
 from tests.helpers.knowledge_app import KnowledgeTestApp, build_knowledge_app, create_user, grant_kb
+from tests.helpers.knowledge_fakes import usage_totals
 from tests.helpers.knowledge_spaces_support import (
     NEW_SPACE,
     OLD_SPACE,
@@ -41,6 +44,7 @@ pytestmark = pytest.mark.integration
 type Factory = async_sessionmaker[AsyncSession]
 
 ACTION = "knowledge.space_migration."
+BACKFILL_COST = 0.42
 
 
 @pytest.fixture
@@ -112,10 +116,19 @@ async def test_migration_lifecycle(
     assert kapp.queue.names() == [task_names.EMBED_BACKFILL_BATCH]
     assert (await base_state(kapp.factory, kb_id)).pending_space_id == NEW_SPACE
 
+    assert started["backfill_started_at"] is None and started["cost_cny"] is None
     await worker.drive()
+    kapp.model_hub.usage.totals = usage_totals(cost_cny=BACKFILL_COST, calls=1)
     detail = await client.get(url(kb_id, migration_id))
     assert detail.status_code == HTTPStatus.OK
     assert detail.json()["status"] == "ready" and detail.json()["done_chunks"] == 6
+    # 回填开始时间由认领写入；不在回填中不给速率；花费按这个库、space_backfill 汇总
+    assert detail.json()["backfill_started_at"] is not None
+    assert (detail.json()["rate_per_minute"], detail.json()["eta_seconds"]) == (None, None)
+    assert detail.json()["cost_cny"] == BACKFILL_COST
+    query = kapp.model_hub.usage.queries[-1]
+    assert (query.kb_id, query.purpose) == (str(kb_id), UsagePurpose.SPACE_BACKFILL.value)
+    assert query.since == datetime.fromisoformat(detail.json()["created_at"])
 
     switched = await client.post(url(kb_id, migration_id, "switch"))
     assert switched.status_code == HTTPStatus.OK, switched.text
@@ -327,9 +340,13 @@ async def test_list_pages_newest_first(kapp: KnowledgeTestApp, owner: UserRecord
         if len(ids) < 3:
             await client.post(url(kb_id, migration_id, "cancel"))
 
+    kapp.model_hub.usage.totals = usage_totals(cost_cny=BACKFILL_COST)
     first = (await client.get(url(kb_id), params={"limit": 2})).json()
     assert [item["id"] for item in first["items"]] == ids[:0:-1]
     assert first["has_more"] is True and first["total"] == 3
+    # 列表只给未结束的那一条花费，一次查询；已取消的花费在详情里看
+    assert [item["cost_cny"] for item in first["items"]] == [BACKFILL_COST, None]
+    assert len(kapp.model_hub.usage.queries) == 1
     second = (
         await client.get(url(kb_id), params={"limit": 2, "cursor": first["next_cursor"]})
     ).json()

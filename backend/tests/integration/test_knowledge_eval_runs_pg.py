@@ -31,6 +31,7 @@ from app.knowledge.retrieval import EvalReport
 from app.knowledge.runtime import KnowledgeWorkerContext
 from app.knowledge.schemas.eval import EvalRunStatus
 from app.knowledge.tables import DocumentTable, KnowledgeBaseTable
+from app.model_hub.domain import UsagePurpose
 from tests.helpers.knowledge_bases_support import load_kb
 from tests.helpers.knowledge_eval_support import (
     EVAL_REQUESTER,
@@ -108,6 +109,9 @@ async def test_success_writes_report_and_last_eval(harness: EvalHarness) -> None
     assert len(report["per_case"]) == len(MANUAL)
     assert report["ran_by"] == EVAL_REQUESTER
     assert len(harness.hub.rerank_calls) == len(MANUAL)
+    # 查询向量和重排都记在提交人名下：用途 eval_run，带库
+    used = {(a.purpose, a.kb_id, a.document_id, a.user_id) for a in harness.hub.attributed()}
+    assert used == {(UsagePurpose.EVAL_RUN, str(doc.kb_id), None, EVAL_REQUESTER)}
 
     after = await load_kb(harness.factory, doc.kb_id)
     assert after is not None

@@ -2,9 +2,8 @@
 import { ElButton, ElForm, ElFormItem, ElInput, ElMessage, ElSwitch } from 'element-plus';
 import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { reindexKnowledgeBase, updateKnowledgeBase } from '@/api/knowledge';
+import { updateKnowledgeBase } from '@/api/knowledge';
 import { problemMessage, showProblem } from '@/api/problem';
-import ConfirmAction from '@/components/common/ConfirmAction.vue';
 import ModelTargetSelect from '@/components/model/ModelTargetSelect.vue';
 import KbFigureFields from '../bases/KbFigureFields.vue';
 import KbParseFields from '../bases/KbParseFields.vue';
@@ -17,12 +16,19 @@ import {
 import { kbAllows, type KnowledgeTabProps } from '../tabs';
 import NumberFields from './NumberFields.vue';
 import { CHUNK_FIELDS, chunkRange, RETRIEVAL_FIELDS } from './numberFields';
-import { settingsComplete, settingsFormOf, settingsPatch } from './settingsForm';
+import SettingsReindexActions from './SettingsReindexActions.vue';
+import {
+  rewriteModelMissing,
+  settingsComplete,
+  settingsFormOf,
+  settingsPatch,
+} from './settingsForm';
 
 /**
  * 设置页签（要 edit）：基本、解析（含图片理解）、检索三组。「保存」只提交改过的字段（PATCH）；
- * 保存了分块策略后，保存按钮旁出现「全部重建」（确认后只重新分块和向量化，不重新解析）。
- * 有没保存的改动时，别的页签刷新了知识库也不覆盖表单。删除中时只读。
+ * 开了查询改写却没选改写模型时拦下，错误挂在改写模型下面。保存按钮旁一直有「全部重建」
+ * 「全部重新解析」（SettingsReindexActions）。有没保存的改动时，别的页签刷新了知识库也不覆盖表单。
+ * 删除中时只读。
  */
 defineOptions({ name: 'KnowledgeSettingsTab' });
 
@@ -31,7 +37,7 @@ const props = defineProps<KnowledgeTabProps>();
 const emit = defineEmits<{ changed: [] }>();
 
 function noErrors() {
-  return { name: '', description: '', figureModel: '' };
+  return { name: '', description: '', figureModel: '', queryModel: '' };
 }
 
 const { t } = useI18n();
@@ -40,7 +46,6 @@ const baseline = shallowRef(props.kb);
 const form = ref(settingsFormOf(props.kb));
 const errors = reactive(noErrors());
 const saving = ref(false);
-const rebuildOffered = ref(false);
 
 const editable = computed(() => kbAllows(props.kb, 'edit'));
 const patch = computed(() => settingsPatch(form.value, baseline.value));
@@ -71,9 +76,19 @@ watch(
   },
 );
 
+watch(
+  () => [form.value.rewrite_query, form.value.query_model_or_route],
+  () => {
+    errors.queryModel = '';
+  },
+);
+
 function validate(): boolean {
   Object.assign(errors, kbTextErrors(form.value.name, form.value.description));
-  return errors.name === '' && errors.description === '';
+  errors.queryModel = rewriteModelMissing(form.value)
+    ? t('kbBases.settings.queryModelRequired')
+    : '';
+  return errors.name === '' && errors.description === '' && errors.queryModel === '';
 }
 
 async function save(): Promise<void> {
@@ -85,7 +100,6 @@ async function save(): Promise<void> {
   errors.figureModel = '';
   try {
     resetTo(await updateKnowledgeBase(props.kb.id, body));
-    rebuildOffered.value ||= body.chunk_policy !== undefined;
     ElMessage.success(t('kbBases.settings.saved'));
     emit('changed');
   } catch (error) {
@@ -93,13 +107,6 @@ async function save(): Promise<void> {
   } finally {
     saving.value = false;
   }
-}
-
-async function rebuild(): Promise<void> {
-  const { queued } = await reindexKnowledgeBase(props.kb.id, false);
-  rebuildOffered.value = false;
-  ElMessage.success(t('kbBases.settings.reindexQueued', { n: queued }));
-  emit('changed');
 }
 </script>
 
@@ -134,11 +141,14 @@ async function rebuild(): Promise<void> {
         />
       </ElFormItem>
       <ElFormItem :label="t('kbBases.fields.accessControlled')">
-        <ElSwitch
-          v-model="form.access_controlled"
-          name="access_controlled"
-          :aria-label="t('kbBases.fields.accessControlled')"
-        />
+        <div class="kb-settings__switch">
+          <ElSwitch
+            v-model="form.access_controlled"
+            name="access_controlled"
+            :aria-label="t('kbBases.fields.accessControlled')"
+          />
+          <span class="kb-settings__hint">{{ t('kbBases.accessControlledHint') }}</span>
+        </div>
       </ElFormItem>
     </section>
     <section class="kb-settings__group">
@@ -169,6 +179,24 @@ async function rebuild(): Promise<void> {
           :aria-label="t('kbBases.fields.rerankModel')"
         />
       </ElFormItem>
+      <ElFormItem :label="t('kbBases.fields.rewriteQuery')">
+        <div class="kb-settings__switch">
+          <ElSwitch
+            v-model="form.rewrite_query"
+            name="rewrite_query"
+            :aria-label="t('kbBases.fields.rewriteQuery')"
+          />
+          <span class="kb-settings__hint">{{ t('kbBases.rewriteHint') }}</span>
+        </div>
+      </ElFormItem>
+      <ElFormItem :label="t('kbBases.fields.queryModel')" :error="errors.queryModel">
+        <ModelTargetSelect
+          v-model="form.query_model_or_route"
+          category="llm"
+          :placeholder="t('kbBases.queryModelUnset')"
+          :aria-label="t('kbBases.fields.queryModel')"
+        />
+      </ElFormItem>
       <NumberFields
         v-model="form.retrieval_defaults"
         :fields="RETRIEVAL_FIELDS"
@@ -187,12 +215,7 @@ async function rebuild(): Promise<void> {
       <ElButton type="primary" native-type="submit" :loading="saving" :disabled="!canSave">
         {{ t('kbBases.settings.save') }}
       </ElButton>
-      <ConfirmAction
-        v-if="rebuildOffered"
-        :label="t('kbBases.settings.reindex')"
-        :message="t('kbBases.settings.reindexConfirm')"
-        @confirm="rebuild"
-      />
+      <SettingsReindexActions :kb="kb" @queued="emit('changed')" />
     </div>
   </ElForm>
 </template>
@@ -211,6 +234,18 @@ async function rebuild(): Promise<void> {
     font-weight: 600;
     line-height: 1.5;
     color: var(--ap-text-primary);
+  }
+
+  &__switch {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  &__hint {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--ap-text-secondary);
   }
 
   &__actions {

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Literal
 
-from app.model_hub.domain.enums import AsyncJobStatus, DataResidency, ProtocolKind
+from app.model_hub.domain.enums import AsyncJobStatus, DataResidency, ProtocolKind, UsagePurpose
 from app.model_hub.domain.ir import AttributionContext, RouteDecisionTrace, TokenUsage
 
 
@@ -240,6 +240,16 @@ def _opt_int(value: object) -> int | None:
     return None if value is None else int(str(value))
 
 
+def _opt_purpose(value: object) -> UsagePurpose | None:
+    """旧句柄没有用途；读到不认识的取值（枚举改名）也按未标注处理，不让轮询失败。"""
+    if value is None:
+        return None
+    try:
+        return UsagePurpose(str(value))
+    except ValueError:
+        return None
+
+
 @dataclass(frozen=True, slots=True)
 class DocumentParseJobHandle:
     """可落库的作业句柄：只含基本类型与 id，不含任何密钥。"""
@@ -257,8 +267,11 @@ class DocumentParseJobHandle:
     page_count: int | None = None
     cost_cny: float = 0.0
     attribution: AttributionContext = field(default_factory=AttributionContext)
+    # 提交时调用方请求的原样目标（路由别名或模型 id），终态计量行按它记 requested_target
+    requested_target: str | None = None
 
     def dump(self) -> dict[str, Any]:
+        purpose = self.attribution.purpose
         return {
             "provider_id": self.provider_id,
             "model_id": self.model_id,
@@ -272,11 +285,15 @@ class DocumentParseJobHandle:
             "error_detail": self.error_detail,
             "page_count": self.page_count,
             "cost_cny": self.cost_cny,
+            "requested_target": self.requested_target,
             "attribution": {
                 "agent_id": self.attribution.agent_id,
                 "user_id": self.attribution.user_id,
                 "department_id": self.attribution.department_id,
                 "max_data_residency": self.attribution.max_data_residency.value,
+                "kb_id": self.attribution.kb_id,
+                "document_id": self.attribution.document_id,
+                "purpose": purpose.value if purpose is not None else None,
             },
         }
 
@@ -303,7 +320,11 @@ class DocumentParseJobHandle:
                 max_data_residency=DataResidency(
                     str(attr.get("max_data_residency") or DataResidency.DOMESTIC.value)
                 ),
+                kb_id=_opt_str(attr.get("kb_id")),
+                document_id=_opt_str(attr.get("document_id")),
+                purpose=_opt_purpose(attr.get("purpose")),
             ),
+            requested_target=_opt_str(data.get("requested_target")),
         )
 
 

@@ -1,0 +1,55 @@
+# 带截图的 Word 操作手册：两级标题、只有一句的引导段、两张界面截图（有回包）、一张流程图
+# （没有回包）、带题注样式的图注、表格前的引导句和表格后的注释、分隔线、行内小图标、空白图
+covers:
+  - short_merge
+  - figure_description
+  - figure_caption
+  - not_described
+  - small_figure
+  - thin_figure
+  - blank_figure
+  - table_neighbours
+# 一、2.1 正文、2.1 截图里的表格、2.2 表格（连同引导句和注释）、2.3、三
+paragraphs: {min: 6, max: 6}
+chunks: {min: 6, max: 6}
+cleaning:
+  page_edges: 0
+  watermarks: 0
+  boilerplate: 0
+  chars_removed: 0
+figures:
+  found: 7
+  content: 3
+  described: 2
+  filtered: 4
+  thin: 2
+  small: 1
+  blank: 1
+  unreadable: 0
+warnings: ["figures_not_described:1"]
+must_contain:
+  # 题注样式映射成图注，并进描述的标题行
+  - "[图] 图 1 新建报销单页面"
+  - 在「费用类型」下拉框里选择差旅费
+  - "| BX20261201 | 差旅费 | 3,280.00 | 审批中 |"
+  - "| 5000—20000 元 | 部门负责人、财务经理 |"
+must_not_contain:
+  - data:image
+  # 图注不再单独占一行（同一句标题出现两次）
+  - "\n图 1 新建报销单页面"
+same_paragraph:
+  - [按以下步骤办理。, 登录报销系统，在首页点击「新建报销单」]
+  - [上传发票照片后提交。, "[图] 图 1 新建报销单页面", 1. 在顶部菜单点击「新建报销单」（红框 1）。]
+  # 截图描述是一张表：标题行和表格同一段，不留在上一段正文末尾
+  - ["[图] 我的报销列表", "| 单号 | 费用类型 | 金额（元） | 状态 |"]
+  # 表格前的引导句、表格后的注释和表格同一段
+  - [报销单按金额分级审批，审批流程见下图，各级审批人见下表。, "| 金额范围 | 审批人 |", 注：金额单位为元。]
+title_paths:
+  - path: [二、报销流程, 2.1 提交申请]
+    contains: 按以下步骤办理。
+  - path: [二、报销流程, 2.1 提交申请]
+    contains: "| 单号 | 费用类型 | 金额（元） | 状态 |"
+  - path: [二、报销流程, 2.2 审批]
+    contains: "| 金额范围 | 审批人 |"
+  - path: [三、常见问题]
+    contains: 发票抬头写错了怎么办

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import Annotated, Any
 
@@ -23,6 +24,7 @@ from app.iam.resource_deps import AuthorizedResource, require_resource
 from app.knowledge.deps import KnowledgeSettingsDep, ModelHubPortDep, TaskQueueDep
 from app.knowledge.schemas.spaces import MigrationOut, MigrationStartIn, MigrationSwitchIn
 from app.knowledge.spaces import service
+from app.knowledge.spaces.progress import backfill_cost
 from app.knowledge.spaces.service import KbTarget, SpaceRequest
 
 router = APIRouter()
@@ -75,12 +77,15 @@ async def list_space_migrations(
     *,
     resource: ViewableDep,
     session: DbSessionDep,
+    model_hub: ModelHubPortDep,
     cursor: Annotated[str | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_LIMIT)] = DEFAULT_PAGE_LIMIT,
 ) -> CursorPage[MigrationOut]:
-    """这个库的换模型任务，按发起时间倒序。"""
+    """这个库的换模型任务，按发起时间倒序；花费只给未结束的那一条，其余看详情。"""
     target = _target(resource)
-    return await service.list_migrations(session, target.id, cursor=cursor, limit=limit)
+    return await service.list_migrations(
+        session, target.id, cursor=cursor, limit=limit, usage=model_hub.usage
+    )
 
 
 @router.post(
@@ -109,9 +114,13 @@ async def get_space_migration(
     *,
     resource: ViewableDep,
     session: DbSessionDep,
+    model_hub: ModelHubPortDep,
 ) -> MigrationOut:
+    """带速率、预计剩余（回填中）和这次回填的花费。"""
     migration = await service.get_migration(session, _target(resource).id, migration_id)
-    return MigrationOut.from_row(migration)
+    now = datetime.now(UTC)
+    cost = await backfill_cost(model_hub.usage, migration, now)
+    return MigrationOut.from_row(migration, now=now, cost_cny=cost)
 
 
 @router.post(MIGRATION_PATH + "/switch", response_model=MigrationOut, responses=_CONFLICT)

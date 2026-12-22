@@ -53,8 +53,8 @@ function calls(): string[] {
   return fetchMock.mock.calls.map(([input, init]) => `${init?.method ?? 'GET'} ${String(input)}`);
 }
 
-async function mount(permissions: string[]): Promise<HTMLElement> {
-  const props = { resourceType: 'knowledge_base', resourceId: 'kb1' };
+async function mount(permissions: string[], readonly = false): Promise<HTMLElement> {
+  const props = { resourceType: 'knowledge_base', resourceId: 'kb1', readonly };
   const el = mountWith(ResourceGrantPanel, props, { permissions }).root;
   // 加载中只有遮罩，没有文字
   await vi.waitFor(() => expect(el.textContent?.trim()).not.toBe(''));
@@ -243,6 +243,18 @@ describe('ResourceGrantPanel', () => {
       subject_id: '*',
       level: 1,
     });
+  });
+
+  it('only shows the grants when read-only, as while the resource is being deleted', async () => {
+    const el = await mount(['iam.directory.read'], true);
+
+    expect(el.textContent).toContain('研发部');
+    expect(el.textContent).toContain('王五');
+    expect(buttons(el, '转移')).toHaveLength(0);
+    expect(buttons(el, '添加')).toHaveLength(0);
+    expect(buttons(el, '移除')).toHaveLength(0);
+    expect(el.querySelectorAll('.level-select')).toHaveLength(0);
+    expect(el.textContent).toContain('编辑');
   });
 
   it('renders every column for a row without fields', async () => {

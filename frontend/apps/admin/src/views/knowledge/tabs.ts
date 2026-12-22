@@ -1,6 +1,7 @@
 import { can } from '@agent-platform/shared';
 import { computed, type ComputedRef, inject, type InjectionKey, provide, type Ref } from 'vue';
 import type { KnowledgeBaseOut } from '@/api/knowledge';
+import type { DocumentStatus } from '@/api/knowledgeDocuments';
 
 /**
  * 知识库详情页的页签契约（docs/design/admin-knowledge-v1.md 第 4.2 节）。
@@ -108,4 +109,21 @@ export function provideDiagnoseBridge(bridge: DiagnoseBridge): void {
 
 export function useDiagnoseBridge(): DiagnoseBridge | null {
   return inject(DIAGNOSE_KEY, null);
+}
+
+/** 页头的「失败 n」「处理中 n」跳到文档页签并按状态筛选 */
+export interface DocumentsJump {
+  /** 待应用的状态筛选；文档页签取走后置空 */
+  pendingStatus: Ref<DocumentStatus | null>;
+}
+
+const DOCUMENTS_JUMP_KEY: InjectionKey<DocumentsJump> = Symbol('admin:knowledge-documents-jump');
+
+/** 详情页提供（页头和页签都在它下面） */
+export function provideDocumentsJump(jump: DocumentsJump): void {
+  provide(DOCUMENTS_JUMP_KEY, jump);
+}
+
+export function useDocumentsJump(): DocumentsJump | null {
+  return inject(DOCUMENTS_JUMP_KEY, null);
 }

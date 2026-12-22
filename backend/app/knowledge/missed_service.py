@@ -19,12 +19,11 @@ from app.knowledge.bases_service import (
     KnowledgeContext,
     ensure_kb_writable,
     kb_id_of,
-    newest_first_page,
     record_kb_event,
-    time_cursor,
 )
 from app.knowledge.enums import MissedQueryStatus
 from app.knowledge.errors import missed_query_not_found, query_empty
+from app.knowledge.paging import newest_first_page, time_cursor
 from app.knowledge.schemas.missed import MissedQueryOut, MissedQueryRecordIn
 from app.knowledge.tables import MissedQueryTable
 from app.knowledge.text import fold

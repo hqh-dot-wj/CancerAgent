@@ -317,20 +317,22 @@ class GeminiNativeDriver:
         conn: UpstreamConnection,
         texts: Sequence[str],
         *,
-        dims: int,
+        dims: int | None,
         input_kind: EmbedInputKind,
     ) -> RawEmbedResult:
         model_ref = self._model_path(conn.model_name)
         task_type = (
             "RETRIEVAL_QUERY" if input_kind == EmbedInputKind.QUERY else "RETRIEVAL_DOCUMENT"
         )
+        # 不给维度时不传，模型按原生维度返回
+        size: dict[str, int] = {} if dims is None else {"outputDimensionality": dims}
         body = {
             "requests": [
                 {
                     "model": model_ref,
                     "content": {"parts": [{"text": text}]},
                     "taskType": task_type,
-                    "outputDimensionality": dims,
+                    **size,
                 }
                 for text in texts
             ]

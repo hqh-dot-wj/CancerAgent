@@ -152,6 +152,7 @@ class DocumentParseJobRunner:
             error_detail=raw.error_detail,
             page_count=raw.page_count,
             attribution=request.attribution,
+            requested_target=request.model_or_route,
         )
 
     async def _pinned_candidate(self, handle: DocumentParseJobHandle) -> ResolvedCandidate:
@@ -173,9 +174,10 @@ class DocumentParseJobRunner:
         raw = outcome.raw
         succeeded = raw.status == AsyncJobStatus.SUCCEEDED
         key = completion_usage_key(handle.provider_id, handle.model_id, handle.upstream_job_id)
+        # 知识库、文档、用途随句柄的归属进流水；旧句柄没有请求目标，退回解析后的模型
         return await self._engine.record_usage_and_span(
             span_name="model_hub.doc_parse_job.complete",
-            requested_target=handle.model_id,
+            requested_target=handle.requested_target or handle.model_id,
             candidate=outcome.candidate,
             credential_id=outcome.route_trace.credential_id,
             category=ModelCategory.OCR_DOC,

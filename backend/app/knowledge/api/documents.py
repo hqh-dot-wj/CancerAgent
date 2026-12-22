@@ -9,11 +9,12 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Query, Response
+from fastapi import APIRouter, Body, Depends, Query, Response
+from pydantic import StringConstraints
 
 from app.core.pagination import CursorPage
 from app.iam.deps import DbSessionDep
-from app.knowledge import documents_service
+from app.knowledge import documents_query, documents_service, paragraphs_query
 from app.knowledge.api.bases import (
     DEFAULT_PAGE_LIMIT,
     EditableKb,
@@ -24,9 +25,12 @@ from app.knowledge.api.bases import (
 )
 from app.knowledge.bases_service import KnowledgeContextDep
 from app.knowledge.deps import ObjectStorageDep, TaskQueueDep
-from app.knowledge.enums import DocumentStatus
+from app.knowledge.documents_query import DocumentFilters
+from app.knowledge.enums import DocumentSourceType, DocumentStatus
 from app.knowledge.schemas.bases import ReindexIn
 from app.knowledge.schemas.documents import (
+    DOCUMENT_TAG_MAX_LENGTH,
+    DOCUMENT_TAGS_MAX,
     DocumentDetailOut,
     DocumentOut,
     DocumentUpdateIn,
@@ -37,6 +41,8 @@ from app.knowledge.schemas.documents import (
 
 DOCUMENTS_PATH = "/{kb_id}/documents"
 DOCUMENT_PATH = "/{kb_id}/documents/{document_id}"
+
+TagFilterItem = Annotated[str, StringConstraints(min_length=1, max_length=DOCUMENT_TAG_MAX_LENGTH)]
 
 router = APIRouter()
 
@@ -72,28 +78,44 @@ async def complete_upload_endpoint(
     )
 
 
+def document_list_filters(
+    *,
+    status: Annotated[DocumentStatus | None, Query()] = None,
+    q: NameQuery = None,
+    tags: Annotated[list[TagFilterItem] | None, Query(max_length=DOCUMENT_TAGS_MAX)] = None,
+    source_type: Annotated[DocumentSourceType | None, Query()] = None,
+    expired: Annotated[bool | None, Query()] = None,
+) -> DocumentFilters:
+    """文档列表的筛选条件（knowledge-admin-v2.md 第 3.2 节）。"""
+    return DocumentFilters(status, q, tuple(tags or ()), source_type, expired)
+
+
+DocumentListFiltersDep = Annotated[DocumentFilters, Depends(document_list_filters)]
+
+
 @router.get(DOCUMENTS_PATH, response_model=CursorPage[DocumentOut])
 async def list_documents_endpoint(
     kb_id: str,
     *,
     kb: ViewableKb,
     session: DbSessionDep,
-    status: Annotated[DocumentStatus | None, Query()] = None,
-    q: NameQuery = None,
+    filters: DocumentListFiltersDep,
     cursor: PageCursor = None,
     limit: PageLimit = DEFAULT_PAGE_LIMIT,
 ) -> CursorPage[DocumentOut]:
-    """按上传时间倒序；q 按文件名包含匹配。"""
-    return await documents_service.list_documents(
-        session, kb, status=status, q=q, cursor=cursor, limit=limit
-    )
+    """按上传时间倒序；q 按文件名包含匹配。
+
+    tags 命中任一即可，expired 为 true 只看已过期、false 只看未过期（含没设有效期的）。
+    """
+    return await documents_query.list_documents(session, kb, filters, cursor=cursor, limit=limit)
 
 
 @router.get(DOCUMENT_PATH, response_model=DocumentDetailOut)
 async def get_document_endpoint(
     kb_id: str, document_id: str, *, kb: ViewableKb, session: DbSessionDep
 ) -> DocumentDetailOut:
-    return await documents_service.get_document(session, kb, document_id)
+    """计数只数在线版本：chunk_count 只数正文分块，关联问题在 question_count。"""
+    return await documents_query.get_document(session, kb, document_id)
 
 
 @router.patch(DOCUMENT_PATH, response_model=DocumentOut)
@@ -119,7 +141,7 @@ async def list_paragraphs_endpoint(
     limit: PageLimit = DEFAULT_PAGE_LIMIT,
 ) -> CursorPage[ParagraphOut]:
     """正在提供检索的版本的段落，按文档内顺序。"""
-    return await documents_service.list_paragraphs(
+    return await paragraphs_query.list_paragraphs(
         session, kb, document_id, cursor=cursor, limit=limit
     )
 

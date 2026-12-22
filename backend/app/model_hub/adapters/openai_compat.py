@@ -397,7 +397,7 @@ class OpenAICompatDriver:
         conn: UpstreamConnection,
         texts: Sequence[str],
         *,
-        dims: int,
+        dims: int | None,
         input_kind: EmbedInputKind,
     ) -> RawEmbedResult:
         body: dict[str, Any] = {
@@ -405,7 +405,9 @@ class OpenAICompatDriver:
             "input": list(texts),
         }
         if conn.dialect not in {DialectKind.OLLAMA, DialectKind.TEI}:
-            body["dimensions"] = dims
+            # 不给维度时不传，模型按原生维度返回（连通测试用它探出真实维度）
+            if dims is not None:
+                body["dimensions"] = dims
             body["encoding_format"] = "float"
         if conn.dialect == DialectKind.QWEN:
             body["text_type"] = "query" if input_kind == EmbedInputKind.QUERY else "document"

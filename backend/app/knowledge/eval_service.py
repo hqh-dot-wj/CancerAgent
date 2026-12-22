@@ -2,6 +2,7 @@
 
 接口先过资源守卫：列表、详情要求 view，增删改和提交评测要求 edit。
 用例收段落 id，同时存下这些段落的 content_sha：评测按 sha 匹配，重建后段落 id 变了用例也有效。
+用例的出参带期望段落的文档名、标题路径和摘要（knowledge-admin-v2.md 第 3.6 节），一页一次查询。
 成功的写操作和审计在同一个事务里（AuditSink.record）；summary 里不放问题原文。
 
 评测不在请求里执行：提交时插入 queued 作业行、记审计、提交事务，然后投递 run_eval_job，
@@ -11,7 +12,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -33,7 +34,8 @@ from app.iam.errors import bad_request
 from app.iam.principal import Principal
 from app.iam.resources import ResourceRef
 from app.knowledge import task_names
-from app.knowledge.bases_service import dispatch, lock_kb, newest_first_page, time_cursor
+from app.knowledge.bases_service import lock_kb
+from app.knowledge.dispatch import dispatch
 from app.knowledge.errors import (
     eval_case_not_found,
     eval_cases_empty,
@@ -42,8 +44,13 @@ from app.knowledge.errors import (
     eval_run_active,
     eval_run_not_found,
 )
+from app.knowledge.paging import newest_first_page, time_cursor
 from app.knowledge.ports import TaskQueue
-from app.knowledge.retrieval.evaluation import live_paragraph_shas, serving_paragraph_shas
+from app.knowledge.retrieval.evaluation import (
+    ParagraphBrief,
+    live_paragraph_briefs,
+    serving_paragraph_shas,
+)
 from app.knowledge.schemas.common import RetrievalOptions
 from app.knowledge.schemas.eval import (
     ACTIVE_EVAL_RUN_STATUSES,
@@ -53,6 +60,7 @@ from app.knowledge.schemas.eval import (
     EvalRunBriefOut,
     EvalRunOut,
     EvalRunStatus,
+    ExpectedParagraphOut,
 )
 from app.knowledge.tables import EvalCaseTable, EvalRunTable
 
@@ -60,6 +68,7 @@ __all__ = [
     "EVAL_RUN_KEEP",
     "MAX_EVAL_CASES",
     "EvalContext",
+    "case_outs",
     "create_eval_case",
     "delete_eval_case",
     "get_eval_run",
@@ -122,23 +131,49 @@ def _case_uuid(raw: str) -> uuid.UUID:
         raise eval_case_not_found() from exc
 
 
-def _out(row: EvalCaseTable, live: Collection[str]) -> EvalCaseOut:
-    """失效的期望段落：它的 sha 在这个库在服务的段落里找不到了（正文改了或文档删了）。"""
+def _expected_out(brief: ParagraphBrief) -> ExpectedParagraphOut:
+    return ExpectedParagraphOut(
+        id=str(brief.paragraph_id),
+        document_id=str(brief.document_id),
+        document_name=brief.document_name,
+        title_path=list(brief.title_path),
+        snippet=brief.snippet,
+    )
+
+
+def _out(row: EvalCaseTable, briefs: Mapping[str, ParagraphBrief]) -> EvalCaseOut:
+    """失效的期望段落：它的 sha 在这个库在服务的段落里找不到了（正文改了或文档删了）。
+
+    expected_paragraphs 是还在服务的那些，按用例里的顺序、按 sha 去重；id 是现在在服务的段落
+    （重建后和 expected_paragraph_ids 里存的可能不同）。
+    """
     pairs = list(zip(row.expected_paragraph_ids, row.expected_paragraph_shas, strict=True))
+    live = {sha: briefs[sha] for _, sha in pairs if sha in briefs}
     return EvalCaseOut(
         id=str(row.id),
         question=row.question,
         expected_paragraph_ids=[str(pid) for pid, _ in pairs],
-        stale_paragraph_ids=[str(pid) for pid, sha in pairs if sha not in live],
+        stale_paragraph_ids=[str(pid) for pid, sha in pairs if sha not in briefs],
+        expected_paragraphs=[_expected_out(brief) for brief in live.values()],
         created_by=row.created_by,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
 
 
+async def case_outs(
+    session: AsyncSession, kb_id: uuid.UUID, rows: Sequence[EvalCaseTable]
+) -> list[EvalCaseOut]:
+    """一批用例的出参：全部期望段落一次查出还在的那些和展示信息。"""
+    shas = {sha for row in rows for sha in row.expected_paragraph_shas}
+    ids = {pid for row in rows for pid in row.expected_paragraph_ids}
+    briefs = await live_paragraph_briefs(session, kb_id, shas, ids)
+    return [_out(row, briefs) for row in rows]
+
+
 async def _case_out(session: AsyncSession, row: EvalCaseTable) -> EvalCaseOut:
-    live = await live_paragraph_shas(session, row.kb_id, row.expected_paragraph_shas)
-    return _out(row, live)
+    (out,) = await case_outs(session, row.kb_id, [row])
+    return out
 
 
 def _event(ctx: EvalContext, action: str, summary: Mapping[str, Any]) -> AuditEvent:
@@ -167,7 +202,7 @@ def _case_summary(row: EvalCaseTable) -> dict[str, Any]:
 async def list_eval_cases(
     session: AsyncSession, kb_id: uuid.UUID, *, cursor: str | None, limit: int
 ) -> CursorPage[EvalCaseOut]:
-    """按创建时间倒序翻页；每页一次查出全部期望段落里还在的那些，标出失效的。"""
+    """按创建时间倒序翻页；每页一次查出全部期望段落里还在的那些和展示信息，标出失效的。"""
     case = EvalCaseTable
     total, capped = await capped_count(session, select(case.id).where(case.kb_id == kb_id))
     stmt = select(case).where(case.kb_id == kb_id)
@@ -178,11 +213,9 @@ async def list_eval_cases(
     result = await session.execute(stmt)
     rows = list(result.scalars().all())
     page = rows[:limit]
-    wanted = {sha for row in page for sha in row.expected_paragraph_shas}
-    live = await live_paragraph_shas(session, kb_id, wanted)
     has_more = len(rows) > limit
     return CursorPage[EvalCaseOut](
-        items=[_out(row, live) for row in page],
+        items=await case_outs(session, kb_id, page),
         next_cursor=_cursor_of(page[-1]) if has_more else None,
         has_more=has_more,
         total=total,

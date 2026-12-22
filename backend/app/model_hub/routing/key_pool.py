@@ -6,6 +6,9 @@
   TTL 为冷却秒数，不写凭据行（写了会经目录快照挡住所有模型）。
 
 选 Key 时两类都查；调用方不给模型 id 时只按凭据级判断。
+
+凭据行状态：invalid（鉴权失败）一直挡住，等管理员处理；cooldown、exhausted 只在
+cooldown_until 之前挡住，过了允许再试。调用成功后由执行内核把行复位成 enabled。
 """
 
 from __future__ import annotations
@@ -29,10 +32,12 @@ _MIN_COOLDOWN_SECONDS = 5.0
 _DEFAULT_COOLDOWN_SECONDS = 15.0
 # 读到其他实例写的冷却键后，本地同步摘除的时长，避免本轮重复命中
 _SHARED_SYNC_SECONDS = 5.0
-_BLOCKING_STATUSES = frozenset(
-    {CredentialStatus.DISABLED, CredentialStatus.INVALID, CredentialStatus.EXHAUSTED}
-)
-_KEYLESS_AUTH = frozenset({AuthType.NONE, AuthType.MTLS})
+# exhausted 不在这里：额度会恢复，按 cooldown_until 冷却，过后再试
+_BLOCKING_STATUSES = frozenset({CredentialStatus.DISABLED, CredentialStatus.INVALID})
+# 冷却过期后视同 enabled 的状态（读接口显示、选 Key 都按这个口径）
+_EXPIRING_STATUSES = frozenset({CredentialStatus.COOLDOWN, CredentialStatus.EXHAUSTED})
+# 自定义请求头鉴权的密钥就在请求头里，不需要 API Key
+_KEYLESS_AUTH = frozenset({AuthType.NONE, AuthType.MTLS, AuthType.CUSTOM_HEADERS})
 
 
 class AsyncKeyPoolRedisLike(Protocol):
@@ -86,15 +91,32 @@ def _failure_status(exc: ModelGatewayError) -> CredentialStatus:
     return CredentialStatus.INVALID
 
 
-def _row_allows(cred: CredentialSnapshot, now_utc: datetime) -> bool:
-    """凭据行（经目录快照）上的状态与冷却截止时刻是否允许使用。"""
-    if cred.status in _BLOCKING_STATUSES:
-        return False
-    if cred.cooldown_until is None:
-        return True
+def _cooldown_passed(cred: CredentialSnapshot, now_utc: datetime) -> bool:
     until = cred.cooldown_until
+    if until is None:
+        return True
     until_utc = until.replace(tzinfo=UTC) if until.tzinfo is None else until.astimezone(UTC)
     return until_utc <= now_utc
+
+
+def _row_allows(cred: CredentialSnapshot, now_utc: datetime) -> bool:
+    """凭据行（经目录快照）上的状态与冷却截止时刻是否允许使用。"""
+    return cred.status not in _BLOCKING_STATUSES and _cooldown_passed(cred, now_utc)
+
+
+def credential_row_usable(cred: CredentialSnapshot, now_utc: datetime | None = None) -> bool:
+    """只看凭据行（不看进程内与 Redis 冷却）是否可用，供不经 Key 池的鉴权探针挑凭据。"""
+    return _row_allows(cred, now_utc or datetime.now(tz=UTC))
+
+
+def effective_credential_status(
+    cred: CredentialSnapshot, now_utc: datetime | None = None
+) -> CredentialStatus:
+    """读接口显示的状态：冷却、额度用尽过了截止时刻就显示 enabled，只算不写库。"""
+    now = now_utc or datetime.now(tz=UTC)
+    if cred.status in _EXPIRING_STATUSES and _cooldown_passed(cred, now):
+        return CredentialStatus.ENABLED
+    return cred.status
 
 
 def _needs_no_key(provider: ProviderSnapshot) -> bool:
@@ -291,6 +313,19 @@ class CredentialPoolManager:
         """清掉这把凭据在本进程的凭据级与全部模型级冷却。"""
         self._credential_local.discard([credential_id])
         self._model_local.discard(self._local_model_keys(credential_id))
+
+    async def clear_credential_cooldown_async(self, credential_id: str) -> None:
+        """调用成功后清掉这把凭据的凭据级冷却（本进程与 Redis）。
+
+        模型级冷却不动：上游按接口限流，这把凭据调通了别的模型不代表那个模型也恢复了，等 TTL 过期。
+        """
+        self._credential_local.discard([credential_id])
+        if self._redis is None:
+            return
+        try:
+            await self._redis.delete(self._cooldown_redis_key(credential_id))
+        except Exception as exc:
+            logger.warning("Failed to clear Redis cooldown for %s: %s", credential_id, exc)
 
     async def clear_state_async(self, credential_id: str) -> None:
         """清本进程状态并删 Redis 凭据级键；本进程记过的模型级键顺带删掉。

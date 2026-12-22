@@ -98,6 +98,10 @@ class SpyStore(InMemoryModelHubStore):
             error_message=error_message,
         )
 
+    async def reset_credential_status(self, credential_id: str) -> None:
+        self.cooldowns.append((credential_id, CredentialStatus.ENABLED))
+        await super().reset_credential_status(credential_id)
+
 
 class CountingRedis(FakeAsyncRedis):
     """数一数冷却读取走了几次往返。"""

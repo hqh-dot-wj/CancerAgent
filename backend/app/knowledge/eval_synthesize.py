@@ -1,6 +1,8 @@
 """AI 抽样合成候选评测集与批量保存评测用例（docs/design/knowledge-v2.md 第 2.4 节）。
 
-- 抽样按不同文档轮询（Round-Robin）均匀选取有实质信息量的已启用段落，避免集中在单篇长文档；
+- 候选池只取在服务、未停用、未过期的文档；每个文档最多取 PER_DOCUMENT_CANDIDATES 段（有实质内容的
+  在前），文档之间按名次再随机排，大库里的旧文档也抽得到；
+- 抽样按不同文档轮询（Round-Robin）均匀选取，避免集中在单篇长文档；
 - 并发度受限于 SYNTHESIZE_CONCURRENCY = 4，单段生成失败只跳过该段，不阻塞整批返回；
 - 批量入库校验评测集总容量上限（MAX_EVAL_CASES = 100）并自动跳过同库已有的同折叠问题。
 """
@@ -12,10 +14,10 @@ import logging
 import re
 import uuid
 from collections import defaultdict, deque
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import ActorType, AuditActor, AuditEvent
@@ -26,9 +28,9 @@ from app.knowledge.errors import (
     eval_paragraph_invalid,
     synthesize_no_paragraphs,
 )
-from app.knowledge.eval_service import AUDIT_CATEGORY, MAX_EVAL_CASES, EvalContext
+from app.knowledge.eval_service import AUDIT_CATEGORY, MAX_EVAL_CASES, EvalContext, case_outs
 from app.knowledge.ports import ModelHubPort
-from app.knowledge.retrieval.evaluation import live_paragraph_shas, serving_paragraph_shas
+from app.knowledge.retrieval.evaluation import serving_paragraph_shas
 from app.knowledge.retrieval.models import knowledge_attribution
 from app.knowledge.schemas.eval import QUESTION_MAX_LENGTH, EvalCaseIn, EvalCaseOut
 from app.knowledge.schemas.eval_v2 import (
@@ -39,10 +41,12 @@ from app.knowledge.schemas.eval_v2 import (
 from app.knowledge.tables import DocumentTable, EvalCaseTable, ParagraphTable
 from app.knowledge.text import fold
 from app.model_hub.domain import (
+    AttributionContext,
     CanonicalMessage,
     ChatRequest,
     ReasoningConfig,
     ResponseFormatConfig,
+    UsagePurpose,
 )
 
 __all__ = ["batch_create_eval_cases", "synthesize_eval_candidates"]
@@ -52,6 +56,7 @@ logger = logging.getLogger(__name__)
 ACTION_BATCH_CREATE = "knowledge.eval_case.batch_create"
 SYNTHESIZE_CONCURRENCY = 4
 CANDIDATE_POOL_LIMIT = 300
+PER_DOCUMENT_CANDIDATES = 5
 SUBSTANTIVE_MIN_CHARS = 30
 SNIPPET_MAX_CHARS = 200
 SYNTH_TEMPERATURE = 0.4
@@ -81,18 +86,38 @@ class _SampledParagraph:
 
 
 async def _load_candidate_pool(session: AsyncSession, kb_id: uuid.UUID) -> list[_SampledParagraph]:
+    """每个文档取前几段（短段排后），再按「各文档第 1 段、第 2 段…」取够 CANDIDATE_POOL_LIMIT。"""
     para, doc = ParagraphTable, DocumentTable
-    stmt = (
-        select(para.id, para.document_id, doc.name, para.title_path, para.content)
+    short_last = case(
+        (func.char_length(func.btrim(para.content)) >= SUBSTANTIVE_MIN_CHARS, 0), else_=1
+    )
+    ranked = (
+        select(
+            para.id,
+            para.document_id,
+            doc.name,
+            para.title_path,
+            para.content,
+            func.row_number()
+            .over(partition_by=para.document_id, order_by=(short_last, para.position))
+            .label("rank"),
+        )
         .join(doc, doc.id == para.document_id)
         .where(
             para.kb_id == kb_id,
             doc.status == DocumentStatus.READY.value,
             doc.enabled,
+            or_(doc.expires_at.is_(None), doc.expires_at > func.now()),
             para.doc_version == doc.active_version,
             para.enabled,
         )
-        .order_by(doc.created_at.desc(), para.position)
+        .subquery()
+    )
+    cols = ranked.c
+    stmt = (
+        select(cols.id, cols.document_id, cols.name, cols.title_path, cols.content)
+        .where(cols.rank <= PER_DOCUMENT_CANDIDATES)
+        .order_by(cols.rank, func.random())
         .limit(CANDIDATE_POOL_LIMIT)
     )
     rows = (await session.execute(stmt)).all()
@@ -138,7 +163,7 @@ def _parse_single_question(raw_text: str) -> str | None:
 async def _generate_one(
     model_hub: ModelHubPort,
     target_model: str,
-    user_id: str,
+    attribution: AttributionContext,
     sample: _SampledParagraph,
 ) -> SynthesizedCaseOut | None:
     titles = " / ".join(sample.title_path) if sample.title_path else sample.document_name
@@ -156,7 +181,7 @@ async def _generate_one(
                 max_output_tokens=SYNTH_MAX_TOKENS,
                 response_format=ResponseFormatConfig(kind="json_object"),
                 reasoning=_NO_THINKING,
-                attribution=knowledge_attribution(user_id),
+                attribution=attribution,
             )
         )
         question = _parse_single_question(resp.text)
@@ -187,9 +212,10 @@ async def synthesize_eval_candidates(
     if not pool:
         raise synthesize_no_paragraphs()
     sampled = _round_robin_sample(pool, data.count)
+    attribution = knowledge_attribution(user_id, kb_id=kb_id, purpose=UsagePurpose.EVAL_SYNTHESIZE)
 
     async def _worker(item: _SampledParagraph) -> SynthesizedCaseOut | None:
-        return await _generate_one(model_hub, data.model_or_route, user_id, item)
+        return await _generate_one(model_hub, data.model_or_route, attribution, item)
 
     results = await gather_bounded(sampled, _worker, concurrency=SYNTHESIZE_CONCURRENCY)
     seen: set[str] = set()
@@ -239,8 +265,7 @@ async def batch_create_eval_cases(
     ctx.session.add_all(rows)
     await ctx.session.flush()
     await _record_batch_audit(ctx, len(rows))
-    live = await live_paragraph_shas(ctx.session, ctx.kb_id, set(resolved_shas.values()))
-    return [_to_case_out(row, live) for row in rows]
+    return await case_outs(ctx.session, ctx.kb_id, rows)
 
 
 async def _record_batch_audit(ctx: EvalContext, count: int) -> None:
@@ -261,16 +286,3 @@ async def _record_batch_audit(ctx: EvalContext, count: int) -> None:
         ),
     )
     await ctx.audit.record(event)
-
-
-def _to_case_out(row: EvalCaseTable, live: Collection[str]) -> EvalCaseOut:
-    pairs = list(zip(row.expected_paragraph_ids, row.expected_paragraph_shas, strict=True))
-    return EvalCaseOut(
-        id=str(row.id),
-        question=row.question,
-        expected_paragraph_ids=[str(pid) for pid, _ in pairs],
-        stale_paragraph_ids=[str(pid) for pid, sha in pairs if sha not in live],
-        created_by=row.created_by,
-        created_at=row.created_at,
-        updated_at=row.updated_at,
-    )

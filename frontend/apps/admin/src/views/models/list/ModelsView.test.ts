@@ -8,6 +8,7 @@ import {
   listRoutes,
   testModel,
 } from '@/api/modelHub';
+import { getUsageGroups } from '@/api/modelHubUsage';
 import { findByText, flush, mount, probeTableColumns, typeInto, unmountAll } from '@/testing';
 import {
   dialog,
@@ -31,6 +32,11 @@ vi.mock('@/api/modelHub', async (original) => ({
   listProviders: vi.fn(),
   createModel: vi.fn(),
   testModel: vi.fn(),
+}));
+
+vi.mock('@/api/modelHubUsage', async (original) => ({
+  ...(await original<typeof import('@/api/modelHubUsage')>()),
+  getUsageGroups: vi.fn(),
 }));
 
 const MANAGER = { permissions: ['model.read', 'model.manage'] };
@@ -74,6 +80,7 @@ describe('ModelsView', () => {
       ]);
     vi.mocked(createModel).mockReset();
     vi.mocked(testModel).mockReset();
+    vi.mocked(getUsageGroups).mockReset().mockResolvedValue({ group_by: 'model', items: [] });
   });
 
   afterEach(unmountAll);
@@ -94,7 +101,7 @@ describe('ModelsView', () => {
     expect(probeTableColumns().failures).toEqual([]);
   });
 
-  it('hides creating and testing without model.manage and shows provider ids', async () => {
+  it('hides creating and testing without model.manage and still shows provider names', async () => {
     const { root } = mount(ModelsView, {}, READER);
     await flush();
 
@@ -102,7 +109,7 @@ describe('ModelsView', () => {
     expect(listPresets).not.toHaveBeenCalled();
     expect(findByText('新建模型')).toBeUndefined();
     expect(findByText('测试连通')).toBeUndefined();
-    expect(rows(root)[0]?.textContent).toContain('prv_1');
+    expect(rows(root)[0]?.textContent).toContain('供应商 prv_1');
     expect(probeTableColumns().failures).toEqual([]);
   });
 

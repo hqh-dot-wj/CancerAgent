@@ -15,6 +15,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.logging import actor_id_var, request_id_var
 from app.core.request_context import warn_if_forwarded_ignored
+from app.core.route_paths import route_template
 from app.core.telemetry import TelemetryManager
 
 logger = logging.getLogger("app.access")
@@ -89,8 +90,7 @@ class RequestContextMiddleware:
                 telemetry = getattr(getattr(asgi_app, "state", None), "telemetry", None)
 
             if telemetry is not None:
-                route = scope.get("route")
-                metric_path = getattr(route, "path", None) or (
+                metric_path = route_template(scope) or (
                     path if path in _QUIET_PATHS else "__unmatched__"
                 )
                 telemetry.http_requests_total.labels(

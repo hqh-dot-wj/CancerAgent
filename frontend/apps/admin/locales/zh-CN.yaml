@@ -17,6 +17,7 @@ menus:
   modelList: 模型
   embeddingSpaces: 向量空间
   modelRoutes: 路由
+  modelUsage: 用量
 common:
   language: 语言
   theme: 主题

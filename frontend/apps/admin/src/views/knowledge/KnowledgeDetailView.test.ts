@@ -1,7 +1,13 @@
 import { ProblemDetailError } from '@agent-platform/api-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
-import { deleteKnowledgeBase, getKnowledgeBase, type KnowledgeBaseOut } from '@/api/knowledge';
+import {
+  deleteKnowledgeBase,
+  getKbUsage,
+  getKnowledgeBase,
+  type KbUsageOut,
+  type KnowledgeBaseOut,
+} from '@/api/knowledge';
 import { ROUTE_NAMES } from '@/router/routes';
 import { findByText, flush, mount, unmountAll } from '@/testing';
 import KnowledgeDetailView from './KnowledgeDetailView.vue';
@@ -37,6 +43,7 @@ vi.mock('@/api/knowledge', async (original) => ({
   ...(await original<typeof import('@/api/knowledge')>()),
   getKnowledgeBase: vi.fn(),
   deleteKnowledgeBase: vi.fn(),
+  getKbUsage: vi.fn(),
 }));
 
 vi.mock('@/api/modelHub', async (original) => ({
@@ -57,7 +64,12 @@ function kb(actions: string[], overrides: Partial<KnowledgeBaseOut> = {}): Knowl
     status: 'active',
     space_id: 1,
     document_count: 12,
+    paragraph_count: 40,
     chunk_count: 345,
+    question_count: 6,
+    storage_bytes: 4096,
+    failed_count: 0,
+    processing_count: 0,
     my_actions: actions,
     ...overrides,
   } as KnowledgeBaseOut;
@@ -93,6 +105,10 @@ function mountedStubs(root: HTMLElement): string[] {
 describe('KnowledgeDetailView', () => {
   beforeEach(() => {
     vi.mocked(getKnowledgeBase).mockResolvedValue(kb(OWNER));
+    vi.mocked(getKbUsage).mockResolvedValue({
+      cost_cny: 1.5,
+      by_purpose: [],
+    } as unknown as KbUsageOut);
   });
 
   afterEach(() => {
@@ -114,8 +130,11 @@ describe('KnowledgeDetailView', () => {
     const { root } = await open('/knowledge/kb1');
     expect(root.querySelector('h1')?.textContent).toBe('制度库');
     expect(root.textContent).toContain('文档12');
+    expect(root.textContent).toContain('段落40');
     expect(root.textContent).toContain('分块345');
-    expect(root.textContent).toContain('向量空间通用向量');
+    expect(root.textContent).toContain('关联问题6');
+    expect(root.textContent).toContain('存储4 KB');
+    expect(root.textContent).toContain('近 30 天花费1.5 元');
     expect(tabNames(root)).toEqual(ALL_TABS);
     expect(findByText('删除')).toBeDefined();
   });
@@ -135,11 +154,21 @@ describe('KnowledgeDetailView', () => {
     expect(findByText('删除')).toBeDefined();
   });
 
-  it('is read-only while deleting', async () => {
+  it('is read-only while deleting, the access tab included', async () => {
     vi.mocked(getKnowledgeBase).mockResolvedValue(kb(OWNER, { status: 'deleting' }));
-    const { root } = await open('/knowledge/kb1');
+    const { root } = await open('/knowledge/kb1?tab=grants');
     expect(root.textContent).toContain('删除中');
     expect(findByText('删除')).toBeUndefined();
+    expect(root.querySelector('[data-tab="grants"]')?.hasAttribute('readonly')).toBe(true);
+  });
+
+  it('switches to the documents tab when the failed documents are clicked', async () => {
+    vi.mocked(getKnowledgeBase).mockResolvedValue(kb(OWNER, { failed_count: 3 }));
+    const { root, router } = await open('/knowledge/kb1?tab=terms');
+    findByText('失败 3')?.click();
+    await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('documents'));
+    await flush();
+    expect(activeTab(root)).toBe('文档');
   });
 
   it('opens the tab named by ?tab= and mounts tabs lazily, keeping them', async () => {

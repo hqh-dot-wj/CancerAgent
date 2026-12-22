@@ -121,8 +121,14 @@ class SelfHostedClusterManager:
         *,
         affinity_key: str = "",
     ) -> list[EndpointSnapshot]:
-        """返回按前缀缓存亲和性（Rendezvous Hashing）排序的健康节点；未配多节点则回退默认 URL。"""
-        healthy = [e for e in provider.endpoints if e.status == ResourceStatus.ENABLED]
+        """返回按前缀缓存亲和性（Rendezvous Hashing）排序的健康节点；未配多节点则回退默认 URL。
+
+        没有 enabled 的节点时退而用 unhealthy 的：一次健康检查失败不至于整组不可用。
+        disabled 的始终不用。
+        """
+        healthy = [e for e in provider.endpoints if e.status == ResourceStatus.ENABLED] or [
+            e for e in provider.endpoints if e.status == ResourceStatus.UNHEALTHY
+        ]
         if not healthy:
             default_max = int(provider.rate_limits.get("concurrency", 32) or 32)
             return [

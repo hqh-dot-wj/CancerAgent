@@ -7,7 +7,8 @@
 - vector_recall_at_5：只看向量路自己的前 5 名，用来诊断模型本身的效果；
 - 期望段落的 sha 在「在服务」的段落里一个都找不到的用例是失效用例，不参与计算，在报告里列出来；
   部分找不到时只按还在的那些算；
-- 最多 4 条用例并发，每条用例用自己的会话（同一个 AsyncSession 不能并发用）；不按 token 预算截断。
+- 最多 4 条用例并发，每条用例用自己的会话（同一个 AsyncSession 不能并发用）；不按 token 预算截断；
+- 计量用途一律 eval_run，带上库（knowledge-admin-v2.md 第 1.3 节）。
 """
 
 from __future__ import annotations
@@ -15,10 +16,10 @@ from __future__ import annotations
 import asyncio
 import uuid
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.knowledge.enums import DocumentStatus
@@ -31,14 +32,16 @@ from app.knowledge.retrieval.service import RetrievalService
 from app.knowledge.retrieval.trace import RetrievalTrace, vector_route
 from app.knowledge.schemas.common import RetrievalOptions
 from app.knowledge.tables import DocumentTable, EvalCaseTable, KnowledgeBaseTable, ParagraphTable
-from app.model_hub.domain import AttributionContext
+from app.model_hub.domain import AttributionContext, UsagePurpose
 
 __all__ = [
     "EVAL_CONCURRENCY",
     "CaseResult",
     "EvalCaseRecord",
     "EvalReport",
+    "ParagraphBrief",
     "evaluate",
+    "live_paragraph_briefs",
     "live_paragraph_shas",
     "load_eval_cases",
     "serving_paragraph_shas",
@@ -48,6 +51,7 @@ RECALL_DEPTH = 5
 MRR_DEPTH = 10
 EVAL_CONCURRENCY = 4
 SCORE_DIGITS = 4
+BRIEF_SNIPPET_CHARS = 240
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,12 +120,22 @@ class EvalReport:
         }
 
 
+def _eval_attribution() -> AttributionContext:
+    return knowledge_attribution(None, purpose=UsagePurpose.EVAL_RUN)
+
+
+def _for_eval(attribution: AttributionContext | None, kb_id: uuid.UUID) -> AttributionContext:
+    """评测的检索记为 eval_run、带上库；调用方给的其余归属（提交人、驻留上限）原样保留。"""
+    base = attribution if attribution is not None else _eval_attribution()
+    return replace(base, kb_id=str(kb_id), purpose=UsagePurpose.EVAL_RUN)
+
+
 @dataclass(frozen=True, slots=True)
 class _Plan:
     kb_id: uuid.UUID
     space_id: int
     options: RetrievalOptions
-    attribution: AttributionContext = field(default_factory=knowledge_attribution)
+    attribution: AttributionContext = field(default_factory=_eval_attribution)
 
     @property
     def override(self) -> Mapping[uuid.UUID, int]:
@@ -180,6 +194,63 @@ async def live_paragraph_shas(
     return frozenset(result.scalars().all())
 
 
+@dataclass(frozen=True, slots=True)
+class ParagraphBrief:
+    """期望段落的展示信息：这个 sha 对应的一个在服务段落，snippet 是正文开头。"""
+
+    paragraph_id: uuid.UUID
+    document_id: uuid.UUID
+    document_name: str
+    title_path: tuple[str, ...]
+    snippet: str
+
+
+async def live_paragraph_briefs(
+    session: AsyncSession,
+    kb_id: uuid.UUID,
+    shas: Collection[str],
+    prefer_ids: Collection[uuid.UUID] = (),
+) -> dict[str, ParagraphBrief]:
+    """给定 sha 里还在服务的那些，各取一个段落的展示信息；键就是 live_paragraph_shas 的结果。
+
+    一个 sha 可能对应多个段落（正文相同）：优先用 prefer_ids 里的（用例存下的 id），其次按 id 取。
+    重建后段落 id 变了、正文没变时，返回的是现在在服务的那个段落。
+    """
+    if not shas:
+        return {}
+    paragraph, document = ParagraphTable, DocumentTable
+    order: list[Any] = [paragraph.content_sha]
+    if prefer_ids:
+        order.append(paragraph.id.in_(list(prefer_ids)).desc())
+    stmt = _serving(
+        select(
+            paragraph.content_sha,
+            paragraph.id,
+            paragraph.document_id,
+            document.name.label("document_name"),
+            paragraph.title_path,
+            func.left(paragraph.content, BRIEF_SNIPPET_CHARS).label("snippet"),
+        )
+        .select_from(paragraph)
+        .where(paragraph.content_sha.in_(list(shas))),
+        kb_id,
+    ).order_by(*order, paragraph.id)
+    rows = (await session.execute(stmt)).all()
+    briefs: dict[str, ParagraphBrief] = {}
+    for row in rows:  # 同一个 sha 取排序在前的那一个
+        briefs.setdefault(
+            row.content_sha,
+            ParagraphBrief(
+                paragraph_id=row.id,
+                document_id=row.document_id,
+                document_name=row.document_name,
+                title_path=tuple(row.title_path or ()),
+                snippet=row.snippet,
+            ),
+        )
+    return briefs
+
+
 async def serving_paragraph_shas(
     session: AsyncSession, kb_id: uuid.UUID, paragraph_ids: Collection[uuid.UUID]
 ) -> dict[uuid.UUID, str]:
@@ -217,6 +288,8 @@ def _trace_errors(trace: RetrievalTrace) -> tuple[str, ...]:
     errors = [f"{route.route}:{route.error}" for route in trace.routes if route.error]
     if trace.rerank is not None and trace.rerank.degraded:
         errors.append(f"rerank:{trace.rerank.degraded}:{trace.rerank.error}")
+    if trace.rewrite is not None and trace.rewrite.degraded:
+        errors.append(f"rewrite:{trace.rewrite.degraded}:{trace.rewrite.error}")
     return tuple(errors)
 
 
@@ -295,7 +368,7 @@ async def evaluate(
 ) -> EvalReport:
     """space_id 为空时用知识库当前的服务空间。固定取前 10 名，覆盖 options 里的 top_n。
 
-    attribution 为空时用 knowledge_attribution()（不带用户）；评测作业传提交人。
+    attribution 为空时不带用户；评测作业、换模型校验传提交人。用途统一记为 eval_run。
     """
     session = service.session
     used_space = space_id if space_id is not None else await _serving_space(session, kb_id)
@@ -307,7 +380,7 @@ async def evaluate(
         kb_id=kb_id,
         space_id=used_space,
         options=base.model_copy(update={"top_n": MRR_DEPTH}),
-        attribution=attribution or knowledge_attribution(),
+        attribution=_for_eval(attribution, kb_id),
     )
     results = await _run_cases(service, plan, items)
     return EvalReport(

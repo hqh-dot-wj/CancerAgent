@@ -13,21 +13,28 @@ import {
 } from '@/api/modelHub';
 import { showProblem } from '@/api/problem';
 import PageHeader from '@/components/common/PageHeader.vue';
+import { provideModelCatalog } from '@/components/model';
 import { useLatestLoad } from '@/composables/useLatestLoad';
 import ProviderCreateDialog from './providers/ProviderCreateDialog.vue';
 import ProviderDrawer from './providers/ProviderDrawer.vue';
+import ProviderEditDialog from './providers/ProviderEditDialog.vue';
+import { useProviderActions } from './providers/useProviderActions';
+import ActionConfirmDialog from './shared/ActionConfirmDialog.vue';
 import CredentialStatusTag from './shared/CredentialStatusTag.vue';
 import HubTable from './shared/HubTable.vue';
 import ResourceStatusTag from './shared/ResourceStatusTag.vue';
+import { useDialogTarget } from './shared/useDialogTarget';
 
 /**
  * 供应商页（要 model.manage：列表含凭据前缀和内网节点地址）。
- * 点行打开详情抽屉，在里面添加凭据、节点；预设只取一次。
+ * 行操作：编辑、停用 / 启用、删除；点行打开详情抽屉，在里面管理凭据、节点。预设只取一次。
+ * 模型目录给抽屉里的凭据测试选模型用。
  */
 defineOptions({ name: 'ModelProvidersView' });
 
 const { t } = useI18n();
 const { has } = useCan();
+provideModelCatalog();
 const providers = shallowRef<ProviderOut[]>([]);
 const presets = shallowRef<ProviderPresetOut[]>([]);
 // 首次加载失败由空态显示「加载失败」；已有数据时提示，列表保持原样
@@ -41,6 +48,9 @@ const load = useLatestLoad({
 const creating = ref(false);
 const drawerOpen = ref(false);
 const openedId = ref('');
+const edit = useDialogTarget<ProviderOut>();
+const actions = useProviderActions(() => reload());
+const { confirm } = actions;
 
 const canManage = computed(() => has('model.manage'));
 const opened = computed(() => providers.value.find((item) => item.id === openedId.value));
@@ -125,6 +135,7 @@ void reload();
               v-for="credential in row.credentials"
               :key="credential.id"
               :status="credential.status"
+              :cooldown-until="credential.cooldown_until"
             />
           </span>
           <template v-else>{{ EMPTY_VALUE }}</template>
@@ -136,6 +147,34 @@ void reload();
           <ResourceStatusTag :status="row.status" />
         </template>
       </ElTableColumn>
+      <!-- @vue-generic {ProviderOut} -->
+      <ElTableColumn
+        v-if="canManage"
+        :label="t('models.providers.columns.actions')"
+        width="160"
+        fixed="right"
+      >
+        <template #default="{ row }">
+          <div class="providers-view__actions" @click.stop>
+            <ElButton link type="primary" @click="edit.show(row)">
+              {{ t('models.actions.edit') }}
+            </ElButton>
+            <ElButton
+              link
+              type="primary"
+              :loading="actions.toggling.has(row.id)"
+              @click="actions.toggle(row)"
+            >
+              {{
+                t(row.status === 'disabled' ? 'models.actions.enable' : 'models.actions.disable')
+              }}
+            </ElButton>
+            <ElButton link type="danger" @click="actions.remove(row)">
+              {{ t('models.actions.delete') }}
+            </ElButton>
+          </div>
+        </template>
+      </ElTableColumn>
       <template v-if="canManage" #empty>
         <ElButton type="primary" :icon="Plus" @click="creating = true">
           {{ t('models.providers.create') }}
@@ -144,7 +183,15 @@ void reload();
     </HubTable>
     <template v-if="canManage">
       <ProviderCreateDialog v-model="creating" :presets="presets" @created="reload" />
+      <ProviderEditDialog
+        v-if="edit.target"
+        v-model="edit.open"
+        :provider="edit.target"
+        :presets="presets"
+        @saved="reload"
+      />
       <ProviderDrawer v-if="opened" v-model="drawerOpen" :provider="opened" @changed="reload" />
+      <ActionConfirmDialog v-model="confirm" />
     </template>
   </div>
 </template>
@@ -163,6 +210,16 @@ void reload();
     display: inline-flex;
     flex-wrap: wrap;
     gap: 4px;
+  }
+
+  &__actions {
+    display: inline-flex;
+    gap: 12px;
+    align-items: center;
+
+    :deep(.el-button + .el-button) {
+      margin-left: 0;
+    }
   }
 }
 </style>

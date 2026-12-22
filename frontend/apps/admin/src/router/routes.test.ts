@@ -87,6 +87,7 @@ describe('admin routes', () => {
       '/models/list': 'model.read',
       '/models/spaces': 'model.read',
       '/models/routes': 'model.read',
+      '/models/usage': 'model.read',
     });
     expect(table['/password']).toBeUndefined();
     expect(table['/knowledge']).toBeUndefined();
@@ -125,6 +126,7 @@ describe('menu and home redirect', () => {
       '/models/list',
       '/models/spaces',
       '/models/routes',
+      '/models/usage',
     ]);
   });
 

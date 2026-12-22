@@ -283,7 +283,7 @@ class EmbedProtocolDriver(Protocol):
         conn: UpstreamConnection,
         texts: Sequence[str],
         *,
-        dims: int,
+        dims: int | None,
         input_kind: EmbedInputKind,
     ) -> RawEmbedResult: ...
 

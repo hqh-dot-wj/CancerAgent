@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { ProblemDetailError } from '@agent-platform/api-client';
-import { ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElMessage } from 'element-plus';
-import { computed, ref, watch } from 'vue';
+import { ElButton, ElDialog, ElForm, ElFormItem, ElMessage } from 'element-plus';
+import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { type TermOut, updateTermSynonyms } from '@/api/knowledge';
 import { problemMessage } from '@/api/problem';
-import { splitSynonyms, TERM_SYNONYMS_MAX } from './terms';
+import { MAX_TERM_CHARS } from '../limits';
+import TagListInput from '../TagListInput.vue';
+import { TERM_SYNONYMS_MAX } from './terms';
 
 const TERM_INVALID = 'TERM_INVALID';
-const INPUT_ROWS = 5;
 
 defineOptions({ name: 'TermSynonymsDialog' });
 
@@ -24,26 +25,24 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const text = ref('');
+const synonyms = ref<string[]>([]);
 const failure = ref('');
 const submitting = ref(false);
-
-const synonyms = computed(() => splitSynonyms(text.value));
-const tooMany = computed(() => synonyms.value.length > TERM_SYNONYMS_MAX);
-const fieldError = computed(() =>
-  tooMany.value ? t('kbBases.terms.tooMany', { max: TERM_SYNONYMS_MAX }) : failure.value,
-);
 
 watch(
   () => [visible.value, props.term] as const,
   ([open, current]) => {
     if (open && current) {
-      text.value = (current.synonyms ?? []).join('\n');
+      synonyms.value = [...(current.synonyms ?? [])];
       failure.value = '';
     }
   },
   { immediate: true },
 );
+
+watch(synonyms, () => {
+  failure.value = '';
+});
 
 function failureText(error: unknown): string {
   if (error instanceof ProblemDetailError && error.problem.code === TERM_INVALID) {
@@ -53,7 +52,7 @@ function failureText(error: unknown): string {
 }
 
 async function submit(): Promise<void> {
-  if (!props.term || tooMany.value || submitting.value) {
+  if (!props.term || submitting.value) {
     return;
   }
   submitting.value = true;
@@ -82,20 +81,19 @@ async function submit(): Promise<void> {
     :close-on-click-modal="false"
   >
     <ElForm label-position="top" @submit.prevent="submit">
-      <ElFormItem :label="t('kbBases.terms.fields.synonyms')" :error="fieldError">
-        <ElInput
-          v-model="text"
+      <ElFormItem :label="t('kbBases.terms.fields.synonyms')" :error="failure">
+        <TagListInput
+          v-model="synonyms"
           name="synonyms"
-          type="textarea"
-          :rows="INPUT_ROWS"
-          :placeholder="t('kbBases.terms.synonymsPlaceholder')"
-          @input="failure = ''"
+          :max="TERM_SYNONYMS_MAX"
+          :max-length="MAX_TERM_CHARS"
+          :placeholder="t('kbBases.terms.fields.synonyms')"
         />
       </ElFormItem>
     </ElForm>
     <template #footer>
       <ElButton @click="visible = false">{{ t('common.cancel') }}</ElButton>
-      <ElButton type="primary" :loading="submitting" :disabled="tooMany" @click="submit">
+      <ElButton type="primary" :loading="submitting" @click="submit">
         {{ t('kbBases.settings.save') }}
       </ElButton>
     </template>

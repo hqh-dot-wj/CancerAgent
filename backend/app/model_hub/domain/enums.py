@@ -130,6 +130,25 @@ class ResourceStatus(StrEnum):
     UNHEALTHY = "unhealthy"
 
 
+class UsagePurpose(StrEnum):
+    """调用用途：计量流水按它统计花费去向（docs/design/model-hub-v2.md 第 3.2 节）。
+
+    同一用途下再按 category 区分查询向量、重排、改写；没标注的流水 purpose 为空。
+    """
+
+    INGEST_EMBED = "ingest_embed"
+    OCR = "ocr"
+    FIGURE_DESCRIBE = "figure_describe"
+    QUESTION_GENERATE = "question_generate"
+    SPACE_BACKFILL = "space_backfill"
+    HIT_TEST = "hit_test"
+    EVAL_RUN = "eval_run"
+    EVAL_SYNTHESIZE = "eval_synthesize"
+    RETRIEVAL = "retrieval"
+    CHAT = "chat"
+    CONNECTIVITY_TEST = "connectivity_test"
+
+
 class EmbedInputKind(StrEnum):
     """向量化输入角色（映射到 text_type / taskType 或指令前缀）。"""
 

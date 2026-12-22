@@ -35,14 +35,19 @@ import { useResourceGrants } from './useResourceGrants';
  * 资源详情页的「授权」页签：所有者（可转移）、添加授权、授权表（改级别、移除）。
  * 按钮按后端给的 my_actions、editable、removable 显示；选人还要 iam.directory.read。
  * 每次改动后重新拉列表；自己失去权限（403 / 404）时显示「无权查看授权」。
+ * readonly 时（如资源删除中）只看：转移、添加、改级别、移除都不渲染。
  * @example <ResourceGrantPanel resource-type="knowledge_base" :resource-id="kb.id" />
  */
 defineOptions({ name: 'ResourceGrantPanel' });
 
-const props = defineProps<{
-  resourceType: GrantResourceType;
-  resourceId: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    resourceType: GrantResourceType;
+    resourceId: string;
+    readonly?: boolean;
+  }>(),
+  { readonly: false },
+);
 
 const { t } = useI18n();
 const session = useSessionStore();
@@ -57,7 +62,9 @@ const pendingKey = ref('');
 const myUserId = computed(() => session.me?.user.id);
 const grantableLevels = computed(() => panel.data?.grantable_levels ?? []);
 const exclude = computed(() => (panel.data ? grantExclusions(panel.data) : []));
-const showActions = computed(() => panel.data?.items.some((item) => item.removable) ?? false);
+const showActions = computed(
+  () => !props.readonly && (panel.data?.items.some((item) => item.removable) ?? false),
+);
 
 /** ElTableColumn 收集列定义时会拿空行 {} 调一次插槽，那时没有级别 */
 function levelName(level: GrantLevel | undefined): string {
@@ -128,14 +135,24 @@ function rowKey(row: GrantOut): string {
       <div v-if="panel.data.owner" class="grant-panel__owner">
         <span class="grant-panel__owner-label">{{ t('grant.owner') }}</span>
         <SubjectLabel :subject="userBriefSubject(panel.data.owner)" />
-        <Can perm="iam.directory.read" :actions="panel.data.my_actions" action="transfer">
+        <Can
+          v-if="!readonly"
+          perm="iam.directory.read"
+          :actions="panel.data.my_actions"
+          action="transfer"
+        >
           <ElButton link type="primary" @click="transferVisible = true">
             {{ t('grant.transfer') }}
           </ElButton>
         </Can>
       </div>
 
-      <Can perm="iam.directory.read" :actions="panel.data.my_actions" action="grant">
+      <Can
+        v-if="!readonly"
+        perm="iam.directory.read"
+        :actions="panel.data.my_actions"
+        action="grant"
+      >
         <GrantAddForm
           v-if="grantableLevels.length > 0"
           class="grant-panel__add"
@@ -157,7 +174,7 @@ function rowKey(row: GrantOut): string {
         <ElTableColumn :label="t('grant.columns.level')" width="148">
           <template #default="{ row }">
             <LevelSelect
-              v-if="row.editable"
+              v-if="row.editable && !readonly"
               :model-value="row.level"
               :levels="grantableLevels"
               size="small"
@@ -198,7 +215,7 @@ function rowKey(row: GrantOut): string {
       </ElTable>
 
       <TransferOwnerDialog
-        v-if="panel.data.owner"
+        v-if="panel.data.owner && !readonly"
         v-model="transferVisible"
         :owner="panel.data.owner"
         :submit="transfer"

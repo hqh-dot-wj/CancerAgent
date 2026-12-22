@@ -3,6 +3,80 @@
 models:
   advanced: Advanced
   created: Created
+  latency: '{ms} ms'
+  actions:
+    edit: Edit
+    enable: Enable
+    disable: Disable
+    delete: Delete
+    test: Test
+    rotate: Replace key
+    check: Check
+    references: References
+    save: Save
+  toast:
+    enabled: Enabled
+    disabled: Disabled
+    deleted: Deleted
+    saved: Saved
+    rotated: Key replaced
+  # Disable and delete confirmations (docs/design/model-hub-v2.md section 7.3); refs reads like "2 knowledge bases, 1 route"
+  confirm:
+    disableTitle: Disable “{name}”
+    deleteTitle: Delete “{name}”
+    then: '{first} {second}'
+    disablePlain: It can no longer be called once disabled.
+    deleteIrreversible: This cannot be undone.
+    deleteInUse: '{refs} still use it, so it cannot be deleted.'
+    cascade: Also deletes {parts}.
+    modelInUse: '{refs} use it. Routes will skip it once disabled, and knowledge bases that pick it directly will fail.'
+    providerModels: '{models} under it will stop working.'
+    credential: This key will no longer be used.
+    lastHealthy: Every model of this provider will fail.
+    endpoint: No more traffic goes to this node.
+    routeInUse: '{refs} use it and their calls will fail once disabled.'
+    rotate: The new key takes effect as soon as you save.
+    primaryInUse: '{refs} will switch to the new model.'
+  # References; code puts the count in front of the unit, English picks singular or plural
+  references:
+    title: References
+    empty: No references
+    count: '{n} {unit}'
+    separator: ', '
+    kind:
+      knowledge_base: Knowledge base
+      route: Route
+      embedding_space: Embedding space
+      model: Model
+      space_migration: Model switch
+      config: Config
+    unit:
+      knowledge_base: knowledge base | knowledge bases
+      route: route | routes
+      embedding_space: embedding space | embedding spaces
+      model: model | models
+      space_migration: migration | migrations
+      config: setting | settings
+      credential: credential | credentials
+      endpoint: node | nodes
+    field:
+      space_id: Embedding space
+      pending_space_id: New space in migration
+      previous_space_id: Previous space
+      ocr_model_or_route: OCR
+      rerank_model_or_route: Rerank
+      figure_model_or_route: Figure understanding
+      query_model_or_route: Query rewrite
+      primary_model_id: Primary model
+      economy_model_id: Economy model
+      fallback_model_ids: Fallback models
+      model_id: Embedding model
+      long_context_upgrade_model_id: Long-context upgrade
+      vision_upgrade_model_id: Vision upgrade
+      provider_id: Provider
+      KNOWLEDGE_OCR_DEFAULT_ROUTE: Default OCR route
+      KNOWLEDGE_RERANK_DEFAULT_ROUTE: Default rerank route
+      KNOWLEDGE_FIGURE_DEFAULT_ROUTE: Default figure route
   category:
     llm: Chat
     embedding: Embedding
@@ -68,6 +142,26 @@ models:
     flagship: Flagship
     balanced: Balanced
     economy: Economy
+  dialect:
+    standard: Standard
+    qwen: Qwen
+    deepseek: DeepSeek
+    glm: Zhipu GLM
+    openai_reasoning: OpenAI reasoning
+    vllm: vLLM
+    sglang: SGLang
+    ollama: Ollama
+    tei: TEI
+  # Units of non-token usage; singular or plural by count
+  billingUnit:
+    page: page | pages
+    request: request | requests
+    second: second | seconds
+    character: character | characters
+    image: image | images
+  rateLimit:
+    rpm: Requests per minute
+    burst: Burst
   providers:
     create: New provider
     empty: No providers
@@ -78,22 +172,38 @@ models:
       residency: Residency
       credentials: Credentials
       status: Status
+      actions: Actions
     form:
       title: New provider
+      editTitle: Edit provider
       preset: Preset
       name: Name
       baseUrl: Base URL
       authType: Authentication
-      protocol: Protocol
+      protocol: Chat protocol
       residency: Residency
       apiKey: API Key
       secretKey: Secret Key
       secretPair: Fill in both
+      hosting: Hosting
+      dialect: Dialect
+      embedProtocol: Embedding protocol
+      rerankProtocol: Rerank protocol
       rerankUrl: Rerank URL
       proxyUrl: Proxy
-      rpm: Requests per minute
-      burst: Burst
+      embedBatchLimit: Embedding batch limit
+      headers: Custom headers
       submit: Create
+    headers:
+      name: Name
+      value: Value
+      add: Add header
+      remove: Remove
+      required: Add at least one header
+      incomplete: Fill in both the name and the value
+      duplicate: Duplicate header name
+    config:
+      title: Configuration
     credentials:
       title: Credentials
       add: Add credential
@@ -106,12 +216,19 @@ models:
         weight: Weight
         status: Status
         cooldownUntil: Cooling down until
+        failures: Consecutive failures
+        lastError: Last error
+        actions: Actions
       form:
         title: Add credential
+        editTitle: Edit credential
         label: Label
+        prefix: Prefix
         priority: Priority
         weight: Weight
         submit: Add
+      rotate:
+        title: 'Replace key: {label}'
     endpoints:
       title: Nodes
       add: Add node
@@ -123,8 +240,14 @@ models:
         maxConcurrency: Max concurrency
         weight: Weight
         status: Status
+        latency: Latency
+        checkedAt: Checked at
+        actions: Actions
+      checkOk: Check passed in {ms} ms
+      checkFailed: Check failed
       form:
         title: Add node
+        editTitle: Edit node
         name: Name
         baseUrl: Base URL
         maxConcurrency: Max concurrency
@@ -142,10 +265,17 @@ models:
       modelName: Model name
       category: Category
       provider: Provider
+      calls7d: Calls ({days} days)
+      cost7d: Cost ({days} days, CNY)
       status: Status
       actions: Actions
+    drawer:
+      lastTest: Last test
+      testOk: OK
+      testFailed: Failed
     form:
       title: New model
+      editTitle: Edit model
       provider: Provider
       category: Category
       template: Pick a recommended model
@@ -157,12 +287,24 @@ models:
       maxOutput: Max output (tokens)
       ttftTimeout: First token timeout (s)
       totalTimeout: Total timeout (s)
-      inputPrice: Input price (CNY / 1M tokens)
-      outputPrice: Output price (CNY / 1M tokens)
+      pricing: Pricing
+      pricingHint: Only affects later calls
+      limits: Limits
+      protocolOverride: Protocol override
+      longContextUpgrade: Long-context upgrade
+      visionUpgrade: Vision upgrade
+      defaultParams: Default parameters
       apiOptions: API options
-      apiOptionsInvalid: Not valid JSON
-      apiOptionsNotObject: Must be a JSON object
+      jsonInvalid: Not valid JSON
+      jsonNotObject: Must be a JSON object
       submit: Create
+    pricing:
+      input: Input (CNY / 1M tokens)
+      output: Output (CNY / 1M tokens)
+      cachedInput: Cached input (CNY / 1M tokens)
+      reasoning: Reasoning (CNY / 1M tokens)
+      unit: Price (CNY / {unit})
+      unitScale: Billing step ({unit})
   spaces:
     create: New embedding space
     empty: No embedding spaces
@@ -173,11 +315,14 @@ models:
       dims: Dimensions
       type: Type
       version: Model version
+      actions: Actions
+    referencesTitle: References of “{name}”
     form:
       title: New embedding space
       name: Name
       model: Embedding model
       dims: Dimensions
+      dimsAuto: Detect automatically
       type: Type
       version: Model version
       submit: Create
@@ -190,21 +335,28 @@ models:
       alias: Alias
       category: Category
       primary: Primary model
+      economy: Economy model
       fallbacks: Fallback models
       residency: Max residency
+      description: Description
       status: Status
+      actions: Actions
+    testOk: Served by {model} in {ms} ms
     form:
       title: New route
+      editTitle: Edit route
       alias: Alias
       aliasStart: Start with a lowercase letter or a digit
       category: Category
       primary: Primary model
+      economy: Economy model
       fallbacks: Fallback models
       addFallback: Add fallback model
       residency: Max residency
       moveUp: Move up
       moveDown: Move down
       remove: Remove
+      description: Description
       submit: Create
 errors:
   MODEL_HUB_UNINITIALIZED: The model hub is not ready yet
@@ -218,3 +370,17 @@ errors:
   ROUTE_TARGET_MODEL_NOT_FOUND: A model in the route does not exist
   ROUTE_CATEGORY_MISMATCH: A model's category does not match the route
   MODEL_DATA_SOVEREIGNTY_VIOLATION: A model's data residency exceeds the route's limit
+  MODEL_SPACE_NAME_CONFLICT: An embedding space with this name already exists
+  MODEL_NAME_CONFLICT: This provider already has a model with this name
+  MODEL_UPGRADE_TARGET_INVALID: An upgrade target must be an enabled chat model, and a vision upgrade must support vision
+  MODEL_ROUTE_CATEGORY_UNSUPPORTED: Routes are not supported for this category
+  MODEL_AUTH_TYPE_UNSUPPORTED: This authentication type is not supported
+  MODEL_CUSTOM_HEADERS_REQUIRED: Custom header authentication needs at least one header
+  MODEL_HUB_RESOURCE_IN_USE: Still referenced, so it cannot be deleted
+  MODEL_HUB_FIELD_LOCKED: An embedding space uses this model, so its dimensions cannot change
+  CREDENTIAL_NOT_FOUND: Credential not found
+  ENDPOINT_NOT_FOUND: Node not found
+  ROUTE_NOT_FOUND: Route not found
+  ROUTE_TARGET_MODEL_DISABLED: The primary model is disabled
+  CREDENTIAL_TEST_MODEL_MISMATCH: This model does not belong to the provider
+  MODEL_SPACE_DIMS_UNSUPPORTED: The detected dimensions are outside what this vector type supports

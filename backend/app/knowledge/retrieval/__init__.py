@@ -19,13 +19,16 @@ from app.knowledge.retrieval.models import (
 )
 from app.knowledge.retrieval.service import RetrievalService
 from app.knowledge.retrieval.trace import (
+    BudgetTrace,
     CandidateTrace,
     RerankTrace,
     RetrievalTrace,
+    RewriteTrace,
     RouteTrace,
 )
 
 __all__ = [
+    "BudgetTrace",
     "CandidateTrace",
     "CaseResult",
     "EvalCaseRecord",
@@ -37,6 +40,7 @@ __all__ = [
     "RetrievalService",
     "RetrievalTrace",
     "RetrievedParagraph",
+    "RewriteTrace",
     "RouteTrace",
     "evaluate",
     "knowledge_attribution",

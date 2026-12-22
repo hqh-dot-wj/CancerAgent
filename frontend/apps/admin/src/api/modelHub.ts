@@ -31,6 +31,21 @@ export type AuthType = Schemas['AuthType'];
 export type HostingType = Schemas['HostingType'];
 export type DataResidency = Schemas['DataResidency'];
 export type ProtocolKind = Schemas['ProtocolKind'];
+export type DialectKind = Schemas['DialectKind'];
+export type PricingConfigIn = Schemas['PricingConfigIn'];
+/** 修改接口用 PATCH：字段不传 = 不改，可空字段传 null = 清空（docs/design/model-hub-v2.md 第 6 节） */
+export type ProviderUpdateIn = Schemas['ProviderUpdateIn'];
+export type CredentialUpdateIn = Schemas['CredentialUpdateIn'];
+export type CredentialRotateIn = Schemas['CredentialRotateIn'];
+export type EndpointUpdateIn = Schemas['EndpointUpdateIn'];
+export type ModelUpdateIn = Schemas['ModelUpdateIn'];
+export type RouteUpdateIn = Schemas['RouteUpdateIn'];
+/** 引用：删除前查、停用前提示影响面；kind 的 route、embedding_space、model 是模型中心内部的 */
+export type ReferenceOut = Schemas['ReferenceOut'];
+export type ReferenceKind = Schemas['ReferenceKind'];
+export type ReferencesOut = Schemas['ReferencesOut'];
+/** 路由测试：served_model_id 是实际落到的模型 */
+export type RouteTestOut = Schemas['RouteTestOut'];
 
 export const MODEL_HUB_PATH = '/admin/v1/model-hub';
 
@@ -98,7 +113,7 @@ export function listEmbeddingSpaces(signal?: AbortSignal): Promise<EmbeddingSpac
   return api.request<EmbeddingSpaceOut[]>(hubPath('/embedding-spaces'), { signal });
 }
 
-/** 后端不探测维度：dims 不传时按 1024 建，必须与模型实际输出一致（空间建好后不能改） */
+/** dims 不传时后端调一次向量模型，按实际返回的维度建（空间建好后不能改） */
 export function createEmbeddingSpace(body: EmbeddingSpaceCreateIn): Promise<EmbeddingSpaceOut> {
   return api.request<EmbeddingSpaceOut>(hubPath('/embedding-spaces'), { method: 'POST', body });
 }
@@ -109,4 +124,178 @@ export function listRoutes(signal?: AbortSignal): Promise<ModelRouteOut[]> {
 
 export function createRoute(body: ModelRouteCreateIn): Promise<ModelRouteOut> {
   return api.request<ModelRouteOut>(hubPath('/routes'), { method: 'POST', body });
+}
+
+/*
+ * 以下是 v2 的管理接口（docs/design/model-hub-v2.md 第 6 节）：
+ * 写操作与引用列表都要 model.manage；模型、路由的详情要 model.read。
+ */
+
+export interface CredentialRef {
+  providerId: string;
+  credentialId: string;
+}
+
+export interface EndpointRef {
+  providerId: string;
+  endpointId: string;
+}
+
+function toggleSuffix(enabled: boolean): string {
+  return enabled ? '/enable' : '/disable';
+}
+
+function credentialPath(ref: CredentialRef, suffix = ''): string {
+  const id = encodeURIComponent(ref.credentialId);
+  return idPath('providers', ref.providerId, `/credentials/${id}${suffix}`);
+}
+
+function endpointPath(ref: EndpointRef, suffix = ''): string {
+  const id = encodeURIComponent(ref.endpointId);
+  return idPath('providers', ref.providerId, `/endpoints/${id}${suffix}`);
+}
+
+/* --- 供应商 --- */
+
+export function getProvider(providerId: string, signal?: AbortSignal): Promise<ProviderOut> {
+  return api.request<ProviderOut>(idPath('providers', providerId), { signal });
+}
+
+export function updateProvider(providerId: string, body: ProviderUpdateIn): Promise<ProviderOut> {
+  return api.request<ProviderOut>(idPath('providers', providerId), { method: 'PATCH', body });
+}
+
+export function setProviderEnabled(providerId: string, enabled: boolean): Promise<ProviderOut> {
+  return api.request<ProviderOut>(idPath('providers', providerId, toggleSuffix(enabled)), {
+    method: 'POST',
+  });
+}
+
+/** 名下还有模型时 409 MODEL_HUB_RESOURCE_IN_USE；凭据、节点随供应商一起删除 */
+export async function deleteProvider(providerId: string): Promise<void> {
+  await api.request<unknown>(idPath('providers', providerId), { method: 'DELETE' });
+}
+
+export function listProviderReferences(
+  providerId: string,
+  signal?: AbortSignal,
+): Promise<ReferencesOut> {
+  return api.request<ReferencesOut>(idPath('providers', providerId, '/references'), { signal });
+}
+
+/* --- 凭据 --- */
+
+export function updateCredential(
+  ref: CredentialRef,
+  body: CredentialUpdateIn,
+): Promise<CredentialOut> {
+  return api.request<CredentialOut>(credentialPath(ref), { method: 'PATCH', body });
+}
+
+/** 启用同时负责恢复：无效、额度用尽、冷却中的凭据也回到正常 */
+export function setCredentialEnabled(ref: CredentialRef, enabled: boolean): Promise<CredentialOut> {
+  return api.request<CredentialOut>(credentialPath(ref, toggleSuffix(enabled)), {
+    method: 'POST',
+  });
+}
+
+/** 换 Key：保存后立即改用新 Key，响应只带新前缀 */
+export function rotateCredential(
+  ref: CredentialRef,
+  body: CredentialRotateIn,
+): Promise<CredentialOut> {
+  return api.request<CredentialOut>(credentialPath(ref, '/rotate'), { method: 'POST', body });
+}
+
+/** 用指定模型、只用这把凭据测一次；modelId 须属于这个供应商 */
+export function testCredential(ref: CredentialRef, modelId: string): Promise<ConnectivityTestOut> {
+  return api.request<ConnectivityTestOut>(credentialPath(ref, '/test'), {
+    method: 'POST',
+    query: { model_id: modelId },
+  });
+}
+
+export async function deleteCredential(ref: CredentialRef): Promise<void> {
+  await api.request<unknown>(credentialPath(ref), { method: 'DELETE' });
+}
+
+/* --- 节点（自建供应商） --- */
+
+export function updateEndpoint(ref: EndpointRef, body: EndpointUpdateIn): Promise<EndpointOut> {
+  return api.request<EndpointOut>(endpointPath(ref), { method: 'PATCH', body });
+}
+
+export function setEndpointEnabled(ref: EndpointRef, enabled: boolean): Promise<EndpointOut> {
+  return api.request<EndpointOut>(endpointPath(ref, toggleSuffix(enabled)), { method: 'POST' });
+}
+
+/** 健康检查：写最近延迟、检查时间与错误，失败时节点置为 unhealthy */
+export function checkEndpoint(ref: EndpointRef): Promise<EndpointOut> {
+  return api.request<EndpointOut>(endpointPath(ref, '/check'), { method: 'POST' });
+}
+
+export async function deleteEndpoint(ref: EndpointRef): Promise<void> {
+  await api.request<unknown>(endpointPath(ref), { method: 'DELETE' });
+}
+
+/* --- 模型 --- */
+
+export function getModel(modelId: string, signal?: AbortSignal): Promise<ModelOut> {
+  return api.request<ModelOut>(idPath('models', modelId), { signal });
+}
+
+/** 被向量空间引用的模型不能改 dims（409 MODEL_HUB_FIELD_LOCKED）；单价只影响之后的调用 */
+export function updateModel(modelId: string, body: ModelUpdateIn): Promise<ModelOut> {
+  return api.request<ModelOut>(idPath('models', modelId), { method: 'PATCH', body });
+}
+
+export function setModelEnabled(modelId: string, enabled: boolean): Promise<ModelOut> {
+  return api.request<ModelOut>(idPath('models', modelId, toggleSuffix(enabled)), {
+    method: 'POST',
+  });
+}
+
+export async function deleteModel(modelId: string): Promise<void> {
+  await api.request<unknown>(idPath('models', modelId), { method: 'DELETE' });
+}
+
+export function listModelReferences(modelId: string, signal?: AbortSignal): Promise<ReferencesOut> {
+  return api.request<ReferencesOut>(idPath('models', modelId, '/references'), { signal });
+}
+
+/* --- 路由（别名、类别不能改） --- */
+
+export function getRoute(routeId: string, signal?: AbortSignal): Promise<ModelRouteOut> {
+  return api.request<ModelRouteOut>(idPath('routes', routeId), { signal });
+}
+
+export function updateRoute(routeId: string, body: RouteUpdateIn): Promise<ModelRouteOut> {
+  return api.request<ModelRouteOut>(idPath('routes', routeId), { method: 'PATCH', body });
+}
+
+export function setRouteEnabled(routeId: string, enabled: boolean): Promise<ModelRouteOut> {
+  return api.request<ModelRouteOut>(idPath('routes', routeId, toggleSuffix(enabled)), {
+    method: 'POST',
+  });
+}
+
+export async function deleteRoute(routeId: string): Promise<void> {
+  await api.request<unknown>(idPath('routes', routeId), { method: 'DELETE' });
+}
+
+export function listRouteReferences(routeId: string, signal?: AbortSignal): Promise<ReferencesOut> {
+  return api.request<ReferencesOut>(idPath('routes', routeId, '/references'), { signal });
+}
+
+/** 走完整规划（允许备用）测一次，看别名现在实际落到哪个模型 */
+export function testRoute(routeId: string): Promise<RouteTestOut> {
+  return api.request<RouteTestOut>(idPath('routes', routeId, '/test'), { method: 'POST' });
+}
+
+/* --- 向量空间（不可修改，这一轮也不能删除） --- */
+
+export function listSpaceReferences(spaceId: number, signal?: AbortSignal): Promise<ReferencesOut> {
+  return api.request<ReferencesOut>(idPath('embedding-spaces', String(spaceId), '/references'), {
+    signal,
+  });
 }

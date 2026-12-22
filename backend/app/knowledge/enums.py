@@ -41,6 +41,36 @@ class DocumentSourceType(StrEnum):
     WEB = "web"
 
 
+class ParagraphOrigin(StrEnum):
+    """段落从哪来（knowledge-admin-v2.md 第 4 节）：重建时据此继承手改、保留手工新增。"""
+
+    PARSED = "parsed"
+    EDITED = "edited"
+    ADDED = "added"
+
+
+class DocumentBatchAction(StrEnum):
+    """文档批量操作（knowledge-admin-v2.md 第 3.2 节）。"""
+
+    ENABLE = "enable"
+    DISABLE = "disable"
+    DELETE = "delete"
+    ADD_TAGS = "add_tags"
+    REMOVE_TAGS = "remove_tags"
+    SET_EXPIRES = "set_expires"
+
+
+class CandidateOutcome(StrEnum):
+    """命中测试候选的去向（knowledge-admin-v2.md 第 3.5 节）。"""
+
+    RETURNED = "returned"
+    MERGED = "merged"
+    NOT_RERANKED = "not_reranked"
+    BELOW_THRESHOLD = "below_threshold"
+    TOP_N_CUT = "top_n_cut"
+    BUDGET_CUT = "budget_cut"
+
+
 class DocumentStage(StrEnum):
     """processing 时表示下一个或正在执行的阶段；failed 时表示失败的阶段。"""
 

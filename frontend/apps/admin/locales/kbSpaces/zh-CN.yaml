@@ -14,11 +14,29 @@ kbSpaces:
     progress: 进度
     eval: 评测
     actions: 操作
-  progress: '{done} / {total}'
+  progress: 已完成 {done} / {total}
+  rate: 每分钟 {n} 块
+  eta: 预计剩余约 {n} 分钟
+  etaHours: 预计剩余约 {h} 小时 {m} 分钟
+  etaUnderMinute: 预计剩余不到 1 分钟
+  cost: '¥{amount}'
   sweepRound: 第 {n} 轮补扫
   metrics:
     recall_at_5: "Recall{'@'}5"
     mrr: MRR
+    vector_recall_at_5: "向量路 Recall{'@'}5"
+    case_count: 评测用例
+  detail:
+    autoSwitch: 自动切换
+    'yes': 是
+    'no': 否
+    createdBy: 发起人
+    switchedBy: 切换人
+    switchedAt: 切换时间
+    finishedAt: 完成时间
+    retireAfter: 保留至
+    forceReason: 强制切换理由
+    failure: 失败原因
   # 写在迁移行上的错误码；EMBED_FAILED 用 knowledge.documentErrors 里的
   failure:
     EVAL_FAILED: 评测连续出错

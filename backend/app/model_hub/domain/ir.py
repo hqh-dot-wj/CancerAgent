@@ -17,6 +17,7 @@ from app.model_hub.domain.enums import (
     ModelCapability,
     ModelTier,
     ReasoningEffort,
+    UsagePurpose,
 )
 
 MessageRole = Literal["system", "user", "assistant", "tool"]
@@ -117,7 +118,10 @@ class ResponseFormatConfig:
 
 @dataclass(frozen=True, slots=True)
 class AttributionContext:
-    """计量归因与路由亲和上下文（关联智能体、部门、用户、会话、运行与合规边界）。"""
+    """计量归因与路由亲和上下文（关联智能体、部门、用户、会话、运行与合规边界）。
+
+    kb_id、document_id、purpose 只进计量流水，不影响路由；由知识库等调用方填写。
+    """
 
     agent_id: str | None = None
     agent_version_id: str | None = None
@@ -128,6 +132,9 @@ class AttributionContext:
     max_data_residency: DataResidency = DataResidency.DOMESTIC
     prefer_tier: ModelTier | None = None
     budget_soft_exceeded: bool = False
+    kb_id: str | None = None
+    document_id: str | None = None
+    purpose: UsagePurpose | None = None
 
 
 @dataclass(frozen=True, slots=True)

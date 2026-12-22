@@ -9,13 +9,14 @@ import { useCursorList } from '@/composables/useCursorList';
 import { useInterval } from '@/composables/useInterval';
 import { kbAllows, type KnowledgeTabProps, useTabActive } from '../tabs';
 import ForceSwitchDialog from './ForceSwitchDialog.vue';
+import MigrationDrawer from './MigrationDrawer.vue';
 import MigrationStartDialog from './MigrationStartDialog.vue';
 import MigrationTable from './MigrationTable.vue';
 import { hasOpen, hasRunning, retentionOf, statusChanged, statusIndex } from './migrationRules';
 
 /**
  * 换模型页签（docs/design/admin-knowledge-v1.md 第 4.8 节）：顶部是当前空间与保留期空间，
- * 下面是迁移表格。有后台推进中的迁移且页签正显示时每 5 秒刷新本页；
+ * 下面是迁移表格，点行打开详情。有后台推进中的迁移且页签正显示时每 5 秒刷新本页；
  * 迁移状态一变就 emit changed，因为知识库的空间字段会跟着变。
  */
 defineOptions({ name: 'KnowledgeSpacesTab' });
@@ -37,6 +38,8 @@ const starting = ref(false);
 const forcing = ref(false);
 const forceId = ref<string>();
 const forceSnapshot = shallowRef<MigrationOut>();
+const detailOpen = ref(false);
+const detailSnapshot = shallowRef<MigrationOut>();
 
 const editable = computed(() => kbAllows(props.kb, 'edit'));
 // 选目标空间要读模型目录：没有 model.read 时下拉是空的，按钮不出现
@@ -52,6 +55,11 @@ const retention = computed(() => retentionOf(list.items, props.kb.previous_space
 // 强制切换框里的指标取本页最新的那一行（409 之后重新加载过）
 const forceTarget = computed(
   () => list.items.find((item) => item.id === forceId.value) ?? forceSnapshot.value,
+);
+
+// 详情里的进度跟着本页轮询更新
+const detailTarget = computed(
+  () => list.items.find((item) => item.id === detailSnapshot.value?.id) ?? detailSnapshot.value,
 );
 
 useInterval(() => list.refresh(), POLL_MS, {
@@ -78,6 +86,11 @@ watch(
 function onStarted(): void {
   void list.reset();
   emit('changed');
+}
+
+function openDetail(migration: MigrationOut): void {
+  detailSnapshot.value = migration;
+  detailOpen.value = true;
 }
 
 function openForce(migration: MigrationOut): void {
@@ -115,6 +128,13 @@ function openForce(migration: MigrationOut): void {
       :editable="editable"
       @force="openForce"
       @acted="list.reload()"
+      @open="openDetail"
+    />
+    <MigrationDrawer
+      v-if="detailTarget"
+      v-model="detailOpen"
+      :kb-id="kb.id"
+      :migration="detailTarget"
     />
     <MigrationStartDialog v-if="canStart" v-model="starting" :kb="kb" @started="onStarted" />
     <ForceSwitchDialog

@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { preset } from '../shared/fixtures';
+import { rateLimitsOf } from '../shared/rateLimits';
 import {
   credentialCreateInput,
   credentialFormOf,
   endpointCreateInput,
   endpointFormOf,
+  lockedHostingTypes,
+  needsSecret,
   providerCreateInput,
   providerFormOf,
   providerFormReady,
-  rateLimitsOf,
   secretValue,
   withPreset,
 } from './providerForm';
@@ -24,8 +26,19 @@ describe('providerForm', () => {
     const qwen = preset('qwen', {
       default_rerank_url: 'https://qwen.example.com/rerank',
       data_residency: 'domestic',
+      embed_protocol: 'openai_compat',
+      rerank_protocol: 'cohere_rerank',
+      dialect: 'qwen',
+      embed_batch_limit: 10,
     });
-    const typed = { ...providerFormOf(), name: '百炼', proxyUrl: 'http://proxy:3128', rpm: 60 };
+    const headers = [{ name: 'X-Team', value: 'kb' }];
+    const typed = {
+      ...providerFormOf(),
+      name: '百炼',
+      proxyUrl: 'http://proxy:3128',
+      rpm: 60,
+      headers,
+    };
 
     const form = withPreset(typed, qwen);
 
@@ -35,18 +48,34 @@ describe('providerForm', () => {
       baseUrl: 'https://qwen.example.com/v1',
       authType: 'bearer',
       chatProtocol: 'openai_compat',
+      embedProtocol: 'openai_compat',
+      rerankProtocol: 'cohere_rerank',
+      dialect: 'qwen',
+      hostingType: 'domestic_cloud',
       dataResidency: 'domestic',
       rerankUrl: 'https://qwen.example.com/rerank',
+      embedBatchLimit: 10,
       proxyUrl: 'http://proxy:3128',
       rpm: 60,
+      headers,
     });
     expect(withPreset(form, baidu)).toMatchObject({
       presetKey: 'baidu-aip',
       baseUrl: 'https://aip.baidubce.com',
       authType: 'baidu_aip',
       chatProtocol: 'baidu_doc_parse',
+      embedProtocol: '',
+      rerankProtocol: '',
+      dialect: 'standard',
       rerankUrl: '',
+      embedBatchLimit: 32,
     });
+  });
+
+  it('locks self-hosted for cloud presets only', () => {
+    expect(lockedHostingTypes('domestic_cloud')).toEqual(['self_hosted']);
+    expect(lockedHostingTypes('self_hosted')).toEqual([]);
+    expect(lockedHostingTypes(undefined)).toEqual([]);
   });
 
   it('joins the Baidu API Key and Secret Key into the JSON the backend parses', () => {
@@ -62,10 +91,13 @@ describe('providerForm', () => {
     expect(secretValue('baidu_aip', { apiKey: '', secretKey: 'sk' })).toBeUndefined();
   });
 
-  it('uses the API Key alone for other auth types and nothing for none', () => {
+  it('uses the API Key alone for other auth types and nothing for none or custom headers', () => {
     expect(secretValue('bearer', { apiKey: ' sk-1 ', secretKey: 'ignored' })).toBe('sk-1');
     expect(secretValue('none', { apiKey: 'sk-1', secretKey: '' })).toBe('');
+    expect(secretValue('custom_headers', { apiKey: 'sk-1', secretKey: '' })).toBe('');
     expect(secretValue('', { apiKey: 'sk-1', secretKey: '' })).toBe('');
+    expect(needsSecret('custom_headers')).toBe(false);
+    expect(needsSecret('oauth2_client_credentials')).toBe(true);
   });
 
   it('needs a preset, a name and a base URL before submitting', () => {
@@ -77,7 +109,7 @@ describe('providerForm', () => {
     expect(providerFormReady({ ...picked, name: '百炼', baseUrl: ' ' })).toBe(false);
   });
 
-  it('leaves empty optional fields out so the backend uses the preset values', () => {
+  it('sends the preset defaults as shown and leaves empty optional fields out', () => {
     const form = { ...withPreset(providerFormOf(), preset('qwen')), name: ' 百炼 ' };
     expect(providerCreateInput(form)).toEqual({
       preset_key: 'qwen',
@@ -86,7 +118,26 @@ describe('providerForm', () => {
       auth_type: 'bearer',
       chat_protocol: 'openai_compat',
       data_residency: 'domestic',
+      hosting_type: 'domestic_cloud',
+      dialect: 'standard',
+      embed_batch_limit: 32,
     });
+  });
+
+  it('sends the custom headers that are filled in', () => {
+    const form = {
+      ...withPreset(providerFormOf(), preset('gw', { auth_type: 'custom_headers' })),
+      name: '网关',
+      secret: { apiKey: 'ignored', secretKey: '' },
+      headers: [
+        { name: 'X-Gateway-Key', value: ' gk-1 ' },
+        { name: '', value: '' },
+      ],
+    };
+    const body = providerCreateInput(form);
+    expect(body.custom_headers).toEqual({ 'X-Gateway-Key': 'gk-1' });
+    expect(body).not.toHaveProperty('initial_api_key');
+    expect(providerCreateInput({ ...form, headers: [] }).custom_headers).toBeUndefined();
   });
 
   it('sends the initial key, the advanced fields and only the rate limits that were set', () => {

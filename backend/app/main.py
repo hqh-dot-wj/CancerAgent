@@ -45,11 +45,12 @@ from app.iam.repo import SqlAlchemyIamStore
 from app.iam.resources import ResourceRegistry
 from app.iam.router import iam_router
 from app.iam.sessions import RedisSessionStore
+from app.knowledge.model_refs import register_model_references
 from app.knowledge.resources import register_knowledge_resources
 from app.knowledge.router import router as knowledge_router
 from app.knowledge.text import ANALYZER
 from app.model_hub.router import router as model_hub_router
-from app.model_hub.service import create_model_hub_runtime_state
+from app.model_hub.service import ModelReferenceRegistry, create_model_hub_runtime_state
 from worker.celery_app import create_celery_app
 
 logger = logging.getLogger(__name__)
@@ -243,6 +244,9 @@ def create_app(
     # 资源模块（知识库、智能体……）启动时往这里登记解析器，资源授权接口据此找资源
     application.state.iam_resources = ResourceRegistry()
     register_knowledge_resources(application.state.iam_resources)
+    # 上层模块登记它们对模型、路由、向量空间的引用：模型中心删除前查，用量分组取名称
+    application.state.model_references = ModelReferenceRegistry()
+    register_model_references(application.state.model_references)
 
     # add_middleware 后加的在外层：运行顺序为 RequestContext → CORS → CSRF → 路由，
     # CSRF 的 403 因此带得上 CORS 头和 request_id

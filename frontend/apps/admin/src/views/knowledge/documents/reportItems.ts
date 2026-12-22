@@ -1,4 +1,10 @@
-import { figuresText, type ModelSpend, type ParseSummary, type Translator } from './documentFormat';
+import {
+  type CleaningStats,
+  figuresText,
+  type ModelSpend,
+  type ParseSummary,
+  type Translator,
+} from './parseReportFormat';
 
 /** 解析报告一行放三格，如总页数、本地页数、OCR 页数 */
 export const REPORT_COLUMNS = 3;
@@ -14,6 +20,8 @@ export interface ReportItem {
   label: string;
   value: string;
   span: number;
+  /** 悬停说明（构成），如清洗删掉的各类行数；没有时不出现 */
+  detail?: string;
 }
 
 type Cell = readonly [key: string, value: string | number | undefined];
@@ -63,20 +71,51 @@ function figuresRow(summary: ParseSummary, i18n: Translator): ReportItem[] {
   return [{ key: 'figures', label, value, span: REPORT_COLUMNS }];
 }
 
+/** 清洗删掉的三类行，文案键是 kbDocuments.cleaning.<字段> */
+const CLEANING_LINES = ['pageEdges', 'watermarks', 'boilerplate'] as const;
+const PART_SEPARATOR = ' · ';
+
+/** 「清洗去除 1234 字」占一整行；悬停列出删掉的页眉页脚、水印、样板文字行数，为 0 的不列 */
+function cleaningRow(cleaning: CleaningStats | undefined, i18n: Translator): ReportItem[] {
+  if (!cleaning) {
+    return [];
+  }
+  const parts = CLEANING_LINES.filter((field) => cleaning[field] > 0).map((field) =>
+    i18n.t(`kbDocuments.cleaning.${field}`, { n: cleaning[field] }),
+  );
+  return [
+    {
+      key: 'cleaning',
+      label: i18n.t(`${DETAIL}.cleaning`, {}),
+      value: i18n.t(`${DETAIL}.charsRemoved`, { n: cleaning.charsRemoved }),
+      span: REPORT_COLUMNS,
+      detail: parts.length > 0 ? parts.join(PART_SEPARATOR) : undefined,
+    },
+  ];
+}
+
 /**
- * 解析报告的各格（警告另外渲染成标签，排在最后）：页数一行，OCR 的模型和花费一行，
- * 图片统计占一整行，图片识别的模型和花费一行。没有值的格子不出现，整行都没有值时这一行不出现。
+ * 解析报告的各格（警告另外渲染成标签，排在最后）：解析器、整份 OCR、分析器版本一行，页数一行，
+ * OCR 的模型和花费一行，图片统计占一整行，图片识别的模型和花费一行，清洗统计占一整行。
+ * 没有值的格子不出现，整行都没有值时这一行不出现。
  */
 export function reportItems(summary: ParseSummary, i18n: Translator): ReportItem[] {
+  const parsing: Cell[] = [
+    ['parser', summary.parser],
+    ['ocrWholeFile', summary.ocrWholeFile ? i18n.t(`${DETAIL}.yes`, {}) : undefined],
+    ['analyzerVersion', summary.analyzerVersion],
+  ];
   const pages: Cell[] = [
     ['pagesTotal', summary.pagesTotal],
     ['pagesLocal', summary.pagesLocal],
     ['pagesOcr', summary.pagesOcr],
   ];
   return [
+    ...filledRow(parsing, i18n),
     ...filledRow(pages, i18n),
     ...spendRow(summary.ocr, 'ocr', i18n),
     ...figuresRow(summary, i18n),
     ...spendRow(summary.figureSpend, 'figure', i18n),
+    ...cleaningRow(summary.cleaning, i18n),
   ];
 }

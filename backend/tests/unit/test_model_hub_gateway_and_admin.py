@@ -156,6 +156,17 @@ class InMemoryModelHubStore:
                     credentials=tuple(updated_creds),
                 )
 
+    async def reset_credential_status(self, credential_id: str) -> None:
+        # 与 SQL 仓储一致：管理员停用的凭据不复位
+        for pid, prov in list(self.providers.items()):
+            creds = tuple(
+                dataclasses.replace(c, status=CredentialStatus.ENABLED, cooldown_until=None)
+                if c.id == credential_id and c.status != CredentialStatus.DISABLED
+                else c
+                for c in prov.credentials
+            )
+            self.providers[pid] = dataclasses.replace(prov, credentials=creds)
+
     async def record_usage(self, entry: UsageLogRecord) -> None:
         # 与 SQL 仓储一致：同一个幂等键只记一行
         key = entry.idempotency_key

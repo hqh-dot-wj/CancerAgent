@@ -11,7 +11,7 @@ import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import Any
 
@@ -41,8 +41,9 @@ from app.knowledge.errors import (
     migration_not_found,
     space_same_as_current,
 )
-from app.knowledge.ports import ModelHubPort, TaskQueue
+from app.knowledge.ports import ModelHubPort, TaskQueue, UsageReader
 from app.knowledge.schemas.spaces import MigrationOut, MigrationStartIn
+from app.knowledge.spaces.progress import open_migration_costs
 from app.knowledge.spaces.state import (
     EVAL_METRICS_KEY,
     OPEN_STATUSES,
@@ -380,9 +381,14 @@ def _encode_after(row: SpaceMigrationTable) -> str:
 
 
 async def list_migrations(
-    session: AsyncSession, kb_id: uuid.UUID, *, cursor: str | None, limit: int
+    session: AsyncSession,
+    kb_id: uuid.UUID,
+    *,
+    cursor: str | None,
+    limit: int,
+    usage: UsageReader,
 ) -> CursorPage[MigrationOut]:
-    """按发起时间倒序翻页。"""
+    """按发起时间倒序翻页；花费只给未结束的那一条（spaces/progress.py），一次用量查询。"""
     after = _decode_after(cursor)
     scope = _M.kb_id == kb_id
     total, capped = await capped_count(session, select(_M.id).where(scope))
@@ -392,8 +398,10 @@ async def list_migrations(
     stmt = stmt.order_by(_M.created_at.desc(), _M.id.desc()).limit(limit + 1)
     rows = list((await session.execute(stmt)).scalars().all())
     page, has_more = rows[:limit], len(rows) > limit
+    now = datetime.now(UTC)
+    costs = await open_migration_costs(usage, page, now)
     return CursorPage[MigrationOut](
-        items=[MigrationOut.from_row(row) for row in page],
+        items=[MigrationOut.from_row(row, now=now, cost_cny=costs.get(row.id)) for row in page],
         next_cursor=_encode_after(page[-1]) if has_more and page else None,
         has_more=has_more,
         total=total,

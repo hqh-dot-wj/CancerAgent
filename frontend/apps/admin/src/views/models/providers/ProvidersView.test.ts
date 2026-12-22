@@ -4,8 +4,11 @@ import {
   addCredential,
   addEndpoint,
   createProvider,
+  listEmbeddingSpaces,
+  listModels,
   listPresets,
   listProviders,
+  listRoutes,
 } from '@/api/modelHub';
 import { findByText, flush, mount, probeTableColumns, typeInto, unmountAll } from '@/testing';
 import {
@@ -24,6 +27,9 @@ vi.mock('@/api/modelHub', async (original) => ({
   ...(await original<typeof import('@/api/modelHub')>()),
   listPresets: vi.fn(),
   listProviders: vi.fn(),
+  listModels: vi.fn(),
+  listRoutes: vi.fn(),
+  listEmbeddingSpaces: vi.fn(),
   createProvider: vi.fn(),
   addCredential: vi.fn(),
   addEndpoint: vi.fn(),
@@ -52,7 +58,7 @@ const bailian = provider('prv_1', {
     credential('c2', {
       status: 'cooldown',
       label: 'backup',
-      cooldown_until: '2026-12-21T08:00:00Z',
+      cooldown_until: '2099-12-21T08:00:00Z',
     }),
   ],
 });
@@ -81,6 +87,9 @@ describe('ProvidersView', () => {
     vi.mocked(createProvider).mockReset();
     vi.mocked(addCredential).mockReset();
     vi.mocked(addEndpoint).mockReset();
+    vi.mocked(listModels).mockReset().mockResolvedValue([]);
+    vi.mocked(listRoutes).mockReset().mockResolvedValue([]);
+    vi.mocked(listEmbeddingSpaces).mockReset().mockResolvedValue([]);
   });
 
   afterEach(unmountAll);
@@ -150,7 +159,8 @@ describe('ProvidersView', () => {
     await pickOption(box.querySelector('.provider-form__preset'), '阿里云百炼');
     expect(inputNamed('base_url', box).value).toBe('https://qwen.example.com/v1');
     expect(inputNamed('rerank_url', box).value).toBe('https://qwen.example.com/rerank');
-    expect(box.querySelectorAll('input[type="password"]')).toHaveLength(1);
+    expect(inputNamed('api_key', box)).not.toBeNull();
+    expect(inputNamed('secret_key', box)).toBeNull();
     typeInto(inputNamed('name', box), ' 新百炼 ');
     typeInto(inputNamed('api_key', box), 'sk-123');
     typeInto(inputNamed('base_url', box), 'https://proxy.example.com/v1');
@@ -165,6 +175,10 @@ describe('ProvidersView', () => {
       auth_type: 'bearer',
       chat_protocol: 'openai_compat',
       data_residency: 'domestic',
+      hosting_type: 'domestic_cloud',
+      rerank_protocol: 'cohere_rerank',
+      dialect: 'standard',
+      embed_batch_limit: 32,
       rerank_url: 'https://qwen.example.com/rerank',
       initial_api_key: 'sk-123',
     });
@@ -179,7 +193,8 @@ describe('ProvidersView', () => {
     const box = await openCreate();
 
     await pickOption(box.querySelector('.provider-form__preset'), '百度智能云');
-    expect(box.querySelectorAll('input[type="password"]')).toHaveLength(2);
+    expect(inputNamed('api_key', box)).not.toBeNull();
+    expect(inputNamed('secret_key', box)).not.toBeNull();
     expect(inputNamed('rerank_url', box)).toBeNull();
     typeInto(inputNamed('name', box), '百度');
     typeInto(inputNamed('api_key', box), 'my-ak');

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { i18n, setI18nLocale } from '@/plugins/i18n';
-import { type ParseSummary, parseSummary, type Translator } from './documentFormat';
+import { type ParseSummary, parseSummary, type Translator } from './parseReportFormat';
 import { formatCny, REPORT_COLUMNS, reportItems } from './reportItems';
 
 const translator: Translator = { t: (key, named) => i18n.global.t(key, named) };
@@ -106,6 +106,48 @@ describe('reportItems', () => {
       '总页数: 1 / 3',
       'OCR 模型: paddle-vl-parser、mineru / 3',
       '图片: 1 处 · 已识别 1 / 3',
+    ]);
+  });
+
+  it('puts the parser, whole-file OCR and analyzer version on the first row', () => {
+    const report = { plugin: 'pdf', ocr_whole_file: true, analyzer_version: 3, pages_total: 4 };
+    expect(cells(report)).toEqual([
+      '解析器: pdf / 1',
+      '整份 OCR: 是 / 1',
+      '分析器版本: 3 / 1',
+      '总页数: 4 / 3',
+    ]);
+    expect(cells({ plugin: 'text', ocr_whole_file: false, pages_total: 1 })).toEqual([
+      '解析器: text / 3',
+      '总页数: 1 / 3',
+    ]);
+  });
+
+  it('puts what cleaning removed on a row of its own, with the removed lines as its detail', () => {
+    const report = {
+      pages_total: 3,
+      cleaning: {
+        chars_in: 5000,
+        chars_removed: 1234,
+        page_edges: 3,
+        watermarks: 0,
+        boilerplate: 2,
+      },
+    };
+    const items = reportItems(summary(report), translator);
+    expect(cells(report)).toEqual(['总页数: 3 / 3', '清洗去除: 1234 字 / 3']);
+    expect(items.at(-1)?.detail).toBe('页眉页脚 3 行 · 样板文字 2 行');
+    expect(rowsFilled(report)).toBe(true);
+
+    const clean = reportItems(summary({ cleaning: { chars_removed: 0 } }), translator);
+    expect(clean.map(({ value, detail }) => [value, detail])).toEqual([['0 字', undefined]]);
+    setI18nLocale('en');
+    const english = reportItems(
+      summary({ cleaning: { chars_removed: 1, watermarks: 2 } }),
+      translator,
+    );
+    expect(english.map(({ label, value, detail }) => [label, value, detail])).toEqual([
+      ['Cleaned out', '1 character', '2 watermark lines'],
     ]);
   });
 

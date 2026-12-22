@@ -16,14 +16,9 @@ from sqlalchemy.dialects import postgresql
 from app.core.errors import AppError
 from app.core.pagination import CursorPayload, encode_cursor
 from app.knowledge import task_names
-from app.knowledge.bases_service import (
-    STAGE_TASKS,
-    name_filter,
-    parse_time_cursor,
-    restart_values,
-    time_cursor,
-)
+from app.knowledge.bases_service import STAGE_TASKS, restart_values
 from app.knowledge.enums import DocumentStage, FigureMode, ParseMode
+from app.knowledge.paging import name_filter, parse_time_cursor, time_cursor
 from app.knowledge.schemas.bases import (
     KnowledgeBaseCreateIn,
     KnowledgeBaseOut,

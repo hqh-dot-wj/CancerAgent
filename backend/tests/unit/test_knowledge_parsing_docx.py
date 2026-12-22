@@ -112,6 +112,25 @@ def test_docx_walks_body_in_order() -> None:
     assert all(block.page is None for block in doc.blocks)
 
 
+def test_docx_caption_styles_become_captions() -> None:
+    """题注样式映射成图注：图片理解插回描述时并进标题行，表题分段时和表格同一段。"""
+    document = docx.Document()
+    document.add_paragraph("图 1 新建报销单页面", style="Caption")
+    chinese = document.styles.add_style("题注", WD_STYLE_TYPE.PARAGRAPH)
+    document.add_paragraph("表 1 审批人", style=chinese)
+    derived = document.styles.add_style("图片标题", WD_STYLE_TYPE.PARAGRAPH)
+    derived.base_style = document.styles["Caption"]
+    document.add_paragraph("图 2 审批流程", style=derived)
+    document.add_paragraph("普通正文。")
+    doc = _parse(saved(document))
+    assert [(block.kind, block.text) for block in doc.blocks] == [
+        (BlockKind.CAPTION, "图 1 新建报销单页面"),
+        (BlockKind.CAPTION, "表 1 审批人"),
+        (BlockKind.CAPTION, "图 2 审批流程"),
+        (P, "普通正文。"),
+    ]
+
+
 def test_docx_rejects_other_ooxml_formats() -> None:
     import openpyxl
 

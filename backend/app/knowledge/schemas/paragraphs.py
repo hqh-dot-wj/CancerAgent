@@ -83,7 +83,13 @@ class ParagraphQuestionsAddIn(BaseSchema):
 
 
 class ParagraphQuestionsGenerateIn(BaseSchema):
-    model_or_route: ModelRef | None = None
+    model_or_route: ModelRef | None = Field(
+        None,
+        description=(
+            "生成用的对话模型或路由；为空时用知识库检索设置里的查询改写模型，"
+            "都没有时 400 MODEL_TARGET_REQUIRED"
+        ),
+    )
     count: int = Field(DEFAULT_GENERATE_COUNT, ge=1, le=MAX_GENERATE_COUNT)
     save: bool = True
 

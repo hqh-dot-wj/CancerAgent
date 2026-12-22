@@ -1,7 +1,8 @@
 """检索模块唯一入口（docs/design/knowledge-v1.md 第 8 节）。
 
-步骤：定范围 → 各空间并发取查询向量 → 分词 → 一条 SQL 取回各路候选 → RRF 融合 → 取详情 →
-重排（失败退回 RRF 顺序）→ 按段落去重、取前 top_n、按 token 预算截断。
+步骤：定范围 → 查询改写（可选，失败退回原问题）→ 各空间并发取查询向量 → 分词 → 一条 SQL 取回
+各路候选 → RRF 融合 → 取详情 → 重排（失败退回 RRF 顺序）→ 按段落去重、取前 top_n、按 token
+预算截断 → 补邻段。执行详情的组装在 trace_build.py。
 本模块只读：SQL 自己写，不 import ingest、spaces（write_set 除外）和 *_service。
 权限由调用方负责：命中测试要求 view；运行时用快照和用户可检索范围的交集。
 """
@@ -14,15 +15,14 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import replace
 
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.config import Settings
 from app.knowledge.errors import query_empty
 from app.knowledge.ports import ModelHubPort
-from app.knowledge.retrieval.assemble import build_paragraph, pick_paragraphs
+from app.knowledge.retrieval.assemble import build_paragraph, select_paragraphs
 from app.knowledge.retrieval.candidates import (
     CandidateQuery,
     HnswSettings,
@@ -43,6 +43,7 @@ from app.knowledge.retrieval.models import (
     RetrievalRequest,
     RetrievalResult,
     RetrievedParagraph,
+    retrieval_attribution,
 )
 from app.knowledge.retrieval.neighbors import fetch_neighbors
 from app.knowledge.retrieval.query_rewrite import merged_query_terms, resolve_search_queries
@@ -52,17 +53,25 @@ from app.knowledge.retrieval.scope import (
     SpaceGroup,
     load_scope,
     resolve_rerank_target,
+    resolve_rewrite_target,
 )
 from app.knowledge.retrieval.trace import (
     KEYWORD_ROUTE,
-    CandidateTrace,
-    RerankTrace,
     RetrievalTrace,
     RouteTrace,
     error_label,
     vector_route,
 )
-from app.knowledge.schemas.common import RetrievalOptions
+from app.knowledge.retrieval.trace_build import (
+    TRACE_CANDIDATES_MAX,
+    Embedded,
+    Funnel,
+    Ranked,
+    TraceParts,
+    make_trace,
+    options_used,
+    vector_trace,
+)
 from app.knowledge.schemas.documents import normalize_document_tags
 from app.knowledge.text import TermTrie, build_tsquery, embed_text, term_trie_for
 from app.knowledge.vectors import SpaceLayout, vector_literal
@@ -95,25 +104,6 @@ class _RouteError(Exception):
     def __init__(self, code: str) -> None:
         super().__init__(code)
         self.code = code
-
-
-@dataclass(frozen=True, slots=True)
-class _Embedded:
-    """一个空间取查询向量的结果；route 为空表示这一路跳过，原因在 error。"""
-
-    group: SpaceGroup
-    route: VectorRoute | None
-    embed_ms: float
-    error: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class _Ranked:
-    """重排之后的候选顺序，以及参与重排的每个分块的重排分（给执行详情用）。"""
-
-    ordered: list[Fused]
-    rerank_scores: dict[uuid.UUID, float]
-    trace: RerankTrace | None
 
 
 class RetrievalService:
@@ -151,6 +141,8 @@ class RetrievalService:
         query = request.query.strip()
         if not query:
             raise query_empty()
+        attribution = retrieval_attribution(request.attribution, request.kb_ids)
+        request = replace(request, attribution=attribution)
         scope = await load_scope(
             self._session,
             request.kb_ids,
@@ -159,59 +151,78 @@ class RetrievalService:
             principal=request.principal,
         )
         params, trie = scope.params, await term_trie_for(self._session, scope.term_versions)
-        queries, rewritten = await resolve_search_queries(
+        rewrite = await resolve_search_queries(
             self._model_hub,
             query=query,
             history=request.history,
-            options=request.options,
+            enabled=params.rewrite_query,
+            target=resolve_rewrite_target(request.options, scope.kbs),
             attribution=request.attribution,
         )
-        base_terms, extra_terms = merged_query_terms(queries, trie)
-        hits, routes = await self._recall_queries(scope, queries, trie, request)
+        hits, routes = await self._recall_queries(scope, rewrite.queries, trie, request)
+        budget = params.token_budget if apply_budget else None
+        rerank_q = rewrite.rewritten[0] if len(rewrite.rewritten) == 1 else query
+        funnel = await self._funnel(scope, request, hits, query=rerank_q, budget=budget)
+        paragraphs, neighbor_ms = await self._finalize_paragraphs(funnel, params.neighbor_window)
+        parts = TraceParts(
+            terms=merged_query_terms(rewrite.queries, trie),
+            rewrite=rewrite,
+            options=options_used(scope, request.options),
+            routes=routes,
+        )
+        trace = make_trace(
+            parts, funnel, neighbor_ms=neighbor_ms, budget=budget, total_ms=_elapsed_ms(started)
+        )
+        return RetrievalOutcome(
+            result=RetrievalResult(paragraphs=paragraphs, trace=trace),
+            route_paragraph_shas=route_paragraph_shas(hits),
+            details=funnel.details,
+        )
+
+    async def _funnel(
+        self,
+        scope: RetrievalScope,
+        request: RetrievalRequest,
+        hits: Mapping[str, Sequence[RouteHit]],
+        *,
+        query: str,
+        budget: int | None,
+    ) -> Funnel:
+        """RRF 融合 → 取详情（执行详情要列的候选一并取，一条 SQL）→ 重排 → 挑段落。"""
+        params = scope.params
         fused = fuse(
             hits,
             rrf_k=params.rrf_k,
             vector_weight=params.vector_weight,
             keyword_weight=params.keyword_weight,
-        )[: params.rerank_candidates]
-        details = await fetch_details(self._session, [item.chunk_id for item in fused])
-        head = [item for item in fused if item.chunk_id in details]
-        rerank_q = rewritten[0] if len(rewritten) == 1 else query
-        ranked = await self._rerank(scope, request, query=rerank_q, head=head, details=details)
-        paragraphs = await self._finalize_paragraphs(
-            ranked.ordered,
-            details,
-            top_n=params.top_n,
-            budget=params.token_budget if apply_budget else None,
-            window=params.neighbor_window,
         )
-        trace = _make_trace(
-            (base_terms, extra_terms, rewritten),
-            _options_used(scope, request.options),
-            (routes, ranked, head),
-            _elapsed_ms(started),
-        )
-        return RetrievalOutcome(
-            result=RetrievalResult(paragraphs=paragraphs, trace=trace),
-            route_paragraph_shas=route_paragraph_shas(hits),
+        wanted = fused[: max(params.rerank_candidates, TRACE_CANDIDATES_MAX)]
+        details = await fetch_details(self._session, [item.chunk_id for item in wanted])
+        head = [item for item in fused[: params.rerank_candidates] if item.chunk_id in details]
+        ranked = await self._rerank(scope, request, query=query, head=head, details=details)
+        selection = select_paragraphs(ranked.ordered, details, top_n=params.top_n, budget=budget)
+        return Funnel(
+            window=fused[:TRACE_CANDIDATES_MAX],
+            head=head,
+            ranked=ranked,
+            selection=selection,
+            details=details,
         )
 
     async def _finalize_paragraphs(
-        self,
-        ordered: Sequence[Fused],
-        details: Mapping[uuid.UUID, ChunkDetail],
-        *,
-        top_n: int,
-        budget: int | None,
-        window: int,
-    ) -> tuple[RetrievedParagraph, ...]:
-        picks = pick_paragraphs(ordered, details, top_n=top_n, budget=budget)
+        self, funnel: Funnel, window: int
+    ) -> tuple[tuple[RetrievedParagraph, ...], float | None]:
+        """补邻段并拼出结果段落；返回段落和补邻段的耗时（window 为 0 时不补，耗时为空）。"""
+        details, picks = funnel.details, funnel.selection.picks
+        started = time.perf_counter()
         neighbors = await fetch_neighbors(
             self._session, [details[pick.best.chunk_id] for pick in picks], window=window
         )
-        return tuple(
+        neighbor_ms = _elapsed_ms(started) if window > 0 else None
+        paragraphs = tuple(
             build_paragraph(pick, details, neighbors.get(pick.best.paragraph_id)) for pick in picks
         )
+        return paragraphs, neighbor_ms
 
     @property
     def can_isolate(self) -> bool:
@@ -295,7 +306,7 @@ class RetrievalService:
             max_scan_tuples=self._settings.knowledge_hnsw_max_scan_tuples,
         )
         hits, sql_ms = await fetch_candidates(self._session, candidate_query, hnsw)
-        traces = [_vector_trace(item, hits, sql_ms) for item in embedded]
+        traces = [vector_trace(item, hits, sql_ms) for item in embedded]
         if scope.kbs:
             searched = candidate_query.tsquery is not None
             traces.append(
@@ -310,7 +321,7 @@ class RetrievalService:
 
     async def _embed(
         self, group: SpaceGroup, query: str, attribution: AttributionContext
-    ) -> _Embedded:
+    ) -> Embedded:
         started = time.perf_counter()
         try:
             layout, vector = await self._query_vector(group.space_id, query, attribution)
@@ -320,7 +331,7 @@ class RetrievalService:
             code = (
                 exc.code if isinstance(exc, _RouteError) else f"{EMBED_FAILED}:{error_label(exc)}"
             )
-            return _Embedded(group=group, route=None, embed_ms=_elapsed_ms(started), error=code)
+            return Embedded(group=group, route=None, embed_ms=_elapsed_ms(started), error=code)
         embed_ms = _elapsed_ms(started)
         route = VectorRoute(
             route=vector_route(group.space_id),
@@ -329,7 +340,7 @@ class RetrievalService:
             vector=literal,
             exact=group.chunk_count < self._settings.knowledge_exact_scan_threshold,
         )
-        return _Embedded(group=group, route=route, embed_ms=embed_ms)
+        return Embedded(group=group, route=route, embed_ms=embed_ms)
 
     async def _query_vector(
         self, space_id: int, query: str, attribution: AttributionContext
@@ -363,12 +374,12 @@ class RetrievalService:
         query: str,
         head: list[Fused],
         details: Mapping[uuid.UUID, ChunkDetail],
-    ) -> _Ranked:
+    ) -> Ranked:
         target = resolve_rerank_target(
             request.options, scope.kbs, self._settings.knowledge_rerank_default_route
         )
         if target is None or not head:
-            return _Ranked(ordered=head, rerank_scores={}, trace=None)
+            return Ranked(ordered=head, rerank_scores={}, trace=None)
         documents = [
             embed_text(details[item.chunk_id].title_path, details[item.chunk_id].chunk_content)
             for item in head
@@ -381,73 +392,7 @@ class RetrievalService:
             attribution=request.attribution,
         )
         if outcome.scores is None:
-            return _Ranked(ordered=head, rerank_scores={}, trace=outcome.trace)
+            return Ranked(ordered=head, rerank_scores={}, trace=outcome.trace)
         ordered = apply_rerank(head, outcome.scores, scope.params.rerank_threshold)
         scores = {head[index].chunk_id: score for index, score in outcome.scores.items()}
-        return _Ranked(ordered=ordered, rerank_scores=scores, trace=outcome.trace)
-
-
-# ---------------------------------------------------------------- 组装
-
-
-def _vector_trace(item: _Embedded, hits: Mapping[str, list[RouteHit]], sql_ms: float) -> RouteTrace:
-    name = vector_route(item.group.space_id)
-    executed = item.route is not None
-    return RouteTrace(
-        route=name,
-        space_id=item.group.space_id,
-        kb_ids=item.group.kb_ids,
-        exact_scan=item.route.exact if item.route is not None else None,
-        candidates=len(hits.get(name, ())),
-        embed_ms=item.embed_ms,
-        sql_ms=sql_ms if executed else None,
-        error=item.error,
-    )
-
-
-def _options_used(scope: RetrievalScope, options: RetrievalOptions | None) -> dict[str, Any]:
-    """实际用到的参数：合并后的检索参数，加上这次是否允许重排及过滤项。"""
-    used = scope.params.model_dump(mode="json")
-    used["rerank"] = options.rerank if options is not None else True
-    if options is not None and options.tags:
-        used["tags"] = normalize_document_tags(options.tags)
-    if options is not None and options.include_expired:
-        used["include_expired"] = True
-    if options is not None and options.rewrite_query:
-        used["rewrite_query"] = True
-    return used
-
-
-def _make_trace(
-    terms_pack: tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]],
-    options: Mapping[str, Any],
-    rank_pack: tuple[tuple[RouteTrace, ...], _Ranked, Sequence[Fused]],
-    total_ms: float,
-) -> RetrievalTrace:
-    base_terms, extra_terms, rewritten = terms_pack
-    routes, ranked, head = rank_pack
-    return RetrievalTrace(
-        query_terms=base_terms,
-        expanded_terms=extra_terms,
-        rewritten_queries=rewritten,
-        options=options,
-        routes=routes,
-        rerank=ranked.trace,
-        candidates=_candidate_traces(head, ranked.rerank_scores),
-        total_ms=total_ms,
-    )
-
-
-def _candidate_traces(
-    head: Sequence[Fused], rerank_scores: Mapping[uuid.UUID, float]
-) -> tuple[CandidateTrace, ...]:
-    return tuple(
-        CandidateTrace(
-            chunk_id=item.chunk_id,
-            paragraph_id=item.paragraph_id,
-            ranks=dict(item.ranks),
-            rrf=item.rrf,
-            rerank=rerank_scores.get(item.chunk_id),
-        )
-        for item in head
-    )
+        return Ranked(ordered=ordered, rerank_scores=scores, trace=outcome.trace)

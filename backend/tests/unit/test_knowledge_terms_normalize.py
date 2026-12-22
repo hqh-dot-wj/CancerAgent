@@ -53,6 +53,13 @@ def test_inline_synonym_syntax_and_merge() -> None:
     ]
 
 
+def test_fullwidth_equals_splits_inline_synonyms() -> None:
+    # 全角 ＝ 和半角一样当赋值号，不会把整行存成一个术语
+    assert normalized_term_entries(["红冲＝费用冲销，红字冲销"]) == [
+        ("红冲", ["费用冲销", "红字冲销"])
+    ]
+
+
 def test_term_trie_transitive_synonym_expansion_and_tsquery() -> None:
     trie = TermTrie(["接口"], synonym_groups=[("红冲", "费用冲销"), ("费用冲销", "冲账")])
     assert trie.expand("冲账") == ("冲账", "红冲", "费用冲销")

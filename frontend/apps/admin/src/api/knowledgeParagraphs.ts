@@ -11,6 +11,9 @@ export type ParagraphQuestionOut = Schemas['ParagraphQuestionOut'];
 export type ParagraphQuestionsGenerateIn = Schemas['ParagraphQuestionsGenerateIn'];
 export type ParagraphQuestionsGeneratedOut = Schemas['ParagraphQuestionsGeneratedOut'];
 
+/** 单条关联问法的长度上限，和后端 schemas/paragraphs.py 的 MAX_QUESTION_LENGTH 一致 */
+export const PARAGRAPH_QUESTION_MAX_LENGTH = 300;
+
 export interface ParagraphRef {
   kbId: string;
   documentId: string;
@@ -35,6 +38,11 @@ export function createParagraph(
   body: ParagraphCreateIn,
 ): Promise<ParagraphOut> {
   return api.request<ParagraphOut>(paragraphsPath(kbId, documentId), { method: 'POST', body });
+}
+
+/** 当前在线版本的单个段落（要 view）；文档重建后旧版本的段落返回 404 PARAGRAPH_NOT_FOUND */
+export function getParagraph(ref: ParagraphRef, signal?: AbortSignal): Promise<ParagraphOut> {
+  return api.request<ParagraphOut>(paragraphPath(ref), { signal });
 }
 
 export function updateParagraph(ref: ParagraphRef, body: ParagraphUpdateIn): Promise<ParagraphOut> {

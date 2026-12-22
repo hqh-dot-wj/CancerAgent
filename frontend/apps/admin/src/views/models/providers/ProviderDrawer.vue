@@ -1,22 +1,33 @@
 <script setup lang="ts">
 import { Can } from '@agent-platform/auth';
-import { EMPTY_VALUE, formatDateTime } from '@agent-platform/shared';
 import { Plus } from '@element-plus/icons-vue';
-import { ElButton, ElDrawer, ElTable, ElTableColumn } from 'element-plus';
-import { computed, ref } from 'vue';
+import { ElButton, ElDrawer } from 'element-plus';
+import { computed, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { ProviderOut } from '@/api/modelHub';
-import CredentialStatusTag from '../shared/CredentialStatusTag.vue';
+import type { CredentialOut, EndpointOut, ProviderOut } from '@/api/modelHub';
+import { useModelCatalog } from '@/components/model';
+import ActionConfirmDialog from '../shared/ActionConfirmDialog.vue';
+import type { ConfirmRequest } from '../shared/confirmRequest';
 import ResourceStatusTag from '../shared/ResourceStatusTag.vue';
+import { useDialogTarget } from '../shared/useDialogTarget';
 import CredentialAddDialog from './CredentialAddDialog.vue';
+import CredentialEditDialog from './CredentialEditDialog.vue';
+import CredentialRotateDialog from './CredentialRotateDialog.vue';
+import CredentialTable from './CredentialTable.vue';
 import EndpointAddDialog from './EndpointAddDialog.vue';
+import EndpointEditDialog from './EndpointEditDialog.vue';
+import EndpointTable from './EndpointTable.vue';
+import ProviderConfig from './ProviderConfig.vue';
 import { isSelfHosted, needsSecret } from './providerForm';
+import { useCredentialActions } from './useCredentialActions';
+import { useEndpointActions } from './useEndpointActions';
 
 defineOptions({ name: 'ProviderDrawer' });
 
 /**
- * 供应商详情：凭据表（只有前缀，后端也只返回前缀）与「添加凭据」；
- * 自建供应商另有节点表与「添加节点」。添加成功后 emit changed，由页面重新拉列表。
+ * 供应商详情：配置（只读）；凭据表与「添加凭据」（鉴权方式要填 Key 时）；
+ * 自建供应商另有节点表与「添加节点」。凭据、节点的行操作都在这里，
+ * 改完 emit changed，由页面重新拉列表。凭据测试从模型目录里取这个供应商的模型。
  */
 const props = defineProps<{
   provider: ProviderOut;
@@ -29,21 +40,39 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const catalog = useModelCatalog();
 const credentialOpen = ref(false);
 const endpointOpen = ref(false);
+const confirm = shallowRef<ConfirmRequest>();
+const credentialEdit = useDialogTarget<CredentialOut>();
+const credentialRotate = useDialogTarget<CredentialOut>();
+const endpointEdit = useDialogTarget<EndpointOut>();
+
+const options = { provider: () => props.provider, changed: () => emit('changed'), confirm };
+const credentials = useCredentialActions(options);
+const endpoints = useEndpointActions(options);
 
 const selfHosted = computed(() => isSelfHosted(props.provider));
 const takesCredentials = computed(() => needsSecret(props.provider.auth_type));
+const models = computed(() =>
+  catalog.models.filter((model) => model.provider_id === props.provider.id),
+);
 </script>
 
 <template>
-  <ElDrawer v-model="visible" size="720px" append-to-body>
+  <ElDrawer v-model="visible" size="880px" append-to-body>
     <template #header="{ titleId }">
       <div class="provider-drawer__head">
         <h2 :id="titleId" class="provider-drawer__name">{{ provider.name }}</h2>
         <ResourceStatusTag :status="provider.status" />
       </div>
     </template>
+    <section class="provider-drawer__section">
+      <div class="provider-drawer__bar">
+        <h3 class="provider-drawer__title">{{ t('models.providers.config.title') }}</h3>
+      </div>
+      <ProviderConfig :provider="provider" />
+    </section>
     <section class="provider-drawer__section">
       <div class="provider-drawer__bar">
         <h3 class="provider-drawer__title">{{ t('models.providers.credentials.title') }}</h3>
@@ -53,43 +82,18 @@ const takesCredentials = computed(() => needsSecret(props.provider.auth_type));
           </ElButton>
         </Can>
       </div>
-      <ElTable
+      <CredentialTable
         class="provider-drawer__credentials"
-        :data="provider.credentials"
-        row-key="id"
-        :empty-text="t('models.providers.credentials.empty')"
-      >
-        <ElTableColumn
-          prop="label"
-          :label="t('models.providers.credentials.columns.label')"
-          min-width="120"
-        />
-        <ElTableColumn :label="t('models.providers.credentials.columns.prefix')" min-width="140">
-          <template #default="{ row }">
-            <code class="provider-drawer__prefix">{{ row.secret_prefix }}</code>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn
-          prop="priority"
-          :label="t('models.providers.credentials.columns.priority')"
-          width="90"
-        />
-        <ElTableColumn
-          prop="weight"
-          :label="t('models.providers.credentials.columns.weight')"
-          width="80"
-        />
-        <ElTableColumn :label="t('models.providers.credentials.columns.status')" width="110">
-          <template #default="{ row }">
-            <CredentialStatusTag :status="row.status" />
-          </template>
-        </ElTableColumn>
-        <ElTableColumn :label="t('models.providers.credentials.columns.cooldownUntil')" width="170">
-          <template #default="{ row }">
-            {{ row.cooldown_until ? formatDateTime(row.cooldown_until) : EMPTY_VALUE }}
-          </template>
-        </ElTableColumn>
-      </ElTable>
+        :credentials="provider.credentials"
+        :models="models"
+        :testing="credentials.testing"
+        :toggling="credentials.toggling"
+        @edit="credentialEdit.show"
+        @test="credentials.test"
+        @rotate="credentialRotate.show"
+        @toggle="credentials.toggle"
+        @remove="credentials.remove"
+      />
     </section>
     <section v-if="selfHosted" class="provider-drawer__section">
       <div class="provider-drawer__bar">
@@ -100,52 +104,43 @@ const takesCredentials = computed(() => needsSecret(props.provider.auth_type));
           </ElButton>
         </Can>
       </div>
-      <ElTable
+      <EndpointTable
         class="provider-drawer__endpoints"
-        :data="provider.endpoints"
-        row-key="id"
-        :empty-text="t('models.providers.endpoints.empty')"
-      >
-        <ElTableColumn
-          prop="name"
-          :label="t('models.providers.endpoints.columns.name')"
-          min-width="120"
-        />
-        <ElTableColumn
-          prop="base_url"
-          :label="t('models.providers.endpoints.columns.baseUrl')"
-          min-width="200"
-          show-overflow-tooltip
-        />
-        <ElTableColumn
-          prop="max_concurrency"
-          :label="t('models.providers.endpoints.columns.maxConcurrency')"
-          width="100"
-        />
-        <ElTableColumn
-          prop="weight"
-          :label="t('models.providers.endpoints.columns.weight')"
-          width="80"
-        />
-        <ElTableColumn :label="t('models.providers.endpoints.columns.status')" width="100">
-          <template #default="{ row }">
-            <ResourceStatusTag :status="row.status" />
-          </template>
-        </ElTableColumn>
-      </ElTable>
+        :endpoints="provider.endpoints"
+        :checking="endpoints.checking"
+        :toggling="endpoints.toggling"
+        @edit="endpointEdit.show"
+        @check="endpoints.check"
+        @toggle="endpoints.toggle"
+        @remove="endpoints.remove"
+      />
     </section>
-    <CredentialAddDialog
-      v-if="takesCredentials"
-      v-model="credentialOpen"
-      :provider="provider"
-      @added="emit('changed')"
+    <template v-if="takesCredentials">
+      <CredentialAddDialog v-model="credentialOpen" :provider="provider" @added="emit('changed')" />
+      <CredentialRotateDialog
+        v-if="credentialRotate.target"
+        v-model="credentialRotate.open"
+        :credential="credentialRotate.target"
+        :auth-type="provider.auth_type"
+        @rotated="emit('changed')"
+      />
+    </template>
+    <CredentialEditDialog
+      v-if="credentialEdit.target"
+      v-model="credentialEdit.open"
+      :credential="credentialEdit.target"
+      @saved="emit('changed')"
     />
-    <EndpointAddDialog
-      v-if="selfHosted"
-      v-model="endpointOpen"
-      :provider="provider"
-      @added="emit('changed')"
-    />
+    <template v-if="selfHosted">
+      <EndpointAddDialog v-model="endpointOpen" :provider="provider" @added="emit('changed')" />
+      <EndpointEditDialog
+        v-if="endpointEdit.target"
+        v-model="endpointEdit.open"
+        :endpoint="endpointEdit.target"
+        @saved="emit('changed')"
+      />
+    </template>
+    <ActionConfirmDialog v-model="confirm" />
   </ElDrawer>
 </template>
 
@@ -172,6 +167,7 @@ const takesCredentials = computed(() => needsSecret(props.provider.auth_type));
     display: flex;
     align-items: center;
     justify-content: space-between;
+    min-height: 24px;
     margin-bottom: 8px;
   }
 
@@ -180,11 +176,6 @@ const takesCredentials = computed(() => needsSecret(props.provider.auth_type));
     font-size: 14px;
     font-weight: 600;
     color: var(--ap-text-primary);
-  }
-
-  &__prefix {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 12px;
   }
 }
 </style>

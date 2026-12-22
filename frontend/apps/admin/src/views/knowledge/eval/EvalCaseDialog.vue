@@ -54,7 +54,7 @@ watch(
   (open) => {
     if (open) {
       question.value = props.evalCase?.question ?? '';
-      picked.value = pickedFromCase(props.evalCase);
+      picked.value = pickedFromCase(props.evalCase, t('kbRetrieval.cases.staleParagraph'));
       formError.value = '';
     }
   },

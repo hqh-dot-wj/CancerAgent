@@ -1,6 +1,7 @@
 import { computed, type MaybeRefOrGetter, ref, toValue, watch } from 'vue';
 import {
   type DocumentListQuery,
+  type DocumentSourceType,
   type DocumentStatus,
   listDocuments,
 } from '@/api/knowledgeDocuments';
@@ -15,6 +16,11 @@ export interface DocumentFilters {
   status?: DocumentStatus;
   /** 文件名关键词，已去掉首尾空白 */
   q: string;
+  /** 命中任一即可 */
+  tags?: string[];
+  source_type?: DocumentSourceType;
+  /** true 只看已过期，false 只看未过期，不传不过滤 */
+  expired?: boolean;
 }
 
 export interface DocumentListOptions {
@@ -26,7 +32,15 @@ export interface DocumentListOptions {
 }
 
 export function documentQuery(filters: DocumentFilters, cursor?: string): DocumentListQuery {
-  return { status: filters.status, q: filters.q || undefined, cursor };
+  const tags = filters.tags?.length ? filters.tags : undefined;
+  return {
+    status: filters.status,
+    q: filters.q || undefined,
+    tags,
+    source_type: filters.source_type,
+    expired: filters.expired,
+    cursor,
+  };
 }
 
 /**

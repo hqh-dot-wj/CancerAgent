@@ -19,6 +19,19 @@ export type FaqImportIn = Schemas['FaqImportIn'];
 export type WebImportIn = Schemas['WebImportIn'];
 export type WebRefreshOut = Schemas['WebRefreshOut'];
 export type ParagraphOut = Schemas['ParagraphOut'];
+/** 段落来源：parsed 源文件、edited 手改过、added 手工新增（重建时手改按源文件是否变了继承） */
+export type ParagraphOrigin = Schemas['ParagraphOrigin'];
+/** 本次构建里一个阶段的起止、耗时和被认领的次数 */
+export type StageTimingOut = Schemas['StageTimingOut'];
+export type DocumentBatchAction = Schemas['DocumentBatchAction'];
+/** 一次最多 BATCH_DOCUMENTS_MAX 份；加、移除标签要带 tags，set_expires 用 expires_at（null 清除） */
+export type DocumentBatchIn = Schemas['DocumentBatchIn'];
+/** 单个文档不满足条件时记进 failed（code 如 DOCUMENT_STATE_CONFLICT），不让整批失败 */
+export type DocumentBatchOut = Schemas['DocumentBatchOut'];
+export type DownloadLinkOut = Schemas['DownloadLinkOut'];
+/** 在线版本的分块；source_type 0 是正文，1 是关联问题 */
+export type ChunkOut = Schemas['ChunkOut'];
+export type ChunkListQuery = { paragraph_id?: string; cursor?: string };
 export type UploadCreateIn = Schemas['UploadCreateIn'];
 export type UploadCreatedOut = Schemas['UploadCreatedOut'];
 /** 预签名表单：把 fields 原样放进表单，再放文件，POST 到 url */
@@ -28,6 +41,9 @@ export type UploadTicketOut = Schemas['UploadTicketOut'];
 export type DocumentListQuery = NonNullable<
   operations['list_documents_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_get']['parameters']['query']
 >;
+
+/** 批量操作一次最多的文档数（后端 BATCH_DOCUMENTS_MAX） */
+export const BATCH_DOCUMENTS_MAX = 100;
 
 /**
  * 能上传的扩展名，与后端 app/knowledge/file_types.py 的 UPLOAD_EXTENSIONS 一致，改一边要同步另一边。
@@ -253,4 +269,31 @@ export function uploadToStorage(
     options.signal?.addEventListener('abort', () => xhr.abort(), { once: true });
     xhr.send(uploadForm(ticket, file));
   });
+}
+
+/** 要 edit：批量启停、删除、加或移除标签、设有效期 */
+export function batchDocuments(kbId: string, body: DocumentBatchIn): Promise<DocumentBatchOut> {
+  return api.request<DocumentBatchOut>(kbPath(kbId, '/documents/batch'), {
+    method: 'POST',
+    body,
+  });
+}
+
+/** 要 view：原文件的预签名下载地址；上传中、删除中的文档返回 409 DOCUMENT_STATE_CONFLICT */
+export function getDocumentDownload(kbId: string, documentId: string): Promise<DownloadLinkOut> {
+  return api.request<DownloadLinkOut>(documentPath(kbId, documentId, '/download'));
+}
+
+/** 要 view：在线版本的分块，按位置排序；给 paragraph_id 时只看这一段的 */
+export async function listChunks(
+  kbId: string,
+  documentId: string,
+  query: ChunkListQuery = {},
+  signal?: AbortSignal,
+): Promise<CursorPage<ChunkOut>> {
+  const page = await api.request<Schemas['CursorPage_ChunkOut_']>(
+    documentPath(kbId, documentId, '/chunks'),
+    { query, signal },
+  );
+  return toCursorPage(page);
 }

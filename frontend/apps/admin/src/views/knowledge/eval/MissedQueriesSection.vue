@@ -108,6 +108,12 @@ function jumpDiagnose(row: MissedQueryOut): void {
         <template #default="{ row }">{{ row.query_text }}</template>
       </ElTableColumn>
       <!-- @vue-generic {MissedQueryOut} -->
+      <ElTableColumn :label="t('kbRetrieval.missed.source')" width="100">
+        <template #default="{ row }">
+          <template v-if="row.source">{{ t(`kbRetrieval.missed.sources.${row.source}`) }}</template>
+        </template>
+      </ElTableColumn>
+      <!-- @vue-generic {MissedQueryOut} -->
       <ElTableColumn :label="t('kbRetrieval.missed.occurrences')" width="90">
         <template #default="{ row }">{{ row.occurrences ?? 0 }}</template>
       </ElTableColumn>
@@ -128,6 +134,10 @@ function jumpDiagnose(row: MissedQueryOut): void {
             :label="t(`kbRetrieval.missed.statuses.${row.status}`)"
           />
         </template>
+      </ElTableColumn>
+      <!-- @vue-generic {MissedQueryOut} -->
+      <ElTableColumn :label="t('kbRetrieval.missed.firstSeen')" width="180">
+        <template #default="{ row }">{{ formatDateTime(row.created_at) }}</template>
       </ElTableColumn>
       <!-- @vue-generic {MissedQueryOut} -->
       <ElTableColumn :label="t('kbRetrieval.missed.lastSeen')" width="180">
@@ -151,7 +161,7 @@ function jumpDiagnose(row: MissedQueryOut): void {
             <ConfirmAction
               v-if="editable"
               :label="t('kbRetrieval.cases.delete')"
-              :message="t('kbRetrieval.cases.deleteConfirm')"
+              :message="t('kbRetrieval.missed.deleteConfirm')"
               type="danger"
               link
               @confirm="remove(row)"

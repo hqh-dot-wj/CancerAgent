@@ -1,14 +1,13 @@
 /** 一次最多提交多少个术语（后端 TermsAddIn 的 maxItems） */
 export const TERMS_PER_REQUEST_MAX = 200;
 
-/** 单条术语最多绑多少个同义词（后端 TermSynonymsUpdateIn 的 maxItems） */
-export const TERM_SYNONYMS_MAX = 20;
+/** 单条术语最多绑多少个同义词（后端 TermUpdateIn 的 maxItems，即 text/terms.py 的 MAX_SYNONYMS_PER_TERM） */
+export const TERM_SYNONYMS_MAX = 16;
 
 const LINE_BREAKS = /[\r\n]+/u;
 /** 半角、全角逗号，顿号 */
 const INLINE_SEPARATORS = /[,，、]+/u;
-/** 换行，半角、全角逗号，顿号 */
-const ALL_SEPARATORS = /[\r\n,，、]+/u;
+/** 半角、全角等号：后端先把全角折成半角再拆主词和同义词，两边口径一致 */
 const SYNONYM_ASSIGN = /[=＝]/u;
 const WHITESPACE = /\s+/gu;
 
@@ -51,20 +50,4 @@ export function splitTerms(text: string): string[] {
     }
   }
   return terms;
-}
-
-/** 拆分单条术语的同义词输入：支持换行、逗号、顿号，按 fold 去重 */
-export function splitSynonyms(text: string): string[] {
-  const seen = new Set<string>();
-  const items: string[] = [];
-  for (const part of text.split(ALL_SEPARATORS)) {
-    const item = part.trim();
-    const key = termKey(item);
-    if (item === '' || seen.has(key)) {
-      continue;
-    }
-    seen.add(key);
-    items.push(item);
-  }
-  return items;
 }

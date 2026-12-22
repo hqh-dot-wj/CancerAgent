@@ -2,6 +2,9 @@
 
 生产实现分别是 ModelHubService、S3StorageClient、CeleryTaskQueue；
 测试用 tests/helpers/knowledge_fakes.py 里的替身。知识库代码只依赖这里的协议。
+
+用量（knowledge-admin-v2.md 第 3.1、3.7 节）：ModelHubService.usage 是模型中心的用量子门面，
+本身不判权限；知识库的接口挂知识库守卫后，按 kb_id（可加 document_id、purpose）查。
 """
 
 from __future__ import annotations
@@ -22,9 +25,18 @@ from app.model_hub.domain import (
     RerankRequest,
     RerankResponse,
 )
+from app.model_hub.domain.usage import UsageGroupBy, UsageQuery
 from app.model_hub.schemas import EmbeddingSpaceOut
+from app.model_hub.schemas.usage import UsageGroupsOut, UsageSummaryOut
 
-__all__ = ["FetchedWebPage", "ModelHubPort", "ObjectStorage", "TaskQueue", "WebFetcher"]
+__all__ = [
+    "FetchedWebPage",
+    "ModelHubPort",
+    "ObjectStorage",
+    "TaskQueue",
+    "UsageReader",
+    "WebFetcher",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +50,20 @@ class WebFetcher(Protocol):
     async def fetch(self, url: str, *, max_bytes: int) -> FetchedWebPage: ...
 
 
+class UsageReader(Protocol):
+    """模型中心用量子门面（ModelHubUsage）里知识库用到的两个查询。"""
+
+    async def summary(self, query: UsageQuery) -> UsageSummaryOut: ...
+
+    async def groups(
+        self, query: UsageQuery, *, group_by: UsageGroupBy, limit: int
+    ) -> UsageGroupsOut: ...
+
+
 class ModelHubPort(Protocol):
+    @property
+    def usage(self) -> UsageReader: ...
+
     async def chat(self, request: ChatRequest) -> ChatResponse: ...
 
     async def embed(self, request: EmbedRequest) -> EmbedResponse: ...
@@ -67,6 +92,12 @@ class ObjectStorage(Protocol):
         content_type: str | None = None,
         expires_in: int | None = None,
     ) -> PresignedPost: ...
+
+    def presign_get_url(
+        self, key: str, *, expires_in: int | None = None, filename: str | None = None
+    ) -> str:
+        """下载原文件的预签名地址（按浏览器可达的对外地址生成）；filename 是浏览器保存用的名字。"""
+        ...
 
     async def head_object(self, key: str) -> ObjectHead | None: ...
 

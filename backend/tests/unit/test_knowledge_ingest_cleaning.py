@@ -1,11 +1,14 @@
-"""入库清洗：字符统一、不可见字符、断行合并、代码与表格保留换行、页眉页脚。"""
+"""入库清洗：字符统一、不可见字符、断行合并、代码与表格保留换行、页眉页脚、公众号样板文字，
+以及图片描述在清洗之后插回。"""
 
 from __future__ import annotations
 
 import pytest
 
-from app.knowledge.ingest.cleaning import clean, join_lines
+from app.knowledge.ingest.cleaning import clean, join_lines, normalize_blocks
+from app.knowledge.ingest.figures.state import DescriptionKind, FigureItem, FigureStatus
 from app.knowledge.ingest.parsing import Block, BlockKind
+from app.knowledge.ingest.version_rows import prepare_blocks
 
 pytestmark = pytest.mark.unit
 
@@ -173,3 +176,93 @@ def test_url_inside_a_sentence_is_kept() -> None:
         for page in range(1, 4)
     ]
     assert len(clean(blocks)) == 3
+
+
+# ---------------------------------------------------------------- 公众号样板文字
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "原创 示例科技 示例科技服务号 2026-12-01 09:30 发表于上海",
+        "原创 张三 示例服务号 2026年12月1日",
+        "示例科技服务号 2026-12-01 09:30 发表于北京",
+        "点击上方蓝字关注我们",
+        "点击上方“蓝字”，关注我们！",
+        "点击蓝色字体 一键关注",
+        "预览时标签不可点",
+        "微信扫一扫 关注该公众号",
+        "关注该公众号",
+        "继续滑动看下一个",
+        "向上滑动看下一个",
+        "轻触阅读原文",
+        "阅读原文",
+        "分享 收藏 点赞 在看",
+        "视频 小程序 赞，轻点两下取消赞 在看，轻点两下取消在看",
+    ],
+)
+def test_wechat_boilerplate_lines_are_removed(line: str) -> None:
+    blocks = clean([Block(BlockKind.PARAGRAPH, f"正文第一句。\n{line}\n正文第二句。")])
+    assert texts(blocks) == ["正文第一句。\n正文第二句。"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "更多细节请点击文末的阅读原文查看。",  # 句子里提到的不删
+        "欢迎关注我们的新产品发布会",
+        "示例科技 2026-12-01 09:30",  # 只有「名字 日期」，没有「原创」「发表于」
+        "会议纪要：原创 内容 2026-12-01 发表于上海的分会场，参会人员如下",  # 太长，不是署名行
+        "点赞",  # 单个词
+        "在看",
+    ],
+)
+def test_ordinary_lines_mentioning_boilerplate_are_kept(line: str) -> None:
+    blocks = clean([Block(BlockKind.PARAGRAPH, line)])
+    assert len(blocks) == 1
+
+
+def test_boilerplate_is_not_looked_for_in_tables_and_code() -> None:
+    table = "| 按钮 | 说明 |\n| --- | --- |\n| 阅读原文 | 打开原文链接 |"
+    code = "print('点击上方蓝字关注我们')\n阅读原文"
+    blocks = clean([Block(BlockKind.TABLE, table), Block(BlockKind.CODE, code)])
+    assert texts(blocks) == [table, code]
+
+
+# ---------------------------------------------------------------- 图片描述在清洗之后插回
+
+
+def test_normalize_blocks_only_cleans_each_block() -> None:
+    """插回的描述只做逐块规整：NFKC、空白、块内断行；页眉页脚、水印、样板文字一概不看。"""
+    blocks = [
+        Block(BlockKind.PARAGRAPH, f"{body}\u200b的图表说明。\n第 {page} 页", page=page)
+        for page, body in enumerate(BODIES[:4], start=1)
+    ]
+    expected = [
+        f"{body}的图表说明。\n第 {page} 页" for page, body in enumerate(BODIES[:4], start=1)
+    ]
+    assert texts(normalize_blocks(blocks)) == expected
+    assert texts(normalize_blocks([Block(BlockKind.PARAGRAPH, "阅读原文")])) == ["阅读原文"]
+    cleaned = clean(blocks)
+    assert texts(cleaned) == [f"{body}的图表说明。" for body in BODIES[:4]]
+    assert normalize_blocks(cleaned) == cleaned  # 对清洗过的块不起作用
+
+
+def test_footer_after_a_figure_is_removed_before_the_description_goes_in() -> None:
+    """图片排在页上文字之后：先插回描述再清洗，页脚就不在「末两行」里了（K-Q2 第 2 条）。"""
+    digest = "a" * 64
+    blocks: list[Block] = []
+    for page in range(1, 5):
+        lines = ["示例证券研究所", f"第{BODIES[page - 1]}页的分析。", f"第 {page} 页 / 共 4 页"]
+        blocks.append(Block(BlockKind.PARAGRAPH, "\n".join(lines), page=page))
+        if page == 3:
+            blocks.append(Block(BlockKind.FIGURE, "", page=page, figure=digest))
+    chart = FigureItem(
+        FigureStatus.DESCRIBED, kind=DescriptionKind.CHART, title="营收", content="营收逐年增长。"
+    )
+    prepared, stats = prepare_blocks(blocks, {digest: chart})
+    remaining = "\n".join(texts(prepared))
+    assert "示例证券研究所" not in remaining
+    assert "/ 共 4 页" not in remaining
+    assert "[图表] 营收\n营收逐年增长。" in remaining
+    assert stats.page_edges == 8

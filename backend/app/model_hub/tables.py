@@ -225,11 +225,39 @@ class ModelUsageLogTable(Base):
             unique=True,
             postgresql_where=text("idempotency_key IS NOT NULL"),
         ),
+        # 用量查询（docs/design/model-hub-v2.md 第 2.2 节）：流水只追加，全局时间范围用 BRIN
+        Index("ix_model_usage_created_brin", "created_at", postgresql_using="brin"),
+        Index(
+            "ix_model_usage_kb_created",
+            "kb_id",
+            "created_at",
+            postgresql_where=text("kb_id IS NOT NULL"),
+        ),
+        Index("ix_model_usage_provider_created", "provider_id", "created_at"),
+        Index(
+            "ix_model_usage_cred_created",
+            "credential_id",
+            "created_at",
+            postgresql_where=text("credential_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_model_usage_user_created",
+            "user_id",
+            "created_at",
+            postgresql_where=text("user_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_model_usage_target_created",
+            "requested_target",
+            "created_at",
+            postgresql_where=text("requested_target IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid7)
-    provider_id: Mapped[str] = mapped_column(String(64), nullable=False)
-    model_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    # 失败发生在选出候选之前时没有供应商和模型可记，两列为空
+    provider_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    model_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     credential_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     category: Mapped[str] = mapped_column(String(32), nullable=False)
     agent_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -254,6 +282,11 @@ class ModelUsageLogTable(Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="ok")
     error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # 归属与请求目标；不加外键：模型中心不能依赖知识库。上线前的历史流水这几列为空
+    kb_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    document_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    purpose: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    requested_target: Mapped[str | None] = mapped_column(String(160), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

@@ -1,0 +1,49 @@
+# 带图片的 PPT：每页标题、路线图（diagram）、统计图（chart，描述里有表格）、背景纹理（模型判为
+# 装饰图）、每页右上角的标志（出现 4 处，按重复图过滤）、末页小图标和只有标题的「谢谢」
+covers:
+  - figure_description
+  - decorative_figure
+  - repeated_figure
+  - small_figure
+  - heading_only
+  - table_neighbours
+# 规划、路线图、用户增长（图表描述和数据来源同一段）、团队介绍、谢谢
+paragraphs: {min: 5, max: 5}
+chunks: {min: 5, max: 5}
+cleaning:
+  page_edges: 0
+  watermarks: 0
+  boilerplate: 0
+figures:
+  found: 8
+  content: 3
+  described: 2
+  decorative: 1
+  filtered: 5
+  repeated: 4
+  small: 1
+  unreadable: 0
+warnings: []
+must_contain:
+  - "[图] 2026 产品路线图"
+  - "[图表] 2026 年各季度月活跃用户"
+  - "| Q4 | 约 170 |"
+must_not_contain:
+  - 斜线背景纹理
+  - data:image
+same_paragraph:
+  - [Q4：推出海外版本, "[图] 2026 产品路线图", Q1 发布移动端 3.0 → Q2 上线智能客服]
+  # 图表描述（标题行、表格、结论句）和页上的数据来源同一段
+  - ["[图表] 2026 年各季度月活跃用户", "| Q4 | 约 170 |", 四季度约为一季度的 2.8 倍, 数据来源：内部统计]
+title_paths:
+  - path: [2026 年度产品规划]
+    equals: 示例科技 产品部
+  - path: [用户增长]
+    contains: "| 季度 | 月活跃用户（万） |"
+  - path: [用户增长]
+    contains: 数据来源：内部统计
+  - path: [团队介绍]
+    equals: 研发中心 120 人，产品与设计 35 人，分布在北京、杭州两地。
+  # 只有标题的幻灯片：标题自己成段，路径是它自己，不并进上一页
+  - path: [谢谢]
+    equals: 谢谢

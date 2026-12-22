@@ -19,7 +19,6 @@ import { confirmThenRun } from '@/components/common/confirm';
 import HiddenSubmit from '@/components/common/HiddenSubmit.vue';
 import {
   clampDims,
-  DEFAULT_DIMS,
   dimsMax,
   DIMS_MIN,
   embeddingModels,
@@ -35,7 +34,7 @@ import {
 defineOptions({ name: 'SpaceCreateDialog' });
 
 /**
- * 新建向量空间：模型只列向量类别；维度可留空（用占位里的默认值）。
+ * 新建向量空间：模型只列向量类别；维度可留空，由后端调一次模型探测。
  * 空间创建后不能修改，提交前在确认框里写明。
  */
 const props = defineProps<{
@@ -136,7 +135,7 @@ function submit(): Promise<void> | undefined {
             :max="maxDims"
             :precision="0"
             :value-on-clear="null"
-            :placeholder="String(DEFAULT_DIMS)"
+            :placeholder="t('models.spaces.form.dimsAuto')"
             controls-position="right"
           />
         </ElFormItem>

@@ -18,6 +18,7 @@ export const ROUTE_NAMES = {
   modelList: 'ModelList',
   embeddingSpaces: 'EmbeddingSpaces',
   modelRoutes: 'ModelRoutes',
+  modelUsage: 'ModelUsage',
 } as const;
 
 /** 知识库列表的完整路径：详情页用它高亮菜单，也用来返回列表 */
@@ -64,6 +65,13 @@ export const menuRoutes: RouteRecordRaw[] = [
         name: ROUTE_NAMES.modelRoutes,
         component: () => import('@/views/models/RoutesView.vue'),
         meta: { perm: 'model.read', i18nKey: 'menus.modelRoutes' },
+      },
+      {
+        // 按知识库、用户、凭据看和明细要 model.manage，页面里按权限显示（model-hub-v2.md 第 7.1 节）
+        path: 'usage',
+        name: ROUTE_NAMES.modelUsage,
+        component: () => import('@/views/models/usage/UsageView.vue'),
+        meta: { perm: 'model.read', i18nKey: 'menus.modelUsage' },
       },
     ],
   },

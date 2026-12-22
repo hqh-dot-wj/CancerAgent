@@ -11,12 +11,15 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.core.errors import AppError
+from app.knowledge.enums import CandidateOutcome
 
 __all__ = [
     "KEYWORD_ROUTE",
+    "BudgetTrace",
     "CandidateTrace",
     "RerankTrace",
     "RetrievalTrace",
+    "RewriteTrace",
     "RouteTrace",
     "error_label",
     "is_vector_route",
@@ -101,14 +104,51 @@ class RerankTrace:
 
 
 @dataclass(frozen=True, slots=True)
+class RewriteTrace:
+    """查询改写。degraded 取 no_model、timeout、error，降级时用原问题检索，原因在 error。"""
+
+    model_or_route: str | None
+    resolved_model: str | None = None
+    ms: float | None = None
+    degraded: str | None = None
+    error: str | None = None
+
+    def dump(self) -> dict[str, Any]:
+        return {
+            "model_or_route": self.model_or_route,
+            "resolved_model": self.resolved_model,
+            "ms": _ms(self.ms),
+            "degraded": self.degraded,
+            "error": self.error,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class BudgetTrace:
+    """token 预算：limit 是参数，used 是返回段落本身的 token 数之和（预算只约束这部分）。"""
+
+    limit: int
+    used: int
+
+    def dump(self) -> dict[str, Any]:
+        return {"limit": self.limit, "used": self.used}
+
+
+@dataclass(frozen=True, slots=True)
 class CandidateTrace:
-    """参与重排的一条候选：各路名次（从 1 开始）、融合分、重排分。"""
+    """一条融合候选：各路名次（从 1 开始）、各路原始分、融合分、重排分、所在段落的 token 数和去向。
+
+    route_scores 向量路是余弦距离（越小越近），关键词路是 ts_rank_cd；outcome 见 CandidateOutcome。
+    """
 
     chunk_id: uuid.UUID
     paragraph_id: uuid.UUID
     ranks: Mapping[str, int]
     rrf: float
     rerank: float | None = None
+    route_scores: Mapping[str, float] = field(default_factory=dict)
+    token_count: int = 0
+    outcome: CandidateOutcome | None = None
 
     def dump(self) -> dict[str, Any]:
         return {
@@ -117,12 +157,20 @@ class CandidateTrace:
             "ranks": dict(self.ranks),
             "rrf": _score(self.rrf),
             "rerank": _score(self.rerank),
+            "route_scores": {
+                route: round(score, SCORE_DIGITS) for route, score in self.route_scores.items()
+            },
+            "token_count": self.token_count,
+            "outcome": self.outcome.value if self.outcome is not None else None,
         }
 
 
 @dataclass(frozen=True, slots=True)
 class RetrievalTrace:
-    """options 是这次实际用到的参数（合并之后的值）；rerank 为空表示这次没有重排。"""
+    """options 是这次实际用到的参数（合并之后的值）；rerank 为空表示这次没有重排。
+
+    rewrite 为空表示没开改写；neighbor_ms 为空表示没补邻段；budget 为空表示没按预算截断（评测）。
+    """
 
     query_terms: tuple[str, ...] = ()
     expanded_terms: tuple[str, ...] = ()
@@ -132,6 +180,9 @@ class RetrievalTrace:
     rerank: RerankTrace | None = None
     candidates: tuple[CandidateTrace, ...] = ()
     total_ms: float = 0.0
+    rewrite: RewriteTrace | None = None
+    neighbor_ms: float | None = None
+    budget: BudgetTrace | None = None
 
     def dump(self) -> dict[str, Any]:
         return {
@@ -143,4 +194,7 @@ class RetrievalTrace:
             "rerank": self.rerank.dump() if self.rerank is not None else None,
             "candidates": [candidate.dump() for candidate in self.candidates],
             "total_ms": _ms(self.total_ms),
+            "rewrite": self.rewrite.dump() if self.rewrite is not None else None,
+            "neighbor_ms": _ms(self.neighbor_ms),
+            "budget": self.budget.dump() if self.budget is not None else None,
         }

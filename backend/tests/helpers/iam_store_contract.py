@@ -383,6 +383,21 @@ async def list_users_by_ids_dedupes_and_skips_unknown(h: StoreHarness) -> None:
 
 
 @contract
+async def list_users_by_ids_keeps_disabled_and_drops_deleted(h: StoreHarness) -> None:
+    """批量查姓名（knowledge-admin-v2.md 第 2.5 节）：停用的照样返回，已删除的默认不返回。"""
+    alice = await new_user(h.store, "alice")
+    bob = await new_user(h.store, "bob")
+    gone = await new_user(h.store, "gone")
+    await h.store.update_user(bob.id, {"status": UserStatus.DISABLED})
+    await h.store.soft_delete_user(gone.id, T0)
+    found = await h.store.list_users_by_ids([alice.id, bob.id, gone.id])
+    assert ids(found) == [bob.id, alice.id]
+    by_id = {user.id: user for user in found}
+    assert by_id[bob.id].status == UserStatus.DISABLED
+    assert by_id[alice.id].status == UserStatus.ACTIVE
+
+
+@contract
 async def list_users_pages_newest_first(h: StoreHarness) -> None:
     created = await new_users(h.store, "user", 5)
     seen: list[str] = []

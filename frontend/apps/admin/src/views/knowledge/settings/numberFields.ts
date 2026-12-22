@@ -5,7 +5,8 @@ import type { ChunkPolicy, RetrievalDefaults } from '@/api/knowledge';
  * （后端 app/knowledge/schemas/common.py），由 ElInputNumber 的 min、max、step 表达。
  */
 
-export type RetrievalKey = keyof RetrievalDefaults;
+/** 检索参数里的数值项；rewrite_query 是开关，不在数值表单里 */
+export type RetrievalKey = Exclude<keyof RetrievalDefaults, 'rewrite_query'>;
 export type ChunkKey = keyof ChunkPolicy;
 
 /** 编辑中的数值：清空输入框时为 null */

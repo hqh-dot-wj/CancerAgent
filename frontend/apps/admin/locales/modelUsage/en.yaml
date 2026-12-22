@@ -1,0 +1,77 @@
+# Model hub usage page (MH-F2, docs/design/model-hub-v2.md section 7.1)
+modelUsage:
+  filters:
+    start: Start date
+    end: End date
+    provider: Provider
+    model: Model
+    purpose: Purpose
+    status: Status
+  shortcuts:
+    today: Today
+    last7: Last 7 days
+    last30: Last 30 days
+  # Conditions added by clicking a summary row that have no dropdown of their own
+  picked: '{dimension}: {value}'
+  readouts:
+    calls: Calls
+    failureRate: Failure rate
+    inputTokens: Input tokens
+    outputTokens: Output tokens
+    cost: Cost (CNY)
+    p95: P95 latency
+  metrics:
+    calls: Calls
+    cost: Cost
+    tokens: Tokens
+  sections:
+    groups: Summary
+    records: Records
+  dimensions:
+    model: Model
+    provider: Provider
+    route: Route
+    purpose: Purpose
+    kb: Knowledge base
+    user: User
+    credential: Credential
+  columns:
+    name: Name
+    calls: Calls
+    failureRate: Failure rate
+    inputTokens: Input tokens
+    outputTokens: Output tokens
+    cost: Cost
+    p95: P95 latency
+    time: Time
+    model: Model
+    purpose: Purpose
+    kb: Knowledge base
+    user: User
+    tokens: Tokens (in / out)
+    latency: Latency
+    status: Status
+  purpose:
+    ingest_embed: Ingest embedding
+    ocr: Document parsing
+    figure_describe: Image understanding
+    question_generate: Question generation
+    space_backfill: Space backfill
+    hit_test: Hit test
+    eval_run: Evaluation
+    eval_synthesize: Eval set synthesis
+    retrieval: Retrieval
+    chat: Chat
+    connectivity_test: Connectivity test
+  status:
+    ok: Succeeded
+    error: Failed
+  unlabeled: Unlabeled
+  me: Me
+  others: Others
+  empty: No calls yet
+  latency: '{n} ms'
+errors:
+  MODEL_USAGE_RANGE_INVALID: The start must be earlier than the end
+  MODEL_USAGE_RANGE_TOO_LARGE: 'The range is too long: at most 92 days, or 7 days by hour'
+  MODEL_USAGE_TZ_INVALID: Invalid time zone

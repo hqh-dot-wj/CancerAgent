@@ -1,0 +1,45 @@
+{
+  "file_name": "示例医疗深度报告.pdf",
+  "file_id": "file-corpus-research-p4",
+  "pages": [
+    {
+      "page_id": "page-0",
+      "page_num": 0,
+      "page_angle": 0,
+      "meta": {"page_width": 595, "page_height": 842},
+      "layouts": [
+        {"layout_id": "p0-l0", "type": "header", "text": "示例证券研究所 | 公司深度报告"},
+        {"layout_id": "p0-l1", "type": "header_image", "text": "", "position": [440, 12, 100, 25]},
+        {"layout_id": "p0-l2", "type": "paragraph_title", "sub_type": "title_2", "text": "03"},
+        {"layout_id": "p0-l3", "type": "doc_title", "text": "三、盈利预测与估值"},
+        {"layout_id": "p0-l4", "type": "paragraph_title", "sub_type": "title_2", "text": "三、盈利预测与估值"},
+        {"layout_id": "p0-l5", "type": "text", "text": "我们的核心假设如下："},
+        {"layout_id": "p0-l6", "type": "paragraph_title", "sub_type": "title_3", "text": "3.1 收入预测"},
+        {
+          "layout_id": "p0-l7",
+          "type": "text",
+          "text": "预计公司 2026—2028 年营业收入分别为 52.3、63.8、77.1 亿元，同比增长 22.2%、22.0%、20.8%；其中软镜业务受益于三级医院的进口替代，增速快于整体。"
+        },
+        {"layout_id": "p0-l8", "type": "text", "text": "www.example-research.cn"},
+        {"layout_id": "p0-l9", "type": "table_caption", "text": "表 1：盈利预测"},
+        {"layout_id": "p0-l10", "type": "table", "text": ""},
+        {"layout_id": "p0-l11", "type": "paragraph_title", "sub_type": "title_3", "text": "3.2 估值"},
+        {
+          "layout_id": "p0-l12",
+          "type": "text",
+          "text": "参考可比公司估值，给予公司 2026 年 35 倍市盈率，首次覆盖给予「买入」评级。"
+        },
+        {"layout_id": "p0-l13", "type": "figure_title", "text": "图 2：可比公司估值（倍）"},
+        {"layout_id": "p0-l14", "type": "chart", "text": "", "position": [60, 420, 475, 230]},
+        {"layout_id": "p0-l15", "type": "footer", "text": "请务必阅读正文之后的免责声明部分"},
+        {"layout_id": "p0-l16", "type": "number", "text": "4"}
+      ],
+      "tables": [
+        {
+          "layout_id": "p0-l10",
+          "markdown": "| 指标 | 2025A | 2026E | 2027E | 2028E |\n| --- | --- | --- | --- | --- |\n| 营业收入（亿元） | 42.8 | 52.3 | 63.8 | 77.1 |\n| 归母净利润（亿元） | 9.6 | 12.0 | 14.9 | 18.3 |\n| 每股收益（元） | 1.60 | 2.00 | 2.48 | 3.05 |"
+        }
+      ]
+    }
+  ]
+}

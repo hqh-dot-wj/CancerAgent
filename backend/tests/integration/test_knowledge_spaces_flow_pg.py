@@ -24,7 +24,13 @@ from app.knowledge.spaces import backfill, maintenance, service
 from app.knowledge.spaces.backfill import BackfillOutcome
 from app.knowledge.spaces.verify import EvalTarget, VerifyOutcome
 from app.knowledge.tables import KnowledgeBaseTable
-from app.model_hub.domain import EmbedInputKind, EmbedRequest, EmbedResponse, ModelGatewayError
+from app.model_hub.domain import (
+    EmbedInputKind,
+    EmbedRequest,
+    EmbedResponse,
+    ModelGatewayError,
+    UsagePurpose,
+)
 from app.model_hub.schemas import EmbeddingSpaceOut
 from tests.helpers.knowledge_fakes import FakeModelHub, FakeObjectStorage
 from tests.helpers.knowledge_seed import SEED_OWNER_ID, seed_chunks, seed_document
@@ -86,10 +92,14 @@ async def test_backfill_pages_then_sweeps_then_verifies(
     assert started.total_chunks == 5
     assert (await base_state(harness.factory, kb_id)).pending_space_id == NEW_SPACE
     assert harness.queue.names() == [EMBED]
+    assert started.backfill_started_at is None
 
+    # 第一页认领时记下进入回填的时间，之后的页不再改（速率按它算）
+    assert await harness.drive_one() == BackfillOutcome.CONTINUE
+    first_page = await load_migration(harness.factory, migration_id)
+    assert first_page.backfill_started_at is not None
     trail = await harness.drive()
     assert trail == [
-        (EMBED, BackfillOutcome.CONTINUE),
         (EMBED, BackfillOutcome.CONTINUE),
         (EMBED, BackfillOutcome.SWEEP),  # 跨页的一轮写过东西：再补扫一轮
         (EMBED, BackfillOutcome.VERIFY),  # 新一轮从头扫到尾没写任何东西
@@ -97,6 +107,7 @@ async def test_backfill_pages_then_sweeps_then_verifies(
     ]
     migration = await load_migration(harness.factory, migration_id)
     assert migration.status == MigrationStatus.READY
+    assert migration.backfill_started_at == first_page.backfill_started_at
     assert (migration.done_chunks, migration.total_chunks, migration.sweep_round) == (5, 5, 1)
     assert migration.lease_token is None and migration.lease_until is None
     assert migration.eval_passed is None and migration.eval_report is None
@@ -105,6 +116,11 @@ async def test_backfill_pages_then_sweeps_then_verifies(
     assert [len(call.texts) for call in calls] == [1] * 5
     assert {call.input_kind for call in calls} == {EmbedInputKind.DOCUMENT}
     assert {call.attribution.user_id for call in calls} == {SEED_OWNER_ID}
+    # 回填记在换模型名下、带上库；每批一个分块，都来自同一个文档，也带上文档
+    assert {call.attribution.purpose for call in calls} == {UsagePurpose.SPACE_BACKFILL}
+    assert {call.attribution.kb_id for call in calls} == {str(kb_id)}
+    assert len({call.attribution.document_id for call in calls}) == 1
+    assert None not in {call.attribution.document_id for call in calls}
 
 
 async def test_unserved_chunks_do_not_block_switch(harness: SpacesHarness) -> None:
@@ -152,7 +168,7 @@ async def test_auto_switch_after_passing_eval(harness: SpacesHarness) -> None:
     trail = await harness.drive(evaluator=evaluator)
 
     assert trail[-1] == (VERIFY, VerifyOutcome.SWITCHED)
-    assert evaluator.calls == [EvalTarget(kb_id, OLD_SPACE, NEW_SPACE)]
+    assert evaluator.calls == [EvalTarget(kb_id, OLD_SPACE, NEW_SPACE, SEED_OWNER_ID)]
     migration = await load_migration(harness.factory, migration_id)
     assert migration.status == MigrationStatus.SWITCHED
     assert migration.eval_passed is True

@@ -39,16 +39,17 @@ describe('spaceForm', () => {
     expect(clampDims(null, 'vector')).toBeNull();
   });
 
-  it('sends the default dimensions when left empty', () => {
+  it('leaves the dimensions out when empty so the backend detects them', () => {
     const form = { ...spaceFormOf(), name: ' 通用 ', modelId: 'emb', modelVersion: ' 2025-06 ' };
-    expect(spaceCreateInput(form)).toEqual({
+    const body = spaceCreateInput(form);
+    expect(body).toEqual({
       name: '通用',
       model_id: 'emb',
-      dims: 1024,
       vector_type: 'vector',
       model_version: '2025-06',
       input_format: 'passage_query',
     });
+    expect(JSON.stringify(body)).not.toContain('dims');
     expect(spaceCreateInput({ ...form, dims: 3072, vectorType: 'halfvec' })).toMatchObject({
       dims: 3072,
       vector_type: 'halfvec',

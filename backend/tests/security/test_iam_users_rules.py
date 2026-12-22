@@ -101,6 +101,9 @@ ENDPOINTS = [
     Endpoint("DELETE", "/groups/{group}/members/{user}", "iam.group.manage", HTTPStatus.NO_CONTENT),
 ]
 
+# 只要求登录、不挂权限码的接口（设计 5.2：按 id 批量查姓名，只返回姓名和用户名）
+LOGIN_ONLY = {("GET", f"{BASE_URL}/directory/users")}
+
 # 针对目标账号的写操作与会话接口：都要过层级检查
 MANAGED: list[tuple[str, str, dict[str, Any] | None]] = [
     ("PATCH", "", {"display_name": "改名"}),
@@ -200,6 +203,8 @@ def test_routes_match_design_table_and_carry_exactly_that_guard() -> None:
     expected = {
         (e.method, BASE_URL + e.path.replace("{empty}", "{group}")): e.permission for e in ENDPOINTS
     }
+    for key in LOGIN_ONLY:
+        assert _permission_labels(routes.pop(key).dependant) == set(), key
     assert sorted(routes) == sorted(expected)
     for key, route in routes.items():
         label = f"permission:{expected[key]}"

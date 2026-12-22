@@ -12,7 +12,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import ColumnElement, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,23 +22,24 @@ from app.iam.resource_deps import AuthorizedResource
 from app.knowledge import task_names
 from app.knowledge.bases_service import (
     KnowledgeContext,
-    dispatch,
     kb_id_of,
     kb_ref,
     lock_kb,
-    newest_first_page,
     record_kb_event,
-    time_cursor,
 )
+from app.knowledge.dispatch import dispatch
 from app.knowledge.errors import term_invalid, term_not_found
+from app.knowledge.paging import LIKE_ESCAPE, contains_pattern, newest_first_page, time_cursor
 from app.knowledge.ports import TaskQueue
 from app.knowledge.schemas.terms import TermOut
 from app.knowledge.tables import TermTable
 from app.knowledge.text import normalize_term
+from app.knowledge.text.normalize import fold
 from app.knowledge.text.terms import MAX_SYNONYMS_PER_TERM
 
 AUDIT_TERMS_MAX = 50  # 审计里最多列出这么多个新增的术语，其余只计数
 _SYNONYM_SPLIT = re.compile(r"[,，、;；]+")
+_FULLWIDTH_EQUALS = "＝"
 
 
 def _clean_word(raw: str) -> str:
@@ -61,10 +62,14 @@ def normalize_synonyms(term: str, raw_synonyms: Sequence[str]) -> list[str]:
 
 
 def _parse_inline_entry(raw: str) -> tuple[str, list[str]]:
-    """支持 '主词 = 同义词1, 同义词2' 行内简写；不含 '=' 时按普通单术语处理。"""
-    if "=" not in raw:
-        return _clean_word(raw), []
-    head, tail = raw.split("=", 1)
+    """支持 '主词 = 同义词1, 同义词2' 行内简写；不含 '=' 时按普通单术语处理。
+
+    全角 '＝' 先折成半角：规范化（NFKC）在拆分之后，否则整行会被存成一个术语。
+    """
+    text = raw.replace(_FULLWIDTH_EQUALS, "=")
+    if "=" not in text:
+        return _clean_word(text), []
+    head, tail = text.split("=", 1)
     term = _clean_word(head)
     parts = [part for part in _SYNONYM_SPLIT.split(tail) if part.strip()]
     return term, normalize_synonyms(term, parts)
@@ -108,14 +113,34 @@ def _term_out(row: Any) -> TermOut:
     )
 
 
+def _term_filter(q: str | None) -> ColumnElement[bool] | None:
+    """按 fold 包含匹配主词或任一同义词：术语存的就是 fold 之后的值，直接 LIKE。"""
+    query = fold(q or "")
+    if not query:
+        return None
+    pattern = contains_pattern(query)
+    words = func.unnest(TermTable.synonyms).table_valued("word").render_derived()
+    synonym = select(1).select_from(words).where(words.c.word.like(pattern, escape=LIKE_ESCAPE))
+    return or_(TermTable.term.like(pattern, escape=LIKE_ESCAPE), synonym.exists())
+
+
 async def list_terms(
-    session: AsyncSession, resource: AuthorizedResource, *, cursor: str | None, limit: int
+    session: AsyncSession,
+    resource: AuthorizedResource,
+    *,
+    q: str | None = None,
+    cursor: str | None,
+    limit: int,
 ) -> CursorPage[TermOut]:
     table = TermTable
+    conditions = [table.kb_id == kb_id_of(resource)]
+    matched = _term_filter(q)
+    if matched is not None:
+        conditions.append(matched)
     page = await newest_first_page(
         session,
         table,
-        [table.kb_id == kb_id_of(resource)],
+        conditions,
         keys=(table.created_at, table.id),
         cursor=cursor,
         limit=limit,
@@ -124,21 +149,50 @@ async def list_terms(
     return page.to_page(items, lambda row: time_cursor(row.created_at, row.id))
 
 
-async def add_terms(
-    ctx: KnowledgeContext,
-    resource: AuthorizedResource,
-    raw_terms: Sequence[str],
-    *,
-    extra_synonyms: Mapping[str, Sequence[str]] | None = None,
-    queue: TaskQueue,
-) -> list[TermOut]:
-    """返回新增的项，已有的跳过；一个都没新增时不改版本号、不投递、不记审计。"""
-    entries = normalized_term_entries(raw_terms, extra_synonyms)
-    kb = await lock_kb(ctx.session, kb_id_of(resource), exclusive=True)
+async def _lock_existing_terms(
+    session: AsyncSession, kb_id: uuid.UUID, terms: Sequence[str]
+) -> dict[str, TermTable]:
+    """本批里已存在的术语行，一次查出并加锁；知识库已排他锁住，不会有并发新增。"""
+    stmt = (
+        select(TermTable)
+        .where(TermTable.kb_id == kb_id, TermTable.term.in_(list(terms)))
+        .with_for_update()
+    )
+    rows = (await session.execute(stmt)).scalars().all()
+    return {row.term: row for row in rows}
+
+
+def _merge_into_existing(
+    existing: Mapping[str, TermTable], entries: Sequence[tuple[str, list[str]]]
+) -> list[TermTable]:
+    """主词已存在时把请求里的同义词并进去：去重、不含主词，超过上限整批报 TERM_INVALID。
+
+    返回同义词真正有变化的行（已改好 synonyms，等调用方 flush）。
+    """
+    changed: list[TermTable] = []
+    for term, syns in entries:
+        row = existing.get(term)
+        if row is None or not syns:
+            continue
+        current = list(row.synonyms or ())
+        merged = list(dict.fromkeys(word for word in (*current, *syns) if word != term))
+        if len(merged) > MAX_SYNONYMS_PER_TERM:
+            raise term_invalid(f"「{term}」：同义词不能超过 {MAX_SYNONYMS_PER_TERM} 个")
+        if merged != current:
+            row.synonyms = merged
+            changed.append(row)
+    return changed
+
+
+async def _insert_new_terms(
+    ctx: KnowledgeContext, kb_id: uuid.UUID, entries: Sequence[tuple[str, list[str]]]
+) -> dict[str, Any]:
+    if not entries:
+        return {}
     values = [
         {
             "id": uuid7(),
-            "kb_id": kb.id,
+            "kb_id": kb_id,
             "term": term,
             "synonyms": syns,
             "created_by": ctx.principal.user_id,
@@ -157,21 +211,41 @@ async def add_terms(
             TermTable.created_at,
         )
     )
-    inserted = {row.term: row for row in (await ctx.session.execute(stmt)).all()}
-    if not inserted:
+    return {row.term: row for row in (await ctx.session.execute(stmt)).all()}
+
+
+async def add_terms(
+    ctx: KnowledgeContext,
+    resource: AuthorizedResource,
+    raw_terms: Sequence[str],
+    *,
+    extra_synonyms: Mapping[str, Sequence[str]] | None = None,
+    queue: TaskQueue,
+) -> list[TermOut]:
+    """返回新增的项和同义词有变化的已有项；都没有时不改版本号、不投递、不记审计。"""
+    entries = normalized_term_entries(raw_terms, extra_synonyms)
+    kb = await lock_kb(ctx.session, kb_id_of(resource), exclusive=True)
+    existing = await _lock_existing_terms(ctx.session, kb.id, [term for term, _ in entries])
+    merged = _merge_into_existing(existing, entries)
+    fresh = [(term, syns) for term, syns in entries if term not in existing]
+    inserted = await _insert_new_terms(ctx, kb.id, fresh)
+    if not inserted and not merged:
         return []
     kb.term_version += 1
     await ctx.session.flush()
     added = [inserted[term] for term, _ in entries if term in inserted]
-    summary = {
+    summary: dict[str, Any] = {
         "count": len(added),
         "terms": [row.term for row in added[:AUDIT_TERMS_MAX]],
         "term_version": kb.term_version,
     }
+    if merged:
+        summary["merged"] = [row.term for row in merged[:AUDIT_TERMS_MAX]]
     await record_kb_event(ctx, "knowledge.term.add", kb_ref(kb), summary)
     await ctx.session.commit()
     await dispatch(queue, task_names.RETOKENIZE_KNOWLEDGE_BASE, kb.id)
-    return [_term_out(row) for row in added]
+    changed = {row.term: row for row in (*added, *merged)}
+    return [_term_out(changed[term]) for term, _ in entries if term in changed]
 
 
 def _term_uuid(raw: str) -> uuid.UUID:

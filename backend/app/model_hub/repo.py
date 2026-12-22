@@ -358,6 +358,29 @@ class SqlAlchemyModelHubRepository:
 
         await self._run_autonomous_write(_write)
 
+    async def reset_credential_status(self, credential_id: str) -> None:
+        """调用成功后复位：enabled、连续失败清零、去掉冷却截止时刻；last_error 留着便于排查。
+
+        管理员停用的凭据不动：在途调用成功不能把它重新启用。
+        """
+
+        async def _write(tx: AsyncSession) -> None:
+            stmt = (
+                update(ProviderCredentialTable)
+                .where(
+                    ProviderCredentialTable.id == credential_id,
+                    ProviderCredentialTable.status != CredentialStatus.DISABLED.value,
+                )
+                .values(
+                    status=CredentialStatus.ENABLED.value,
+                    cooldown_until=None,
+                    consecutive_failures=0,
+                )
+            )
+            await tx.execute(stmt)
+
+        await self._run_autonomous_write(_write)
+
     async def record_usage(self, entry: UsageLogRecord) -> None:
         # 计量流水的领域字段与表列一一对应（asdict 顺带深拷贝 usage_metrics）
         values = asdict(entry)
@@ -661,6 +684,10 @@ class CachedModelHubStore:
             cooldown_until=cooldown_until,
             error_message=error_message,
         )
+        await self._cache.invalidate("providers")
+
+    async def reset_credential_status(self, credential_id: str) -> None:
+        await self._inner.reset_credential_status(credential_id)
         await self._cache.invalidate("providers")
 
     async def record_usage(self, entry: UsageLogRecord) -> None:

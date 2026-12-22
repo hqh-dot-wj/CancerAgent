@@ -33,6 +33,7 @@ from app.knowledge.ingest.stages import (
     send_task,
 )
 from app.knowledge.ports import ModelHubPort
+from app.knowledge.retrieval.models import knowledge_attribution
 from app.knowledge.runtime import KnowledgeWorkerContext
 from app.knowledge.spaces.write_set import compute_write_set
 from app.knowledge.tables import DocumentTable, KnowledgeBaseTable
@@ -49,6 +50,7 @@ from app.model_hub.domain import (
     EmbedInputKind,
     EmbedRequest,
     ModelGatewayError,
+    UsagePurpose,
 )
 
 __all__ = ["EMBED_BATCH_SIZE", "EMBED_RUN_LIMIT", "run_embed_stage"]
@@ -64,7 +66,7 @@ EMBED_RESIDENCY = DataResidency.OVERSEAS
 @dataclass(frozen=True, slots=True)
 class _Target:
     version: int
-    user_id: str
+    attribution: AttributionContext  # 入库向量化记在上传人名下，带库和文档（第 1.3 节）
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,7 +95,14 @@ async def _embed(ctx: KnowledgeWorkerContext, claim: StageClaim) -> None:
         # 没有正在构建的版本（数据不一致），回到分块阶段重新生成
         await _back_to_chunk(ctx, claim)
         return
-    done = await _embed_missing(ctx, claim, _Target(build_version, uploaded_by))
+    attribution = knowledge_attribution(
+        uploaded_by,
+        kb_id=claim.kb_id,
+        document_id=claim.document_id,
+        purpose=UsagePurpose.INGEST_EMBED,
+        residency=EMBED_RESIDENCY,
+    )
+    done = await _embed_missing(ctx, claim, _Target(build_version, attribution))
     if done is None:
         return
     if not done:
@@ -202,7 +211,7 @@ async def _vectors(
         space_id=batch.layout.space_id,
         texts=tuple(chunk.text for chunk in batch.chunks),
         input_kind=EmbedInputKind.DOCUMENT,
-        attribution=AttributionContext(user_id=target.user_id, max_data_residency=EMBED_RESIDENCY),
+        attribution=target.attribution,
     )
     async with ctx.session_factory() as session:
         try:

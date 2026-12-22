@@ -29,6 +29,7 @@ __all__ = [
     "EvalRunIn",
     "EvalRunOut",
     "EvalRunStatus",
+    "ExpectedParagraphOut",
 ]
 
 QUESTION_MAX_LENGTH = 500
@@ -48,6 +49,16 @@ class EvalCaseIn(BaseSchema):
         return list(dict.fromkeys(value))
 
 
+class ExpectedParagraphOut(BaseSchema):
+    """期望段落的展示信息（knowledge-admin-v2.md 第 3.6 节）：用例列表显示内容，不显示 id。"""
+
+    id: str
+    document_id: str
+    document_name: str
+    title_path: list[str]
+    snippet: str
+
+
 class EvalCaseOut(BaseSchema):
     """stale_paragraph_ids 是已经失效的期望段落（重新分块、文档删除后旧 id 就不在了）。"""
 
@@ -55,6 +66,8 @@ class EvalCaseOut(BaseSchema):
     question: str
     expected_paragraph_ids: list[str]
     stale_paragraph_ids: list[str]
+    # 仍在服务的期望段落；失效的只在 stale_paragraph_ids 里。骨架阶段为空，K-B3 批量查出来填
+    expected_paragraphs: list[ExpectedParagraphOut] = Field(default_factory=list)
     created_by: str
     created_at: datetime
     updated_at: datetime
@@ -107,6 +120,7 @@ def _run_fields(row: EvalRunTable) -> dict[str, Any]:
         "created_at": row.created_at,
         "started_at": row.started_at,
         "finished_at": row.finished_at,
+        "options": row.options,
     }
 
 
@@ -126,6 +140,8 @@ class EvalRunBriefOut(BaseSchema):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    # 提交时的检索参数覆盖值；列表上据此标出「自定义参数」（knowledge-admin-v2.md 第 3.6 节）
+    options: RetrievalOptions | None = None
 
     @classmethod
     def from_row(cls, row: EvalRunTable) -> EvalRunBriefOut:
@@ -133,14 +149,12 @@ class EvalRunBriefOut(BaseSchema):
 
 
 class EvalRunOut(EvalRunBriefOut):
-    """options 是提交时的检索参数覆盖值；report 只在成功时有，含 per_case。"""
+    """report 只在成功时有，含 per_case。"""
 
-    options: RetrievalOptions | None
     report: EvalReportOut | None
 
     @classmethod
     def from_row(cls, row: EvalRunTable) -> EvalRunOut:
         fields = _run_fields(row)
-        options = row.options
         report = row.report if fields["metrics"] is not None else None
-        return cls.model_validate(fields | {"options": options, "report": report})
+        return cls.model_validate(fields | {"report": report})

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { MigrationOut, MigrationStatus } from '@/api/knowledgeSpaces';
 import {
+  etaParts,
+  evalCaseCount,
   evalMetrics,
   formatMetric,
   hasOpen,
   hasRunning,
   migrationActions,
+  migrationFailureText,
   progressPercent,
   retainedSpaceId,
   retentionOf,
@@ -136,12 +139,36 @@ describe('evalMetrics', () => {
       eval_passed: false,
       eval_report: report(OLD, OLD, null),
     });
-    expect(metrics.map((metric) => metric.tone)).toEqual(['danger', 'danger']);
+    expect(metrics.map((metric) => metric.tone)).toEqual(['danger', 'danger', 'info']);
+  });
+
+  it('lists vector Recall@5 after the judged two, without judging it', () => {
+    const metrics = evalMetrics({
+      eval_passed: true,
+      eval_report: report(OLD, { recall_at_5: 0.8, mrr: 0.7, vector_recall_at_5: 0.3 }),
+    });
+    expect(metrics.map((metric) => [metric.key, metric.tone])).toEqual([
+      ['recall_at_5', 'success'],
+      ['mrr', 'success'],
+      ['vector_recall_at_5', 'info'],
+    ]);
   });
 
   it('does not judge when the backend did not (no cases could be evaluated)', () => {
     const metrics = evalMetrics({ eval_passed: null, eval_report: report(OLD, OLD) });
-    expect(metrics.map((metric) => metric.tone)).toEqual(['info', 'info']);
+    expect(metrics.map((metric) => metric.tone)).toEqual(['info', 'info', 'info']);
+  });
+
+  it('reads how many cases the new space was evaluated on', () => {
+    expect(
+      evalCaseCount({ eval_report: report(OLD, { case_count: 20, evaluated_count: 18 }) }),
+    ).toEqual({ evaluated: 18, total: 20 });
+    expect(evalCaseCount({ eval_report: report(OLD, { case_count: 5 }) })).toEqual({
+      evaluated: 5,
+      total: 5,
+    });
+    expect(evalCaseCount({ eval_report: report(OLD, OLD) })).toBeNull();
+    expect(evalCaseCount({ eval_report: null })).toBeNull();
   });
 
   it('skips whatever is missing or malformed', () => {
@@ -159,5 +186,31 @@ describe('evalMetrics', () => {
   it('formats metrics with three decimals', () => {
     expect(formatMetric(0.8)).toBe('0.800');
     expect(formatMetric(0.12345)).toBe('0.123');
+  });
+});
+
+describe('etaParts', () => {
+  it('rounds up to minutes and splits off hours, with nothing under a minute', () => {
+    expect(etaParts(30)).toBeNull();
+    expect(etaParts(60)).toEqual({ hours: 0, minutes: 1 });
+    expect(etaParts(61)).toEqual({ hours: 0, minutes: 2 });
+    expect(etaParts(780)).toEqual({ hours: 0, minutes: 13 });
+    expect(etaParts(3600 + 300)).toEqual({ hours: 1, minutes: 5 });
+  });
+});
+
+describe('migrationFailureText', () => {
+  const i18n = {
+    t: (key: string) => `<${key}>`,
+    te: (key: string) => key === 'kbSpaces.failure.EVAL_FAILED',
+  };
+
+  it('uses its own wording, then the code, and appends the detail', () => {
+    expect(migrationFailureText({ error_code: 'EVAL_FAILED', error_detail: null }, i18n)).toBe(
+      '<kbSpaces.failure.EVAL_FAILED>',
+    );
+    expect(migrationFailureText({ error_code: 'X_CODE', error_detail: 'boom' }, i18n)).toBe(
+      'X_CODE · boom',
+    );
   });
 });

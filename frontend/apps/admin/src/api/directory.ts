@@ -28,3 +28,16 @@ export function searchDirectory(
 ): Promise<SubjectOut[]> {
   return api.request<SubjectOut[]>(DIRECTORY_SEARCH_PATH, { query, signal });
 }
+
+/** 按 id 查到的用户：只有姓名、用户名、状态，不含邮箱 */
+export type UserNameOut = components['schemas']['UserNameOut'];
+
+/** 一次最多查的 id 数（后端 DIRECTORY_RESOLVE_MAX） */
+export const USER_NAMES_BATCH_MAX = 100;
+
+const DIRECTORY_USERS_PATH = '/admin/v1/iam/directory/users';
+
+/** 只要求登录；查不到的 id（含已删除的用户）不在结果里。界面上用 useUserNames，不直接调 */
+export function resolveUserNames(ids: string[], signal?: AbortSignal): Promise<UserNameOut[]> {
+  return api.request<UserNameOut[]>(DIRECTORY_USERS_PATH, { query: { ids }, signal });
+}

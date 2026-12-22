@@ -1,12 +1,14 @@
 """段落级分块构造与多空间向量化公共辅助（供 paragraphs_service 与 paragraph_questions 共用）。
 
 - 调向量模型 API 时不持有任何数据库行锁；
-- 写库时按全局防死锁顺序：先 lock_write_set(share) 锁知识库写集合，再 FOR UPDATE 锁文档行。
+- 写库时按全局防死锁顺序：先 lock_write_set(share) 锁知识库写集合，再 FOR UPDATE 锁文档行；
+- 计量归属由调用方经 knowledge_attribution 构造（ingest_embed，带库和文档）。
 """
 
 from __future__ import annotations
 
 import asyncio
+import logging
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -23,9 +25,9 @@ from app.knowledge.errors import (
     document_state_conflict,
     embedding_space_not_found,
     paragraph_not_found,
+    write_set_changed,
 )
 from app.knowledge.ports import ModelHubPort
-from app.knowledge.retrieval.models import knowledge_attribution
 from app.knowledge.schemas.common import ChunkPolicy
 from app.knowledge.spaces.write_set import compute_write_set, lock_write_set
 from app.knowledge.tables import ChunkTable, DocumentTable, KnowledgeBaseTable, ParagraphTable
@@ -42,7 +44,7 @@ from app.knowledge.vectors import (
     ensure_space_partition,
     write_vectors,
 )
-from app.model_hub.domain import EmbedInputKind, EmbedRequest
+from app.model_hub.domain import AttributionContext, EmbedInputKind, EmbedRequest
 
 __all__ = [
     "ChunkBuildContext",
@@ -60,6 +62,8 @@ __all__ = [
     "read_kb_spec",
     "store_chunks_and_vectors",
 ]
+
+logger = logging.getLogger(__name__)
 
 _READY = DocumentStatus.READY.value
 
@@ -141,7 +145,7 @@ async def embed_texts_for_spaces(
     *,
     space_ids: Sequence[int],
     texts: Sequence[str],
-    user_id: str,
+    attribution: AttributionContext,
 ) -> dict[int, SpaceEmbeddings]:
     """确保各空间分区就绪后，并发调用向量模型网关（调用期间不持有业务行锁）。"""
     if not texts or not space_ids:
@@ -154,7 +158,6 @@ async def embed_texts_for_spaces(
         layouts.append(SpaceLayout.from_space(space))
     await asyncio.gather(*(ensure_space_partition(session, layout) for layout in layouts))
     await session.commit()
-    attribution = knowledge_attribution(user_id)
     responses = await asyncio.gather(
         *(
             model_hub.embed(
@@ -179,7 +182,7 @@ async def ensure_complete_embeddings(
     model_hub: ModelHubPort,
     *,
     texts: Sequence[str],
-    user_id: str,
+    attribution: AttributionContext,
     existing: dict[int, SpaceEmbeddings],
     write_set: Sequence[int],
 ) -> dict[int, SpaceEmbeddings]:
@@ -188,7 +191,7 @@ async def ensure_complete_embeddings(
     if not missing or not texts:
         return existing
     added = await embed_texts_for_spaces(
-        session, model_hub, space_ids=missing, texts=texts, user_id=user_id
+        session, model_hub, space_ids=missing, texts=texts, attribution=attribution
     )
     return {**existing, **added}
 
@@ -269,9 +272,17 @@ async def store_chunks_and_vectors(
     embeddings: Mapping[int, SpaceEmbeddings],
     write_set: Sequence[int],
 ) -> None:
-    """批量插入 kb_chunk 并写入写集合所有向量空间的向量。"""
+    """批量插入 kb_chunk 并写入写集合所有向量空间的向量。
+
+    只补算过一次缺的空间：第二次加锁前写集合又变了（并发发起换模型，概率很低），
+    这里还会缺空间，记一条日志并报 409 WRITE_SET_CHANGED，让调用方重试，不改算法。
+    """
     if not prepared:
         return
+    missing = [sid for sid in write_set if sid not in embeddings]
+    if missing:
+        logger.warning("知识库 %s 的写集合在补算向量后又变了，缺空间 %s", kb_id, missing)
+        raise write_set_changed()
     await session.execute(insert(ChunkTable), [item.row for item in prepared])
     chunks = [
         ChunkToEmbed(

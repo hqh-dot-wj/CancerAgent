@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from http import HTTPStatus
 
 from app.core.errors import AppError
 from app.model_hub.domain.enums import (
@@ -12,7 +13,7 @@ from app.model_hub.domain.enums import (
     ModelTier,
     ResourceStatus,
 )
-from app.model_hub.domain.exceptions import SovereigntyViolationError
+from app.model_hub.domain.exceptions import ModelGatewayError, SovereigntyViolationError
 from app.model_hub.domain.ports import ModelCatalogStore
 from app.model_hub.domain.snapshots import (
     ModelSnapshot,
@@ -21,6 +22,21 @@ from app.model_hub.domain.snapshots import (
 )
 
 _CONTEXT_WATERMARK_RATIO = 0.85
+
+
+def ensure_enabled_target(model: ModelSnapshot, provider: ProviderSnapshot) -> None:
+    """不经规划器的调用（向量化、向量探针）按规划器同一口径拒绝已停用的模型和供应商。
+
+    抛 ModelGatewayError：知识库入库按网关错误收口，不会因为停用把 worker 打崩。
+    """
+    if model.status == ResourceStatus.ENABLED and provider.status == ResourceStatus.ENABLED:
+        return
+    raise ModelGatewayError(
+        status_code=HTTPStatus.NOT_FOUND,
+        code="MODEL_NOT_FOUND_OR_DISABLED",
+        title="目标模型不存在或已停用",
+        detail=f"模型 {model.display_name} 或其供应商 {provider.name} 已停用",
+    )
 
 
 class ModelRoutingPlanner:

@@ -52,7 +52,16 @@
 | `app/knowledge/spaces/{state,transitions,service,backfill,maintenance,verify,tasks}.py`、`schemas/spaces.py`、`api/spaces.py` | K4 换模型 | 迁移状态机、回填、校验、切换、回滚、退役、取消 |
 | `app/model_hub/adapters/baidu_doc_parse.py`、`adapters/auth.py` 的百度令牌、`adapters/registry.py` 的作业驱动、`app/model_hub/doc_jobs.py`、`catalog/presets.py` 的百度预设 | M1 模型中心 | 百度文档解析的异步驱动和作业编排 |
 | `app/knowledge/ingest/{ocr_stage,ocr_tasks,ocr_merge,ocr_state,ocr_gateway,ocr_lease}.py` | K5 OCR（第二批） | OCR 主流程与任务；拆作业与合并（纯函数）；`ocr_jobs` 读写；网关调用与错误分类；凭租约写回与等待轮询 |
+| `app/knowledge/figure_settings.py`、`ingest/{figure_stage,figure_store,figure_tasks,ocr_figures}.py`、`ingest/figures/{context,crops,images,insert,outcome,plan,prompt,state}.py`、`ingest/parsing/figures.py` | 图片理解（F1–F4） | 知识库图片理解设置的校验；figure 阶段主流程；解析、OCR 阶段存图与下一阶段的判断；任务注册；OCR 合并时裁图、放 FIGURE 块；送模型的上下文；OCR 页上图片区域的记录与裁剪；送模型前的图片处理；FIGURE 块换成描述；单张调用的结果与错误分类；轮次、批次与汇总；提示词、请求与输出解析；`figures.json` 的格式；图片的本地判断、计数与登记 |
+| `app/knowledge/{paragraphs_service,paragraph_questions,paragraph_chunks}.py`、`api/paragraphs.py`、`schemas/paragraphs.py`、`api/sources.py`、`schemas/sources.py`、`ingest/parsing/plugins/csv_table.py` | v2 | 段落的在线增、改、启停、删；关联问题的列出、绑定、生成、删除；两者共用的分块构造、多空间向量化与加锁；段落与关联问题的接口和模型；多源导入（FAQ、网页）的接口和模型；CSV、TSV 插件 |
+| `app/knowledge/retrieval/{neighbors,query_rewrite}.py`、`{eval_synthesize,missed_service}.py`、`schemas/{eval_v2,missed}.py`、`api/missed.py`、`migrations/versions/20261221_0007_knowledge_v2.py` | v2 | 邻段补全；查询改写与子问题拆解；合成候选评测集与批量建用例；零命中与低分问题回流池；合成评测与回流池的模型；回流池接口；v2 的表结构迁移 |
+| `app/knowledge/{paging,dispatch,paragraphs_query,model_refs}.py`、`sources_{common,faq,web}.py`、`retrieval/assemble.py` | K-B1 | 列表共用的游标分页与名称匹配；提交之后按名投递任务，投递失败由巡检补投；文档段落列表；知识库对模型、路由、向量空间的引用，模型中心删除或停用前查；多源导入共用的查重与插入、FAQ 直导、网页导入与刷新（原 `sources_service.py` 拆成这三个，已删）；检索结果组装：按段落去重、取前 top_n、按 token 预算截断 |
+| `app/knowledge/{documents_query,documents_batch,documents_files,stats_service}.py`、`api/{stats,documents_admin}.py`、`schemas/{stats,documents_admin}.py`、`ingest/{manual_edits,report_update,stage_timings}.py` | K-B2 | 文档列表筛选与详情读数；文档批量启停、删除、改标签和有效期；原文件下载链接与分块列表；本库花费与文档标签统计；读数接口、文档管理接口（批量、下载、分块列表）及各自的模型；重建时继承手工改段、补段、删段；按键合并 `parse_report`，告警按码替换；各阶段时间的纯计算 |
+| `app/knowledge/retrieval/trace_build.py`、`spaces/progress.py` | K-B3 | 执行详情的组装与候选去向判定；换模型进度：速率、预计剩余、回填花费 |
+| `app/knowledge/ingest/{version_rows,packing,boilerplate}.py`、`ingest/parsing/numbered_headings.py` | K-Q2 | 分块阶段的纯计算：清洗、插回图片描述、分段、套手改、分块，得出一个版本的段落行和分块行；句子切分、装箱、表格按行切（分段和分块共用）；公众号样板文字的整行识别；PDF 文本层的编号标题与层级 |
 | `app/main.py`、`worker/`、`tests/integration/conftest.py`、`tests/helpers/knowledge_*.py`、`deploy/`、`docs/architecture.md`、`docs/api/openapi.json` | 主控集成 | 装配、队列、夹具、测试替身、文档 |
+
+图片理解的模块详见 [knowledge-figures-v1.md](knowledge-figures-v1.md) 第 10 节，v2 的模块详见 [knowledge-v2.md](knowledge-v2.md) 第 3 节，K-B1、K-B2、K-B3、K-Q2 的分工见 [knowledge-admin-v2.md](knowledge-admin-v2.md) 第 8、12 节。
 
 测试文件以 `tests/{unit,security,integration,contract}/test_knowledge_<领域>_*.py` 命名，归属同上：
 
@@ -400,12 +409,13 @@ class ParserPlugin(Protocol):
 | 扩展名 | 插件 | 要点 |
 | --- | --- | --- |
 | `.txt` | text（骨架） | 用 charset-normalizer 判断编码，按空行分段 |
+| `.csv`、`.tsv` | csv（v2，`plugins/csv_table.py`） | 解码同 text。`.tsv` 按制表符分列，`.csv` 在逗号、分号、制表符、竖线里探测分隔符，探测不出按逗号；首行当表头，按 50 行一组出表格块，每组都重复表头 |
 | `.md`、`.markdown` | markdown（K1） | 用 markdown-it-py 的 token 流：标题、段落、列表项、代码块、表格。图片只留有意义的替代文字：「图片」「image」、文件名这类自动填的丢掉。内嵌 data URI 的图片在解析前整段换成替代文字（URI 里常有空格和成对括号，如公众号的懒加载占位图，解析器认不出，几百字会当成正文） |
 | `.html`、`.htm` | html（K1） | BeautifulSoup 的 `html.parser`。丢掉 script、style、noscript、template；h1–h6、p、li、table、pre 分别映射成对应的块 |
-| `.docx` | docx（K1） | 按正文顺序遍历段落和表格。样式 `Heading N`、`标题 N` 或大纲级别映射为标题；`List` 样式映射为列表项；表格转成 Markdown |
+| `.docx` | docx（K1） | 按正文顺序遍历段落和表格。样式 `Heading N`、`标题 N` 或大纲级别（段落自带的，或沿 basedOn 继承来的）映射为标题；`Caption`、`题注` 样式（包括沿 basedOn 继承来的）映射为 CAPTION；`List`、`列表` 开头的样式和带编号的段落映射为列表项；表格转成 Markdown |
 | `.xlsx` | xlsx（K1） | openpyxl，`read_only=True, data_only=True`。每个工作表出一个标题块，再按 50 行一组出表格块，每组都重复表头 |
 | `.pptx` | pptx（K1） | 每页幻灯片：有标题就出一个标题块，再出正文段落和表格，page 为幻灯片序号 |
-| `.pdf` | pdf（K1） | 用 pypdfium2 逐页取文字。去掉空白后不足 `MIN_TEXT_CHARS = 20` 个字符的页记进 `ocr_pages`；有文字的页按空行分段 |
+| `.pdf` | pdf（K1） | 用 pypdfium2 逐页取文字。去掉空白后不足 `MIN_TEXT_CHARS = 20` 个字符的页记进 `ocr_pages`；有文字的页按空行分段，段里的编号标题行（「第一章」「一、」「（一）」「1.1」等，`parsing/numbered_headings.py`）单独成标题块，层级在全部页读完后按出现过的编号种类排 |
 | `.png`、`.jpg`、`.jpeg`、`.bmp`、`.tif`、`.tiff`、`.webp` | image（K1） | 不提取文字，返回 `page_count=1, ocr_pages=(1,)` |
 
 K1 还提供（已实现）：
@@ -413,9 +423,9 @@ K1 还提供（已实现）：
 - `pdf.build_sub_pdf(data, pages: Sequence[int]) -> bytes`：pages 从 1 开始，严格按传入顺序抽页，子 PDF 第 i 页（从 0 起）对应原文第 `pages[i]` 页；pages 为空或越界抛 `ValueError`，PDF 打不开、另存失败抛 `ParseError`。每次调用都重新打开原文件，按 100 页、30 MB 拆作业由 K5 循环调用；
 - `pdf.page_count(data) -> int`：打不开时抛 `ParseError`（有打开密码为 `ENCRYPTED_FILE`，其余 `PARSE_FAILED`）；
 - PDFium 不是线程安全的，`pdf.py` 里所有调用都在一把模块锁里，对象用完即关；
-- `plugins.text.decode_text(data) -> str`：BOM、严格 UTF-8、编码探测，markdown、html 插件共用。
+- `plugins.text.decode_text(data) -> str`：BOM、严格 UTF-8、编码探测，markdown、html、csv 插件共用。
 
-插件名（写进 `parse_report.plugin`）：text、markdown、html、docx、xlsx、pptx、pdf、image。
+插件名（写进 `parse_report.plugin`）：text、csv、markdown、html、docx、xlsx、pptx、pdf、image。
 
 ### 4.3 限制与不可信文件（`ingest/parsing/limits.py` 骨架；`ooxml.py` 由 K1 写）
 
@@ -601,6 +611,10 @@ async def poll_document_parse_job(self, handle: DocumentParseJobHandle) -> Docum
     - 后台凭据列表的状态来自凭据行，看不到模型级冷却，只能查日志（记凭据 id、模型 id、错误码、秒数）；
     - `clear_state_async(凭据)` 清掉本进程的模型级记录，以及本进程记过的 Redis 键，别的进程写的模型级键靠 TTL 过期，不扫描 Redis；
     - 轮询 OCR 作业时，如果钉住的凭据正好对这个模型在冷却中，轮询会报无可用 Key，等冷却过了再轮询。以前凭据级冷却也这样，而且还会连带别的模型。
+- **凭据恢复**（2026-12-21，见 model-hub-v2.md 第 1 节 MH-B1）：
+  - 凭据行的 `exhausted`（账户额度用尽）和 `cooldown` 一样，只在 `cooldown_until` 之前挡住；过了截止时刻自动再试。额度用尽的冷却按异常的 `cooldown_seconds` 算（1800 秒）。只有 `invalid`、`disabled` 会一直挡住。
+  - 调用成功后，快照里凭据不是 `enabled`、也不是 `disabled` 时复位：先清这把凭据的凭据级冷却（进程内和 Redis），再写 `status=enabled`、`consecutive_failures=0`、`cooldown_until=null`，保留 `last_error`。SQL 带 `status != 'disabled'`，不会和管理员停用打架。`invalid` 的凭据正常选 Key 时选不到，只有轮询作业钉住原凭据并且成功时才会被复位：调用成功就说明这把 Key 能用了。
+  - 后台凭据列表显示「有效状态」：`cooldown`、`exhausted` 过了截止时刻就显示正常，读取时算，不写库。
 
 知识库侧（K5）：
 
@@ -660,17 +674,30 @@ async def poll_document_parse_job(self, handle: DocumentParseJobHandle) -> Docum
 - 合并断行：行尾不是句末标点、下一行以汉字或小写字母开头时，两行接起来。
 - 去页眉页脚：只对有页码的格式做。一页前两行或后两行里的某段文字，如果在至少一半的页上重复出现（页数 ≥ 4 时才判断），就删掉。
 - 去水印：以 `http://`、`https://` 或 `www.` 开头、单独成行的网址，在至少 3 个不同的页上出现，就删掉，不管它在页里的位置。OCR 只在部分页上认得出水印（图表盖住的页认不出），达不到页眉页脚「一半的页」的门槛。只认网址：「数据来源：…」这类每页重复、但有内容的说明不删。
+- 去公众号样板文字（K-Q2，`ingest/boilerplate.py`）：公众号文章另存成 md、html、pdf 时带上的署名行和界面文字，整行就是这些话时删掉。比较时去掉行内空白；一行超过 80 字不看；表格、代码不看。
+  - 署名行：「原创 作者 公众号 2026-12-01 09:30 发表于上海」，要以「原创」开头或以「发表于某地」结尾，只有「名字 日期」的行不删；
+  - 引导关注：「点击上方蓝字关注我们」及其变体（带引号、逗号，「蓝色字体」「一键关注」）；
+  - 文末界面文字：「预览时标签不可点」「微信扫一扫」「关注该公众号」「继续滑动看下一个」「轻触阅读原文」「阅读原文」，「分享 收藏 点赞 在看」这类至少两个词连在一起的操作栏，含「轻点两下取消赞」的行。
+  - 句子里提到的不删（「请点击文末的阅读原文查看」）。
+- FIGURE 块原样留着。图片描述在清洗之后才插回（`version_rows.prepare_blocks`，knowledge-figures-v1.md 第 6 节）：页眉页脚、水印、样板文字只在原文里找，插回的描述只用 `normalize_blocks` 逐块规整（NFKC、去不可见字符、压空白、块内合并断行）。原来先插回再清洗，排在页上文字之后的描述把页脚挤出了「末两行」，有图的页页脚删不掉；同一张图在每页都有一份描述时，描述还会被当成页脚删掉。
+- `clean_with_stats` 另给清洗统计，只算原文、不含图片描述，分块阶段写进 `parse_report.cleaning`（knowledge-figures-v1.md 第 8.1 节）。
 
-**分段** `build_paragraphs(blocks, policy) -> list[ParagraphDraft]`：
+**分段** `build_paragraphs(blocks, policy, *, ocr_pages=()) -> list[ParagraphDraft]`：
 
 - 用标题块维护标题路径栈：遇到 level 为 n 的标题，弹出所有 level ≥ n 的项再压入。
 - 只有序号的标题直接忽略，不进标题路径，也不单独成段：不含汉字和字母、最多两位数字，如「01」「02」「3.」，多见于幻灯片的章节过渡页。年份这类 4 位数字的标题保留。
 - 同一标题路径下的连续正文块，用换行拼接，长度不超过 `paragraph_max_chars`；超过时在句末切开。
-- 没有正文的标题（如只有标题的幻灯片）自己成一段，文字不丢。
-- 表格、代码各自单独成段。表格超长时按行切开，每段都重复表头。
+- 没有正文的标题（如只有标题的幻灯片）自己成一段，文字不丢；这一段的标题路径含它自己（先成段再出栈）。原来出栈后才成段，顶层标题的这一段路径为空，又被短段合并并进了上一页。
+- 部分页送 OCR 时，OCR 页上认出的标题只管 OCR 页：回到本地解析的页时出栈，没有正文的照样自己成段。`ocr_pages` 取 `blocks.json` 的 `ocr_pages`（送了 OCR 的页）。本地页只认得出编号标题（PDF 插件，knowledge-figures-v1.md 第 8.4 节），OCR 页上的标题要是一直留在栈里，后面本地页的内容都会挂到它下面。本地页的标题只在离开 OCR 页之后才入栈，OCR 页的标题总在栈顶一段，OCR 页之前的本地标题不受影响。
+- 表格、代码各自单独成段。紧挨在表格前的图注（CAPTION，即表题，如 OCR 的 `table_caption`、Word 的题注样式）和表格同一段，放在表格前面；后面不是表格的图注照旧当正文。表格超长时按行切开，每段都重复表头；表格段开头不含竖线的说明行（表题、并进来的引导语）算在表头里一起重复。
 - 每段记下起止页码。
 - 标题路径去冗余：路径里一个标题的文字被另一个完整包含、且长度不短于对方的一半时（按 `fold` 比较，忽略空白），只留长的那个；完全相同的只留第一次出现的。OCR 常把同一句话认成相邻两级标题，或在下层重复上层的标题。不到一半长的是子节名，保留：「软镜」之于「内窥镜：6月软镜5亿元，硬镜5.5亿元」。
-- 合并短段：正文段短于 `chunk_min_chars` 时，并进相邻的正文段。先看后一段，再看前一段；对方的标题路径必须以它的路径开头（同一节或它的子节），合并后不超过 `paragraph_max_chars`。合并后的段用对方的标题路径，页码取两段的并集。不同小节之间不合并：幻灯片里只有图表标题的页各自保留，页标题里的关键数字靠标题路径参与检索。
+- 合并短段：正文段短于 `chunk_min_chars` 时，并进相邻的正文段或表格段。
+  - 紧跟在表格段后面的（注释、数据来源）先并进表格段；其余先看后一段，再看前一段。表格前的引导语（「各级审批人见下表。」）因此并进表格，后面的「注：金额单位为元。」也是，不再各自成很短的段。
+  - 对方的标题路径必须以它的路径开头（同一节或它的子节），合并后不超过 `paragraph_max_chars`。
+  - 空路径只和空路径合并：空路径是任何路径的前缀，按前缀判断会把第一个标题之前的内容、认不出标题时的图表结论句并进不相干的章节。整份文档都没有标题时照常合并。
+  - 合并后的段用对方的标题路径，页码取两段的并集；并进表格段的仍是表格段（分块时按行切、重复表头）。
+  - 不同小节之间不合并：幻灯片里只有图表标题的页各自保留，页标题里的关键数字靠标题路径参与检索。
 
 **分块** `build_chunks(paragraph, policy) -> list[str]`：
 
@@ -728,7 +755,7 @@ WHERE id = :id AND lease_token = :token;
 | parse | `app.knowledge.tasks.parse_document` | ingest-parse | 下载原文件，核对 sha256 和大小。跑插件，再跑 `decide`；开了图片理解时存图、放 FIGURE 块（knowledge-figures-v1.md 第 1 节）。需要 OCR 时写 `local.json`，进入 ocr 阶段；否则写 `blocks.json` 和 `content.md`，有 FIGURE 块进入 figure 阶段，没有进入 chunk 阶段 |
 | ocr | `ocr_submit_document`、`ocr_poll_document` | ingest-ocr | 见第 4.5 节 |
 | figure | `app.knowledge.tasks.describe_figures` | ingest-ocr | 调视觉模型描述图片，写 `figures.json`，进入 chunk 阶段；见 knowledge-figures-v1.md 第 5 节。chunk 阶段把描述插回 FIGURE 块的位置，并重写 `content.md` |
-| chunk | `app.knowledge.tasks.chunk_document` | ingest-parse | `build_version = active_version + 1`。先删掉这个版本可能残留的段落和分块，再清洗、分段、分块、拼 tsv，分批写入（`enabled=false`），进入 embed 阶段 |
+| chunk | `app.knowledge.tasks.chunk_document` | ingest-parse | `build_version = active_version + 1`。清洗原文、插回图片描述（knowledge-figures-v1.md 第 6 节）、分段、套用手工修改（knowledge-admin-v2.md 第 4 节）、分块、拼 tsv；然后在一个事务里删掉这个版本可能残留的段落和分块，分批写入（`enabled=false`），进入 embed 阶段 |
 | embed | `app.knowledge.tasks.embed_document` | ingest-embed | 每一批都重新读写集合。对其中每个空间，用 `missing_chunks` 取这个文档本版本缺向量的分块；每批 64 条调一次网关，再用 `write_vectors` 写入。每次任务最多处理 512 条，处理不完就重新投递自己。全部补齐后进入收尾 |
 | 收尾 | 在 embed 任务里完成 | — | 见下 |
 

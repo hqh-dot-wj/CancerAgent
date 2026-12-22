@@ -39,6 +39,7 @@ from app.knowledge.enums import (
     KnowledgeBaseStatus,
     MissedQuerySource,
     MissedQueryStatus,
+    ParagraphOrigin,
     ParseMode,
 )
 
@@ -110,6 +111,16 @@ class KnowledgeBaseTable(Base, UUIDPrimaryKeyMixin, TimestampMixin, VersionedMix
     chunk_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     document_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_eval: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # 以下统计由 counts.py 的同一条 UPDATE 维护（knowledge-admin-v2.md 第 2.1 节）
+    paragraph_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    question_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    storage_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    processing_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    failed_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    content_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    query_model_or_route: Mapped[str | None] = mapped_column(String(128), nullable=True)
 
 
 class DocumentTable(Base, UUIDPrimaryKeyMixin, TimestampMixin):
@@ -168,11 +179,22 @@ class DocumentTable(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     source_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     tags: Mapped[list[str]] = mapped_column(ARRAY(String(64)), nullable=False, default=list)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # 本次构建的各阶段时间（knowledge-admin-v2.md 第 2.2 节），与内容报告 parse_report 分开写
+    stage_timings: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    build_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    ready_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # 手工删除的源文件段落的哈希：重建时源文件这段没变就保持删除（第 4 节）
+    removed_paragraph_shas: Mapped[list[str]] = mapped_column(
+        ARRAY(String(64)), nullable=False, default=list
+    )
 
 
 class ParagraphTable(Base, UUIDPrimaryKeyMixin):
     __tablename__ = "kb_paragraph"
     __table_args__ = (
+        CheckConstraint(_in("origin", ParagraphOrigin), name="origin"),
         Index("ix_kb_paragraph_doc_version", "document_id", "doc_version", "position"),
         # 评测按内容找段落：重建后段落 id 会变，内容哈希不变
         Index("ix_kb_paragraph_kb_sha", "kb_id", "content_sha"),
@@ -193,6 +215,11 @@ class ParagraphTable(Base, UUIDPrimaryKeyMixin):
     page_end: Mapped[int | None] = mapped_column(Integer, nullable=True)
     token_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    origin: Mapped[str] = mapped_column(
+        String(8), nullable=False, default=ParagraphOrigin.PARSED.value
+    )
+    # origin = edited 时为第一次手改之前的 content_sha（源文件里的哈希）；其余为空
+    origin_sha: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class ChunkTable(Base, UUIDPrimaryKeyMixin):
@@ -289,6 +316,10 @@ class SpaceMigrationTable(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     switched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     retire_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # 进入回填的时间：算回填速率与预计剩余（knowledge-admin-v2.md 第 2.4 节）
+    backfill_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     error_detail: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     lease_token: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)

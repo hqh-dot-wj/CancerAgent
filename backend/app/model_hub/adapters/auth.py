@@ -268,7 +268,10 @@ class OAuth2TokenCache:
         )
         token_host = (urlparse(validated_url).hostname or "").lower().rstrip(".")
 
-        cache_key = hashlib.sha256(f"{validated_url}:{client_id}".encode()).hexdigest()
+        # 键里带上 client_secret（整体求哈希，不落明文）：只换 secret 时也换键，不沿用旧令牌
+        cache_key = hashlib.sha256(
+            f"{validated_url}:{client_id}:{client_secret}".encode()
+        ).hexdigest()
         cached = self._tokens.get(cache_key)
         if cached is not None and cached[1] > time.monotonic():
             return cached[0]

@@ -19,6 +19,18 @@ export type RetrievalDefaults = Schemas['RetrievalDefaults'];
 export type ParseMode = Schemas['ParseMode'];
 export type ReindexQueuedOut = Schemas['ReindexQueuedOut'];
 export type TermOut = Schemas['TermOut'];
+/** knowledge_base.last_eval 的摘要；没评测过时 KnowledgeBaseOut.last_eval 为空 */
+export type KbLastEvalOut = Schemas['KbLastEvalOut'];
+/** 本库最近 days 天的模型调用合计，by_purpose 按用途（UsagePurpose 的值，空为未标注）拆开 */
+export type KbUsageOut = Schemas['KbUsageOut'];
+export type KbUsagePurposeOut = Schemas['KbUsagePurposeOut'];
+export type KbUsageQuery = NonNullable<
+  operations['kb_usage_endpoint_api_admin_v1_knowledge_bases__kb_id__usage_get']['parameters']['query']
+>;
+/** 未删除文档的标签和文档数，按数量倒序 */
+export type TagCountOut = Schemas['TagCountOut'];
+/** 术语列表的筛选：q 按主词或任一同义词匹配（不分全半角、大小写） */
+export type TermListFilter = { q?: string };
 
 /** 列表查询：q 模糊匹配名称 */
 export type KnowledgeBaseListQuery = NonNullable<
@@ -80,10 +92,11 @@ export function reindexKnowledgeBase(kbId: string, reparse = false): Promise<Rei
 export async function listTerms(
   kbId: string,
   cursor?: string,
+  filter: TermListFilter = {},
   signal?: AbortSignal,
 ): Promise<CursorPage<TermOut>> {
   const page = await api.request<Schemas['CursorPage_TermOut_']>(kbPath(kbId, '/terms'), {
-    query: { cursor },
+    query: { cursor, q: filter.q || undefined },
     signal,
   });
   return toCursorPage(page);
@@ -110,4 +123,20 @@ export async function removeTerm(kbId: string, termId: string): Promise<void> {
   await api.request<unknown>(kbPath(kbId, `/terms/${encodeURIComponent(termId)}`), {
     method: 'DELETE',
   });
+}
+
+// ---------------------------------------------------------------- 读数
+
+/** 要 view：本库（document_id 给了时只算这份文档）最近 days 天（默认 30）的模型花费 */
+export function getKbUsage(
+  kbId: string,
+  query: KbUsageQuery = {},
+  signal?: AbortSignal,
+): Promise<KbUsageOut> {
+  return api.request<KbUsageOut>(kbPath(kbId, '/usage'), { query, signal });
+}
+
+/** 要 view：文档筛选、命中测试标签过滤的选项 */
+export function listDocumentTags(kbId: string, signal?: AbortSignal): Promise<TagCountOut[]> {
+  return api.request<TagCountOut[]>(kbPath(kbId, '/document-tags'), { signal });
 }

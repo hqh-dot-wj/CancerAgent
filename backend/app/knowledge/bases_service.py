@@ -1,6 +1,6 @@
 """知识库服务（docs/design/knowledge-v1.md 第 6.4、11.1、12 节），以及文档、术语服务共用的部分。
 
-共用部分：请求上下文、审计事件、锁知识库行、按创建时间倒序的游标分页、按名投递任务。
+共用部分：请求上下文、审计事件、锁知识库行。游标分页在 paging.py，按名投递任务在 dispatch.py。
 
 - 守卫挂在路由上（require_resource / require_permission），走到这里时登录人已有所需动作；
 - 删除中的知识库，资源解析器按「不存在」处理（守卫 404）；过了守卫才开始删除的（并发），
@@ -12,33 +12,21 @@
 
 from __future__ import annotations
 
-import logging
-import unicodedata
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
-from http import HTTPStatus
 from types import MappingProxyType
 from typing import Annotated, Any
 
 from fastapi import Depends
-from sqlalchemy import ColumnElement, DateTime, String, cast, literal, select, tuple_, update
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import String, cast, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.audit import ActorType, AuditActor, AuditEvent, AuditSink, record_rejection
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.core.pagination import (
-    CursorPage,
-    CursorPayload,
-    capped_count,
-    decode_cursor,
-    encode_cursor,
-)
-from app.core.utils import gather_bounded, utcnow, uuid7
+from app.core.pagination import CursorPage
+from app.core.utils import utcnow, uuid7
 from app.iam.authz import allowed_actions
 from app.iam.deps import AuditSinkDep, DbSessionDep, PrincipalDep
 from app.iam.permissions import ResourceType
@@ -48,10 +36,13 @@ from app.iam.resource_deps import AuthorizedResource, batch_allowed_actions, res
 from app.iam.resources import ResourceRef
 from app.iam.visibility import visible_condition
 from app.knowledge import task_names
+from app.knowledge.counts import refresh_kb_counts_after_commit
 from app.knowledge.deps import KnowledgeSettingsDep
+from app.knowledge.dispatch import dispatch, dispatch_each
 from app.knowledge.enums import DocumentStage, DocumentStatus, KnowledgeBaseStatus
 from app.knowledge.errors import embedding_space_not_found, knowledge_base_deleting
 from app.knowledge.figure_settings import figure_create_error, figure_update_error
+from app.knowledge.paging import name_filter, newest_first_page, time_cursor
 from app.knowledge.ports import ModelHubPort, TaskQueue
 from app.knowledge.schemas.bases import (
     KnowledgeBaseCreateIn,
@@ -62,12 +53,8 @@ from app.knowledge.schemas.bases import (
 from app.knowledge.tables import DocumentTable, KnowledgeBaseTable
 from app.knowledge.vectors import SpaceLayout, ensure_space_partition
 
-logger = logging.getLogger(__name__)
-
 KNOWLEDGE_CATEGORY = "knowledge"
 KB_RESOURCE = ResourceType.KNOWLEDGE_BASE
-LIKE_ESCAPE = "\\"
-DISPATCH_CONCURRENCY = 16  # 整库重建时并发投递，broker 慢的时候请求也不至于排很久
 _ACTIVE = KnowledgeBaseStatus.ACTIVE.value
 _READY = DocumentStatus.READY.value
 
@@ -93,6 +80,7 @@ _SCALAR_FIELDS = frozenset(
         "figure_mode",
         "figure_model_or_route",
         "figure_max_per_document",
+        "query_model_or_route",
     }
 )
 
@@ -207,7 +195,10 @@ def restart_values(stage: DocumentStage) -> dict[str, Any]:
     """文档从 stage 重新进入流水线：清掉失败原因、认领次数和租约。
 
     清租约：还拿着旧租约的 worker 凭令牌提交时影响 0 行，自己放弃后续动作（第 6.2 节）。
+    这是新一次构建的开始：build_started_at 记为现在，各阶段时间清空（knowledge-admin-v2.md
+    第 2.2 节）。
     """
+    now = utcnow()
     return {
         "status": DocumentStatus.PROCESSING.value,
         "stage": stage.value,
@@ -216,104 +207,11 @@ def restart_values(stage: DocumentStage) -> dict[str, Any]:
         "lease_until": None,
         "error_code": None,
         "error_detail": None,
-        "updated_at": utcnow(),
+        "build_started_at": now,
+        "ready_at": None,
+        "stage_timings": {},
+        "updated_at": now,
     }
-
-
-# ---------------------------------------------------------------- 游标分页与投递
-
-
-@dataclass(frozen=True, slots=True)
-class RowPage[T]:
-    rows: list[T]
-    has_more: bool
-    total: int
-    total_capped: bool
-
-    def to_page[O](self, items: list[O], cursor_of: Callable[[T], str]) -> CursorPage[O]:
-        last = self.rows[-1] if self.rows and self.has_more else None
-        return CursorPage(
-            items=items,
-            next_cursor=cursor_of(last) if last is not None else None,
-            has_more=self.has_more,
-            total=self.total,
-            total_capped=self.total_capped,
-        )
-
-
-def invalid_cursor() -> AppError:
-    """游标能解码、但排序键不合法时，和 decode_cursor 报同样的错。"""
-    return AppError(
-        status_code=HTTPStatus.BAD_REQUEST,
-        code="INVALID_CURSOR",
-        title="分页游标无效",
-        detail="无法解析请求传入的分页 cursor 参数",
-    )
-
-
-def time_cursor(created_at: datetime, row_id: uuid.UUID) -> str:
-    return encode_cursor(CursorPayload(sort_value=created_at.isoformat(), id=str(row_id)))
-
-
-def parse_time_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
-    payload = decode_cursor(cursor)
-    try:
-        at = datetime.fromisoformat(payload.sort_value)
-        row_id = uuid.UUID(payload.id)
-    except ValueError as exc:
-        raise invalid_cursor() from exc
-    return (at if at.tzinfo is not None else at.replace(tzinfo=UTC)), row_id
-
-
-def name_filter(column: InstrumentedAttribute[str], q: str | None) -> ColumnElement[bool] | None:
-    """包含匹配，转义 \\ % _：用户输入只按字面匹配。名称存的是 NFC，查询词也转成 NFC。"""
-    query = unicodedata.normalize("NFC", q or "").strip()
-    if not query:
-        return None
-    escaped = query.replace(LIKE_ESCAPE, LIKE_ESCAPE * 2)
-    escaped = escaped.replace("%", f"{LIKE_ESCAPE}%").replace("_", f"{LIKE_ESCAPE}_")
-    return column.ilike(f"%{escaped}%", escape=LIKE_ESCAPE)
-
-
-async def newest_first_page[T](
-    session: AsyncSession,
-    entity: type[T],
-    conditions: Sequence[ColumnElement[bool]],
-    *,
-    keys: tuple[InstrumentedAttribute[datetime], InstrumentedAttribute[uuid.UUID]],
-    cursor: str | None,
-    limit: int,
-) -> RowPage[T]:
-    """按 (created_at, id) 倒序键集翻页；多取 1 条判断 has_more，total 不受游标影响。"""
-    created, ident = keys
-    total, capped = await capped_count(session, select(ident).where(*conditions))
-    stmt = select(entity).where(*conditions)
-    if cursor is not None:
-        at, after_id = parse_time_cursor(cursor)
-        # 右侧显式标类型：id 按 uuid 绑定，才能和 uuid 列做行比较
-        boundary = tuple_(
-            literal(at, DateTime(timezone=True)), literal(after_id, UUID(as_uuid=True))
-        )
-        stmt = stmt.where(tuple_(created, ident) < boundary)
-    stmt = stmt.order_by(created.desc(), ident.desc()).limit(limit + 1)
-    rows = list((await session.execute(stmt)).scalars().all())
-    return RowPage(rows[:limit], len(rows) > limit, total, capped)
-
-
-async def dispatch(queue: TaskQueue, name: str, target: uuid.UUID) -> None:
-    """在提交之后调用。投递失败只记日志：表状态已经提交，巡检会补投。"""
-    if not await queue.send(name, (str(target),)):
-        logger.warning("任务投递失败，等巡检补投: %s %s", name, target)
-
-
-async def dispatch_each(queue: TaskQueue, name: str, targets: Sequence[uuid.UUID]) -> None:
-    async def _send(target: uuid.UUID) -> bool:
-        return await queue.send(name, (str(target),))
-
-    results = await gather_bounded(targets, _send, concurrency=DISPATCH_CONCURRENCY)
-    failed = results.count(False)
-    if failed:
-        logger.warning("%d 个任务投递失败，等巡检补投: %s", failed, name)
 
 
 # ---------------------------------------------------------------- 知识库接口
@@ -382,6 +280,7 @@ async def create_knowledge_base(
         figure_mode=data.figure_mode.value,
         figure_model_or_route=data.figure_model_or_route,
         figure_max_per_document=data.figure_max_per_document,
+        query_model_or_route=data.query_model_or_route,
         chunk_policy=data.chunk_policy.model_dump(mode="json"),
         retrieval_defaults=data.retrieval_defaults.model_dump(mode="json"),
         access_controlled=data.access_controlled,
@@ -489,6 +388,6 @@ async def reindex_knowledge_base(
     ids = list((await ctx.session.execute(stmt)).scalars().all())
     summary = {"reparse": reparse, "queued": len(ids)}
     await record_kb_event(ctx, "knowledge.base.reindex", kb_ref(kb), summary)
-    await ctx.session.commit()
+    await refresh_kb_counts_after_commit(ctx.session, kb.id)  # 处理中的文档数变了
     await dispatch_each(queue, STAGE_TASKS[stage], ids)
     return ReindexQueuedOut(queued=len(ids))

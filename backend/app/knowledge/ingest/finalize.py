@@ -21,6 +21,7 @@ from enum import StrEnum
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.utils import utcnow
 from app.knowledge.counts import refresh_kb_counts
 from app.knowledge.ingest.stages import StageClaim, complete_document, lock_claim
 from app.knowledge.runtime import KnowledgeWorkerContext
@@ -89,7 +90,9 @@ async def finalize_document(session: AsyncSession, claim: StageClaim) -> Finaliz
     await set_document_vectors_enabled(
         session, document_id=claim.document_id, doc_version=build_version, enabled=enabled
     )
-    if not await complete_document(session, claim, active_version=build_version):
+    # 本次构建进入就绪的时间（knowledge-admin-v2.md 第 2.2 节），也是向量化阶段的结束时间
+    ready_at = utcnow()
+    if not await complete_document(session, claim, active_version=build_version, ready_at=ready_at):
         return FinalizeOutcome.LOST
     return FinalizeOutcome.READY
 

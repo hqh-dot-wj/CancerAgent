@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { EMPTY_VALUE, formatDateTime } from '@agent-platform/shared';
-import { ElTableColumn, ElTag } from 'element-plus';
+import { ElTableColumn, ElTag, type TableInstance } from 'element-plus';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { DocumentOut } from '@/api/knowledgeDocuments';
 import CursorTable from '@/components/common/CursorTable.vue';
@@ -11,8 +12,11 @@ import DocumentStatusTag from './DocumentStatusTag.vue';
 import DocumentWarnings from './DocumentWarnings.vue';
 import { formatSize } from './documentFormat';
 
-/** 文档表：点行打开详情抽屉；展示来源标记、业务标签与过期提醒；有 edit 时可启停、并出现操作列 */
-defineProps<{
+/**
+ * 文档表：点行打开详情抽屉；展示来源标记、业务标签与过期提醒。操作列人人都有（下载）；
+ * 有 edit 时可启停、勾选做批量操作，操作列多出写操作。
+ */
+const props = defineProps<{
   kbId: string;
   list: CursorList<DocumentOut>;
   editable: boolean;
@@ -24,9 +28,33 @@ const emit = defineEmits<{
   open: [documentId: string];
   /** 行上的操作成功了，要刷新本页和知识库读数 */
   changed: [];
+  selectionChange: [rows: DocumentOut[]];
 }>();
 
+/** 操作列宽：只读的人只有「下载」 */
+const ACTIONS_WIDTH_EDITOR = 260;
+const ACTIONS_WIDTH_VIEWER = 90;
+
 const { t } = useI18n();
+/** CursorTable 暴露的内部 ElTable */
+const table = ref<{ table?: TableInstance }>();
+const actionsWidth = computed(() => (props.editable ? ACTIONS_WIDTH_EDITOR : ACTIONS_WIDTH_VIEWER));
+
+/**
+ * 批量操作之后只留下没处理成的行（其余取消勾选）。表格按 row-key 记勾选，重新加载后仍在本页的行保持勾选。
+ */
+function keepSelected(ids: ReadonlySet<string>): void {
+  const inner = table.value?.table;
+  if (!inner) {
+    return;
+  }
+  inner.clearSelection();
+  for (const row of props.list.items.filter((item) => ids.has(item.id))) {
+    inner.toggleRowSelection(row, true);
+  }
+}
+
+defineExpose({ keepSelected });
 
 function isExpired(row: Partial<DocumentOut>): boolean {
   return Boolean(row.expires_at && Date.parse(row.expires_at) <= Date.now());
@@ -36,11 +64,14 @@ function isExpired(row: Partial<DocumentOut>): boolean {
 <template>
   <div class="document-table">
     <CursorTable
+      ref="table"
       :list="list"
       :empty-text="t('kbDocuments.empty')"
       row-key="id"
       @row-click="(row: DocumentOut) => emit('open', row.id)"
+      @selection-change="(rows: DocumentOut[]) => emit('selectionChange', rows)"
     >
+      <ElTableColumn v-if="editable" type="selection" width="44" />
       <!-- @vue-generic {DocumentOut} -->
       <ElTableColumn :label="t('kbDocuments.fields.name')" min-width="240" show-overflow-tooltip>
         <template #default="{ row }">
@@ -102,16 +133,12 @@ function isExpired(row: Partial<DocumentOut>): boolean {
         <template #default="{ row }">{{ formatDateTime(row.updated_at) }}</template>
       </ElTableColumn>
       <!-- @vue-generic {DocumentOut} -->
-      <ElTableColumn
-        v-if="editable"
-        :label="t('kbDocuments.fields.actions')"
-        width="220"
-        fixed="right"
-      >
+      <ElTableColumn :label="t('kbDocuments.fields.actions')" :width="actionsWidth" fixed="right">
         <template #default="{ row }">
           <DocumentRowActions
             :kb-id="kbId"
             :document="row"
+            :editable="editable"
             :describes-figures="describesFigures"
             @changed="emit('changed')"
           />

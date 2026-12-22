@@ -6,13 +6,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from pydantic import SecretStr
 
 from app.core.config import Settings
-from app.core.storage import S3StorageClient
+from app.core.storage import S3StorageClient, attachment_disposition
 
 pytestmark = pytest.mark.unit
 
@@ -67,3 +67,15 @@ def test_without_public_endpoint_one_client_is_shared(
 ) -> None:
     client = make_client(None)
     assert client._presign_client is client._client
+
+
+def test_download_url_carries_original_filename(
+    make_client: Callable[[str | None], S3StorageClient],
+) -> None:
+    """给了 filename 时签进 response-content-disposition，浏览器按原文件名保存；不给时不带。"""
+    client = make_client(PUBLIC)
+    url = client.presign_get_url(KEY, expires_in=60, filename="产品 手册.pdf")
+    [disposition] = parse_qs(urlsplit(url).query)["response-content-disposition"]
+    assert disposition == attachment_disposition("产品 手册.pdf")
+    assert "filename*=UTF-8''%E4%BA%A7%E5%93%81%20%E6%89%8B%E5%86%8C.pdf" in disposition
+    assert "response-content-disposition" not in client.presign_get_url(KEY)

@@ -3,8 +3,9 @@
 - FakeModelHub：向量按字的一元、二元组做特征哈希，字面越接近余弦距离越小，检索测试能排出名次；
   每个空间按 model_id 加盐，不同空间的向量互不相同（模拟换了模型）。
   chat 默认回一条固定的图片描述；要按请求回包或抛异常的测试传 chat_handler，
-  回包用 chat_response 造。
-- FakeObjectStorage：内存字典；upload() 模拟浏览器直传。
+  回包用 chat_response 造。每次调用的计量归属按调用顺序记进 attributions（第 1.3 节）。
+  用量子门面是 FakeUsage：返回预设的合计与分组，按调用顺序记下查询（knowledge-admin-v2.md 3.1 节）。
+- FakeObjectStorage：内存字典；upload() 模拟浏览器直传，presign_get_url 记下签过的键。
 - RecordingTaskQueue：只记录投递，不执行；测试自己决定何时跑哪个阶段。
 """
 
@@ -15,6 +16,7 @@ import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from itertools import count
+from urllib.parse import quote
 
 from app.core.storage import ObjectHead, ObjectNotFoundError, PresignedPost, StoredObjectInfo
 from app.knowledge.errors import file_too_large, web_fetch_failed
@@ -22,6 +24,7 @@ from app.knowledge.ports import FetchedWebPage
 from app.knowledge.text.normalize import fold
 from app.model_hub.domain import (
     AsyncJobStatus,
+    AttributionContext,
     CanonicalMessage,
     ChatRequest,
     ChatResponse,
@@ -40,7 +43,14 @@ from app.model_hub.domain import (
     RouteDecisionTrace,
     TokenUsage,
 )
+from app.model_hub.domain.usage import UsageGroupBy, UsageQuery
 from app.model_hub.schemas import EmbeddingSpaceOut
+from app.model_hub.schemas.usage import (
+    UsageGroupRowOut,
+    UsageGroupsOut,
+    UsageSummaryOut,
+    UsageTotalsOut,
+)
 
 DEFAULT_DIMS = 32
 
@@ -113,6 +123,40 @@ def _default_chat(request: ChatRequest) -> ChatResponse:
     return chat_response(DEFAULT_CHAT_REPLY, model=request.model_or_route)
 
 
+def usage_totals(**values: float) -> UsageTotalsOut:
+    """造一份合计：没给的计数都是 0。"""
+    base: dict[str, float] = {
+        "calls": 0,
+        "failed_calls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "reasoning_tokens": 0,
+        "cached_input_tokens": 0,
+        "cost_cny": 0.0,
+    }
+    return UsageTotalsOut.model_validate(base | values)
+
+
+@dataclass
+class FakeUsage:
+    """模型中心用量子门面的替身。groups 按 group_by 取 rows 里预设的行，截到 limit。"""
+
+    totals: UsageTotalsOut = field(default_factory=usage_totals)
+    rows: dict[UsageGroupBy, list[UsageGroupRowOut]] = field(default_factory=dict)
+    queries: list[UsageQuery] = field(default_factory=list)
+
+    async def summary(self, query: UsageQuery) -> UsageSummaryOut:
+        self.queries.append(query)
+        return UsageSummaryOut(**self.totals.model_dump(), since=query.since, until=query.until)
+
+    async def groups(
+        self, query: UsageQuery, *, group_by: UsageGroupBy, limit: int
+    ) -> UsageGroupsOut:
+        self.queries.append(query)
+        items = list(self.rows.get(group_by, []))[:limit]
+        return UsageGroupsOut(group_by=group_by, items=items, others=None)
+
+
 @dataclass
 class FakeModelHub:
     spaces: dict[int, EmbeddingSpaceOut] = field(default_factory=dict)
@@ -129,6 +173,9 @@ class FakeModelHub:
     chat_calls: list[ChatRequest] = field(default_factory=list)
     # 按请求回包；要模拟失败时直接抛异常（如 ModelRateLimitedError）
     chat_handler: Callable[[ChatRequest], ChatResponse] = _default_chat
+    # (调用类别, 归属)：类别是 embed、rerank、chat、ocr，测试按调用点断言用途、库、文档
+    attributions: list[tuple[str, AttributionContext]] = field(default_factory=list)
+    usage: FakeUsage = field(default_factory=FakeUsage)
     _jobs: dict[str, tuple[DocumentParseJobRequest, int]] = field(default_factory=dict)
     _ids: count[int] = field(default_factory=lambda: count(1))
 
@@ -162,12 +209,18 @@ class FakeModelHub:
     async def supports_vision(self, target: str) -> bool:
         return target in self.vision_targets
 
+    def attributed(self, kind: str | None = None) -> list[AttributionContext]:
+        """某一类调用（不传就是全部）的归属，按调用顺序。"""
+        return [item for call, item in self.attributions if kind is None or call == kind]
+
     async def chat(self, request: ChatRequest) -> ChatResponse:
         self.chat_calls.append(request)
+        self.attributions.append(("chat", request.attribution))
         return self.chat_handler(request)
 
     async def embed(self, request: EmbedRequest) -> EmbedResponse:
         self.embed_calls.append(request)
+        self.attributions.append(("embed", request.attribution))
         space = self.spaces.get(request.space_id)
         if space is None or request.space_id in self.fail_embed_spaces:
             raise ModelGatewayError(status_code=503, code="FAKE_EMBED_UNAVAILABLE")
@@ -184,6 +237,7 @@ class FakeModelHub:
 
     async def rerank(self, request: RerankRequest) -> RerankResponse:
         self.rerank_calls.append(request)
+        self.attributions.append(("rerank", request.attribution))
         if self.rerank_error is not None:
             raise self.rerank_error
         items = [
@@ -205,6 +259,7 @@ class FakeModelHub:
         self, request: DocumentParseJobRequest
     ) -> DocumentParseJobHandle:
         self.parse_submissions.append(request)
+        self.attributions.append(("ocr", request.attribution))
         job_id = f"job-{next(self._ids)}"
         self._jobs[job_id] = (request, 0)
         return DocumentParseJobHandle(
@@ -267,6 +322,13 @@ class FakeObjectStorage:
         return PresignedPost(
             url="https://storage.test/upload", fields=fields, expires_in=expires_in or 900
         )
+
+    def presign_get_url(
+        self, key: str, *, expires_in: int | None = None, filename: str | None = None
+    ) -> str:
+        self.presigned.append(key)
+        url = f"https://storage.test/{self.bucket}/{key}?expires={expires_in or 900}"
+        return f"{url}&filename={quote(filename, safe='')}" if filename else url
 
     async def head_object(self, key: str) -> ObjectHead | None:
         stored = self.objects.get(key)

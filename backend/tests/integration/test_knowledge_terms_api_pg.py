@@ -19,6 +19,7 @@ from app.core.config import Settings
 from app.iam.permissions import Level
 from app.knowledge import task_names
 from app.knowledge.tables import TermTable
+from app.knowledge.text.terms import MAX_SYNONYMS_PER_TERM
 from tests.helpers.knowledge_app import KnowledgeTestApp, create_user
 from tests.helpers.knowledge_bases_support import (
     audit_rows,
@@ -187,3 +188,53 @@ async def test_inline_synonyms_and_patch_term(kapp: KnowledgeTestApp, library: L
     assert kapp.queue.take() == [library.retokenize()]
     [audit] = await audit_rows(kapp.factory, "knowledge.term.update")
     assert audit.summary["synonym_count"] == 2
+
+
+async def test_adding_synonyms_to_an_existing_term_merges_them(
+    kapp: KnowledgeTestApp, library: Library
+) -> None:
+    created = await library.client.post(library.terms_url, json={"terms": ["红冲＝费用冲销"]})
+    [item] = created.json()
+    assert (item["term"], item["synonyms"]) == ("红冲", ["费用冲销"])  # 全角 ＝ 也拆开
+    assert kapp.queue.take() == [library.retokenize()]
+
+    # 逆向诊断补同义词：主词已存在时并进去，去重、不含主词
+    merged = await library.client.post(
+        library.terms_url,
+        json={"terms": ["红冲", "冲账"], "synonyms": {"红冲": ["红字冲销", "费用冲销", "红冲"]}},
+    )
+    assert merged.status_code == HTTPStatus.OK, merged.text
+    assert [(row["term"], row["synonyms"]) for row in merged.json()] == [
+        ("红冲", ["费用冲销", "红字冲销"]),
+        ("冲账", []),
+    ]
+    assert merged.json()[0]["id"] == item["id"]
+    assert await term_version(kapp, library.kb_id) == 2
+    assert kapp.queue.take() == [library.retokenize()]
+    audit = (await audit_rows(kapp.factory, "knowledge.term.add"))[-1]
+    assert audit.summary == {"count": 1, "terms": ["冲账"], "merged": ["红冲"], "term_version": 2}
+
+    # 全部已在：不改版本、不投递，返回空
+    again = await library.client.post(
+        library.terms_url, json={"terms": ["红冲"], "synonyms": {"红冲": ["红字冲销"]}}
+    )
+    assert (again.status_code, again.json()) == (HTTPStatus.OK, [])
+    assert await term_version(kapp, library.kb_id) == 2
+    assert kapp.queue.sent == []
+
+
+async def test_merged_synonyms_over_the_limit_reject_the_batch(
+    kapp: KnowledgeTestApp, library: Library
+) -> None:
+    full = [f"同义{i}" for i in range(MAX_SYNONYMS_PER_TERM)]
+    await library.client.post(
+        library.terms_url, json={"terms": ["主词"], "synonyms": {"主词": full}}
+    )
+    kapp.queue.take()
+    over = await library.client.post(
+        library.terms_url, json={"terms": ["主词", "新词"], "synonyms": {"主词": ["再多一个"]}}
+    )
+    assert over.status_code == HTTPStatus.BAD_REQUEST
+    assert over.json()["code"] == "TERM_INVALID"
+    assert await term_version(kapp, library.kb_id) == 1  # 整批拒绝，新词也没加
+    assert kapp.queue.sent == []

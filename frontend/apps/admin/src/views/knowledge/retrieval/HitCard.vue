@@ -6,7 +6,7 @@ import type { HitOut } from '@/api/knowledgeRetrieval';
 import { hitScores, pageRange, titlePath } from './hitFormat';
 
 /**
- * 一条命中：标题路径、文档名和页码、命中关联问法、上下邻段、正文（超过 6 行折叠）、分数与原地治理动作。
+ * 一条命中：标题路径、文档名和页码、命中关联问法、上下邻段、正文（超过 6 行折叠）、分数、token 数与原地治理动作。
  */
 const props = withDefaults(
   defineProps<{
@@ -101,6 +101,9 @@ watch(() => props.hit.content, measure);
         <div class="hit-card__scores">
           <span v-for="score in scores" :key="score.kind" class="hit-card__score">
             {{ t(`kbRetrieval.hit.scores.${score.kind}`) }} {{ score.value }}
+          </span>
+          <span v-if="typeof hit.token_count === 'number'" class="hit-card__score">
+            {{ t('kbRetrieval.hit.tokens', { n: hit.token_count }) }}
           </span>
         </div>
         <div v-if="editable" class="hit-card__actions">

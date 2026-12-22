@@ -53,6 +53,7 @@ function hit(n: number, scores: Partial<HitOut['scores']> = {}): HitOut {
     page_start: n,
     page_end: n,
     chunk_ids: [`c${n}`],
+    token_count: 20,
     scores: { rrf: 0.0325, rerank: 0.912, vector_distance: 0.204, ...scores },
   };
 }
@@ -213,6 +214,7 @@ describe('HitTestTab', () => {
     expect(cards[0]?.textContent).toContain('员工手册.pdf · 第 1 页');
     expect(cards[0]?.textContent).toContain('重排 0.912');
     expect(cards[0]?.textContent).toContain('距离 0.204');
+    expect(cards[0]?.textContent).toContain('20 token');
     expect(cards[1]?.textContent).toContain('RRF 0.0325');
     expect(cards[1]?.textContent).not.toContain('重排');
     expect(cards[1]?.textContent).not.toContain('距离');

@@ -12,6 +12,34 @@ kbDocuments:
     faq: FAQ
     web: Web
   statusWithStage: '{status} · {stage}'
+  # Filter placeholders and validity options ("Expired" uses expired above)
+  filters:
+    source: Source
+    expiry: Validity
+    unexpired: Not expired
+  batch:
+    selected: '{n} selected'
+    enable: Enable
+    disable: Disable
+    addTags: Add tags
+    removeTags: Remove tags
+    setExpires: Set expiry
+    delete: Delete
+    deleteConfirm: The {n} selected documents will be deleted with their paragraphs, chunks and vectors. This cannot be undone.
+    clear: Clear selection
+    apply: Apply
+    tooMany: At most {max} at a time
+    done: '{n} done'
+    failed: '{n} not processed'
+    failedItem: '{name}: {reason}'
+    # Reasons a single document was skipped that say more than errors.<CODE>
+    reasons:
+      DOCUMENT_TAG_INVALID: Would have more than {max} tags
+  # Durations; under a minute with one decimal
+  duration:
+    seconds: '{n} s'
+    minutes: '{m} min {s} s'
+    hours: '{h} h {m} min'
   separator: ', '
   fields:
     name: Name
@@ -38,11 +66,17 @@ kbDocuments:
     save: Save
     addParagraph: Add paragraph
     questions: Questions
+    download: Download
+    chunks: Chunks
   confirm:
     delete: Deleting removes the paragraphs, chunks and vectors of {name}. This cannot be undone.
     reparse: '{name} will be parsed again from the original file; scanned pages are sent to the OCR service again and may incur charges.'
     # Used when the knowledge base describes images; with the same model, images already recognized (decorative ones included) are not sent again.
     reparseFigures: "{name} will be parsed again from the original file; scanned pages are sent to the OCR service again and images to the vision model, which may incur charges. Unless the model has changed, images already recognized keep their descriptions and aren't billed again."
+    # Only confirmed when the document has hand edits (edited or deleted paragraphs); n is their total
+    rechunk: '{name} will be re-chunked. Of the {n} hand-edited paragraphs, those whose source content changed will be overwritten.'
+    # Appended to the re-parse confirmation
+    manualEdits: Of the {n} hand-edited paragraphs, those whose source content changed will be overwritten.
   toast:
     queued: Submitted
     deleted: Deleted
@@ -50,6 +84,10 @@ kbDocuments:
     disabled: Disabled
     saved: Saved
     webUnchanged: Web page content unchanged
+    questionsExist: Already exists
+    questionsAdded: '{n} added'
+    questionsAddedSkipped: '{n} added, {skipped} already present'
+    questionsNoneGenerated: No questions generated
   queue:
     waiting: Waiting
     hashing: Fingerprinting
@@ -64,7 +102,21 @@ kbDocuments:
     sha256: SHA-256
     uploadedBy: Uploaded by
     version: Version
+    attempts: 'Retried once | Retried {n} times'
+    chunks: Chunks
+    questions: Related questions
+    buildTime: Processing time
+    stageTimings: Stage times
+    stageRunning: Running
+    runs: ×{n}
+    cost: Cost, last 90 days
     report: Parse report
+    parser: Parser
+    ocrWholeFile: Whole-file OCR
+    analyzerVersion: Analyzer version
+    cleaning: Cleaned out
+    charsRemoved: '1 character | {n} characters'
+    'yes': 'Yes'
     pagesTotal: Total pages
     pagesLocal: Local pages
     pagesOcr: OCR pages
@@ -78,20 +130,27 @@ kbDocuments:
     warnings: Warnings
     paragraphs: Paragraphs
     paragraphsEmpty: No paragraphs
+    tokens: '1 token | {n} tokens'
+    edited: Edited
+    added: Added by hand
+    chunksEmpty: No chunks
+    chunkBody: Body
+    chunkQuestion: Related question
     page: Page {n}
     pageRange: Pages {start}–{end}
     expand: Expand
     collapse: Collapse
     sourceUrl: Source URL
     expiresAt: Expires at
-    tagsPlaceholder: Press Enter to add tag
     neverExpire: Never expires
-    paragraphTitlePath: Heading path (/ separated)
+    paragraphTitlePath: Heading path
     paragraphContent: Content
     paragraphDeleteConfirm: Deleting removes this paragraph, its chunks and vectors.
     questionCount: Questions {n}
     questionsEmpty: No related questions
-    questionPlaceholder: Common user phrasings, one per line
+    questionPlaceholder: Question
+    questionsTooMany: At most {max} at a time
+    questionTooLong: At most {max} characters each
     addQuestions: Add questions
     aiGenerate: AI generate
     generateModel: Chat model
@@ -100,14 +159,22 @@ kbDocuments:
     docName: Document name
     category: Category
     question: Question
-    similar: Similar phrasings (comma-separated)
+    similar: Similar phrasings
     answer: Answer
     addRow: Add item
     submit: Import
+    paste: Paste table
+    csv: CSV file
+    # Placeholder of the paste box: the header row, columns separated by tabs
+    pastePlaceholder: "Question\tAnswer\tSimilar phrasings\tCategory"
+    parse: Parse
+    parsed: '1 row parsed | {n} rows parsed'
+    truncated: More than {max} rows; only the first {max} are kept
+    parsedNone: No Q&A rows found
   webDialog:
     title: Import web page
     url: Web URL
-    name: Document name (optional)
+    name: Document name
     submit: Fetch & import
   # Image counts in the parse report (parse_report.figures); parts are joined with " · ", reasons with separator.
   figures:
@@ -126,6 +193,11 @@ kbDocuments:
       broken: broken {n}
       too_large: too large {n}
       over_limit: over limit {n}
+  # Lines removed by cleaning (parse_report.cleaning), listed on hover over "Cleaned out", joined with " · "
+  cleaning:
+    pageEdges: '1 header or footer line | {n} header or footer lines'
+    watermarks: '1 watermark line | {n} watermark lines'
+    boilerplate: '1 boilerplate line | {n} boilerplate lines'
   # Parse report warning codes (parse_report.warnings, "name:argument"); other codes are shown as they are.
   warningCodes:
     figures_not_described: '1 image not recognized | {n} images not recognized'
@@ -134,6 +206,8 @@ kbDocuments:
     figures_rejected: 'Image recognition unavailable: {reason}'
     ocr_skipped_pages: 'Pages not recognized: {pages}'
     ocr_rejected: 'OCR unavailable: {reason}'
+    manual_overridden: '1 hand-edited paragraph overwritten by the source file | {n} hand-edited paragraphs overwritten by the source file'
+    noise_high: '{n}% of the text was cleaned out'
   # Reason codes carried by figures_rejected and ocr_rejected.
   rejectReasons:
     MODEL_DATA_SOVEREIGNTY_VIOLATION: external processing not allowed

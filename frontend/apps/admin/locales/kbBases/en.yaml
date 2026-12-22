@@ -8,11 +8,15 @@ kbBases:
   empty: No knowledge bases
   migrating: Switching model
   modelDefault: Default
+  queryModelUnset: Not set
   fields:
     name: Name
     description: Description
     documents: Documents
     chunks: Chunks
+    paragraphs: Paragraphs
+    questions: Related questions
+    storage: Storage
     space: Embedding space
     status: Status
     updatedAt: Updated
@@ -23,9 +27,35 @@ kbBases:
     figureModel: Vision model
     figureMax: Max per document
     rerankModel: Rerank model
+    rewriteQuery: Query rewriting
+    queryModel: Rewrite model
     accessControlled: Access control
   externalParseHint: When on, scanned pages are sent to the selected OCR service
   figureHint: When on, images in documents are sent to an external vision model, which incurs charges
+  accessControlledHint: When on, only people and agents granted use can search this knowledge base
+  rewriteHint: When on, each query is rewritten by the rewrite model before searching, which incurs charges
+  # Small text under the embedding space in the list
+  spaceModel: '{model} · {dims} dims'
+  readings:
+    recall: "Recall{'@'}5"
+    mrr: MRR
+    cost: Cost, last 30 days
+    failed: Failed {n}
+    processing: Processing {n}
+  # Cost by purpose (keys are the model_hub UsagePurpose values; purposes without a message are shown as is)
+  usage:
+    calls: '{n} calls'
+    unlabeled: Unlabeled
+    purposes:
+      ingest_embed: Ingest embedding
+      ocr: OCR
+      figure_describe: Image recognition
+      question_generate: Question generation
+      space_backfill: Model switch backfill
+      hit_test: Hit test
+      eval_run: Evaluation
+      eval_synthesize: Eval synthesis
+      retrieval: Retrieval
   figureUnit: images
   delete: Delete
   deleteConfirm: Deleting "{name}" removes its documents, chunks and vectors. This cannot be undone.
@@ -38,7 +68,13 @@ kbBases:
     save: Save
     saved: Saved
     reindex: Rebuild all
-    reindexConfirm: All documents will be re-chunked and re-embedded. Search results may change meanwhile.
+    reindexConfirm: All documents will be re-chunked and re-embedded. Search results may change meanwhile. Edited paragraphs whose source content changed will be overwritten.
+    reparseAll: Re-parse all
+    # Picked by whether external parsing is allowed and image understanding is on
+    reparseAllConfirm: All documents will be parsed again from their original files. Edited paragraphs whose source content changed will be overwritten.
+    reparseAllConfirmOcr: All documents will be parsed again from their original files and scanned pages sent to the OCR service again, which incurs charges. Edited paragraphs whose source content changed will be overwritten.
+    reparseAllConfirmFigures: All documents will be parsed again from their original files, scanned pages sent to the OCR service and images to the vision model, which incurs charges. Edited paragraphs whose source content changed will be overwritten.
+    queryModelRequired: Choose a rewrite model to turn on query rewriting
     reindexQueued: '{n} documents queued'
     unlimited: No limit
     retrieval:
@@ -59,6 +95,7 @@ kbBases:
       overlap_sentences: Overlap sentences
   terms:
     add: Add terms
+    search: Term
     input: Terms
     placeholder: |-
       hybrid search
@@ -72,7 +109,6 @@ kbBases:
     empty: No terms
     me: Me
     editSynonyms: Synonyms
-    synonymsPlaceholder: One per line or comma-separated
     savedSynonyms: Saved
     delete: Delete
     deleteConfirm: Search will no longer treat "{term}" as one word.

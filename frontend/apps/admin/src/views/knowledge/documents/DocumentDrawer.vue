@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Download } from '@element-plus/icons-vue';
 import {
   ElButton,
   ElDescriptions,
@@ -13,15 +14,21 @@ import { type DocumentDetailOut, type DocumentOut, getDocument } from '@/api/kno
 import { problemMessage } from '@/api/problem';
 import EmptyState from '@/components/common/EmptyState.vue';
 import { useLatestLoad } from '@/composables/useLatestLoad';
+import { useUserNames } from '@/composables/useUserNames';
+import { useSessionStore } from '@/stores/session';
 import DocumentMetaBar from './DocumentMetaBar.vue';
+import DocumentReadouts from './DocumentReadouts.vue';
+import DocumentReport from './DocumentReport.vue';
 import DocumentStatusTag from './DocumentStatusTag.vue';
-import { parseSummary, shaPrefix, type Translator, warningText } from './documentFormat';
+import { downloadable, shaPrefix } from './documentFormat';
+import { useDocumentDownload } from './downloadDocument';
 import ParagraphList from './ParagraphList.vue';
-import { REPORT_COLUMNS, reportItems } from './reportItems';
+import { parseSummary } from './parseReportFormat';
+import { REPORT_COLUMNS } from './reportItems';
 
 /**
- * 文档详情：标题是文件名，旁边是状态；下面依次是基本信息、来源/标签/过期时间治理、
- * 解析报告和段落列表（editable 为真且文档已就绪时可在线治理段落）。
+ * 文档详情：标题是文件名，旁边是状态、重试次数和「下载」；下面依次是读数（DocumentReadouts）、
+ * 基本信息、来源/标签/过期时间治理、解析报告和段落列表（editable 为真且文档已就绪时可在线治理段落）。
  */
 const props = withDefaults(
   defineProps<{
@@ -39,12 +46,18 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const translator: Translator = { t: (key, named) => t(key, named) };
+const session = useSessionStore();
 const detail = shallowRef<DocumentDetailOut>();
 const load = useLatestLoad();
+const downloader = useDocumentDownload();
 const report = computed(() => parseSummary(detail.value?.parse_report));
-const items = computed(() => (report.value ? reportItems(report.value, translator) : []));
 const canEditParagraphs = computed(() => props.editable && detail.value?.status === 'ready');
+const { nameOf } = useUserNames(() => [detail.value?.uploaded_by]);
+
+const uploader = computed(() => {
+  const id = detail.value?.uploaded_by;
+  return id && id === session.me?.user.id ? t('kbBases.terms.me') : nameOf(id);
+});
 
 function reload(): Promise<void> {
   return load.run(
@@ -80,6 +93,19 @@ watch(
       <div class="document-drawer__title">
         <h2 :id="titleId" class="document-drawer__name">{{ detail?.name ?? '' }}</h2>
         <DocumentStatusTag v-if="detail" :document="detail" />
+        <ElTag v-if="detail && detail.attempts > 0" size="small" type="warning">
+          {{ t('kbDocuments.detail.attempts', { n: detail.attempts }) }}
+        </ElTag>
+        <ElButton
+          v-if="detail && downloadable(detail.status)"
+          link
+          type="primary"
+          :icon="Download"
+          :loading="downloader.downloading.value"
+          @click="downloader.download(kbId, documentId)"
+        >
+          {{ t('kbDocuments.actions.download') }}
+        </ElButton>
       </div>
     </template>
     <div v-loading="load.loading" class="document-drawer">
@@ -87,12 +113,13 @@ watch(
         <ElButton link type="primary" @click="reload">{{ t('common.retry') }}</ElButton>
       </EmptyState>
       <template v-else-if="detail">
+        <DocumentReadouts :kb-id="kbId" :detail="detail" />
         <ElDescriptions :column="REPORT_COLUMNS" border>
           <ElDescriptionsItem :label="t('kbDocuments.detail.sha256')">
             <code :title="detail.sha256">{{ shaPrefix(detail.sha256) }}</code>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="t('kbDocuments.detail.uploadedBy')">
-            {{ detail.uploaded_by }}
+            {{ uploader }}
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="t('kbDocuments.detail.version')">
             {{ detail.active_version }}
@@ -106,32 +133,7 @@ watch(
         />
         <section v-if="report" class="document-drawer__section">
           <h3 class="document-drawer__heading">{{ t('kbDocuments.detail.report') }}</h3>
-          <ElDescriptions :column="REPORT_COLUMNS" border>
-            <ElDescriptionsItem
-              v-for="item in items"
-              :key="item.key"
-              :label="item.label"
-              :span="item.span"
-            >
-              {{ item.value }}
-            </ElDescriptionsItem>
-            <ElDescriptionsItem
-              v-if="report.warnings.length > 0"
-              :label="t('kbDocuments.detail.warnings')"
-              :span="REPORT_COLUMNS"
-            >
-              <span class="document-drawer__warnings">
-                <ElTag
-                  v-for="warning in report.warnings"
-                  :key="warning"
-                  type="warning"
-                  size="small"
-                >
-                  {{ warningText(warning, translator) }}
-                </ElTag>
-              </span>
-            </ElDescriptionsItem>
-          </ElDescriptions>
+          <DocumentReport :report="report" />
         </section>
         <section class="document-drawer__section">
           <h3 class="document-drawer__heading">{{ t('kbDocuments.detail.paragraphs') }}</h3>
@@ -184,12 +186,6 @@ watch(
     font-size: 14px;
     font-weight: 600;
     color: var(--ap-text-primary);
-  }
-
-  &__warnings {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: 4px;
   }
 }
 </style>

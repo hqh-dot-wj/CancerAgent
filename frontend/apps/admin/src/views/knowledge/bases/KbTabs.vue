@@ -23,6 +23,7 @@ import { useTabQuery } from './useTabQuery';
 /**
  * 详情页的页签：按 my_actions 只列能看到的；第一次打开才挂载，切走不卸载（lazy）。
  * 当前页签与 ?tab= 同步，并提供给各页签（useTabActive）与跨页签逆向诊断桥（provideDiagnoseBridge）。
+ * 知识库删除中时授权页签只读。
  */
 defineOptions({ name: 'KbTabs' });
 
@@ -74,6 +75,7 @@ function select(name: TabPaneName): void {
         v-if="tab === 'grants'"
         resource-type="knowledge_base"
         :resource-id="kb.id"
+        :readonly="kb.status === 'deleting'"
       />
       <component :is="TAB_COMPONENTS[tab]" v-else :kb="kb" @changed="emit('changed')" />
     </ElTabPane>

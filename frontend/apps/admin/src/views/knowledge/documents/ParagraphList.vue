@@ -59,6 +59,7 @@ async function toggleEnabled(row: ParagraphOut, enabled: boolean): Promise<void>
     );
     ElMessage.success(t(enabled ? 'kbDocuments.toast.enabled' : 'kbDocuments.toast.disabled'));
     await list.reload();
+    emit('changed');
   } catch (error) {
     showProblem(error);
   }
@@ -101,6 +102,8 @@ async function onSaved(): Promise<void> {
           <ParagraphItem
             :paragraph="row"
             :editable="editable"
+            :kb-id="kbId"
+            :document-id="documentId"
             @toggle-enabled="toggleEnabled(row, $event)"
             @edit="openEdit(row)"
             @questions="openQuestions(row)"

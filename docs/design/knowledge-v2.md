@@ -116,7 +116,7 @@
 
 - 后端新增（`backend/app/knowledge/`）：
   - 段落治理：`paragraphs_service.py`（增、改、启停、删）、`paragraph_questions.py`（关联问题的列出、绑定、生成、删除）、`paragraph_chunks.py`（两者共用的分块构造、多空间向量化与加锁）、`api/paragraphs.py`、`schemas/paragraphs.py`；
-  - 多源导入：`sources_service.py`（FAQ 直导、网页导入与刷新）、`api/sources.py`、`schemas/sources.py`、`ingest/parsing/plugins/csv_table.py`；
+  - 多源导入：`sources_common.py`、`sources_faq.py`（FAQ 直导）、`sources_web.py`（网页导入与刷新）（原 `sources_service.py`，第一步拆开，见 knowledge-admin-v2.md 第 1.1 节）、`api/sources.py`、`schemas/sources.py`、`ingest/parsing/plugins/csv_table.py`；
   - 检索：`retrieval/neighbors.py`（邻段补全）、`retrieval/query_rewrite.py`（查询改写与子问题拆解）；
   - 评测与回流池：`eval_synthesize.py`、`schemas/eval_v2.py`（合成与批量接口挂在原有的 `api/eval.py`）、`missed_service.py`、`api/missed.py`、`schemas/missed.py`；
   - 迁移：`backend/migrations/versions/20261221_0007_knowledge_v2.py`。
@@ -303,5 +303,5 @@
 - 候选淘汰原因只分保留、过滤、截断三类，各路原始分不在执行详情里。
 - 文档列表不能按标签、来源、是否过期筛选；FAQ 只能逐行填。
 - 命中测试只要 `view` 权限，却能自选改写和重排模型，只读用户也能产生费用。
-- `retrieval/service.py` 505 行已超上限，`sources_service.py` 500 行。
+- `retrieval/service.py` 505 行已超上限，`sources_service.py` 500 行。（已处理：前者拆出 `retrieval/assemble.py`，后者拆成 `sources_common.py`、`sources_faq.py`、`sources_web.py`）
 - 文案不合界面规范：诊断阶段名带编号、标题带括号说明、「逗号分隔」写进了文案。

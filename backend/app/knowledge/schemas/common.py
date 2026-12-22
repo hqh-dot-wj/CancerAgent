@@ -41,6 +41,8 @@ class RetrievalDefaults(BaseSchema):
     max_vector_distance: float | None = Field(None, gt=0, le=2)
     token_budget: int = Field(3000, ge=200, le=32000)
     neighbor_window: int = Field(0, ge=0, le=3)
+    # 默认是否改写查询；改写用库上的 query_model_or_route（knowledge-admin-v2.md 决策 2）
+    rewrite_query: bool = False
 
     def merged(self, options: RetrievalOptions | None) -> RetrievalDefaults:
         """本次调用的覆盖值优先；覆盖值里为空的字段沿用本对象的值。"""

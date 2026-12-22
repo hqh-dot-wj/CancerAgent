@@ -7,8 +7,11 @@
 
 from __future__ import annotations
 
+import logging
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Literal
 
@@ -19,7 +22,7 @@ from app.core.crypto import EnvelopeCipher
 from app.core.http_client import HttpClientPool
 from app.core.http_safety import HostResolver, IPNetwork
 from app.core.redis import TokenBucketLimiter
-from app.core.telemetry import TelemetryManager, build_genai_span_attributes
+from app.core.telemetry import LlmCallMetric, TelemetryManager, build_genai_span_attributes
 from app.core.utils import loads
 from app.model_hub.adapters import (
     OAuth2TokenCache,
@@ -31,6 +34,7 @@ from app.model_hub.catalog import calculate_cost_cny
 from app.model_hub.domain import (
     AttributionContext,
     ContextLengthExceededError,
+    CredentialStatus,
     HostingType,
     ModelCatalogStore,
     ModelCategory,
@@ -41,7 +45,7 @@ from app.model_hub.domain import (
     TokenUsage,
     UsageLogRecord,
 )
-from app.model_hub.domain.exceptions import LocalRateLimitedError
+from app.model_hub.domain.exceptions import FailedAttempt, LocalRateLimitedError
 from app.model_hub.domain.snapshots import (
     CredentialSnapshot,
     EndpointSnapshot,
@@ -57,12 +61,37 @@ from app.model_hub.routing import (
 from app.model_hub.routing.key_pool import scoped_model_id
 
 tracer = trace.get_tracer("app.model_hub")
+logger = logging.getLogger("app.model_hub.execution")
 
 TransitionKind = Literal["direct", "upgraded", "degraded", "key_failover", "endpoint_failover"]
 
 _MIN_DEFAULT_BURST = 5
 _DEFAULT_BURST_DIVISOR = 6
 _SECONDS_PER_MINUTE = 60.0
+# 快照里是这些状态时调用成功不复位：enabled 不用写库；disabled 是管理员停的，不能自动启用
+_NO_RESET_STATUSES = frozenset({CredentialStatus.ENABLED, CredentialStatus.DISABLED})
+_PINNED_MODEL: ContextVar[str | None] = ContextVar("model_hub_pinned_model", default=None)
+
+
+@contextmanager
+def pin_channel(model_id: str) -> Iterator[None]:
+    """连通测试用：块内的调用只走这个模型自己这条渠道（本供应商下的这个模型）。
+
+    规划器照常编排，执行内核把同名的其他渠道、备用链、升降级目标都去掉，
+    这样探针成功就说明被测的这条渠道本身是通的，不会被别的渠道兜底成假成功。
+    """
+    token = _PINNED_MODEL.set(model_id)
+    try:
+        yield
+    finally:
+        _PINNED_MODEL.reset(token)
+
+
+def _pinned(plan: Sequence[ResolvedCandidate]) -> Sequence[ResolvedCandidate]:
+    model_id = _PINNED_MODEL.get()
+    if model_id is None:
+        return plan
+    return [cand for cand in plan if cand.model.id == model_id]
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,7 +228,15 @@ class ResilientExecutionEngine:
         *,
         model_id: str,
     ) -> None:
-        """可换 Key 的错误记冷却；模型级只记 Key 池（进程内与 Redis），凭据级还写凭据行。"""
+        """可换 Key 的错误记冷却；模型级只记 Key 池（进程内与 Redis），凭据级还写凭据行。
+
+        每次尝试失败都经过这里：先给异常记上这次尝试的渠道，全部失败时失败计量按它记。
+        """
+        exc.attempt = FailedAttempt(
+            provider_id=cred.provider_id if cred is not None else None,
+            model_id=model_id,
+            credential_id=cred.id if cred is not None else None,
+        )
         if cred is None or not exc.switch_key_eligible:
             return
         status, until = await self.key_pool.mark_failure_async(cred.id, exc, model_id=model_id)
@@ -211,6 +248,19 @@ class ResilientExecutionEngine:
             cooldown_until=until,
             error_message=str(exc),
         )
+
+    async def handle_cred_success(self, cred: CredentialSnapshot | None) -> None:
+        """调用成功：快照里这把凭据处于冷却、额度用尽或失效时复位，状态正常不写库。
+
+        复位是尽力而为：写库或 Redis 出错只记日志，不能把已经成功的调用变成失败。
+        """
+        if cred is None or cred.status in _NO_RESET_STATUSES:
+            return
+        try:
+            await self.key_pool.clear_credential_cooldown_async(cred.id)
+            await self.store.reset_credential_status(cred.id)
+        except Exception as exc:
+            logger.warning("Failed to reset credential %s after success: %s", cred.id, exc)
 
     @staticmethod
     def resolve_transition(
@@ -276,19 +326,16 @@ class ResilientExecutionEngine:
             attrs["gen_ai.billing.quantity"] = usage.unit_quantity
             span.set_attributes(attrs)
 
-        if self.telemetry is not None and status == "ok":
-            if usage.input_tokens > 0:
-                self.telemetry.llm_tokens_total.labels(
+        if self.telemetry is not None:
+            self.telemetry.record_llm_call(
+                LlmCallMetric(
                     provider=provider.preset_key,
                     model=model.model_name,
-                    direction="input",
-                ).inc(usage.input_tokens)
-            if (usage.output_tokens + usage.reasoning_tokens) > 0:
-                self.telemetry.llm_tokens_total.labels(
-                    provider=provider.preset_key,
-                    model=model.model_name,
-                    direction="output",
-                ).inc(usage.output_tokens + usage.reasoning_tokens)
+                    status=status,
+                    input_tokens=usage.input_tokens,
+                    output_tokens=usage.output_tokens + usage.reasoning_tokens,
+                )
+            )
 
         await self.store.record_usage(
             UsageLogRecord(
@@ -318,6 +365,11 @@ class ResilientExecutionEngine:
                 status=status,
                 error_code=error_code,
                 idempotency_key=idempotency_key,
+                kb_id=attribution.kb_id,
+                document_id=attribution.document_id,
+                purpose=attribution.purpose.value if attribution.purpose is not None else None,
+                # 调用方请求的原样目标（别名、模型 id 或 space:<id>），不是解析后的模型
+                requested_target=requested_target,
             )
         )
         return cost_cny
@@ -339,6 +391,7 @@ class ResilientExecutionEngine:
         attempts = 0
         last_error: ModelGatewayError | None = None
         last_reason: str | None = None
+        plan = _pinned(plan)
 
         for cand_idx, cand in enumerate(plan):
             model, provider = cand.model, cand.provider
@@ -424,6 +477,7 @@ class ResilientExecutionEngine:
                             reason=reason,
                             attempts=attempts,
                         )
+                        await self.handle_cred_success(cred)
                         return UnaryExecutionOutcome(
                             raw=raw_result,
                             candidate=cand,
@@ -478,6 +532,7 @@ class ResilientExecutionEngine:
         attempts = 0
         last_error: ModelGatewayError | None = None
         last_reason: str | None = None
+        plan = _pinned(plan)
 
         for cand_idx, cand in enumerate(plan):
             model, provider = cand.model, cand.provider
@@ -544,7 +599,8 @@ class ResilientExecutionEngine:
                                 if is_payload_item(item):
                                     emitted_payload = True
                                 yield item, cand, cred, route_trace, started
-                            return
+                        await self.handle_cred_success(cred)
+                        return
                     except ModelGatewayError as exc:
                         if emitted_payload:
                             raise

@@ -17,6 +17,7 @@ menus:
   modelList: Models
   embeddingSpaces: Embedding spaces
   modelRoutes: Routes
+  modelUsage: Usage
 common:
   language: Language
   theme: Theme

@@ -1,0 +1,52 @@
+# 公众号文章另存的 md：懒加载占位图（1px 的 URL 编码 SVG、data-src 指向远程的 1×1 GIF）、
+# 远程图片、内嵌 base64 的界面截图（有回包）、文首的署名行和引导关注、文末的界面文字
+covers:
+  - lazy_placeholder
+  - linked_figure
+  - figure_description
+  - boilerplate
+paragraphs: {min: 3, max: 3}
+chunks: {min: 3, max: 3}
+cleaning:
+  page_edges: 0
+  watermarks: 0
+  # 署名行、点击上方蓝字关注我们、预览时标签不可点、微信扫一扫、关注该公众号、继续滑动看下一个、
+  # 轻触阅读原文
+  boilerplate: 7
+figures:
+  found: 4
+  content: 1
+  described: 1
+  filtered: 0
+  unreadable: 3
+  placeholder: 1
+  linked: 2
+warnings: ["figures_unreadable:3"]
+must_contain:
+  - "[图] 费用报销首页"
+  - 本月已报销 3 笔，合计 3,532.50 元
+  - PDF 格式的电子发票直接上传即可
+must_not_contain:
+  - data:image
+  - "%3Csvg"
+  - R0lGOD
+  - base64
+  - mmbiz.qpic.cn
+  - wx_fmt
+  - "kb-figure:"
+  - "!["
+  - 原创 示例科技
+  - 点击上方蓝字关注我们
+  - 预览时标签不可点
+  - 微信扫一扫
+  - 关注该公众号
+  - 继续滑动看下一个
+  - 轻触阅读原文
+title_paths:
+  # 第一节只剩正文：署名行和引导关注删掉了，不再被短段合并并进来
+  - path: [三步搞定报销：新版费用系统上线啦, 一、为什么要换系统]
+    equals: "旧系统只能在电脑上使用，发票要打印后贴在报销单上交给财务，一笔报销平均要 5 个工作日才能到账。\n新系统支持手机提交、拍照识别发票，审批人在手机上就能处理。"
+  - path: [三步搞定报销：新版费用系统上线啦, 二、怎么用]
+    contains: 拍照上传发票，系统自动识别金额和日期
+  - path: [三步搞定报销：新版费用系统上线啦, 三、常见问题]
+    equals: "问：电子发票可以直接上传吗？\n答：可以。PDF 格式的电子发票直接上传即可，系统会自动校验发票真伪和是否重复报销。"

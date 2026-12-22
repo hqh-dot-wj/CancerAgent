@@ -64,6 +64,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/iam/directory/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resolve Directory Users Endpoint
+         * @description 1–100 个 id，去重；停用的用户也返回，查不到（含已删除）的不返回。
+         */
+        get: operations["resolve_directory_users_endpoint_api_admin_v1_iam_directory_users_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/iam/groups": {
         parameters: {
             query?: never;
@@ -508,6 +528,26 @@ export interface paths {
         patch: operations["update_knowledge_base_endpoint_api_admin_v1_knowledge_bases__kb_id__patch"];
         trace?: never;
     };
+    "/api/admin/v1/knowledge-bases/{kb_id}/document-tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Document Tags Endpoint
+         * @description 未删除文档的标签和文档数，按数量倒序，最多 TAG_COUNTS_MAX 个。
+         */
+        get: operations["document_tags_endpoint_api_admin_v1_knowledge_bases__kb_id__document_tags_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/knowledge-bases/{kb_id}/documents": {
         parameters: {
             query?: never;
@@ -518,10 +558,32 @@ export interface paths {
         /**
          * List Documents Endpoint
          * @description 按上传时间倒序；q 按文件名包含匹配。
+         *
+         *     tags 命中任一即可，expired 为 true 只看已过期、false 只看未过期（含没设有效期的）。
          */
         get: operations["list_documents_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Batch Documents Endpoint
+         * @description 一次最多 100 份；单个文档不满足条件时记进 failed，不让整批失败。
+         */
+        post: operations["batch_documents_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_batch_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -589,7 +651,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Document Endpoint */
+        /**
+         * Get Document Endpoint
+         * @description 计数只数在线版本：chunk_count 只数正文分块，关联问题在 question_count。
+         */
         get: operations["get_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__get"];
         put?: never;
         post?: never;
@@ -602,6 +667,26 @@ export interface paths {
         head?: never;
         /** Update Document Endpoint */
         patch: operations["update_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__patch"];
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/chunks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Chunks Endpoint
+         * @description 在线版本的分块，按位置排序；paragraph_id 只看一个段落的。
+         */
+        get: operations["list_chunks_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__chunks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/complete": {
@@ -635,6 +720,26 @@ export interface paths {
         put?: never;
         /** Disable Document Endpoint */
         post: operations["disable_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__disable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Document Endpoint
+         * @description 上传中、删除中的文档 409 DOCUMENT_STATE_CONFLICT。
+         */
+        get: operations["download_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__download_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -686,7 +791,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get Paragraph Endpoint
+         * @description 当前在线版本的单个段落；不在当前版本时 404。
+         */
+        get: operations["get_paragraph_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__get"];
         put?: never;
         post?: never;
         /** Delete Paragraph Endpoint */
@@ -931,7 +1040,7 @@ export interface paths {
         put?: never;
         /**
          * Hit Test Endpoint
-         * @description 返回带引用的段落和执行详情（各路名次、融合分、重排分、耗时）。
+         * @description 返回带引用的段落和执行详情（各路名次与原始分、融合分、重排分、去向、耗时、预算）。
          */
         post: operations["hit_test_endpoint_api_admin_v1_knowledge_bases__kb_id__hit_test_post"];
         delete?: never;
@@ -1005,7 +1114,7 @@ export interface paths {
         };
         /**
          * List Space Migrations
-         * @description 这个库的换模型任务，按发起时间倒序。
+         * @description 这个库的换模型任务，按发起时间倒序；花费只给未结束的那一条，其余看详情。
          */
         get: operations["list_space_migrations_api_admin_v1_knowledge_bases__kb_id__space_migrations_get"];
         put?: never;
@@ -1027,7 +1136,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Space Migration */
+        /**
+         * Get Space Migration
+         * @description 带速率、预计剩余（回填中）和这次回填的花费。
+         */
         get: operations["get_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__get"];
         put?: never;
         post?: never;
@@ -1144,7 +1256,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Terms Endpoint */
+        /**
+         * List Terms Endpoint
+         * @description q 按 fold 包含匹配主词或任一同义词（knowledge-admin-v2.md 第 3.4 节）。
+         */
         get: operations["list_terms_endpoint_api_admin_v1_knowledge_bases__kb_id__terms_get"];
         put?: never;
         /**
@@ -1176,6 +1291,26 @@ export interface paths {
         patch: operations["update_term_endpoint_api_admin_v1_knowledge_bases__kb_id__terms__term_id__patch"];
         trace?: never;
     };
+    "/api/admin/v1/knowledge-bases/{kb_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Kb Usage Endpoint
+         * @description 最近 days 天本库（或其中一份文档）的模型调用合计，并按用途分组。
+         */
+        get: operations["kb_usage_endpoint_api_admin_v1_knowledge_bases__kb_id__usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/model-hub/embedding-spaces": {
         parameters: {
             query?: never;
@@ -1194,6 +1329,26 @@ export interface paths {
          * @description 创建不可变向量空间（锁定知识库向量模型与维度）。
          */
         post: operations["create_embedding_space_endpoint_api_admin_v1_model_hub_embedding_spaces_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/embedding-spaces/{space_id}/references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Space References Endpoint
+         * @description 哪些知识库在用（当前空间、迁移中的新旧空间）；引用列表含库名，要 model.manage。
+         */
+        get: operations["space_references_endpoint_api_admin_v1_model_hub_embedding_spaces__space_id__references_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1224,6 +1379,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/model-hub/models/{model_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Model Endpoint */
+        get: operations["get_model_endpoint_api_admin_v1_model_hub_models__model_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Model Endpoint
+         * @description 有引用（路由、向量空间、升级关系、知识库、配置默认路由）时 409。
+         */
+        delete: operations["delete_model_endpoint_api_admin_v1_model_hub_models__model_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Model Endpoint
+         * @description 被向量空间引用的模型不能改 dims（409 MODEL_HUB_FIELD_LOCKED）；单价只影响之后的调用。
+         */
+        patch: operations["update_model_endpoint_api_admin_v1_model_hub_models__model_id__patch"];
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/models/{model_id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disable Model Endpoint */
+        post: operations["disable_model_endpoint_api_admin_v1_model_hub_models__model_id__disable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/models/{model_id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enable Model Endpoint */
+        post: operations["enable_model_endpoint_api_admin_v1_model_hub_models__model_id__enable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/models/{model_id}/references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Model References Endpoint */
+        get: operations["model_references_endpoint_api_admin_v1_model_hub_models__model_id__references_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/model-hub/models/{model_id}/test": {
         parameters: {
             query?: never;
@@ -1235,7 +1466,7 @@ export interface paths {
         put?: never;
         /**
          * Test Model Connectivity Endpoint
-         * @description 向指定模型发送真实最小探针请求，检验密钥、网络代理与协议连通性。
+         * @description 向指定模型发送真实最小探针请求，检验密钥、网络代理与协议连通性。会产生费用，记审计。
          */
         post: operations["test_model_connectivity_endpoint_api_admin_v1_model_hub_models__model_id__test_post"];
         delete?: never;
@@ -1288,6 +1519,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/model-hub/providers/{provider_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Provider Endpoint */
+        get: operations["get_provider_endpoint_api_admin_v1_model_hub_providers__provider_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Provider Endpoint
+         * @description 名下还有模型时 409 MODEL_HUB_RESOURCE_IN_USE；凭据、节点随供应商级联删除。
+         */
+        delete: operations["delete_provider_endpoint_api_admin_v1_model_hub_providers__provider_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Provider Endpoint */
+        patch: operations["update_provider_endpoint_api_admin_v1_model_hub_providers__provider_id__patch"];
+        trace?: never;
+    };
     "/api/admin/v1/model-hub/providers/{provider_id}/credentials": {
         parameters: {
             query?: never;
@@ -1302,6 +1555,132 @@ export interface paths {
          * @description 为供应商追加备用/轮询 API Key 凭证。
          */
         post: operations["add_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/providers/{provider_id}/credentials/{credential_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Credential Endpoint */
+        delete: operations["delete_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials__credential_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Credential Endpoint */
+        patch: operations["update_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials__credential_id__patch"];
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/providers/{provider_id}/credentials/{credential_id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disable Credential Endpoint */
+        post: operations["disable_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials__credential_id__disable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/providers/{provider_id}/credentials/{credential_id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable Credential Endpoint
+         * @description 启用同时负责恢复：无效、额度用尽、冷却中的凭据也回到正常。
+         */
+        post: operations["enable_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials__credential_id__enable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/providers/{provider_id}/credentials/{credential_id}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rotate Credential Endpoint */
+        post: operations["rotate_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials__credential_id__rotate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/providers/{provider_id}/credentials/{credential_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Credential Endpoint
+         * @description 用指定模型、只用这把凭据发一次最小探针；model_id 须属于这个供应商。
+         */
+        post: operations["test_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials__credential_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/providers/{provider_id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disable Provider Endpoint */
+        post: operations["disable_provider_endpoint_api_admin_v1_model_hub_providers__provider_id__disable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/providers/{provider_id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enable Provider Endpoint */
+        post: operations["enable_provider_endpoint_api_admin_v1_model_hub_providers__provider_id__enable_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1328,6 +1707,95 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/model-hub/providers/{provider_id}/endpoints/{endpoint_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Endpoint Endpoint */
+        delete: operations["delete_endpoint_endpoint_api_admin_v1_model_hub_providers__provider_id__endpoints__endpoint_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Endpoint Endpoint */
+        patch: operations["update_endpoint_endpoint_api_admin_v1_model_hub_providers__provider_id__endpoints__endpoint_id__patch"];
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/providers/{provider_id}/endpoints/{endpoint_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Endpoint Endpoint
+         * @description 向节点发一次健康检查，写最近延迟、检查时间与错误。
+         */
+        post: operations["check_endpoint_endpoint_api_admin_v1_model_hub_providers__provider_id__endpoints__endpoint_id__check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/providers/{provider_id}/endpoints/{endpoint_id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disable Endpoint Endpoint */
+        post: operations["disable_endpoint_endpoint_api_admin_v1_model_hub_providers__provider_id__endpoints__endpoint_id__disable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/providers/{provider_id}/endpoints/{endpoint_id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enable Endpoint Endpoint */
+        post: operations["enable_endpoint_endpoint_api_admin_v1_model_hub_providers__provider_id__endpoints__endpoint_id__enable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/providers/{provider_id}/references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Provider References Endpoint */
+        get: operations["provider_references_endpoint_api_admin_v1_model_hub_providers__provider_id__references_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/model-hub/routes": {
         parameters: {
             query?: never;
@@ -1346,6 +1814,179 @@ export interface paths {
          * @description 创建逻辑模型路由组（如 @default/chat），绑定主模型、经济模型、容灾降级链与数据驻留边界。
          */
         post: operations["create_route_endpoint_api_admin_v1_model_hub_routes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/routes/{route_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Route Endpoint */
+        get: operations["get_route_endpoint_api_admin_v1_model_hub_routes__route_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Route Endpoint
+         * @description 被知识库设置或配置默认路由引用时 409。
+         */
+        delete: operations["delete_route_endpoint_api_admin_v1_model_hub_routes__route_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Route Endpoint */
+        patch: operations["update_route_endpoint_api_admin_v1_model_hub_routes__route_id__patch"];
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/routes/{route_id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disable Route Endpoint */
+        post: operations["disable_route_endpoint_api_admin_v1_model_hub_routes__route_id__disable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/routes/{route_id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enable Route Endpoint */
+        post: operations["enable_route_endpoint_api_admin_v1_model_hub_routes__route_id__enable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/routes/{route_id}/references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Route References Endpoint */
+        get: operations["route_references_endpoint_api_admin_v1_model_hub_routes__route_id__references_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/routes/{route_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Route Endpoint
+         * @description 走完整规划（允许备用）发一次最小探针，返回实际落到的模型。
+         */
+        post: operations["test_route_endpoint_api_admin_v1_model_hub_routes__route_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/usage/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Usage Groups Endpoint
+         * @description 按模型、供应商、路由、类别、用途、知识库、用户或凭据分组的合计。
+         */
+        get: operations["usage_groups_endpoint_api_admin_v1_model_hub_usage_groups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/usage/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Usage Records Endpoint
+         * @description 计量流水明细，按 id 倒序翻页；要 model.manage。
+         */
+        get: operations["usage_records_endpoint_api_admin_v1_model_hub_usage_records_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/usage/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Usage Summary Endpoint
+         * @description 时间范围内的调用次数、失败数、Token、费用与延迟分位数。
+         */
+        get: operations["usage_summary_endpoint_api_admin_v1_model_hub_usage_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/model-hub/usage/trend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Usage Trend Endpoint
+         * @description 按日或按小时分桶的趋势，空桶补 0。
+         */
+        get: operations["usage_trend_endpoint_api_admin_v1_model_hub_usage_trend_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1569,8 +2210,14 @@ export interface components {
          */
         BindingSubjectType: "user" | "group";
         /**
+         * CandidateOutcome
+         * @description 命中测试候选的去向（knowledge-admin-v2.md 第 3.5 节）。
+         * @enum {string}
+         */
+        CandidateOutcome: "returned" | "merged" | "not_reranked" | "below_threshold" | "top_n_cut" | "budget_cut";
+        /**
          * CandidatePreviewOut
-         * @description 仅供具有 view 权限的后台命中测试「逆向诊断手术台」透视各候选分块内容与淘汰原因。
+         * @description 命中测试里候选分块的预览：分块正文的开头。要看段落全文时按段落 id 取（决策 5）。
          */
         CandidatePreviewOut: {
             /** Chunk Id */
@@ -1579,8 +2226,6 @@ export interface components {
             document_id: string;
             /** Document Name */
             document_name: string;
-            /** Paragraph Content */
-            paragraph_content: string;
             /** Paragraph Id */
             paragraph_id: string;
             /** Snippet */
@@ -1606,6 +2251,24 @@ export interface components {
             retrieved_paragraph_ids: string[];
             /** Vector Recall At 5 */
             vector_recall_at_5: number;
+        };
+        /**
+         * ChunkOut
+         * @description 在线版本的一个分块；source_type 0 是正文，1 是关联问题。
+         */
+        ChunkOut: {
+            /** Content */
+            content: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Id */
+            id: string;
+            /** Paragraph Id */
+            paragraph_id: string;
+            /** Position */
+            position: number;
+            /** Source Type */
+            source_type: number;
         };
         /** ChunkPolicy */
         ChunkPolicy: {
@@ -1671,12 +2334,16 @@ export interface components {
         };
         /** CredentialOut */
         CredentialOut: {
+            /** Consecutive Failures */
+            consecutive_failures: number;
             /** Cooldown Until */
             cooldown_until?: string | null;
             /** Id */
             id: string;
             /** Label */
             label: string;
+            /** Last Error */
+            last_error: string | null;
             /** Priority */
             priority: number;
             /** Provider Id */
@@ -1687,12 +2354,29 @@ export interface components {
             /** Weight */
             weight: number;
         };
+        /** CredentialRotateIn */
+        CredentialRotateIn: {
+            /**
+             * Api Key
+             * Format: password
+             */
+            api_key: string;
+        };
         /**
          * CredentialStatus
          * @description API Key / 凭证健康状态。
          * @enum {string}
          */
         CredentialStatus: "enabled" | "cooldown" | "exhausted" | "invalid" | "disabled";
+        /** CredentialUpdateIn */
+        CredentialUpdateIn: {
+            /** Label */
+            label?: string | null;
+            /** Priority */
+            priority?: number | null;
+            /** Weight */
+            weight?: number | null;
+        };
         /** CursorPage[AuditLogOut] */
         CursorPage_AuditLogOut_: {
             /**
@@ -1703,6 +2387,33 @@ export interface components {
             has_more: boolean;
             /** Items */
             items: components["schemas"]["AuditLogOut"][];
+            /**
+             * Next Cursor
+             * @description 下一页游标，无更多数据时为 null
+             */
+            next_cursor?: string | null;
+            /**
+             * Total
+             * @description 符合条件的总数，最多数到 10000
+             */
+            total?: number | null;
+            /**
+             * Total Capped
+             * @description 总数超过上限时为 true
+             * @default false
+             */
+            total_capped: boolean;
+        };
+        /** CursorPage[ChunkOut] */
+        CursorPage_ChunkOut_: {
+            /**
+             * Has More
+             * @description 是否还有更多记录
+             * @default false
+             */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["ChunkOut"][];
             /**
              * Next Cursor
              * @description 下一页游标，无更多数据时为 null
@@ -1963,6 +2674,33 @@ export interface components {
              */
             total_capped: boolean;
         };
+        /** CursorPage[UsageRecordOut] */
+        CursorPage_UsageRecordOut_: {
+            /**
+             * Has More
+             * @description 是否还有更多记录
+             * @default false
+             */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["UsageRecordOut"][];
+            /**
+             * Next Cursor
+             * @description 下一页游标，无更多数据时为 null
+             */
+            next_cursor?: string | null;
+            /**
+             * Total
+             * @description 符合条件的总数，最多数到 10000
+             */
+            total?: number | null;
+            /**
+             * Total Capped
+             * @description 总数超过上限时为 true
+             * @default false
+             */
+            total_capped: boolean;
+        };
         /** CursorPage[UserOut] */
         CursorPage_UserOut_: {
             /**
@@ -2011,12 +2749,63 @@ export interface components {
          */
         DirectoryType: "user" | "group";
         /**
+         * DocumentBatchAction
+         * @description 文档批量操作（knowledge-admin-v2.md 第 3.2 节）。
+         * @enum {string}
+         */
+        DocumentBatchAction: "enable" | "disable" | "delete" | "add_tags" | "remove_tags" | "set_expires";
+        /** DocumentBatchFailureOut */
+        DocumentBatchFailureOut: {
+            /** Code */
+            code: string;
+            /** Document Id */
+            document_id: string;
+        };
+        /**
+         * DocumentBatchIn
+         * @description tags 按 normalize_document_tags 规范化（服务层做，和单个文档的修改同一套规则）。
+         */
+        DocumentBatchIn: {
+            action: components["schemas"]["DocumentBatchAction"];
+            /** Document Ids */
+            document_ids: string[];
+            /** Expires At */
+            expires_at?: string | null;
+            /** Tags */
+            tags?: string[] | null;
+        };
+        /**
+         * DocumentBatchOut
+         * @description 部分文档不满足条件时记进 failed，不让整批失败。
+         */
+        DocumentBatchOut: {
+            /** Failed */
+            failed: components["schemas"]["DocumentBatchFailureOut"][];
+            /** Succeeded */
+            succeeded: string[];
+        };
+        /**
          * DocumentDetailOut
-         * @description paragraph_count、chunk_count 只数正在提供检索的版本（active_version）。
+         * @description 各项计数只数正在提供检索的版本（active_version）。
+         *
+         *     chunk_count 只数正文分块，关联问题在 question_count；edited、added、removed 三项是手工修改的
+         *     段落数，重新分块、重新解析的确认框据此提示（knowledge-admin-v2.md 第 4 节）。
          */
         DocumentDetailOut: {
             /** Active Version */
             active_version: number;
+            /**
+             * Added Paragraph Count
+             * @default 0
+             */
+            added_paragraph_count: number;
+            /**
+             * Attempts
+             * @default 0
+             */
+            attempts: number;
+            /** Build Started At */
+            build_started_at?: string | null;
             /** Build Version */
             build_version: number | null;
             /** Chunk Count */
@@ -2026,6 +2815,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Edited Paragraph Count
+             * @default 0
+             */
+            edited_paragraph_count: number;
             /** Enabled */
             enabled: boolean;
             /** Error Code */
@@ -2050,6 +2844,18 @@ export interface components {
             parse_report: {
                 [key: string]: unknown;
             };
+            /**
+             * Question Count
+             * @default 0
+             */
+            question_count: number;
+            /** Ready At */
+            ready_at?: string | null;
+            /**
+             * Removed Paragraph Count
+             * @default 0
+             */
+            removed_paragraph_count: number;
             /** Sha256 */
             sha256: string;
             /** Size Bytes */
@@ -2059,6 +2865,10 @@ export interface components {
             /** Source Url */
             source_url?: string | null;
             stage: components["schemas"]["DocumentStage"] | null;
+            /** Stage Timings */
+            stage_timings?: {
+                [key: string]: components["schemas"]["StageTimingOut"];
+            };
             status: components["schemas"]["DocumentStatus"];
             /** Tags */
             tags?: string[];
@@ -2077,10 +2887,18 @@ export interface components {
          * @description stage：processing 时是下一个或正在执行的阶段，failed 时是失败的阶段。
          *
          *     warnings：parse_report.warnings 的告警码（如 figures_not_described:3），列表上据此显示告警图标。
+         *     stage_timings、build_started_at、ready_at 只描述本次构建；attempts 是当前阶段已重试的次数。
          */
         DocumentOut: {
             /** Active Version */
             active_version: number;
+            /**
+             * Attempts
+             * @default 0
+             */
+            attempts: number;
+            /** Build Started At */
+            build_started_at?: string | null;
             /** Build Version */
             build_version: number | null;
             /**
@@ -2106,6 +2924,8 @@ export interface components {
             name: string;
             /** Page Count */
             page_count: number | null;
+            /** Ready At */
+            ready_at?: string | null;
             /** Sha256 */
             sha256: string;
             /** Size Bytes */
@@ -2115,6 +2935,10 @@ export interface components {
             /** Source Url */
             source_url?: string | null;
             stage: components["schemas"]["DocumentStage"] | null;
+            /** Stage Timings */
+            stage_timings?: {
+                [key: string]: components["schemas"]["StageTimingOut"];
+            };
             status: components["schemas"]["DocumentStatus"];
             /** Tags */
             tags?: string[];
@@ -2155,13 +2979,25 @@ export interface components {
             /** Tags */
             tags?: string[] | null;
         };
+        /**
+         * DownloadLinkOut
+         * @description 预签名的下载地址：浏览器直接打开，Content-Disposition 带原文件名。
+         */
+        DownloadLinkOut: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Filename */
+            filename: string;
+            /** Url */
+            url: string;
+        };
         /** EmbeddingSpaceCreateIn */
         EmbeddingSpaceCreateIn: {
-            /**
-             * Dims
-             * @default 1024
-             */
-            dims: number;
+            /** Dims */
+            dims?: number | null;
             /**
              * Input Format
              * @default passage_query
@@ -2223,6 +3059,12 @@ export interface components {
             base_url: string;
             /** Id */
             id: string;
+            /** Last Checked At */
+            last_checked_at: string | null;
+            /** Last Error */
+            last_error: string | null;
+            /** Last Latency Ms */
+            last_latency_ms: number | null;
             /** Max Concurrency */
             max_concurrency: number;
             /** Name */
@@ -2232,6 +3074,17 @@ export interface components {
             status: components["schemas"]["ResourceStatus"];
             /** Weight */
             weight: number;
+        };
+        /** EndpointUpdateIn */
+        EndpointUpdateIn: {
+            /** Base Url */
+            base_url?: string | null;
+            /** Max Concurrency */
+            max_concurrency?: number | null;
+            /** Name */
+            name?: string | null;
+            /** Weight */
+            weight?: number | null;
         };
         /** EvalCaseIn */
         EvalCaseIn: {
@@ -2254,6 +3107,8 @@ export interface components {
             created_by: string;
             /** Expected Paragraph Ids */
             expected_paragraph_ids: string[];
+            /** Expected Paragraphs */
+            expected_paragraphs?: components["schemas"]["ExpectedParagraphOut"][];
             /** Id */
             id: string;
             /** Question */
@@ -2340,6 +3195,7 @@ export interface components {
             /** Id */
             id: string;
             metrics: components["schemas"]["EvalMetricsOut"] | null;
+            options?: components["schemas"]["RetrievalOptions"] | null;
             /** Requested By */
             requested_by: string;
             /** Started At */
@@ -2352,7 +3208,7 @@ export interface components {
         };
         /**
          * EvalRunOut
-         * @description options 是提交时的检索参数覆盖值；report 只在成功时有，含 per_case。
+         * @description report 只在成功时有，含 per_case。
          */
         EvalRunOut: {
             /** Attempts */
@@ -2369,7 +3225,7 @@ export interface components {
             /** Id */
             id: string;
             metrics: components["schemas"]["EvalMetricsOut"] | null;
-            options: components["schemas"]["RetrievalOptions"] | null;
+            options?: components["schemas"]["RetrievalOptions"] | null;
             report: components["schemas"]["EvalReportOut"] | null;
             /** Requested By */
             requested_by: string;
@@ -2397,6 +3253,22 @@ export interface components {
         EvalSynthesizeOut: {
             /** Candidates */
             candidates: components["schemas"]["SynthesizedCaseOut"][];
+        };
+        /**
+         * ExpectedParagraphOut
+         * @description 期望段落的展示信息（knowledge-admin-v2.md 第 3.6 节）：用例列表显示内容，不显示 id。
+         */
+        ExpectedParagraphOut: {
+            /** Document Id */
+            document_id: string;
+            /** Document Name */
+            document_name: string;
+            /** Id */
+            id: string;
+            /** Snippet */
+            snippet: string;
+            /** Title Path */
+            title_path: string[];
         };
         /** FaqImportIn */
         FaqImportIn: {
@@ -2567,6 +3439,11 @@ export interface components {
             scores: components["schemas"]["HitScoresOut"];
             /** Title Path */
             title_path: string[];
+            /**
+             * Token Count
+             * @default 0
+             */
+            token_count: number;
         };
         /** HitScoresOut */
         HitScoresOut: {
@@ -2603,6 +3480,106 @@ export interface components {
             initial_password: string;
         };
         /**
+         * KbLastEvalOut
+         * @description knowledge_base.last_eval 的摘要（knowledge-admin-v2.md 第 3.1 节）：页头、列表的读数。
+         */
+        KbLastEvalOut: {
+            /** Case Count */
+            case_count: number;
+            /** Evaluated Count */
+            evaluated_count: number;
+            /** Mrr */
+            mrr: number;
+            /**
+             * Ran At
+             * Format: date-time
+             */
+            ran_at: string;
+            /** Recall At 5 */
+            recall_at_5: number;
+            /** Space Id */
+            space_id: number;
+            /** Vector Recall At 5 */
+            vector_recall_at_5?: number | null;
+        };
+        /** KbUsageOut */
+        KbUsageOut: {
+            /** By Purpose */
+            by_purpose?: components["schemas"]["KbUsagePurposeOut"][];
+            /** Cached Input Tokens */
+            cached_input_tokens: number;
+            /** Calls */
+            calls: number;
+            /** Cost Cny */
+            cost_cny: number;
+            /**
+             * Estimated Calls
+             * @default 0
+             */
+            estimated_calls: number;
+            /** Failed Calls */
+            failed_calls: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** P50 Latency Ms */
+            p50_latency_ms?: number | null;
+            /** P95 Latency Ms */
+            p95_latency_ms?: number | null;
+            /** Reasoning Tokens */
+            reasoning_tokens: number;
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Unit Quantity */
+            unit_quantity?: {
+                [key: string]: number;
+            };
+            /**
+             * Until
+             * Format: date-time
+             */
+            until: string;
+        };
+        /**
+         * KbUsagePurposeOut
+         * @description 按用途的一行；purpose 取 model_hub UsagePurpose 的值，为空表示未标注。
+         */
+        KbUsagePurposeOut: {
+            /** Cached Input Tokens */
+            cached_input_tokens: number;
+            /** Calls */
+            calls: number;
+            /** Cost Cny */
+            cost_cny: number;
+            /**
+             * Estimated Calls
+             * @default 0
+             */
+            estimated_calls: number;
+            /** Failed Calls */
+            failed_calls: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** P50 Latency Ms */
+            p50_latency_ms?: number | null;
+            /** P95 Latency Ms */
+            p95_latency_ms?: number | null;
+            /** Purpose */
+            purpose?: string | null;
+            /** Reasoning Tokens */
+            reasoning_tokens: number;
+            /** Unit Quantity */
+            unit_quantity?: {
+                [key: string]: number;
+            };
+        };
+        /**
          * KnowledgeBaseCreateIn
          * @description allow_external_parse 不传时取配置 KNOWLEDGE_DEFAULT_ALLOW_EXTERNAL_PARSE。
          *
@@ -2634,6 +3611,8 @@ export interface components {
             ocr_model_or_route?: string | null;
             /** @default auto */
             parse_mode: components["schemas"]["ParseMode"];
+            /** Query Model Or Route */
+            query_model_or_route?: string | null;
             /** Rerank Model Or Route */
             rerank_model_or_route?: string | null;
             retrieval_defaults?: components["schemas"]["RetrievalDefaults"];
@@ -2643,6 +3622,8 @@ export interface components {
         /**
          * KnowledgeBaseOut
          * @description my_actions：当前登录人在这个知识库上能做的动作，排好序。
+         *
+         *     统计列的口径见 app/knowledge/counts.py：chunk_count 只数正文分块，关联问题在 question_count。
          */
         KnowledgeBaseOut: {
             /** Access Controlled */
@@ -2652,6 +3633,8 @@ export interface components {
             /** Chunk Count */
             chunk_count: number;
             chunk_policy: components["schemas"]["ChunkPolicy"];
+            /** Content Updated At */
+            content_updated_at?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -2661,6 +3644,11 @@ export interface components {
             description: string | null;
             /** Document Count */
             document_count: number;
+            /**
+             * Failed Count
+             * @default 0
+             */
+            failed_count: number;
             /** Figure Max Per Document */
             figure_max_per_document: number;
             figure_mode: components["schemas"]["FigureMode"];
@@ -2668,6 +3656,7 @@ export interface components {
             figure_model_or_route: string | null;
             /** Id */
             id: string;
+            last_eval?: components["schemas"]["KbLastEvalOut"] | null;
             /** My Actions */
             my_actions: string[];
             /** Name */
@@ -2676,17 +3665,39 @@ export interface components {
             ocr_model_or_route: string | null;
             /** Owner Id */
             owner_id: string;
+            /**
+             * Paragraph Count
+             * @default 0
+             */
+            paragraph_count: number;
             parse_mode: components["schemas"]["ParseMode"];
             /** Pending Space Id */
             pending_space_id: number | null;
             /** Previous Space Id */
             previous_space_id: number | null;
+            /**
+             * Processing Count
+             * @default 0
+             */
+            processing_count: number;
+            /** Query Model Or Route */
+            query_model_or_route?: string | null;
+            /**
+             * Question Count
+             * @default 0
+             */
+            question_count: number;
             /** Rerank Model Or Route */
             rerank_model_or_route: string | null;
             retrieval_defaults: components["schemas"]["RetrievalDefaults"];
             /** Space Id */
             space_id: number;
             status: components["schemas"]["KnowledgeBaseStatus"];
+            /**
+             * Storage Bytes
+             * @default 0
+             */
+            storage_bytes: number;
             /**
              * Updated At
              * Format: date-time
@@ -2722,6 +3733,8 @@ export interface components {
             /** Ocr Model Or Route */
             ocr_model_or_route?: string | null;
             parse_mode?: components["schemas"]["ParseMode"] | null;
+            /** Query Model Or Route */
+            query_model_or_route?: string | null;
             /** Rerank Model Or Route */
             rerank_model_or_route?: string | null;
             retrieval_defaults?: components["schemas"]["RetrievalDefaults"] | null;
@@ -2787,10 +3800,17 @@ export interface components {
          * @description 进度是 done_chunks / total_chunks，只算在服务的分块：回填期间是估算，校验时重算。
          *
          *     eval_report 里有新旧两个空间的评测报告；eval_passed 为空表示没有评测集、没有评测。
+         *     rate_per_minute（块/分钟）、eta_seconds 只在回填中给；cost_cny 是这次回填的向量化花费（元），
+         *     详情接口都给，列表只给未结束的那一条，写接口的响应不给（knowledge-admin-v2.md 第 3.7 节，
+         *     算法见 spaces/progress.py）。
          */
         MigrationOut: {
             /** Auto Switch */
             auto_switch: boolean;
+            /** Backfill Started At */
+            backfill_started_at?: string | null;
+            /** Cost Cny */
+            cost_cny?: number | null;
             /**
              * Created At
              * Format: date-time
@@ -2804,6 +3824,8 @@ export interface components {
             error_code: string | null;
             /** Error Detail */
             error_detail: string | null;
+            /** Eta Seconds */
+            eta_seconds?: number | null;
             /** Eval Passed */
             eval_passed: boolean | null;
             /** Eval Report */
@@ -2820,6 +3842,8 @@ export interface components {
             id: string;
             /** Kb Id */
             kb_id: string;
+            /** Rate Per Minute */
+            rate_per_minute?: number | null;
             /** Retire After */
             retire_after: string | null;
             status: components["schemas"]["MigrationStatus"];
@@ -3015,6 +4039,8 @@ export interface components {
             protocol_override?: components["schemas"]["ProtocolKind"] | null;
             /** Provider Id */
             provider_id: string;
+            /** Provider Name */
+            provider_name: string;
             /** Rate Limits */
             rate_limits: {
                 [key: string]: number;
@@ -3025,6 +4051,8 @@ export interface components {
             total_timeout_seconds: number;
             /** Ttft Timeout Seconds */
             ttft_timeout_seconds: number;
+            /** Updated At */
+            updated_at: string | null;
             /** Vision Upgrade Model Id */
             vision_upgrade_model_id?: string | null;
         };
@@ -3049,6 +4077,8 @@ export interface components {
             /** Alias */
             alias: string;
             category: components["schemas"]["ModelCategory"];
+            /** Description */
+            description: string | null;
             /** Economy Model Id */
             economy_model_id?: string | null;
             /** Fallback Model Ids */
@@ -3059,6 +4089,8 @@ export interface components {
             /** Primary Model Id */
             primary_model_id: string;
             status: components["schemas"]["ResourceStatus"];
+            /** Updated At */
+            updated_at: string | null;
         };
         /** ModelTemplateOut */
         ModelTemplateOut: {
@@ -3082,6 +4114,40 @@ export interface components {
          * @enum {string}
          */
         ModelTier: "flagship" | "balanced" | "economy";
+        /** ModelUpdateIn */
+        ModelUpdateIn: {
+            /** Api Options */
+            api_options?: {
+                [key: string]: unknown;
+            } | null;
+            /** Capabilities */
+            capabilities?: components["schemas"]["ModelCapability"][] | null;
+            /** Default Params */
+            default_params?: {
+                [key: string]: unknown;
+            } | null;
+            /** Display Name */
+            display_name?: string | null;
+            /** Long Context Upgrade Model Id */
+            long_context_upgrade_model_id?: string | null;
+            /** Max Context Tokens */
+            max_context_tokens?: number | null;
+            /** Max Output Tokens */
+            max_output_tokens?: number | null;
+            pricing?: components["schemas"]["PricingConfigIn"] | null;
+            protocol_override?: components["schemas"]["ProtocolKind"] | null;
+            /** Rate Limits */
+            rate_limits?: {
+                [key: string]: number;
+            } | null;
+            tier?: components["schemas"]["ModelTier"] | null;
+            /** Total Timeout Seconds */
+            total_timeout_seconds?: number | null;
+            /** Ttft Timeout Seconds */
+            ttft_timeout_seconds?: number | null;
+            /** Vision Upgrade Model Id */
+            vision_upgrade_model_id?: string | null;
+        };
         /** ParagraphCreateIn */
         ParagraphCreateIn: {
             /** Content */
@@ -3089,6 +4155,12 @@ export interface components {
             /** Title Path */
             title_path?: string[];
         };
+        /**
+         * ParagraphOrigin
+         * @description 段落从哪来（knowledge-admin-v2.md 第 4 节）：重建时据此继承手改、保留手工新增。
+         * @enum {string}
+         */
+        ParagraphOrigin: "parsed" | "edited" | "added";
         /** ParagraphOut */
         ParagraphOut: {
             /** Content */
@@ -3100,6 +4172,8 @@ export interface components {
             enabled: boolean;
             /** Id */
             id: string;
+            /** @default parsed */
+            origin: components["schemas"]["ParagraphOrigin"];
             /** Page End */
             page_end: number | null;
             /** Page Start */
@@ -3137,7 +4211,10 @@ export interface components {
              * @default 3
              */
             count: number;
-            /** Model Or Route */
+            /**
+             * Model Or Route
+             * @description 生成用的对话模型或路由；为空时用知识库检索设置里的查询改写模型，都没有时 400 MODEL_TARGET_REQUIRED
+             */
             model_or_route?: string | null;
             /**
              * Save
@@ -3321,6 +4398,8 @@ export interface components {
             chat_protocol: components["schemas"]["ProtocolKind"];
             /** Credentials */
             credentials: components["schemas"]["CredentialOut"][];
+            /** Custom Header Names */
+            custom_header_names: string[];
             data_residency: components["schemas"]["DataResidency"];
             dialect: components["schemas"]["DialectKind"];
             /** Embed Batch Limit */
@@ -3353,6 +4432,10 @@ export interface components {
             data_residency: components["schemas"]["DataResidency"];
             /** Default Base Url */
             default_base_url: string;
+            /** Default Rate Limits */
+            default_rate_limits: {
+                [key: string]: number;
+            };
             /** Default Rerank Url */
             default_rerank_url?: string | null;
             dialect: components["schemas"]["DialectKind"];
@@ -3367,6 +4450,32 @@ export interface components {
             /** Recommended Models */
             recommended_models: components["schemas"]["ModelTemplateOut"][];
             rerank_protocol?: components["schemas"]["ProtocolKind"] | null;
+        };
+        /** ProviderUpdateIn */
+        ProviderUpdateIn: {
+            /** Base Url */
+            base_url?: string | null;
+            chat_protocol?: components["schemas"]["ProtocolKind"] | null;
+            /** Custom Headers */
+            custom_headers?: {
+                [key: string]: string;
+            } | null;
+            data_residency?: components["schemas"]["DataResidency"] | null;
+            dialect?: components["schemas"]["DialectKind"] | null;
+            /** Embed Batch Limit */
+            embed_batch_limit?: number | null;
+            embed_protocol?: components["schemas"]["ProtocolKind"] | null;
+            /** Name */
+            name?: string | null;
+            /** Proxy Url */
+            proxy_url?: string | null;
+            /** Rate Limits */
+            rate_limits?: {
+                [key: string]: number;
+            } | null;
+            rerank_protocol?: components["schemas"]["ProtocolKind"] | null;
+            /** Rerank Url */
+            rerank_url?: string | null;
         };
         /**
          * ReadinessResponse
@@ -3383,6 +4492,32 @@ export interface components {
             service: string;
             /** Status */
             status: string;
+        };
+        /**
+         * ReferenceKind
+         * @description 引用方的类别：前三项是模型中心内部，后三项来自知识库与配置。
+         * @enum {string}
+         */
+        ReferenceKind: "route" | "embedding_space" | "model" | "knowledge_base" | "space_migration" | "config";
+        /**
+         * ReferenceOut
+         * @description 一处引用；kind 的前三项（route、embedding_space、model）是模型中心内部的。
+         */
+        ReferenceOut: {
+            /** Field */
+            field: string;
+            /** Id */
+            id: string;
+            kind: components["schemas"]["ReferenceKind"];
+            /** Label */
+            label: string;
+            /** Target */
+            target: string;
+        };
+        /** ReferencesOut */
+        ReferencesOut: {
+            /** Items */
+            items: components["schemas"]["ReferenceOut"][];
         };
         /**
          * ReindexIn
@@ -3440,6 +4575,11 @@ export interface components {
             rerank_candidates: number;
             /** Rerank Threshold */
             rerank_threshold?: number | null;
+            /**
+             * Rewrite Query
+             * @default false
+             */
+            rewrite_query: boolean;
             /**
              * Rrf K
              * @default 60
@@ -3502,16 +4642,23 @@ export interface components {
             /** Vector Weight */
             vector_weight?: number | null;
         };
-        /** RetrievalTraceOut */
+        /**
+         * RetrievalTraceOut
+         * @description rewrite 为空表示没开改写；neighbor_ms 为空表示没补邻段（neighbor_window 为 0）。
+         */
         RetrievalTraceOut: {
+            budget?: components["schemas"]["TraceBudgetOut"] | null;
             /** Candidates */
             candidates: components["schemas"]["TraceCandidateOut"][];
             /** Expanded Terms */
             expanded_terms?: string[];
+            /** Neighbor Ms */
+            neighbor_ms?: number | null;
             options: components["schemas"]["TraceOptionsOut"];
             /** Query Terms */
             query_terms: string[];
             rerank: components["schemas"]["TraceRerankOut"] | null;
+            rewrite?: components["schemas"]["TraceRewriteOut"] | null;
             /** Rewritten Queries */
             rewritten_queries?: string[];
             /** Routes */
@@ -3587,6 +4734,41 @@ export interface components {
             permissions?: string[] | null;
         };
         /**
+         * RouteTestOut
+         * @description 路由测试走完整规划（允许备用）：served_model_id 是实际落到的模型。
+         */
+        RouteTestOut: {
+            category: components["schemas"]["ModelCategory"];
+            /** Credential Id */
+            credential_id?: string | null;
+            /** Detail */
+            detail: string;
+            /** Endpoint Url */
+            endpoint_url?: string | null;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Model Id */
+            model_id: string;
+            /** Ok */
+            ok: boolean;
+            /** Served Model Id */
+            served_model_id: string | null;
+            /** Transition */
+            transition: string | null;
+        };
+        /** RouteUpdateIn */
+        RouteUpdateIn: {
+            /** Description */
+            description?: string | null;
+            /** Economy Model Id */
+            economy_model_id?: string | null;
+            /** Fallback Model Ids */
+            fallback_model_ids?: string[] | null;
+            max_data_residency?: components["schemas"]["DataResidency"] | null;
+            /** Primary Model Id */
+            primary_model_id?: string | null;
+        };
+        /**
          * SessionOut
          * @description current：是否就是发起本次请求的会话。
          */
@@ -3609,6 +4791,23 @@ export interface components {
             session_id: string;
             /** User Agent */
             user_agent: string | null;
+        };
+        /**
+         * StageTimingOut
+         * @description 本次构建里一个阶段的时间（knowledge-admin-v2.md 第 2.2 节）；runs 是被认领的次数。
+         */
+        StageTimingOut: {
+            /** Finished At */
+            finished_at?: string | null;
+            /** Ms */
+            ms?: number | null;
+            /**
+             * Runs
+             * @default 0
+             */
+            runs: number;
+            /** Started At */
+            started_at?: string | null;
         };
         /**
          * SubjectOut
@@ -3642,6 +4841,13 @@ export interface components {
             snippet: string;
             /** Title Path */
             title_path: string[];
+        };
+        /** TagCountOut */
+        TagCountOut: {
+            /** Count */
+            count: number;
+            /** Tag */
+            tag: string;
         };
         /**
          * TermOut
@@ -3679,10 +4885,27 @@ export interface components {
             /** Terms */
             terms: string[];
         };
-        /** TraceCandidateOut */
+        /**
+         * TraceBudgetOut
+         * @description token 预算：limit 是参数，used 是结果段落本身的 token 数之和（预算不约束邻段）。
+         */
+        TraceBudgetOut: {
+            /** Limit */
+            limit: number;
+            /** Used */
+            used: number;
+        };
+        /**
+         * TraceCandidateOut
+         * @description 一条融合候选（最多 100 条，按 RRF 名次）。
+         *
+         *     route_scores 是各路原始分：向量路是余弦距离（越小越近），关键词路是 ts_rank_cd；
+         *     token_count 是所在段落的 token 数；outcome 是这条候选的去向（knowledge-admin-v2.md 第 3.5 节）。
+         */
         TraceCandidateOut: {
             /** Chunk Id */
             chunk_id: string;
+            outcome?: components["schemas"]["CandidateOutcome"] | null;
             /** Paragraph Id */
             paragraph_id: string;
             /** Ranks */
@@ -3691,8 +4914,17 @@ export interface components {
             };
             /** Rerank */
             rerank: number | null;
+            /** Route Scores */
+            route_scores?: {
+                [key: string]: number;
+            };
             /** Rrf */
             rrf: number;
+            /**
+             * Token Count
+             * @default 0
+             */
+            token_count: number;
         };
         /**
          * TraceOptionsOut
@@ -3776,6 +5008,22 @@ export interface components {
             /** Resolved Model */
             resolved_model: string | null;
         };
+        /**
+         * TraceRewriteOut
+         * @description 查询改写这一步；degraded 取 no_model、timeout、error，正常时为空。
+         */
+        TraceRewriteOut: {
+            /** Degraded */
+            degraded?: string | null;
+            /** Error */
+            error?: string | null;
+            /** Model Or Route */
+            model_or_route: string | null;
+            /** Ms */
+            ms?: number | null;
+            /** Resolved Model */
+            resolved_model?: string | null;
+        };
         /** TraceRouteOut */
         TraceRouteOut: {
             /** Candidates */
@@ -3836,6 +5084,258 @@ export interface components {
             /** Url */
             url: string;
         };
+        /**
+         * UsageGranularity
+         * @description 趋势分桶粒度。
+         * @enum {string}
+         */
+        UsageGranularity: "day" | "hour";
+        /**
+         * UsageGroupBy
+         * @description 用量分组维度。kb、user、credential 三项要 model.manage（第 5.3 节）。
+         * @enum {string}
+         */
+        UsageGroupBy: "model" | "provider" | "route" | "category" | "purpose" | "kb" | "user" | "credential";
+        /** UsageGroupRowOut */
+        UsageGroupRowOut: {
+            /** Cached Input Tokens */
+            cached_input_tokens: number;
+            /** Calls */
+            calls: number;
+            /** Cost Cny */
+            cost_cny: number;
+            /**
+             * Estimated Calls
+             * @default 0
+             */
+            estimated_calls: number;
+            /** Failed Calls */
+            failed_calls: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Key */
+            key?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Output Tokens */
+            output_tokens: number;
+            /** P50 Latency Ms */
+            p50_latency_ms?: number | null;
+            /** P95 Latency Ms */
+            p95_latency_ms?: number | null;
+            /** Reasoning Tokens */
+            reasoning_tokens: number;
+            /** Unit Quantity */
+            unit_quantity?: {
+                [key: string]: number;
+            };
+        };
+        /** UsageGroupsOut */
+        UsageGroupsOut: {
+            group_by: components["schemas"]["UsageGroupBy"];
+            /** Items */
+            items: components["schemas"]["UsageGroupRowOut"][];
+            others?: components["schemas"]["UsageTotalsOut"] | null;
+        };
+        /**
+         * UsagePurpose
+         * @description 调用用途：计量流水按它统计花费去向（docs/design/model-hub-v2.md 第 3.2 节）。
+         *
+         *     同一用途下再按 category 区分查询向量、重排、改写；没标注的流水 purpose 为空。
+         * @enum {string}
+         */
+        UsagePurpose: "ingest_embed" | "ocr" | "figure_describe" | "question_generate" | "space_backfill" | "hit_test" | "eval_run" | "eval_synthesize" | "retrieval" | "chat" | "connectivity_test";
+        /** UsageRecordOut */
+        UsageRecordOut: {
+            /**
+             * Billing Unit
+             * @default tokens
+             */
+            billing_unit: string;
+            /**
+             * Cached Input Tokens
+             * @default 0
+             */
+            cached_input_tokens: number;
+            category: components["schemas"]["ModelCategory"];
+            /**
+             * Cost Cny
+             * @default 0
+             */
+            cost_cny: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Credential Id */
+            credential_id?: string | null;
+            /** Document Id */
+            document_id?: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /**
+             * Estimated Usage
+             * @default false
+             */
+            estimated_usage: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Input Tokens
+             * @default 0
+             */
+            input_tokens: number;
+            /** Kb Id */
+            kb_id?: string | null;
+            /** Kb Name */
+            kb_name?: string | null;
+            /**
+             * Latency Ms
+             * @default 0
+             */
+            latency_ms: number;
+            /** Model Id */
+            model_id?: string | null;
+            /** Model Label */
+            model_label?: string | null;
+            /**
+             * Output Tokens
+             * @default 0
+             */
+            output_tokens: number;
+            /** Provider Id */
+            provider_id?: string | null;
+            /** Provider Name */
+            provider_name?: string | null;
+            /** Purpose */
+            purpose?: string | null;
+            /**
+             * Reasoning Tokens
+             * @default 0
+             */
+            reasoning_tokens: number;
+            /** Requested Target */
+            requested_target?: string | null;
+            /**
+             * Status
+             * @default ok
+             * @enum {string}
+             */
+            status: "ok" | "error";
+            /**
+             * Transition
+             * @default direct
+             */
+            transition: string;
+            /** Transition Reason */
+            transition_reason?: string | null;
+            /** Ttft Ms */
+            ttft_ms?: number | null;
+            /**
+             * Unit Quantity
+             * @default 0
+             */
+            unit_quantity: number;
+            /** User Id */
+            user_id?: string | null;
+        };
+        /** UsageSummaryOut */
+        UsageSummaryOut: {
+            /** Cached Input Tokens */
+            cached_input_tokens: number;
+            /** Calls */
+            calls: number;
+            /** Cost Cny */
+            cost_cny: number;
+            /**
+             * Estimated Calls
+             * @default 0
+             */
+            estimated_calls: number;
+            /** Failed Calls */
+            failed_calls: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** P50 Latency Ms */
+            p50_latency_ms?: number | null;
+            /** P95 Latency Ms */
+            p95_latency_ms?: number | null;
+            /** Reasoning Tokens */
+            reasoning_tokens: number;
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Unit Quantity */
+            unit_quantity?: {
+                [key: string]: number;
+            };
+            /**
+             * Until
+             * Format: date-time
+             */
+            until: string;
+        };
+        /** UsageTotalsOut */
+        UsageTotalsOut: {
+            /** Cached Input Tokens */
+            cached_input_tokens: number;
+            /** Calls */
+            calls: number;
+            /** Cost Cny */
+            cost_cny: number;
+            /**
+             * Estimated Calls
+             * @default 0
+             */
+            estimated_calls: number;
+            /** Failed Calls */
+            failed_calls: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** P50 Latency Ms */
+            p50_latency_ms?: number | null;
+            /** P95 Latency Ms */
+            p95_latency_ms?: number | null;
+            /** Reasoning Tokens */
+            reasoning_tokens: number;
+            /** Unit Quantity */
+            unit_quantity?: {
+                [key: string]: number;
+            };
+        };
+        /** UsageTrendOut */
+        UsageTrendOut: {
+            granularity: components["schemas"]["UsageGranularity"];
+            /** Points */
+            points: components["schemas"]["UsageTrendPointOut"][];
+            /** Tz */
+            tz: string;
+        };
+        /** UsageTrendPointOut */
+        UsageTrendPointOut: {
+            /**
+             * Bucket Start
+             * Format: date-time
+             */
+            bucket_start: string;
+            /** Calls */
+            calls: number;
+            /** Cost Cny */
+            cost_cny: number;
+            /** Failed Calls */
+            failed_calls: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+        };
         /** UserBrief */
         UserBrief: {
             /** Display Name */
@@ -3864,6 +5364,19 @@ export interface components {
             /** Initial Password */
             initial_password: string;
             user: components["schemas"]["UserOut"];
+        };
+        /**
+         * UserNameOut
+         * @description 显示上传人、创建人等用：不返回邮箱。已停用的照样返回；查不到的（含已删除）不返回。
+         */
+        UserNameOut: {
+            /** Display Name */
+            display_name: string;
+            /** Id */
+            id: string;
+            status: components["schemas"]["UserStatus"];
+            /** Username */
+            username: string;
         };
         /**
          * UserOut
@@ -4071,6 +5584,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubjectOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_directory_users_endpoint_api_admin_v1_iam_directory_users_get: {
+        parameters: {
+            query: {
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserNameOut"][];
                 };
             };
             /** @description Validation Error */
@@ -5248,13 +6792,47 @@ export interface operations {
             };
         };
     };
+    document_tags_endpoint_api_admin_v1_knowledge_bases__kb_id__document_tags_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagCountOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_documents_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_get: {
         parameters: {
             query?: {
-                status?: components["schemas"]["DocumentStatus"] | null;
-                q?: string | null;
                 cursor?: string | null;
                 limit?: number;
+                status?: components["schemas"]["DocumentStatus"] | null;
+                q?: string | null;
+                tags?: string[] | null;
+                source_type?: components["schemas"]["DocumentSourceType"] | null;
+                expired?: boolean | null;
             };
             header?: never;
             path: {
@@ -5271,6 +6849,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CursorPage_DocumentOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batch_documents_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentBatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentBatchOut"];
                 };
             };
             /** @description Validation Error */
@@ -5487,6 +7100,42 @@ export interface operations {
             };
         };
     };
+    list_chunks_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__chunks_get: {
+        parameters: {
+            query?: {
+                paragraph_id?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPage_ChunkOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     complete_upload_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__complete_post: {
         parameters: {
             query?: never;
@@ -5538,6 +7187,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadLinkOut"];
                 };
             };
             /** @description Validation Error */
@@ -5636,6 +7317,39 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParagraphOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_paragraph_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                document_id: string;
+                paragraph_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6804,6 +8518,7 @@ export interface operations {
     list_terms_endpoint_api_admin_v1_knowledge_bases__kb_id__terms_get: {
         parameters: {
             query?: {
+                q?: string | null;
                 cursor?: string | null;
                 limit?: number;
             };
@@ -6936,6 +8651,40 @@ export interface operations {
             };
         };
     };
+    kb_usage_endpoint_api_admin_v1_knowledge_bases__kb_id__usage_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                document_id?: string | null;
+            };
+            header?: never;
+            path: {
+                kb_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbUsageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_embedding_spaces_endpoint_api_admin_v1_model_hub_embedding_spaces_get: {
         parameters: {
             query?: never;
@@ -6976,6 +8725,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EmbeddingSpaceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    space_references_endpoint_api_admin_v1_model_hub_embedding_spaces__space_id__references_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferencesOut"];
                 };
             };
             /** @description Validation Error */
@@ -7040,6 +8820,194 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_model_endpoint_api_admin_v1_model_hub_models__model_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_model_endpoint_api_admin_v1_model_hub_models__model_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_model_endpoint_api_admin_v1_model_hub_models__model_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disable_model_endpoint_api_admin_v1_model_hub_models__model_id__disable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enable_model_endpoint_api_admin_v1_model_hub_models__model_id__enable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    model_references_endpoint_api_admin_v1_model_hub_models__model_id__references_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferencesOut"];
                 };
             };
             /** @description Validation Error */
@@ -7157,6 +9125,101 @@ export interface operations {
             };
         };
     };
+    get_provider_endpoint_api_admin_v1_model_hub_providers__provider_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_provider_endpoint_api_admin_v1_model_hub_providers__provider_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_provider_endpoint_api_admin_v1_model_hub_providers__provider_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     add_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials_post: {
         parameters: {
             query?: never;
@@ -7192,6 +9255,268 @@ export interface operations {
             };
         };
     };
+    delete_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials__credential_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials__credential_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disable_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials__credential_id__disable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enable_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials__credential_id__enable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rotate_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials__credential_id__rotate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialRotateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials__credential_id__test_post: {
+        parameters: {
+            query: {
+                model_id: string;
+            };
+            header?: never;
+            path: {
+                provider_id: string;
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectivityTestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disable_provider_endpoint_api_admin_v1_model_hub_providers__provider_id__disable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enable_provider_endpoint_api_admin_v1_model_hub_providers__provider_id__enable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     add_provider_endpoint_api_admin_v1_model_hub_providers__provider_id__endpoints_post: {
         parameters: {
             query?: never;
@@ -7214,6 +9539,199 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EndpointOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_endpoint_endpoint_api_admin_v1_model_hub_providers__provider_id__endpoints__endpoint_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+                endpoint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_endpoint_endpoint_api_admin_v1_model_hub_providers__provider_id__endpoints__endpoint_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+                endpoint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndpointUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndpointOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_endpoint_endpoint_api_admin_v1_model_hub_providers__provider_id__endpoints__endpoint_id__check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+                endpoint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndpointOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disable_endpoint_endpoint_api_admin_v1_model_hub_providers__provider_id__endpoints__endpoint_id__disable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+                endpoint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndpointOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enable_endpoint_endpoint_api_admin_v1_model_hub_providers__provider_id__endpoints__endpoint_id__enable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+                endpoint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndpointOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    provider_references_endpoint_api_admin_v1_model_hub_providers__provider_id__references_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferencesOut"];
                 };
             };
             /** @description Validation Error */
@@ -7267,6 +9785,399 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelRouteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_route_endpoint_api_admin_v1_model_hub_routes__route_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelRouteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_route_endpoint_api_admin_v1_model_hub_routes__route_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_route_endpoint_api_admin_v1_model_hub_routes__route_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelRouteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disable_route_endpoint_api_admin_v1_model_hub_routes__route_id__disable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelRouteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enable_route_endpoint_api_admin_v1_model_hub_routes__route_id__enable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelRouteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    route_references_endpoint_api_admin_v1_model_hub_routes__route_id__references_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferencesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_route_endpoint_api_admin_v1_model_hub_routes__route_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteTestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    usage_groups_endpoint_api_admin_v1_model_hub_usage_groups_get: {
+        parameters: {
+            query: {
+                since?: string | null;
+                until?: string | null;
+                provider_id?: string | null;
+                model_id?: string | null;
+                requested_target?: string | null;
+                category?: components["schemas"]["ModelCategory"] | null;
+                purpose?: components["schemas"]["UsagePurpose"] | "none" | null;
+                status?: ("ok" | "error") | null;
+                credential_id?: string | null;
+                kb_id?: string | null;
+                document_id?: string | null;
+                user_id?: string | null;
+                group_by: components["schemas"]["UsageGroupBy"];
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageGroupsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    usage_records_endpoint_api_admin_v1_model_hub_usage_records_get: {
+        parameters: {
+            query?: {
+                since?: string | null;
+                until?: string | null;
+                provider_id?: string | null;
+                model_id?: string | null;
+                requested_target?: string | null;
+                category?: components["schemas"]["ModelCategory"] | null;
+                purpose?: components["schemas"]["UsagePurpose"] | "none" | null;
+                status?: ("ok" | "error") | null;
+                credential_id?: string | null;
+                kb_id?: string | null;
+                document_id?: string | null;
+                user_id?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPage_UsageRecordOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    usage_summary_endpoint_api_admin_v1_model_hub_usage_summary_get: {
+        parameters: {
+            query?: {
+                since?: string | null;
+                until?: string | null;
+                provider_id?: string | null;
+                model_id?: string | null;
+                requested_target?: string | null;
+                category?: components["schemas"]["ModelCategory"] | null;
+                purpose?: components["schemas"]["UsagePurpose"] | "none" | null;
+                status?: ("ok" | "error") | null;
+                credential_id?: string | null;
+                kb_id?: string | null;
+                document_id?: string | null;
+                user_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageSummaryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    usage_trend_endpoint_api_admin_v1_model_hub_usage_trend_get: {
+        parameters: {
+            query?: {
+                since?: string | null;
+                until?: string | null;
+                provider_id?: string | null;
+                model_id?: string | null;
+                requested_target?: string | null;
+                category?: components["schemas"]["ModelCategory"] | null;
+                purpose?: components["schemas"]["UsagePurpose"] | "none" | null;
+                status?: ("ok" | "error") | null;
+                credential_id?: string | null;
+                kb_id?: string | null;
+                document_id?: string | null;
+                user_id?: string | null;
+                granularity?: components["schemas"]["UsageGranularity"];
+                tz?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageTrendOut"];
                 };
             };
             /** @description Validation Error */

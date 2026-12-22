@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.sdk.resources import Resource
@@ -71,6 +73,22 @@ def build_genai_span_attributes(
     return attrs
 
 
+# 计量流水与 ap_llm_calls_total 共用的状态取值
+LLM_CALL_OK = "ok"
+LLM_CALL_ERROR = "error"
+
+
+@dataclass(frozen=True, slots=True)
+class LlmCallMetric:
+    """一次上游调用的指标：provider 取预设键，model 取上游模型名，和 Token 计数的标签一致。"""
+
+    provider: str
+    model: str
+    status: str
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
 class TelemetryManager:
     """统一管理 OpenTelemetry TracerProvider 与 Prometheus 指标注册表。"""
 
@@ -98,12 +116,31 @@ class TelemetryManager:
             labelnames=("provider", "model", "direction"),
             registry=self.registry,
         )
+        self.llm_calls_total = Counter(
+            "ap_llm_calls_total",
+            "大模型上游调用次数（成功与失败）",
+            labelnames=("provider", "model", "status"),
+            registry=self.registry,
+        )
         self.tool_executions_total = Counter(
             "ap_tool_executions_total",
             "工具调用次数统计",
             labelnames=("tool_type", "status"),
             registry=self.registry,
         )
+
+    def record_llm_call(self, call: LlmCallMetric) -> None:
+        """一次上游调用：调用次数成功、失败都计；Token 只计成功的，失败不进 Token 计数。"""
+        self.llm_calls_total.labels(
+            provider=call.provider, model=call.model, status=call.status
+        ).inc()
+        if call.status != LLM_CALL_OK:
+            return
+        for direction, tokens in (("input", call.input_tokens), ("output", call.output_tokens)):
+            if tokens > 0:
+                self.llm_tokens_total.labels(
+                    provider=call.provider, model=call.model, direction=direction
+                ).inc(tokens)
 
     def setup(self) -> None:
         if not self._settings.otel_enabled:

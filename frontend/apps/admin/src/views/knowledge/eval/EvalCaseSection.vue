@@ -12,8 +12,13 @@ import type { CursorList } from '@/composables/useCursorList';
 import { kbAllows } from '../tabs';
 import EvalCaseDialog from './EvalCaseDialog.vue';
 import EvalSynthesizeDialog from './EvalSynthesizeDialog.vue';
+import { usePersonName } from './evalText';
+import ExpectedParagraphs from './ExpectedParagraphs.vue';
 
-/** 评测集：用例表格；有 edit 时可以 AI 抽样合成、新建（到上限不可点）、编辑、删除 */
+/**
+ * 评测集：用例表格（期望段落写文档名和标题路径、摘要，创建人显示姓名）；
+ * 有 edit 时可以 AI 抽样合成、新建（到上限不可点）、编辑、删除
+ */
 const props = defineProps<{
   kb: KnowledgeBaseOut;
   cases: CursorList<EvalCaseOut>;
@@ -26,6 +31,7 @@ const remainingQuota = computed(() => Math.max(0, EVAL_CASES_MAX - props.cases.t
 const dialogOpen = ref(false);
 const synthesizeOpen = ref(false);
 const editing = shallowRef<EvalCaseOut>();
+const personName = usePersonName(() => props.cases.items.map((row) => row.created_by));
 
 function staleCount(row: Partial<EvalCaseOut>): number {
   return row.stale_paragraph_ids?.length ?? 0;
@@ -67,12 +73,14 @@ async function remove(row: EvalCaseOut): Promise<void> {
     </header>
     <CursorTable :list="cases" :empty-text="t('kbRetrieval.cases.empty')" row-key="id">
       <!-- @vue-generic {EvalCaseOut} -->
-      <ElTableColumn :label="t('kbRetrieval.cases.question')" min-width="260">
+      <ElTableColumn :label="t('kbRetrieval.cases.question')" min-width="220">
         <template #default="{ row }">{{ row.question }}</template>
       </ElTableColumn>
       <!-- @vue-generic {EvalCaseOut} -->
-      <ElTableColumn :label="t('kbRetrieval.cases.expectedCount')" width="120">
-        <template #default="{ row }">{{ row.expected_paragraph_ids?.length ?? 0 }}</template>
+      <ElTableColumn :label="t('kbRetrieval.cases.paragraphs')" min-width="280">
+        <template #default="{ row }">
+          <ExpectedParagraphs :paragraphs="row.expected_paragraphs ?? []" />
+        </template>
       </ElTableColumn>
       <!-- @vue-generic {EvalCaseOut} -->
       <ElTableColumn :label="t('kbRetrieval.cases.staleCount')" width="100">
@@ -80,6 +88,10 @@ async function remove(row: EvalCaseOut): Promise<void> {
           <StatusTag v-if="staleCount(row) > 0" tone="warning" :label="String(staleCount(row))" />
           <template v-else>0</template>
         </template>
+      </ElTableColumn>
+      <!-- @vue-generic {EvalCaseOut} -->
+      <ElTableColumn :label="t('kbRetrieval.cases.createdBy')" min-width="110">
+        <template #default="{ row }">{{ personName(row.created_by) }}</template>
       </ElTableColumn>
       <!-- @vue-generic {EvalCaseOut} -->
       <ElTableColumn :label="t('kbRetrieval.cases.updatedAt')" width="180">

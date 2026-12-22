@@ -25,7 +25,12 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.knowledge.enums import MigrationStatus
-from app.knowledge.retrieval import RetrievalService, evaluate, load_eval_cases
+from app.knowledge.retrieval import (
+    RetrievalService,
+    evaluate,
+    knowledge_attribution,
+    load_eval_cases,
+)
 from app.knowledge.runtime import KnowledgeWorkerContext
 from app.knowledge.spaces.backfill import (
     ERROR_DETAIL_MAX_LENGTH,
@@ -51,6 +56,7 @@ from app.knowledge.spaces.transitions import (
     serving_chunks,
 )
 from app.knowledge.tables import ChunkTable, SpaceMigrationTable
+from app.model_hub.domain import UsagePurpose
 
 __all__ = [
     "ATTEMPTS_KEY",
@@ -110,6 +116,7 @@ class EvalTarget:
     kb_id: uuid.UUID
     old_space_id: int
     new_space_id: int
+    requested_by: str | None = None  # 换模型的发起人：评测的计量记在他名下
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,8 +142,23 @@ async def evaluate_with_retrieval(
         if not cases:
             return None
         service = RetrievalService(session, ctx.model_hub(session), ctx.settings)
-        old = await evaluate(service, kb_id=target.kb_id, cases=cases, space_id=target.old_space_id)
-        new = await evaluate(service, kb_id=target.kb_id, cases=cases, space_id=target.new_space_id)
+        attribution = knowledge_attribution(
+            target.requested_by, kb_id=target.kb_id, purpose=UsagePurpose.EVAL_RUN
+        )
+        old = await evaluate(
+            service,
+            kb_id=target.kb_id,
+            cases=cases,
+            space_id=target.old_space_id,
+            attribution=attribution,
+        )
+        new = await evaluate(
+            service,
+            kb_id=target.kb_id,
+            cases=cases,
+            space_id=target.new_space_id,
+            attribution=attribution,
+        )
     return EvalComparison(old=old, new=new)
 
 
@@ -339,7 +361,7 @@ async def run_verify(
         total, missing = await count_missing(session, lease.kb_id, lease.to_space_id)
     if missing:
         return await _back_to_backfill(ctx, lease, total=total, missing=missing)
-    target = EvalTarget(lease.kb_id, lease.from_space_id, lease.to_space_id)
+    target = EvalTarget(lease.kb_id, lease.from_space_id, lease.to_space_id, lease.created_by)
     try:
         comparison = await evaluator(ctx, target)
     except Exception as exc:

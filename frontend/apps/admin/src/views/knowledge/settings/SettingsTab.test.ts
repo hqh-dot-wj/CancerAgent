@@ -94,6 +94,15 @@ function rejectWith(code: string, title: string): void {
 
 const WITH_FIGURES = { allow_external_parse: true, figure_mode: 'describe' } as const;
 
+/** 各下拉的选项都挂在 body 上：取最后挂上的那个（刚打开的下拉） */
+function pickOption(text: string): void {
+  const items = [...document.querySelectorAll<HTMLElement>('.el-select-dropdown__item')];
+  items
+    .filter((item) => item.textContent?.trim() === text)
+    .at(-1)
+    ?.click();
+}
+
 async function confirmBox(): Promise<string> {
   const box = await vi.waitFor(() => {
     const found = document.querySelector('.el-message-box');
@@ -134,10 +143,16 @@ describe('SettingsTab', () => {
 
     expect(updateKnowledgeBase).toHaveBeenCalledWith('kb1', { name: '制度与流程' });
     expect(onChanged).toHaveBeenCalledTimes(1);
-    expect(findByText('全部重建')).toBeUndefined();
   });
 
-  it('offers a confirmed full rebuild after the chunk policy is saved', async () => {
+  it('keeps the consequence of access control next to its switch', async () => {
+    open();
+    await flush();
+    const item = input('access_controlled').closest('.el-form-item');
+    expect(item?.textContent).toContain('开启后，只有被授予使用权限的人和智能体能检索这个库');
+  });
+
+  it('saves the chunk policy as a whole and always offers a confirmed full rebuild', async () => {
     const { onChanged } = open();
     await flush();
     typeInto(input('chunk_max_chars'), '800');
@@ -149,10 +164,56 @@ describe('SettingsTab', () => {
       chunk_policy: { ...CHUNK_POLICY, chunk_max_chars: 800 },
     });
     findByText('全部重建')?.click();
-    expect(await confirmBox()).toBe('会重新分块和向量化所有文档，期间检索结果可能变化。');
+    expect(await confirmBox()).toBe(
+      '会重新分块和向量化所有文档，期间检索结果可能变化；手工修改过的段落，源文件里对应内容变了的会被覆盖。',
+    );
     await vi.waitFor(() => expect(reindexKnowledgeBase).toHaveBeenCalledWith('kb1', false));
-    await vi.waitFor(() => expect(findByText('全部重建')).toBeUndefined());
-    expect(onChanged).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalledTimes(2));
+    expect(findByText('全部重建')).toBeDefined();
+  });
+
+  it('re-parses everything after naming the costs that apply to this knowledge base', async () => {
+    const { onChanged } = open();
+    await flush();
+    findByText('全部重新解析')?.click();
+    expect(await confirmBox()).toBe(
+      '会从原文件重新解析所有文档；手工修改过的段落，源文件里对应内容变了的会被覆盖。',
+    );
+    await vi.waitFor(() => expect(reindexKnowledgeBase).toHaveBeenCalledWith('kb1', true));
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+    unmountAll();
+
+    open(kb({ ...WITH_FIGURES }));
+    await flush();
+    findByText('全部重新解析')?.click();
+    expect(await confirmBox()).toContain('图片会发给视觉模型，产生费用');
+  });
+
+  it('saves query rewriting with its model, and stops when the model is missing', async () => {
+    open();
+    await flush();
+    const item = input('rewrite_query').closest('.el-form-item');
+    expect(item?.textContent).toContain('开启后，检索前先用改写模型改写问题，产生费用');
+    await toggle('rewrite_query');
+    saveButton()?.click();
+    const model = document.querySelector('[aria-label="改写模型"]')?.closest('.el-form-item');
+    await vi.waitFor(() =>
+      expect(model?.querySelector('.el-form-item__error')?.textContent?.trim()).toBe(
+        '开启查询改写需要选择改写模型',
+      ),
+    );
+    expect(updateKnowledgeBase).not.toHaveBeenCalled();
+
+    model?.querySelector<HTMLElement>('.el-select__wrapper')?.click();
+    await flush();
+    pickOption('看图 · qwen-vl-max');
+    await vi.waitFor(() => expect(model?.querySelector('.el-form-item__error')).toBeNull());
+    saveButton()?.click();
+    await flush();
+    expect(updateKnowledgeBase).toHaveBeenCalledWith('kb1', {
+      query_model_or_route: 'see1',
+      retrieval_defaults: expect.objectContaining({ rewrite_query: true, top_n: 5 }),
+    });
   });
 
   it('bounds chunk sizes by each other', async () => {
@@ -187,7 +248,7 @@ describe('SettingsTab', () => {
       ?.closest<HTMLElement>('.el-select__wrapper')
       ?.click();
     await flush();
-    findByText('看图 · qwen-vl-max', '.el-select-dropdown__item')?.click();
+    pickOption('看图 · qwen-vl-max');
     typeInto(input('figure_max_per_document'), '80');
     await flush();
     saveButton()?.click();
@@ -244,5 +305,7 @@ describe('SettingsTab', () => {
     expect(input('name').disabled).toBe(true);
     expect(input('chunk_max_chars').disabled).toBe(true);
     expect(saveButton()).toBeUndefined();
+    expect(findByText('全部重建')).toBeUndefined();
+    expect(findByText('全部重新解析')).toBeUndefined();
   });
 });

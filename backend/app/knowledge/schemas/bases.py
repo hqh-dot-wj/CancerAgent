@@ -7,7 +7,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Annotated, Any, Self
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 from app.core.schemas import BaseSchema
 from app.iam.schemas.names import NAME_RULE, TEXT_RULE
@@ -21,6 +21,7 @@ from app.knowledge.tables import (
 )
 
 __all__ = [
+    "KbLastEvalOut",
     "KnowledgeBaseCreateIn",
     "KnowledgeBaseOut",
     "KnowledgeBaseUpdateIn",
@@ -45,7 +46,13 @@ FigureMax = Annotated[int, Field(ge=FIGURE_MAX_LOWER, le=FIGURE_MAX_UPPER)]
 
 # PATCH 里显式传 null 表示清空的字段；其余字段传 null 是请求写错了
 NULLABLE_UPDATE_FIELDS = frozenset(
-    {"description", "ocr_model_or_route", "rerank_model_or_route", "figure_model_or_route"}
+    {
+        "description",
+        "ocr_model_or_route",
+        "rerank_model_or_route",
+        "figure_model_or_route",
+        "query_model_or_route",
+    }
 )
 
 
@@ -79,6 +86,8 @@ class KnowledgeBaseCreateIn(BaseSchema):
     figure_mode: FigureMode = FigureMode.OFF
     figure_model_or_route: ModelRef | None = None
     figure_max_per_document: FigureMax = FIGURE_MAX_DEFAULT
+    # 查询改写模型：命中测试只读用户、问法生成、retrieval_defaults.rewrite_query 都用它
+    query_model_or_route: ModelRef | None = None
     # 用 model_validate({}) 取默认值：common.py 的字段默认值按位置传给 Field，mypy 认不出来
     chunk_policy: ChunkPolicy = Field(default_factory=lambda: ChunkPolicy.model_validate({}))
     retrieval_defaults: RetrievalDefaults = Field(
@@ -107,6 +116,7 @@ class KnowledgeBaseUpdateIn(BaseSchema):
     figure_mode: FigureMode | None = None
     figure_model_or_route: ModelRef | None = None
     figure_max_per_document: FigureMax | None = None
+    query_model_or_route: ModelRef | None = None
     chunk_policy: ChunkPolicy | None = None
     retrieval_defaults: RetrievalDefaults | None = None
     access_controlled: bool | None = None
@@ -132,8 +142,33 @@ class KnowledgeBaseUpdateIn(BaseSchema):
         return {name: _column_value(getattr(self, name)) for name in self.model_fields_set}
 
 
+class KbLastEvalOut(BaseSchema):
+    """knowledge_base.last_eval 的摘要（knowledge-admin-v2.md 第 3.1 节）：页头、列表的读数。"""
+
+    recall_at_5: float
+    mrr: float
+    vector_recall_at_5: float | None = None
+    case_count: int
+    evaluated_count: int
+    space_id: int
+    ran_at: datetime
+
+    @classmethod
+    def from_raw(cls, raw: dict[str, Any] | None) -> KbLastEvalOut | None:
+        """老数据或写坏的 JSON 读不出来时当作没评测过，不让整条知识库读失败。"""
+        if not raw:
+            return None
+        try:
+            return cls.model_validate(raw)
+        except ValidationError:
+            return None
+
+
 class KnowledgeBaseOut(BaseSchema):
-    """my_actions：当前登录人在这个知识库上能做的动作，排好序。"""
+    """my_actions：当前登录人在这个知识库上能做的动作，排好序。
+
+    统计列的口径见 app/knowledge/counts.py：chunk_count 只数正文分块，关联问题在 question_count。
+    """
 
     id: str
     name: str
@@ -153,15 +188,23 @@ class KnowledgeBaseOut(BaseSchema):
     chunk_policy: ChunkPolicy
     retrieval_defaults: RetrievalDefaults
     access_controlled: bool
+    query_model_or_route: str | None = None
     document_count: int
     chunk_count: int
+    paragraph_count: int = 0
+    question_count: int = 0
+    storage_bytes: int = 0
+    processing_count: int = 0
+    failed_count: int = 0
+    content_updated_at: datetime | None = None
+    last_eval: KbLastEvalOut | None = None
     created_at: datetime
     updated_at: datetime
     my_actions: list[str]
 
     @classmethod
     def from_row(cls, row: KnowledgeBaseTable, actions: Collection[str]) -> KnowledgeBaseOut:
-        """策略列按模型补齐默认值：老数据缺字段也能读。"""
+        """策略列按模型补齐默认值：老数据缺字段也能读。统计列在还没写库的行上为空，按 0 返回。"""
         return cls(
             id=str(row.id),
             name=row.name,
@@ -181,8 +224,16 @@ class KnowledgeBaseOut(BaseSchema):
             chunk_policy=ChunkPolicy.model_validate(row.chunk_policy or {}),
             retrieval_defaults=RetrievalDefaults.model_validate(row.retrieval_defaults or {}),
             access_controlled=row.access_controlled,
+            query_model_or_route=row.query_model_or_route,
             document_count=row.document_count,
             chunk_count=row.chunk_count,
+            paragraph_count=row.paragraph_count or 0,
+            question_count=row.question_count or 0,
+            storage_bytes=row.storage_bytes or 0,
+            processing_count=row.processing_count or 0,
+            failed_count=row.failed_count or 0,
+            content_updated_at=row.content_updated_at,
+            last_eval=KbLastEvalOut.from_raw(row.last_eval),
             created_at=row.created_at,
             updated_at=row.updated_at,
             my_actions=sorted(actions),

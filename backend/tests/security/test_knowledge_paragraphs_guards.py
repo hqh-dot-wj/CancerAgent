@@ -24,6 +24,7 @@ pytestmark = pytest.mark.security
 BASE = "/{kb_id}/documents/00000000-0000-0000-0000-000000000001/paragraphs"
 PARA = f"{BASE}/00000000-0000-0000-0000-000000000002"
 
+GET_PARAGRAPH = RouteCase("GET", PARA, "view")
 LIST_QUESTIONS = RouteCase("GET", f"{PARA}/questions", "view")
 WRITE_CASES = (
     RouteCase("POST", BASE, "edit"),
@@ -50,7 +51,7 @@ async def harness(test_settings: Settings) -> AsyncIterator[IamTestApp]:
 async def test_paragraph_routes_reject_by_level(harness: IamTestApp) -> None:
     actors = await seed_actors(harness)
     anonymous = harness.client()
-    for case in (LIST_QUESTIONS, *WRITE_CASES):
+    for case in (GET_PARAGRAPH, LIST_QUESTIONS, *WRITE_CASES):
         response = await anonymous.request(case.method, case.url())
         assert response.status_code == HTTPStatus.UNAUTHORIZED, case
         await assert_rejected(actors.stranger, case, HTTPStatus.NOT_FOUND, "RESOURCE_NOT_FOUND")

@@ -8,6 +8,8 @@ import {
   type TermOut,
   updateTermSynonyms,
 } from '@/api/knowledge';
+import { resolveUserNames } from '@/api/directory';
+import { resetUserNames } from '@/composables/useUserNames';
 import {
   findByText,
   flush,
@@ -26,6 +28,8 @@ vi.mock('@/api/knowledge', async (original) => ({
   updateTermSynonyms: vi.fn(),
   removeTerm: vi.fn(),
 }));
+
+vi.mock('@/api/directory', () => ({ USER_NAMES_BATCH_MAX: 100, resolveUserNames: vi.fn() }));
 
 const EDITOR = ['view', 'use', 'edit'];
 
@@ -61,25 +65,44 @@ async function openDialog(): Promise<void> {
 describe('TermsTab', () => {
   beforeEach(() => {
     vi.mocked(listTerms).mockResolvedValue(
-      page([term('t1', 'rrf'), term('t2', '混合检索', 'u-alice')]),
+      page([term('t1', 'rrf'), term('t2', '混合检索', 'u-alice'), term('t3', 'bm25', 'u-gone')]),
     );
+    vi.mocked(resolveUserNames).mockResolvedValue([
+      { id: 'u-alice', display_name: '爱丽丝', username: 'alice', status: 'active' },
+    ]);
   });
 
   afterEach(() => {
     unmountAll();
     vi.clearAllMocks();
+    resetUserNames();
   });
 
   it('lists terms with who added them and renders every column for a row without fields', async () => {
     const { root } = mount(TermsTab, { kb: kb(EDITOR) });
     await flush();
-    expect(listTerms).toHaveBeenCalledWith('kb1', undefined);
+    expect(listTerms).toHaveBeenCalledWith('kb1', undefined, { q: '' });
     expect(root.textContent).toContain('混合检索');
     expect(root.textContent).toContain('我');
-    expect(root.textContent).toContain('u-alice');
+    await vi.waitFor(() => expect(root.textContent).toContain('爱丽丝'));
+    // 查不到的人退回显示 id；自己不用查
+    expect(root.textContent).toContain('u-gone');
+    expect(resolveUserNames).toHaveBeenCalledWith(['u-alice', 'u-gone']);
     const probe = probeTableColumns();
     expect(probe.failures).toEqual([]);
     expect(probe.probed).toBeGreaterThan(0);
+  });
+
+  it('searches terms and synonyms by keyword, for viewers too', async () => {
+    mount(TermsTab, { kb: kb(['view']) });
+    await flush();
+    const box = document.querySelector<HTMLInputElement>('input[aria-label="术语"]');
+    expect(box?.getAttribute('maxlength')).toBe('64');
+    typeInto(box as HTMLInputElement, ' 冲销 ');
+    box?.dispatchEvent(new Event('change'));
+    await vi.waitFor(() =>
+      expect(listTerms).toHaveBeenLastCalledWith('kb1', undefined, { q: '冲销' }),
+    );
   });
 
   it('gives viewers and deleting knowledge bases no add or delete', async () => {
@@ -170,12 +193,18 @@ describe('TermsTab', () => {
       .find((btn) => btn.textContent?.trim() === '同义词')
       ?.click();
     await flush();
-    const box = document.querySelector<HTMLTextAreaElement>(
-      'textarea[name="synonyms"]',
-    ) as HTMLTextAreaElement;
-    expect(box.value).toBe('冲销');
-    typeInto(box, '费用冲销, 红字冲销');
+    const dialog = document.querySelector('.el-dialog') as HTMLElement;
+    expect(dialog.querySelector('.el-tag')?.textContent?.trim()).toBe('冲销');
+    dialog.querySelector<HTMLElement>('.el-tag__close')?.click();
     await flush();
+    const box = dialog.querySelector<HTMLInputElement>(
+      'input[name="synonyms"]',
+    ) as HTMLInputElement;
+    for (const value of ['费用冲销', '红字冲销']) {
+      typeInto(box, value);
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await flush();
+    }
     findByText('保存')?.click();
     await vi.waitFor(() =>
       expect(updateTermSynonyms).toHaveBeenCalledWith('kb1', 't1', ['费用冲销', '红字冲销']),

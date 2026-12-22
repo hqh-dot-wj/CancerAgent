@@ -9,12 +9,17 @@ import type { ModelRouteOut } from '@/api/modelHub';
 import PageHeader from '@/components/common/PageHeader.vue';
 import { provideModelCatalog } from '@/components/model';
 import RouteCreateDialog from './routes/RouteCreateDialog.vue';
+import RouteEditDialog from './routes/RouteEditDialog.vue';
+import { useRouteActions } from './routes/useRouteActions';
+import ActionConfirmDialog from './shared/ActionConfirmDialog.vue';
 import HubTable from './shared/HubTable.vue';
 import ResourceStatusTag from './shared/ResourceStatusTag.vue';
+import { useDialogTarget } from './shared/useDialogTarget';
 
 /**
- * 路由页（要 model.read）：用 @别名 引用，主模型失败时按顺序换备用模型。
- * 列表与模型名都取自模型目录，新建后刷新目录，知识库里的「模型或路由」下拉也跟着更新。
+ * 路由页（要 model.read）：用 @别名 引用，主模型失败时按顺序换备用模型，预算吃紧时降到经济模型。
+ * 列表与模型名都取自模型目录，改完刷新目录，知识库里的「模型或路由」下拉也跟着更新。
+ * 有 model.manage 时出现行操作：测试、编辑、停用 / 启用、删除。
  */
 defineOptions({ name: 'ModelRoutesView' });
 
@@ -24,10 +29,16 @@ const { t } = useI18n();
 const { has } = useCan();
 const catalog = provideModelCatalog();
 const creating = ref(false);
+const edit = useDialogTarget<ModelRouteOut>();
+const actions = useRouteActions({
+  reload: () => catalog.reload(),
+  modelLabel: (modelId) => catalog.targetLabel(modelId),
+});
+const { confirm } = actions;
 
 const canManage = computed(() => has('model.manage'));
 
-function modelLabel(modelId: ModelRouteOut['primary_model_id'] | undefined): string {
+function modelLabel(modelId: string | null | undefined): string {
   return catalog.targetLabel(modelId) || EMPTY_VALUE;
 }
 
@@ -38,7 +49,7 @@ function fallbackLabels(ids: ModelRouteOut['fallback_model_ids'] | undefined): s
   return ids.map((id) => catalog.targetLabel(id)).join(FALLBACK_SEPARATOR);
 }
 
-function onCreated(): void {
+function onChanged(): void {
   void catalog.reload();
 }
 </script>
@@ -63,23 +74,27 @@ function onCreated(): void {
       @retry="catalog.reload"
     >
       <!-- @vue-generic {ModelRouteOut} -->
-      <ElTableColumn :label="t('models.routes.columns.alias')" min-width="160">
+      <ElTableColumn :label="t('models.routes.columns.alias')" min-width="150">
         <template #default="{ row }">
           <code class="routes-view__alias">{{ row.alias }}</code>
         </template>
       </ElTableColumn>
       <!-- @vue-generic {ModelRouteOut} -->
-      <ElTableColumn :label="t('models.routes.columns.category')" width="110">
+      <ElTableColumn :label="t('models.routes.columns.category')" width="100">
         <template #default="{ row }">
           {{ row.category ? t(`models.category.${row.category}`) : EMPTY_VALUE }}
         </template>
       </ElTableColumn>
       <!-- @vue-generic {ModelRouteOut} -->
-      <ElTableColumn :label="t('models.routes.columns.primary')" min-width="160">
+      <ElTableColumn :label="t('models.routes.columns.primary')" min-width="150">
         <template #default="{ row }">{{ modelLabel(row.primary_model_id) }}</template>
       </ElTableColumn>
       <!-- @vue-generic {ModelRouteOut} -->
-      <ElTableColumn :label="t('models.routes.columns.fallbacks')" min-width="220">
+      <ElTableColumn :label="t('models.routes.columns.economy')" min-width="130">
+        <template #default="{ row }">{{ modelLabel(row.economy_model_id) }}</template>
+      </ElTableColumn>
+      <!-- @vue-generic {ModelRouteOut} -->
+      <ElTableColumn :label="t('models.routes.columns.fallbacks')" min-width="200">
         <template #default="{ row }">{{ fallbackLabels(row.fallback_model_ids) }}</template>
       </ElTableColumn>
       <!-- @vue-generic {ModelRouteOut} -->
@@ -91,9 +106,53 @@ function onCreated(): void {
         </template>
       </ElTableColumn>
       <!-- @vue-generic {ModelRouteOut} -->
-      <ElTableColumn :label="t('models.routes.columns.status')" width="100">
+      <ElTableColumn
+        :label="t('models.routes.columns.description')"
+        min-width="160"
+        show-overflow-tooltip
+      >
+        <template #default="{ row }">{{ row.description || EMPTY_VALUE }}</template>
+      </ElTableColumn>
+      <!-- @vue-generic {ModelRouteOut} -->
+      <ElTableColumn :label="t('models.routes.columns.status')" width="90">
         <template #default="{ row }">
           <ResourceStatusTag :status="row.status" />
+        </template>
+      </ElTableColumn>
+      <!-- @vue-generic {ModelRouteOut} -->
+      <ElTableColumn
+        v-if="canManage"
+        :label="t('models.routes.columns.actions')"
+        width="200"
+        fixed="right"
+      >
+        <template #default="{ row }">
+          <div class="routes-view__actions">
+            <ElButton
+              link
+              type="primary"
+              :loading="actions.testing.has(row.id)"
+              @click="actions.test(row)"
+            >
+              {{ t('models.actions.test') }}
+            </ElButton>
+            <ElButton link type="primary" @click="edit.show(row)">
+              {{ t('models.actions.edit') }}
+            </ElButton>
+            <ElButton
+              link
+              type="primary"
+              :loading="actions.toggling.has(row.id)"
+              @click="actions.toggle(row)"
+            >
+              {{
+                t(row.status === 'disabled' ? 'models.actions.enable' : 'models.actions.disable')
+              }}
+            </ElButton>
+            <ElButton link type="danger" @click="actions.remove(row)">
+              {{ t('models.actions.delete') }}
+            </ElButton>
+          </div>
         </template>
       </ElTableColumn>
       <template v-if="canManage" #empty>
@@ -102,12 +161,17 @@ function onCreated(): void {
         </ElButton>
       </template>
     </HubTable>
-    <RouteCreateDialog
-      v-if="canManage"
-      v-model="creating"
-      :models="catalog.models"
-      @created="onCreated"
-    />
+    <template v-if="canManage">
+      <RouteCreateDialog v-model="creating" :models="catalog.models" @created="onChanged" />
+      <RouteEditDialog
+        v-if="edit.target"
+        v-model="edit.open"
+        :route="edit.target"
+        :models="catalog.models"
+        @saved="onChanged"
+      />
+      <ActionConfirmDialog v-model="confirm" />
+    </template>
   </div>
 </template>
 
@@ -117,6 +181,16 @@ function onCreated(): void {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 13px;
     color: var(--ap-text-primary);
+  }
+
+  &__actions {
+    display: inline-flex;
+    gap: 12px;
+    align-items: center;
+
+    :deep(.el-button + .el-button) {
+      margin-left: 0;
+    }
   }
 }
 </style>

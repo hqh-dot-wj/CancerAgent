@@ -3,6 +3,7 @@
 
 命中测试会读出段落正文：只有 knowledge.manage_any 的人（能管不能看）也做不了。
 过了守卫的请求会碰到占位的数据库会话，所以这里只测拒绝；放行之后的行为见 tests/integration。
+模型中心换成替身：命中测试的模型自选检查在路由函数里，依赖要先能装配起来。
 """
 
 from __future__ import annotations
@@ -20,9 +21,12 @@ from app.core.errors import register_error_handlers
 from app.knowledge.api import eval as eval_api
 from app.knowledge.api import missed as missed_api
 from app.knowledge.api import retrieval as retrieval_api
+from app.knowledge.deps import get_model_hub_port
 from app.knowledge.router import KNOWLEDGE_API_PREFIX
+from app.knowledge.schemas.common import RetrievalOptions
 from tests.helpers.iam_app import IamTestApp, LoggedIn, attach_iam_test_state
 from tests.helpers.knowledge_bases_guards import KB_ID, UNKNOWN_KB_ID, route_guards, seed_actors
+from tests.helpers.knowledge_fakes import FakeModelHub
 
 pytestmark = pytest.mark.security
 
@@ -75,6 +79,10 @@ ALL = (
 EDIT_ONLY = tuple(case for case in ALL if case.action == "edit")
 
 
+def _fake_model_hub() -> FakeModelHub:
+    return FakeModelHub()
+
+
 @pytest.fixture
 async def harness(test_settings: Settings) -> AsyncIterator[IamTestApp]:
     router = APIRouter()
@@ -83,6 +91,7 @@ async def harness(test_settings: Settings) -> AsyncIterator[IamTestApp]:
     app = FastAPI()
     register_error_handlers(app)
     app.include_router(router)
+    app.dependency_overrides[get_model_hub_port] = _fake_model_hub
     built = attach_iam_test_state(app, settings=test_settings)
     try:
         yield built
@@ -125,3 +134,29 @@ async def test_manage_any_alone_cannot_read_content(harness: IamTestApp) -> None
     actors = await seed_actors(harness)
     for case in ALL:
         await assert_rejected(actors.manager, case, HTTPStatus.FORBIDDEN, "PERMISSION_DENIED")
+
+
+@pytest.mark.parametrize("field", ["rerank_model_or_route", "query_model_or_route"])
+async def test_viewer_cannot_pick_hit_test_models(harness: IamTestApp, field: str) -> None:
+    """只有 view 时只能用知识库设置里的模型：自选改写、重排模型 403，并记一条拒绝。"""
+    actors = await seed_actors(harness)
+    body = {"query": "报销流程", "options": {field: "my-model"}}
+    response = await actors.viewer.client.post(HIT_TEST.url(), json=body)
+    assert response.status_code == HTTPStatus.FORBIDDEN, response.text
+    assert response.json()["code"] == "HIT_TEST_MODEL_OVERRIDE_FORBIDDEN"
+    [denied] = [row for row in harness.audit.detached_rows if row.action == "authz.denied"]
+    assert denied.error_code == "HIT_TEST_MODEL_OVERRIDE_FORBIDDEN"
+    assert (denied.resource_type, denied.resource_id) == ("knowledge_base", KB_ID)
+    assert denied.summary["fields"] == [field]
+
+
+def test_switches_alone_are_not_model_overrides() -> None:
+    """只开关改写、重排、调数值参数不算自选模型：只有 view 的人也能用库上配的模型。
+
+    放行之后用库上改写模型的行为见 tests/integration/test_knowledge_retrieval_api_pg.py。
+    """
+    switches = RetrievalOptions(rewrite_query=True, rerank=False, top_n=3)
+    assert retrieval_api._model_overrides(switches) == []
+    assert retrieval_api._model_overrides(None) == []
+    both = RetrievalOptions(rerank_model_or_route="@r", query_model_or_route="@q")
+    assert retrieval_api._model_overrides(both) == ["rerank_model_or_route", "query_model_or_route"]

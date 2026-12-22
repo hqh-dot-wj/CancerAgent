@@ -1,20 +1,23 @@
-"""model_hub 后台管理 REST 路由（只做参数解析与依赖装配，业务逻辑委托给 ModelHubService）。"""
+"""model_hub 后台管理 REST 路由（只做参数解析与依赖装配，业务逻辑委托给 ModelHubService）。
+
+v1 的新建与列表接口在这里；v2 的修改、启停、删除、引用、测试与用量接口在 api/ 子路由，
+由这里汇总（docs/design/model-hub-v2.md 第 8.1 节）。
+"""
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, status
 
-from app.core.crypto import EnvelopeCipher
-from app.core.database import DatabaseManager
-from app.core.errors import AppError
-from app.core.redis import RedisManager
-from app.core.storage import S3StorageClient
-from app.core.telemetry import TelemetryManager
-from app.iam.deps import require_permission
-from app.iam.principal import Principal
+from app.model_hub.api import SUBROUTERS
+from app.model_hub.api.deps import (
+    ManagerDep,
+    ServiceDep,
+    manage_guard,
+    provide_model_hub_service,
+    read_guard,
+)
 from app.model_hub.domain import ModelCategory
 from app.model_hub.schemas import (
     ConnectivityTestOut,
@@ -32,67 +35,13 @@ from app.model_hub.schemas import (
     ProviderOut,
     ProviderPresetOut,
 )
-from app.model_hub.service import ModelHubService, build_db_model_hub_service
+
+__all__ = ["get_model_hub_service", "manage_guard", "read_guard", "router"]
 
 router = APIRouter(prefix="/api/admin/v1/model-hub", tags=["admin-model-hub"])
 
-# 读模型、路由、向量空间、预设要「查看模型」；供应商列表含凭据前缀和内网推理节点地址，
-# 连通性测试会用真实密钥调用模型、产生费用，二者与全部写操作一样要「管理模型」
-read_guard = require_permission("model.read")
-manage_guard = require_permission("model.manage")
-
-
-async def get_model_hub_service(request: Request) -> AsyncIterator[ModelHubService]:
-    """从 FastAPI app.state 装配事务级 ModelHubService（测试可通过 dependency_overrides 替换）。"""
-    db: DatabaseManager | None = getattr(request.app.state, "db", None)
-    cipher: EnvelopeCipher | None = getattr(request.app.state, "cipher", None)
-    if db is None or cipher is None:
-        raise AppError(
-            status_code=503,
-            code="MODEL_HUB_UNINITIALIZED",
-            title="模型中心服务尚未完成初始化",
-            detail="数据库会话工厂或信封加密器未就绪",
-        )
-
-    redis_mgr: RedisManager | None = getattr(request.app.state, "redis", None)
-    storage: S3StorageClient | None = getattr(request.app.state, "storage", None)
-    telemetry: TelemetryManager | None = getattr(request.app.state, "telemetry", None)
-    key_pool = getattr(request.app.state, "model_key_pool", None)
-    self_hosted = getattr(request.app.state, "model_self_hosted", None)
-    oauth_cache = getattr(request.app.state, "model_oauth_cache", None)
-    catalog_cache = getattr(request.app.state, "model_catalog_cache", None)
-    http_client_pool = getattr(request.app.state, "http_client_pool", None)
-    active_settings = getattr(request.app.state, "settings", None)
-    allowed_cidrs = active_settings.self_hosted_cidr_list() if active_settings is not None else None
-    require_explicit_cidr = bool(active_settings is not None and active_settings.app_env == "prod")
-
-    async with db.session_factory() as db_session:
-        try:
-            yield build_db_model_hub_service(
-                db_session=db_session,
-                cipher=cipher,
-                session_factory=db.session_factory,
-                redis_mgr=redis_mgr,
-                storage=storage,
-                telemetry=telemetry,
-                key_pool=key_pool,
-                self_hosted=self_hosted,
-                oauth_cache=oauth_cache,
-                catalog_cache=catalog_cache,
-                http_client_pool=http_client_pool,
-                allowed_cidrs=allowed_cidrs,
-                require_explicit_cidr=require_explicit_cidr,
-            )
-            await db_session.commit()
-        except Exception:
-            await db_session.rollback()
-            raise
-
-
-ServiceDep = Annotated[ModelHubService, Depends(get_model_hub_service)]
-# 写接口在装饰器里也挂 manage_guard：装饰器依赖最先执行，未授权的请求不会先开数据库会话；
-# 参数里的同一个依赖直接复用这次结果
-ManagerDep = Annotated[Principal, Depends(manage_guard)]
+# 依赖函数已搬到 api/deps.py；保留原名，测试的 dependency_overrides 照旧可用
+get_model_hub_service = provide_model_hub_service
 
 
 @router.get("/presets", response_model=list[ProviderPresetOut], dependencies=[Depends(read_guard)])
@@ -204,9 +153,12 @@ async def list_models_endpoint(
 async def test_model_connectivity_endpoint(
     model_id: str,
     service: ServiceDep,
+    admin: ManagerDep,
 ) -> ConnectivityTestOut:
-    """向指定模型发送真实最小探针请求，检验密钥、网络代理与协议连通性。"""
-    return await service.test_model_connectivity(model_id)
+    """向指定模型发送真实最小探针请求，检验密钥、网络代理与协议连通性。会产生费用，记审计。"""
+    return await service.test_model_connectivity(
+        model_id, actor_id=admin.user_id, client_ip=admin.client_ip
+    )
 
 
 @router.post(
@@ -261,3 +213,7 @@ async def create_route_endpoint(
 async def list_routes_endpoint(service: ServiceDep) -> list[ModelRouteOut]:
     """查询全部逻辑模型路由别名组。"""
     return await service.list_routes()
+
+
+for _subrouter in SUBROUTERS:
+    router.include_router(_subrouter)

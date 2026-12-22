@@ -26,6 +26,7 @@ from sqlalchemy import ColumnElement, CursorResult, exists, func, null, or_, upd
 
 from app.knowledge.enums import KnowledgeBaseStatus, MigrationStatus
 from app.knowledge.errors import DocumentErrorCode
+from app.knowledge.retrieval.models import knowledge_attribution
 from app.knowledge.runtime import KnowledgeWorkerContext
 from app.knowledge.spaces.state import (
     BACKFILL_STATUSES,
@@ -41,11 +42,11 @@ from app.knowledge.tables import KnowledgeBaseTable, SpaceMigrationTable
 from app.knowledge.vectors import ChunkToEmbed, SpaceLayout, missing_chunks, write_vectors
 from app.model_hub.domain import (
     AttributionContext,
-    DataResidency,
     EmbedInputKind,
     EmbedRequest,
     EmbedResponse,
     ModelGatewayError,
+    UsagePurpose,
 )
 
 __all__ = [
@@ -113,8 +114,19 @@ async def claim(
     statuses: Sequence[MigrationStatus],
     status: MigrationStatus,
 ) -> Lease | None:
-    """认领：状态对得上、没有有效租约、知识库在用时成功，状态置为 status；否则返回 None。"""
+    """认领：状态对得上、没有有效租约、知识库在用时成功，状态置为 status；否则返回 None。
+
+    认领成回填时记下第一次进入回填的时间（之后不再改），换模型的速率按它算（spaces/progress.py）。
+    """
     token = uuid.uuid4()
+    values: dict[str, Any] = {
+        "status": status.value,
+        "lease_token": token,
+        "lease_until": _lease_until(ctx),
+        "updated_at": func.now(),
+    }
+    if status is _BACKFILLING:
+        values["backfill_started_at"] = func.coalesce(_M.backfill_started_at, func.now())
     stmt = (
         update(_M)
         .where(
@@ -123,12 +135,7 @@ async def claim(
             lease_free(),
             kb_active(),
         )
-        .values(
-            status=status.value,
-            lease_token=token,
-            lease_until=_lease_until(ctx),
-            updated_at=func.now(),
-        )
+        .values(values)
         .returning(_M.kb_id, _M.from_space_id, _M.to_space_id, _M.cursor_chunk_id, _M.created_by)
         .execution_options(synchronize_session=False)
     )
@@ -206,9 +213,18 @@ _STEP_VALUES: Mapping[BackfillStep, Mapping[str, Any]] = {
 }
 
 
-def _attribution(lease: Lease) -> AttributionContext:
-    """计量记在发起人名下。向量发到哪里由空间所选模型的驻留级别决定（第 0 节），这里不另加限制。"""
-    return AttributionContext(user_id=lease.created_by, max_data_residency=DataResidency.OVERSEAS)
+def _attribution(lease: Lease, batch: Sequence[ChunkToEmbed]) -> AttributionContext:
+    """计量记在发起人名下、带上库。向量发到哪里由空间所选模型的驻留级别决定（第 0 节）。
+
+    一批只来自一个文档时带上文档；跨文档的批不按文档拆开，免得小文档多的库调用数成倍增加。
+    """
+    documents = {chunk.document_id for chunk in batch}
+    return knowledge_attribution(
+        lease.created_by,
+        kb_id=lease.kb_id,
+        document_id=next(iter(documents)) if len(documents) == 1 else None,
+        purpose=UsagePurpose.SPACE_BACKFILL,
+    )
 
 
 def describe_error(exc: Exception) -> str:
@@ -344,7 +360,7 @@ async def run_backfill_batch(
             space_id=lease.to_space_id,
             texts=tuple(chunk.text for chunk in batch),
             input_kind=EmbedInputKind.DOCUMENT,
-            attribution=_attribution(lease),
+            attribution=_attribution(lease, batch),
         )
         vectors = await _embed(ctx, request, retry_delays)
         if isinstance(vectors, _EmbedFailure):

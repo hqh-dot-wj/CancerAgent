@@ -15,6 +15,7 @@ from app.knowledge import terms_service
 from app.knowledge.api.bases import (
     DEFAULT_PAGE_LIMIT,
     EditableKb,
+    NameQuery,
     PageCursor,
     PageLimit,
     ViewableKb,
@@ -34,10 +35,12 @@ async def list_terms_endpoint(
     *,
     kb: ViewableKb,
     session: DbSessionDep,
+    q: NameQuery = None,
     cursor: PageCursor = None,
     limit: PageLimit = DEFAULT_PAGE_LIMIT,
 ) -> CursorPage[TermOut]:
-    return await terms_service.list_terms(session, kb, cursor=cursor, limit=limit)
+    """q 按 fold 包含匹配主词或任一同义词（knowledge-admin-v2.md 第 3.4 节）。"""
+    return await terms_service.list_terms(session, kb, q=q, cursor=cursor, limit=limit)
 
 
 @router.post(TERMS_PATH, response_model=list[TermOut])

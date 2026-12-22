@@ -31,6 +31,7 @@ from app.core.audit import (
 from app.core.config import Settings
 from app.core.logging import actor_id_var
 from app.core.request_context import client_ip, user_agent
+from app.core.route_paths import route_template
 from app.iam.errors import forbidden, password_change_required, unauthenticated, uninitialized
 from app.iam.permissions import PERMISSION_CODES
 from app.iam.ports import IamStore, SessionStore
@@ -192,8 +193,7 @@ async def record_denial(
     同一用户、同一接口（有资源时再加同一资源）每分钟一条。资源字段写进审计行的资源列，
     按资源筛审计、资源详情页的操作记录才查得到这条拒绝。
     """
-    route = request.scope.get("route")
-    path = str(getattr(route, "path", request.url.path))
+    path = route_template(request.scope) or request.url.path
     throttle_key = f"{principal.user_id}:{request.method}:{path}"
     if resource_id is not None:
         throttle_key = f"{throttle_key}:{resource_type}:{resource_id}"

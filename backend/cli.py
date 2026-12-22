@@ -7,6 +7,8 @@
 - uv run --directory backend python cli.py export-openapi --check
 - uv run --directory backend python cli.py create-superadmin --username admin
 - uv run --directory backend python cli.py reset-password --username admin
+- uv run --directory backend python cli.py kb-eval-matrix --kb <知识库 id>
+  （按固定组合各跑一次评测，会调用模型、产生费用：先列出组合等确认，--yes 跳过确认）
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from app.iam.ports import SessionStore, UserRecord
 from app.iam.repo import SqlAlchemyIamStore
 from app.iam.sessions import RedisSessionStore
 from scripts.export_openapi import main as export_openapi_main
+from scripts.kb_eval_matrix import EVAL_MATRIX_COMMAND, add_eval_matrix_command, run_eval_matrix
 
 CREATE_SUPERADMIN = "create-superadmin"
 RESET_COMMAND = "reset-password"
@@ -155,6 +158,16 @@ def _add_account_commands(sub: argparse._SubParsersAction[argparse.ArgumentParse
     p_reset.add_argument("--username", required=True, help="登录用户名")
 
 
+def _run_database_command(args: argparse.Namespace) -> int:
+    """要连库的命令：账号命令、知识库评测矩阵。"""
+    if args.command in ACCOUNT_COMMANDS:
+        # psycopg 异步模式不支持 Windows 默认的 Proactor 事件循环；其他平台本来就是 Selector
+        return asyncio.run(_run_account_command(args), loop_factory=asyncio.SelectorEventLoop)
+    if args.command == EVAL_MATRIX_COMMAND:
+        return run_eval_matrix(args.kb, assume_yes=args.yes)
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agent-platform-cli", description="平台运维与开发工具")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -168,6 +181,7 @@ def main(argv: list[str] | None = None) -> int:
     p_oa = sub.add_parser("export-openapi", help="导出或比对 docs/api/openapi.json")
     p_oa.add_argument("--check", action="store_true", help="仅检测契约是否漂移")
     _add_account_commands(sub)
+    add_eval_matrix_command(sub)
 
     args = parser.parse_args(argv)
     if args.command == "gen-key":
@@ -178,10 +192,7 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_run_check_deps())
     if args.command == "export-openapi":
         return export_openapi_main(["--check"] if args.check else [])
-    if args.command in ACCOUNT_COMMANDS:
-        # psycopg 异步模式不支持 Windows 默认的 Proactor 事件循环；其他平台本来就是 Selector
-        return asyncio.run(_run_account_command(args), loop_factory=asyncio.SelectorEventLoop)
-    return 1
+    return _run_database_command(args)
 
 
 if __name__ == "__main__":

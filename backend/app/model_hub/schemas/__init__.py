@@ -60,6 +60,8 @@ class ProviderPresetOut(BaseSchema):
     default_base_url: str
     default_rerank_url: str | None = None
     embed_batch_limit: int
+    # 不填限流时后端实际会用的值，前端在限流框里显示
+    default_rate_limits: dict[str, int]
     recommended_models: list[ModelTemplateOut]
 
 
@@ -79,6 +81,9 @@ class CredentialOut(BaseSchema):
     priority: int
     status: CredentialStatus
     cooldown_until: datetime | None = None
+    # v2：凭据表的「连续失败」「最近错误」两列；失败计数为 0 时界面不显示最近错误
+    consecutive_failures: int
+    last_error: str | None
 
 
 class EndpointCreateIn(BaseSchema):
@@ -96,6 +101,10 @@ class EndpointOut(BaseSchema):
     max_concurrency: int
     weight: int
     status: ResourceStatus
+    # v2：最近一次健康检查（docs/design/model-hub-v2.md 第 6.4 节）
+    last_latency_ms: float | None
+    last_checked_at: datetime | None
+    last_error: str | None
 
 
 class ProviderCreateIn(BaseSchema):
@@ -139,6 +148,8 @@ class ProviderOut(BaseSchema):
     status: ResourceStatus
     credentials: list[CredentialOut]
     endpoints: list[EndpointOut]
+    # 只有请求头名称，不返回值；编辑供应商时回显
+    custom_header_names: list[str]
 
 
 class PricingConfigIn(BaseSchema):
@@ -204,17 +215,23 @@ class ModelOut(BaseSchema):
     protocol_override: ProtocolKind | None = None
     api_options: dict[str, Any] = Field(default_factory=dict)
     status: ResourceStatus
+    # v2：没有 model.manage 的人看不到供应商列表，模型接口直接带上供应商名
+    provider_name: str
+    # 没有数据库的装配（内存存储）里为空
+    updated_at: datetime | None
 
 
 # pgvector 的 HNSW 索引维度上限：vector 2000，halfvec 4000
 MAX_INDEXABLE_DIMS: dict[str, int] = {"vector": 2000, "halfvec": 4000}
+MIN_SPACE_DIMS = 32
 
 
 class EmbeddingSpaceCreateIn(BaseSchema):
     name: str = Field(min_length=1, max_length=128)
     model_id: str
     model_version: str = Field(default="v1", max_length=64)
-    dims: int = Field(default=1024, ge=32, le=4000)
+    # 不填时向模型发一次探针，按实际返回的维度建
+    dims: int | None = Field(default=None, ge=MIN_SPACE_DIMS, le=4000)
     input_format: str = Field(default="passage_query", max_length=64)
     vector_type: Literal["vector", "halfvec"] = "vector"
 
@@ -222,7 +239,7 @@ class EmbeddingSpaceCreateIn(BaseSchema):
     def _check_indexable_dims(self) -> EmbeddingSpaceCreateIn:
         # 超过上限的空间建不了分区索引，知识库用它时才报错就晚了
         limit = MAX_INDEXABLE_DIMS[self.vector_type]
-        if self.dims > limit:
+        if self.dims is not None and self.dims > limit:
             raise ValueError(
                 f"{self.vector_type} 类型最多 {limit} 维才能建索引；更高维度请选 halfvec"
             )
@@ -258,6 +275,9 @@ class ModelRouteOut(BaseSchema):
     fallback_model_ids: list[str]
     max_data_residency: DataResidency
     status: ResourceStatus
+    # v2：描述建时就写入了，以前没返回
+    description: str | None
+    updated_at: datetime | None
 
 
 class ConnectivityTestOut(BaseSchema):

@@ -1,11 +1,12 @@
 import { problemCode } from '@agent-platform/api-client';
 import { ElMessage } from 'element-plus';
-import { type Ref, ref, type ShallowRef, shallowRef } from 'vue';
+import { computed, type Ref, ref, type ShallowRef, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   type EvalRunBriefOut,
   getEvalRun,
   listEvalRuns,
+  type RetrievalOptions,
   submitEvalRun,
 } from '@/api/knowledgeRetrieval';
 import { showProblem } from '@/api/problem';
@@ -22,14 +23,19 @@ const EVAL_RUN_NOT_FOUND = 'EVAL_RUN_NOT_FOUND';
 export interface EvalRuns {
   /** 作业历史，最近的在前 */
   list: CursorList<EvalRunBriefOut>;
-  /** 最近一次成功的作业（取自第一页），读数用它 */
+  /** 第一页里成功的作业，最近的在前：趋势图画它们（作业只保留最近 20 个） */
+  succeeded: Readonly<Ref<readonly EvalRunBriefOut[]>>;
+  /** 最近一次成功的作业，读数用它 */
   latest: Readonly<Ref<EvalRunBriefOut | undefined>>;
+  /** 上一次成功的作业：读数写「较上次」 */
+  previous: Readonly<Ref<EvalRunBriefOut | undefined>>;
   /** 未结束的作业：有它时不能再提交，并且轮询 */
   active: Readonly<Ref<EvalRunBriefOut | undefined>>;
   /** 第一页已经加载过 */
   loaded: Readonly<Ref<boolean>>;
   submitting: Readonly<Ref<boolean>>;
-  submit(): Promise<void>;
+  /** 提交一次评测；options 为空时用知识库默认参数 */
+  submit(options?: RetrievalOptions | null): Promise<boolean>;
 }
 
 interface PollerDeps {
@@ -83,13 +89,15 @@ function activePoller(deps: PollerDeps): () => Promise<void> {
  */
 export function useEvalRuns(kbId: () => string, visible: Readonly<Ref<boolean>>): EvalRuns {
   const { t, te } = useI18n();
-  const latest = shallowRef<EvalRunBriefOut>();
+  const succeeded = shallowRef<readonly EvalRunBriefOut[]>([]);
+  const latest = computed(() => succeeded.value[0]);
+  const previous = computed(() => succeeded.value[1]);
   const active = shallowRef<EvalRunBriefOut>();
   const loaded = ref(false);
   const submitting = ref(false);
 
   function track(items: readonly EvalRunBriefOut[]): void {
-    latest.value = items.find((run) => run.status === 'succeeded');
+    succeeded.value = items.filter((run) => run.status === 'succeeded');
     active.value = items.find((run) => isActiveRun(run.status));
     loaded.value = true;
   }
@@ -110,20 +118,22 @@ export function useEvalRuns(kbId: () => string, visible: Readonly<Ref<boolean>>)
   });
   useInterval(poll, POLL_MS, { active: () => visible.value && active.value !== undefined });
 
-  async function submit(): Promise<void> {
+  async function submit(options?: RetrievalOptions | null): Promise<boolean> {
     submitting.value = true;
     try {
-      active.value = await submitEvalRun(kbId());
+      active.value = await (options ? submitEvalRun(kbId(), options) : submitEvalRun(kbId()));
       void list.reset();
+      return true;
     } catch (error) {
       showProblem(error);
       if (problemCode(error) === EVAL_RUN_ACTIVE) {
         void list.reset();
       }
+      return false;
     } finally {
       submitting.value = false;
     }
   }
 
-  return { list, latest, active, loaded, submitting, submit };
+  return { list, succeeded, latest, previous, active, loaded, submitting, submit };
 }

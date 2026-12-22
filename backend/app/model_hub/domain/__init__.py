@@ -15,6 +15,7 @@ from app.model_hub.domain.enums import (
     ProtocolKind,
     ReasoningEffort,
     ResourceStatus,
+    UsagePurpose,
 )
 from app.model_hub.domain.exceptions import (
     ContentFilteredError,
@@ -144,4 +145,5 @@ __all__ = [
     "ToolResultPart",
     "ToolSpec",
     "UsageLogRecord",
+    "UsagePurpose",
 ]

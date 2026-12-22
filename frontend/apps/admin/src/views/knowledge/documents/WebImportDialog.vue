@@ -4,8 +4,13 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { type DocumentOut, importWebPage } from '@/api/knowledgeDocuments';
 import { showProblem } from '@/api/problem';
-
-const TAG_SEPARATORS = /[,，、]+/u;
+import {
+  DOCUMENT_TAG_MAX_LENGTH,
+  DOCUMENT_TAGS_MAX,
+  FILENAME_MAX_LENGTH,
+  URL_MAX_LENGTH,
+} from '../limits';
+import TagListInput from '../TagListInput.vue';
 
 defineOptions({ name: 'WebImportDialog' });
 
@@ -22,26 +27,15 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const url = ref('');
 const docName = ref('');
-const tagsText = ref('');
+const tags = ref<string[]>([]);
 const submitting = ref(false);
 
 const canSubmit = computed(() => /^https?:\/\/\S+/iu.test(url.value.trim()));
 
-function splitTags(raw: string): string[] {
-  return [
-    ...new Set(
-      raw
-        .split(TAG_SEPARATORS)
-        .map((item) => item.trim())
-        .filter(Boolean),
-    ),
-  ];
-}
-
 function reset(): void {
   url.value = '';
   docName.value = '';
-  tagsText.value = '';
+  tags.value = [];
 }
 
 async function submit(): Promise<void> {
@@ -53,7 +47,7 @@ async function submit(): Promise<void> {
     const created = await importWebPage(props.kbId, {
       url: url.value.trim(),
       name: docName.value.trim() || null,
-      tags: splitTags(tagsText.value),
+      tags: [...tags.value],
     });
     ElMessage.success(t('kbDocuments.toast.queued'));
     visible.value = false;
@@ -77,16 +71,18 @@ async function submit(): Promise<void> {
   >
     <ElForm label-position="top" @submit.prevent="submit">
       <ElFormItem :label="t('kbDocuments.webDialog.url')" required>
-        <ElInput v-model="url" name="web_url" placeholder="https://" />
+        <ElInput v-model="url" name="web_url" placeholder="https://" :maxlength="URL_MAX_LENGTH" />
       </ElFormItem>
       <ElFormItem :label="t('kbDocuments.webDialog.name')">
-        <ElInput v-model="docName" name="web_name" />
+        <ElInput v-model="docName" name="web_name" :maxlength="FILENAME_MAX_LENGTH" />
       </ElFormItem>
       <ElFormItem :label="t('kbDocuments.fields.tags')">
-        <ElInput
-          v-model="tagsText"
+        <TagListInput
+          v-model="tags"
           name="web_tags"
-          :placeholder="t('kbDocuments.detail.tagsPlaceholder')"
+          :max="DOCUMENT_TAGS_MAX"
+          :max-length="DOCUMENT_TAG_MAX_LENGTH"
+          :placeholder="t('kbDocuments.fields.tags')"
         />
       </ElFormItem>
     </ElForm>

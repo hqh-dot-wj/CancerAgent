@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, ref } from 'vue';
 import { addTerms, type KnowledgeBaseOut, updateKnowledgeBase } from '@/api/knowledge';
 import {
+  type CandidatePreviewOut,
   hitTest,
   type HitTestOut,
   listMissedQueries,
@@ -13,7 +14,12 @@ import { findByText, flush, mount, probeTableColumns, typeInto, unmountAll } fro
 import MissedQueriesSection from '../eval/MissedQueriesSection.vue';
 import { provideDiagnoseBridge } from '../tabs';
 import HitTestTab from './HitTestTab.vue';
-import { diagnoseCandidates, floorThreshold, summarizeFunnel } from './reverseDiagnosis';
+import {
+  candidatesAt,
+  diagnoseCandidates,
+  floorThreshold,
+  summarizeFunnel,
+} from './reverseDiagnosis';
 
 vi.mock('@/api/knowledge', async (original) => ({
   ...(await original<typeof import('@/api/knowledge')>()),
@@ -50,6 +56,19 @@ const EDITOR_KB = {
   my_actions: ['view', 'use', 'edit'],
 } as KnowledgeBaseOut;
 
+// 预览只有摘要，没有整段正文（knowledge-admin-v2.md 决策 5）
+function preview(chunk: string, paragraph: string, sourceType: number, snippet: string) {
+  return {
+    chunk_id: chunk,
+    paragraph_id: paragraph,
+    document_id: 'd1',
+    document_name: '报销规范.pdf',
+    title_path: ['第三章'],
+    source_type: sourceType,
+    snippet,
+  } as CandidatePreviewOut;
+}
+
 const SAMPLE_OUTCOME: HitTestOut = {
   results: [
     {
@@ -61,6 +80,7 @@ const SAMPLE_OUTCOME: HitTestOut = {
       page_start: 2,
       page_end: 2,
       chunk_ids: ['c-kept'],
+      token_count: 20,
       scores: { rrf: 0.032, rerank: 0.85, vector_distance: 0.15 },
       context_before: ['上文背景段落'],
       context_after: ['下文补充段落'],
@@ -68,36 +88,9 @@ const SAMPLE_OUTCOME: HitTestOut = {
     },
   ],
   candidate_previews: [
-    {
-      chunk_id: 'c-kept',
-      paragraph_id: 'p-kept',
-      document_id: 'd1',
-      document_name: '报销规范.pdf',
-      title_path: ['第三章'],
-      source_type: 1,
-      snippet: '出差怎么报销',
-      paragraph_content: '差旅报销标准',
-    },
-    {
-      chunk_id: 'c-filtered',
-      paragraph_id: 'p-filtered',
-      document_id: 'd1',
-      document_name: '报销规范.pdf',
-      title_path: ['第三章'],
-      source_type: 0,
-      snippet: '费用冲销操作指引正文',
-      paragraph_content: '费用冲销操作指引正文',
-    },
-    {
-      chunk_id: 'c-cut',
-      paragraph_id: 'p-cut',
-      document_id: 'd1',
-      document_name: '报销规范.pdf',
-      title_path: ['第三章'],
-      source_type: 0,
-      snippet: '排在后面的候选',
-      paragraph_content: '排在后面的候选',
-    },
+    preview('c-kept', 'p-kept', 1, '出差怎么报销'),
+    preview('c-filtered', 'p-filtered', 0, '费用冲销操作指引正文'),
+    preview('c-cut', 'p-cut', 0, '排在后面的候选'),
   ],
   trace: {
     query_terms: ['红冲', '报销'],
@@ -140,43 +133,70 @@ const SAMPLE_OUTCOME: HitTestOut = {
       error: null,
     },
     candidates: [
-      { chunk_id: 'c-kept', paragraph_id: 'p-kept', ranks: { kw: 1 }, rrf: 0.032, rerank: 0.85 },
+      {
+        chunk_id: 'c-kept',
+        paragraph_id: 'p-kept',
+        ranks: { kw: 1 },
+        route_scores: { kw: 0.2 },
+        rrf: 0.032,
+        rerank: 0.85,
+        token_count: 40,
+        outcome: 'returned',
+      },
       {
         chunk_id: 'c-filtered',
         paragraph_id: 'p-filtered',
         ranks: { kw: 2 },
         rrf: 0.031,
         rerank: 0.548,
+        token_count: 0,
+        outcome: 'below_threshold',
       },
-      { chunk_id: 'c-cut', paragraph_id: 'p-cut', ranks: { kw: 3 }, rrf: 0.03, rerank: 0.72 },
+      {
+        chunk_id: 'c-cut',
+        paragraph_id: 'p-cut',
+        ranks: { kw: 3 },
+        rrf: 0.03,
+        rerank: 0.72,
+        token_count: 0,
+        outcome: 'top_n_cut',
+      },
     ],
     total_ms: 55,
   },
 };
 
 describe('reverseDiagnosis pure helpers', () => {
-  it('classifies kept, threshold-filtered and top_n-cut candidates and computes funnel counts', () => {
+  it('takes each outcome from the backend and counts the drops per stage', () => {
     expect(floorThreshold(0.548)).toBe(0.54);
     const diagnosed = diagnoseCandidates(SAMPLE_OUTCOME);
     expect(
-      diagnosed.map((c) => [c.chunkId, c.verdict, c.sourceKind, c.suggestedThreshold]),
+      diagnosed.map((c) => [c.chunkId, c.outcome, c.sourceKind, c.suggestedThreshold]),
     ).toEqual([
-      ['c-kept', 'kept', 'question', 0.85],
-      ['c-filtered', 'filtered', 'body', 0.54],
-      ['c-cut', 'cut', 'body', 0.72],
+      ['c-kept', 'returned', 'question', 0.85],
+      ['c-filtered', 'below_threshold', 'body', 0.54],
+      ['c-cut', 'top_n_cut', 'body', 0.72],
     ]);
+    expect(diagnosed[0]).toMatchObject({ routeScores: { kw: 0.2 }, tokenCount: 40 });
 
     const funnel = summarizeFunnel(SAMPLE_OUTCOME, diagnosed);
     expect(funnel).toMatchObject({
       outputCount: 1,
       topN: 1,
-      rerankedCount: 3,
-      droppedByThreshold: 1,
+      rerankOn: true,
+      rerankKept: 2,
       threshold: 0.6,
       fusedCount: 3,
       termCount: 2,
       questionHitCount: 1,
+      drops: {
+        rerank: [{ outcome: 'below_threshold', count: 1 }],
+        output: [{ outcome: 'top_n_cut', count: 1 }],
+      },
     });
+    expect(candidatesAt(diagnosed, 'output').map((c) => c.chunkId)).toEqual(['c-kept', 'c-cut']);
+    expect(candidatesAt(diagnosed, 'source').map((c) => c.chunkId)).toEqual(['c-kept']);
+    expect(candidatesAt(diagnosed, 'fusion')).toHaveLength(3);
   });
 });
 
@@ -231,8 +251,8 @@ describe('ReverseDiagnosisPanel & MissedQueriesSection integration', () => {
     expect(root.textContent).toContain('命中关联问法: 出差怎么报销');
     expect(root.textContent).toContain('上文背景段落');
     expect(root.textContent).toContain('下文补充段落');
-    // 逆向漏斗提示阈值过滤 1 条
-    expect(root.textContent).toContain('阈值过滤 1');
+    // 逆向漏斗按淘汰原因计数：低于阈值 1 条
+    expect(root.querySelector('.reverse-bar')?.textContent).toContain('低于阈值 1');
 
     // 原地一键设为重排阈值并重跑
     findByText('设为重排阈值并重跑 (0.54)', 'button', root)?.click();
@@ -250,10 +270,10 @@ describe('ReverseDiagnosisPanel & MissedQueriesSection integration', () => {
     });
     expect(onChanged).toHaveBeenCalled();
 
-    // 切到第 2 级分词节点，原地补同义词并重跑
-    findByText('2. 双路召回与分词2 · 3', 'button', root)?.click();
+    // 切到双路召回一级，原地补同义词
+    findByText('双路召回2 · 3', 'button', root)?.click();
     await flush();
-    const termTag = [...root.querySelectorAll<HTMLElement>('.reverse-panel__term-tag')].find((el) =>
+    const termTag = [...root.querySelectorAll<HTMLElement>('.query-terms__tag')].find((el) =>
       el.textContent?.includes('红冲'),
     );
     termTag?.click();

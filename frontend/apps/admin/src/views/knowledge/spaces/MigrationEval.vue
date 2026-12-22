@@ -4,15 +4,19 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { MigrationOut } from '@/api/knowledgeSpaces';
 import StatusTag from '@/components/common/StatusTag.vue';
-import { evalMetrics, formatMetric } from './migrationRules';
+import { evalCaseCount, evalMetrics, formatMetric } from './migrationRules';
 
-/** 新旧两组评测指标：旧 → 新，新值按是否达标着色；没有评测结果时显示占位符 */
+/**
+ * 新旧两组评测指标：旧 → 新。Recall@5、MRR 的新值按是否达标着色，向量路 Recall@5 只列不判；
+ * 最后一行是新空间评测的用例数（已评测 / 全部）。没有评测结果时显示占位符。
+ */
 const props = defineProps<{
   migration: Pick<MigrationOut, 'eval_report' | 'eval_passed'>;
 }>();
 
 const { t } = useI18n();
 const metrics = computed(() => evalMetrics(props.migration));
+const cases = computed(() => evalCaseCount(props.migration));
 </script>
 
 <template>
@@ -22,6 +26,10 @@ const metrics = computed(() => evalMetrics(props.migration));
       <span>{{ formatMetric(metric.before) }}</span>
       <span class="migration-eval__arrow">→</span>
       <StatusTag :tone="metric.tone" :label="formatMetric(metric.after)" />
+    </div>
+    <div v-if="cases" class="migration-eval__row">
+      <span class="migration-eval__name">{{ t('kbSpaces.metrics.case_count') }}</span>
+      <span>{{ cases.evaluated }} / {{ cases.total }}</span>
     </div>
   </div>
   <span v-else>{{ EMPTY_VALUE }}</span>
@@ -41,7 +49,7 @@ const metrics = computed(() => evalMetrics(props.migration));
   }
 
   &__name {
-    min-width: 64px;
+    min-width: 120px;
     color: var(--ap-text-secondary);
   }
 

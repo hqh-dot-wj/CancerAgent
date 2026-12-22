@@ -3,48 +3,61 @@ import { EMPTY_VALUE } from '@agent-platform/shared';
 import { ElCollapse, ElCollapseItem, ElTable, ElTableColumn, ElTag } from 'element-plus';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import type { RetrievalDefaults } from '@/api/knowledge';
 import type { RetrievalTraceOut } from '@/api/knowledgeRetrieval';
 import StatusTag from '@/components/common/StatusTag.vue';
 import { useModelCatalog } from '@/components/model';
-import { routeKind } from './hitFormat';
+import { routeLabel } from './hitFormat';
+import { changedFromDefaults, useOptionText } from './optionsSummary';
+import TraceRewrite from './TraceRewrite.vue';
 
 type TraceRoute = RetrievalTraceOut['routes'][number];
 
-/** 执行详情（默认收起）：分词、同义词展开、改写子查询、各路召回、重排、总耗时 */
+/**
+ * 执行详情（默认收起）：分词、同义词展开、和库默认不同的生效参数、token 预算、
+ * 改写（模型、耗时、降级原因）、各路召回、重排、邻段补全与总耗时
+ */
 const props = defineProps<{
   trace: RetrievalTraceOut;
+  /** 知识库的默认检索参数：生效参数只列和它不同的项 */
+  defaults: RetrievalDefaults;
 }>();
 
 const { t, te } = useI18n();
 const catalog = useModelCatalog();
+const optionText = useOptionText();
 const open = ref<string[]>([]);
 
 const rerank = computed(() => props.trace.rerank ?? null);
 const expandedTerms = computed(() => props.trace.expanded_terms ?? []);
-const rewrittenQueries = computed(() => props.trace.rewritten_queries ?? []);
+const changedOptions = computed(() =>
+  optionText(changedFromDefaults(props.trace.options, props.defaults)),
+);
+const budget = computed(() => props.trace.budget ?? null);
+const neighborMs = computed(() => props.trace.neighbor_ms ?? null);
 
 const rerankModel = computed(() => {
   const current = rerank.value;
-  if (!current) {
-    return '';
-  }
-  const label = catalog.targetLabel(current.model_or_route);
-  const resolved = current.resolved_model;
-  return resolved && resolved !== current.model_or_route
-    ? `${label} → ${catalog.targetLabel(resolved)}`
-    : label;
+  return current ? modelText(current.model_or_route, current.resolved_model) : '';
 });
+
+const rewriteModel = computed(() => {
+  const current = props.trace.rewrite;
+  return current ? modelText(current.model_or_route, current.resolved_model) : '';
+});
+
+/** 模型名；路由解析到了别的模型时写「路由 → 模型」 */
+function modelText(target: string | null | undefined, resolved: string | null | undefined): string {
+  const label = catalog.targetLabel(target);
+  return resolved && resolved !== target ? `${label} → ${catalog.targetLabel(resolved)}` : label;
+}
 
 function ms(value: number | null | undefined): string {
   return value === null || value === undefined ? EMPTY_VALUE : t('kbRetrieval.ms', { n: value });
 }
 
-function routeLabel(route: string | undefined): string {
-  if (!route) {
-    return EMPTY_VALUE;
-  }
-  const kind = routeKind(route);
-  return kind === 'other' ? route : t(`kbRetrieval.trace.${kind}`);
+function routeName(route: string | undefined): string {
+  return route ? routeLabel(route, t) : EMPTY_VALUE;
 }
 
 function spaceLabel(row: Partial<TraceRoute>): string {
@@ -82,23 +95,38 @@ function errorLabel(code: string | null | undefined): string {
             </ElTag>
           </dd>
         </div>
-        <div v-if="rewrittenQueries.length > 0" class="trace-detail__fact">
-          <dt>{{ t('kbRetrieval.trace.rewrittenQueries') }}</dt>
+        <div v-if="changedOptions.length > 0" class="trace-detail__fact">
+          <dt>{{ t('kbRetrieval.trace.changedOptions') }}</dt>
           <dd class="trace-detail__terms">
-            <ElTag v-for="q in rewrittenQueries" :key="q" size="small">
-              {{ q }}
+            <ElTag v-for="item in changedOptions" :key="item.key" size="small" type="warning">
+              {{ item.label }} {{ item.text }}
             </ElTag>
           </dd>
+        </div>
+        <div v-if="budget" class="trace-detail__fact">
+          <dt>{{ t('kbRetrieval.trace.budget') }}</dt>
+          <dd>
+            {{ t('kbRetrieval.trace.budgetUsed', { used: budget.used, limit: budget.limit }) }}
+          </dd>
+        </div>
+        <div v-if="neighborMs !== null" class="trace-detail__fact">
+          <dt>{{ t('kbRetrieval.trace.neighborMs') }}</dt>
+          <dd>{{ ms(neighborMs) }}</dd>
         </div>
         <div class="trace-detail__fact">
           <dt>{{ t('kbRetrieval.trace.total') }}</dt>
           <dd>{{ ms(trace.total_ms) }}</dd>
         </div>
       </dl>
+      <TraceRewrite
+        :rewrite="trace.rewrite ?? null"
+        :queries="trace.rewritten_queries ?? []"
+        :model="rewriteModel"
+      />
       <h4 class="trace-detail__heading">{{ t('kbRetrieval.trace.routes') }}</h4>
       <ElTable :data="trace.routes" size="small" class="trace-detail__routes">
         <ElTableColumn :label="t('kbRetrieval.trace.route')" min-width="90">
-          <template #default="{ row }">{{ routeLabel(row.route) }}</template>
+          <template #default="{ row }">{{ routeName(row.route) }}</template>
         </ElTableColumn>
         <ElTableColumn :label="t('kbRetrieval.trace.space')" min-width="140">
           <template #default="{ row }">{{ spaceLabel(row) }}</template>
@@ -141,7 +169,9 @@ function errorLabel(code: string | null | undefined): string {
         </div>
         <div v-if="rerank.error" class="trace-detail__fact">
           <dt>{{ t('kbRetrieval.trace.error') }}</dt>
-          <dd class="trace-detail__error">{{ errorLabel(rerank.error) }}</dd>
+          <dd>
+            <span class="trace-detail__error">{{ errorLabel(rerank.error) }}</span>
+          </dd>
         </div>
       </dl>
       <p v-else class="trace-detail__none">{{ t('kbRetrieval.trace.notReranked') }}</p>

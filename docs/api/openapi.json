@@ -256,8 +256,21 @@
         "title": "BindingSubjectType",
         "type": "string"
       },
+      "CandidateOutcome": {
+        "description": "命中测试候选的去向（knowledge-admin-v2.md 第 3.5 节）。",
+        "enum": [
+          "returned",
+          "merged",
+          "not_reranked",
+          "below_threshold",
+          "top_n_cut",
+          "budget_cut"
+        ],
+        "title": "CandidateOutcome",
+        "type": "string"
+      },
       "CandidatePreviewOut": {
-        "description": "仅供具有 view 权限的后台命中测试「逆向诊断手术台」透视各候选分块内容与淘汰原因。",
+        "description": "命中测试里候选分块的预览：分块正文的开头。要看段落全文时按段落 id 取（决策 5）。",
         "properties": {
           "chunk_id": {
             "title": "Chunk Id",
@@ -269,10 +282,6 @@
           },
           "document_name": {
             "title": "Document Name",
-            "type": "string"
-          },
-          "paragraph_content": {
-            "title": "Paragraph Content",
             "type": "string"
           },
           "paragraph_id": {
@@ -302,8 +311,7 @@
           "document_name",
           "title_path",
           "source_type",
-          "snippet",
-          "paragraph_content"
+          "snippet"
         ],
         "title": "CandidatePreviewOut",
         "type": "object"
@@ -362,6 +370,45 @@
           "errors"
         ],
         "title": "CaseResultOut",
+        "type": "object"
+      },
+      "ChunkOut": {
+        "description": "在线版本的一个分块；source_type 0 是正文，1 是关联问题。",
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "paragraph_id": {
+            "title": "Paragraph Id",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "source_type": {
+            "title": "Source Type",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "paragraph_id",
+          "position",
+          "source_type",
+          "content",
+          "enabled"
+        ],
+        "title": "ChunkOut",
         "type": "object"
       },
       "ChunkPolicy": {
@@ -490,6 +537,10 @@
       },
       "CredentialOut": {
         "properties": {
+          "consecutive_failures": {
+            "title": "Consecutive Failures",
+            "type": "integer"
+          },
           "cooldown_until": {
             "anyOf": [
               {
@@ -509,6 +560,17 @@
           "label": {
             "title": "Label",
             "type": "string"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
           },
           "priority": {
             "title": "Priority",
@@ -537,9 +599,27 @@
           "secret_prefix",
           "weight",
           "priority",
-          "status"
+          "status",
+          "consecutive_failures",
+          "last_error"
         ],
         "title": "CredentialOut",
+        "type": "object"
+      },
+      "CredentialRotateIn": {
+        "properties": {
+          "api_key": {
+            "format": "password",
+            "minLength": 1,
+            "title": "Api Key",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "api_key"
+        ],
+        "title": "CredentialRotateIn",
         "type": "object"
       },
       "CredentialStatus": {
@@ -553,6 +633,51 @@
         ],
         "title": "CredentialStatus",
         "type": "string"
+      },
+      "CredentialUpdateIn": {
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          }
+        },
+        "title": "CredentialUpdateIn",
+        "type": "object"
       },
       "CursorPage_AuditLogOut_": {
         "properties": {
@@ -604,6 +729,58 @@
           "items"
         ],
         "title": "CursorPage[AuditLogOut]",
+        "type": "object"
+      },
+      "CursorPage_ChunkOut_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ChunkOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[ChunkOut]",
         "type": "object"
       },
       "CursorPage_DocumentOut_": {
@@ -1074,6 +1251,58 @@
         "title": "CursorPage[TermOut]",
         "type": "object"
       },
+      "CursorPage_UsageRecordOut_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UsageRecordOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[UsageRecordOut]",
+        "type": "object"
+      },
       "CursorPage_UserOut_": {
         "properties": {
           "has_more": {
@@ -1161,12 +1390,141 @@
         "title": "DirectoryType",
         "type": "string"
       },
+      "DocumentBatchAction": {
+        "description": "文档批量操作（knowledge-admin-v2.md 第 3.2 节）。",
+        "enum": [
+          "enable",
+          "disable",
+          "delete",
+          "add_tags",
+          "remove_tags",
+          "set_expires"
+        ],
+        "title": "DocumentBatchAction",
+        "type": "string"
+      },
+      "DocumentBatchFailureOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id",
+          "code"
+        ],
+        "title": "DocumentBatchFailureOut",
+        "type": "object"
+      },
+      "DocumentBatchIn": {
+        "description": "tags 按 normalize_document_tags 规范化（服务层做，和单个文档的修改同一套规则）。",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/DocumentBatchAction"
+          },
+          "document_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Document Ids",
+            "type": "array"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          }
+        },
+        "required": [
+          "document_ids",
+          "action"
+        ],
+        "title": "DocumentBatchIn",
+        "type": "object"
+      },
+      "DocumentBatchOut": {
+        "description": "部分文档不满足条件时记进 failed，不让整批失败。",
+        "properties": {
+          "failed": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentBatchFailureOut"
+            },
+            "title": "Failed",
+            "type": "array"
+          },
+          "succeeded": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Succeeded",
+            "type": "array"
+          }
+        },
+        "required": [
+          "succeeded",
+          "failed"
+        ],
+        "title": "DocumentBatchOut",
+        "type": "object"
+      },
       "DocumentDetailOut": {
-        "description": "paragraph_count、chunk_count 只数正在提供检索的版本（active_version）。",
+        "description": "各项计数只数正在提供检索的版本（active_version）。\n\nchunk_count 只数正文分块，关联问题在 question_count；edited、added、removed 三项是手工修改的\n段落数，重新分块、重新解析的确认框据此提示（knowledge-admin-v2.md 第 4 节）。",
         "properties": {
           "active_version": {
             "title": "Active Version",
             "type": "integer"
+          },
+          "added_paragraph_count": {
+            "default": 0,
+            "title": "Added Paragraph Count",
+            "type": "integer"
+          },
+          "attempts": {
+            "default": 0,
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "build_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build Started At"
           },
           "build_version": {
             "anyOf": [
@@ -1187,6 +1545,11 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "edited_paragraph_count": {
+            "default": 0,
+            "title": "Edited Paragraph Count",
+            "type": "integer"
           },
           "enabled": {
             "title": "Enabled",
@@ -1262,6 +1625,28 @@
             "title": "Parse Report",
             "type": "object"
           },
+          "question_count": {
+            "default": 0,
+            "title": "Question Count",
+            "type": "integer"
+          },
+          "ready_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ready At"
+          },
+          "removed_paragraph_count": {
+            "default": 0,
+            "title": "Removed Paragraph Count",
+            "type": "integer"
+          },
           "sha256": {
             "title": "Sha256",
             "type": "string"
@@ -1294,6 +1679,13 @@
                 "type": "null"
               }
             ]
+          },
+          "stage_timings": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StageTimingOut"
+            },
+            "title": "Stage Timings",
+            "type": "object"
           },
           "status": {
             "$ref": "#/components/schemas/DocumentStatus"
@@ -1349,11 +1741,28 @@
         "type": "object"
       },
       "DocumentOut": {
-        "description": "stage：processing 时是下一个或正在执行的阶段，failed 时是失败的阶段。\n\nwarnings：parse_report.warnings 的告警码（如 figures_not_described:3），列表上据此显示告警图标。",
+        "description": "stage：processing 时是下一个或正在执行的阶段，failed 时是失败的阶段。\n\nwarnings：parse_report.warnings 的告警码（如 figures_not_described:3），列表上据此显示告警图标。\nstage_timings、build_started_at、ready_at 只描述本次构建；attempts 是当前阶段已重试的次数。",
         "properties": {
           "active_version": {
             "title": "Active Version",
             "type": "integer"
+          },
+          "attempts": {
+            "default": 0,
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "build_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build Started At"
           },
           "build_version": {
             "anyOf": [
@@ -1436,6 +1845,18 @@
             ],
             "title": "Page Count"
           },
+          "ready_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ready At"
+          },
           "sha256": {
             "title": "Sha256",
             "type": "string"
@@ -1468,6 +1889,13 @@
                 "type": "null"
               }
             ]
+          },
+          "stage_timings": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StageTimingOut"
+            },
+            "title": "Stage Timings",
+            "type": "object"
           },
           "status": {
             "$ref": "#/components/schemas/DocumentStatus"
@@ -1585,14 +2013,45 @@
         "title": "DocumentUpdateIn",
         "type": "object"
       },
+      "DownloadLinkOut": {
+        "description": "预签名的下载地址：浏览器直接打开，Content-Disposition 带原文件名。",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expires_at",
+          "filename"
+        ],
+        "title": "DownloadLinkOut",
+        "type": "object"
+      },
       "EmbeddingSpaceCreateIn": {
         "properties": {
           "dims": {
-            "default": 1024,
-            "maximum": 4000.0,
-            "minimum": 32.0,
-            "title": "Dims",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 4000.0,
+                "minimum": 32.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dims"
           },
           "input_format": {
             "default": "passage_query",
@@ -1722,6 +2181,40 @@
             "title": "Id",
             "type": "string"
           },
+          "last_checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checked At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "last_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Latency Ms"
+          },
           "max_concurrency": {
             "title": "Max Concurrency",
             "type": "integer"
@@ -1749,9 +2242,70 @@
           "base_url",
           "max_concurrency",
           "weight",
-          "status"
+          "status",
+          "last_latency_ms",
+          "last_checked_at",
+          "last_error"
         ],
         "title": "EndpointOut",
+        "type": "object"
+      },
+      "EndpointUpdateIn": {
+        "properties": {
+          "base_url": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "max_concurrency": {
+            "anyOf": [
+              {
+                "maximum": 1024.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Concurrency"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          }
+        },
+        "title": "EndpointUpdateIn",
         "type": "object"
       },
       "EvalCaseIn": {
@@ -1797,6 +2351,13 @@
               "type": "string"
             },
             "title": "Expected Paragraph Ids",
+            "type": "array"
+          },
+          "expected_paragraphs": {
+            "items": {
+              "$ref": "#/components/schemas/ExpectedParagraphOut"
+            },
+            "title": "Expected Paragraphs",
             "type": "array"
           },
           "id": {
@@ -2004,6 +2565,16 @@
               }
             ]
           },
+          "options": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetrievalOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "requested_by": {
             "title": "Requested By",
             "type": "string"
@@ -2055,7 +2626,7 @@
         "type": "object"
       },
       "EvalRunOut": {
-        "description": "options 是提交时的检索参数覆盖值；report 只在成功时有，含 per_case。",
+        "description": "report 只在成功时有，含 per_case。",
         "properties": {
           "attempts": {
             "title": "Attempts",
@@ -2153,7 +2724,6 @@
           "created_at",
           "started_at",
           "finished_at",
-          "options",
           "report"
         ],
         "title": "EvalRunOut",
@@ -2207,6 +2777,43 @@
           "candidates"
         ],
         "title": "EvalSynthesizeOut",
+        "type": "object"
+      },
+      "ExpectedParagraphOut": {
+        "description": "期望段落的展示信息（knowledge-admin-v2.md 第 3.6 节）：用例列表显示内容，不显示 id。",
+        "properties": {
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "document_name": {
+            "title": "Document Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "snippet": {
+            "title": "Snippet",
+            "type": "string"
+          },
+          "title_path": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Title Path",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "document_id",
+          "document_name",
+          "title_path",
+          "snippet"
+        ],
+        "title": "ExpectedParagraphOut",
         "type": "object"
       },
       "FaqImportIn": {
@@ -2707,6 +3314,11 @@
             },
             "title": "Title Path",
             "type": "array"
+          },
+          "token_count": {
+            "default": 0,
+            "title": "Token Count",
+            "type": "integer"
           }
         },
         "required": [
@@ -2834,6 +3446,242 @@
         "title": "InitialPasswordOut",
         "type": "object"
       },
+      "KbLastEvalOut": {
+        "description": "knowledge_base.last_eval 的摘要（knowledge-admin-v2.md 第 3.1 节）：页头、列表的读数。",
+        "properties": {
+          "case_count": {
+            "title": "Case Count",
+            "type": "integer"
+          },
+          "evaluated_count": {
+            "title": "Evaluated Count",
+            "type": "integer"
+          },
+          "mrr": {
+            "title": "Mrr",
+            "type": "number"
+          },
+          "ran_at": {
+            "format": "date-time",
+            "title": "Ran At",
+            "type": "string"
+          },
+          "recall_at_5": {
+            "title": "Recall At 5",
+            "type": "number"
+          },
+          "space_id": {
+            "title": "Space Id",
+            "type": "integer"
+          },
+          "vector_recall_at_5": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vector Recall At 5"
+          }
+        },
+        "required": [
+          "recall_at_5",
+          "mrr",
+          "case_count",
+          "evaluated_count",
+          "space_id",
+          "ran_at"
+        ],
+        "title": "KbLastEvalOut",
+        "type": "object"
+      },
+      "KbUsageOut": {
+        "properties": {
+          "by_purpose": {
+            "items": {
+              "$ref": "#/components/schemas/KbUsagePurposeOut"
+            },
+            "title": "By Purpose",
+            "type": "array"
+          },
+          "cached_input_tokens": {
+            "title": "Cached Input Tokens",
+            "type": "integer"
+          },
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "cost_cny": {
+            "title": "Cost Cny",
+            "type": "number"
+          },
+          "estimated_calls": {
+            "default": 0,
+            "title": "Estimated Calls",
+            "type": "integer"
+          },
+          "failed_calls": {
+            "title": "Failed Calls",
+            "type": "integer"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "p50_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Latency Ms"
+          },
+          "p95_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Latency Ms"
+          },
+          "reasoning_tokens": {
+            "title": "Reasoning Tokens",
+            "type": "integer"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "unit_quantity": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Unit Quantity",
+            "type": "object"
+          },
+          "until": {
+            "format": "date-time",
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "calls",
+          "failed_calls",
+          "input_tokens",
+          "output_tokens",
+          "reasoning_tokens",
+          "cached_input_tokens",
+          "cost_cny",
+          "since",
+          "until"
+        ],
+        "title": "KbUsageOut",
+        "type": "object"
+      },
+      "KbUsagePurposeOut": {
+        "description": "按用途的一行；purpose 取 model_hub UsagePurpose 的值，为空表示未标注。",
+        "properties": {
+          "cached_input_tokens": {
+            "title": "Cached Input Tokens",
+            "type": "integer"
+          },
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "cost_cny": {
+            "title": "Cost Cny",
+            "type": "number"
+          },
+          "estimated_calls": {
+            "default": 0,
+            "title": "Estimated Calls",
+            "type": "integer"
+          },
+          "failed_calls": {
+            "title": "Failed Calls",
+            "type": "integer"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "p50_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Latency Ms"
+          },
+          "p95_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Latency Ms"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purpose"
+          },
+          "reasoning_tokens": {
+            "title": "Reasoning Tokens",
+            "type": "integer"
+          },
+          "unit_quantity": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Unit Quantity",
+            "type": "object"
+          }
+        },
+        "required": [
+          "calls",
+          "failed_calls",
+          "input_tokens",
+          "output_tokens",
+          "reasoning_tokens",
+          "cached_input_tokens",
+          "cost_cny"
+        ],
+        "title": "KbUsagePurposeOut",
+        "type": "object"
+      },
       "KnowledgeBaseCreateIn": {
         "description": "allow_external_parse 不传时取配置 KNOWLEDGE_DEFAULT_ALLOW_EXTERNAL_PARSE。\n\nfigure_mode 为 describe 时要求（按默认值补齐后的）allow_external_parse 为 true，由服务层判断。",
         "properties": {
@@ -2917,6 +3765,20 @@
             "$ref": "#/components/schemas/ParseMode",
             "default": "auto"
           },
+          "query_model_or_route": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^\\S+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Model Or Route"
+          },
           "rerank_model_or_route": {
             "anyOf": [
               {
@@ -2949,7 +3811,7 @@
         "type": "object"
       },
       "KnowledgeBaseOut": {
-        "description": "my_actions：当前登录人在这个知识库上能做的动作，排好序。",
+        "description": "my_actions：当前登录人在这个知识库上能做的动作，排好序。\n\n统计列的口径见 app/knowledge/counts.py：chunk_count 只数正文分块，关联问题在 question_count。",
         "properties": {
           "access_controlled": {
             "title": "Access Controlled",
@@ -2965,6 +3827,18 @@
           },
           "chunk_policy": {
             "$ref": "#/components/schemas/ChunkPolicy"
+          },
+          "content_updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Updated At"
           },
           "created_at": {
             "format": "date-time",
@@ -2984,6 +3858,11 @@
           },
           "document_count": {
             "title": "Document Count",
+            "type": "integer"
+          },
+          "failed_count": {
+            "default": 0,
+            "title": "Failed Count",
             "type": "integer"
           },
           "figure_max_per_document": {
@@ -3007,6 +3886,16 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "last_eval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KbLastEvalOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "my_actions": {
             "items": {
@@ -3034,6 +3923,11 @@
             "title": "Owner Id",
             "type": "string"
           },
+          "paragraph_count": {
+            "default": 0,
+            "title": "Paragraph Count",
+            "type": "integer"
+          },
           "parse_mode": {
             "$ref": "#/components/schemas/ParseMode"
           },
@@ -3059,6 +3953,27 @@
             ],
             "title": "Previous Space Id"
           },
+          "processing_count": {
+            "default": 0,
+            "title": "Processing Count",
+            "type": "integer"
+          },
+          "query_model_or_route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Model Or Route"
+          },
+          "question_count": {
+            "default": 0,
+            "title": "Question Count",
+            "type": "integer"
+          },
           "rerank_model_or_route": {
             "anyOf": [
               {
@@ -3079,6 +3994,11 @@
           },
           "status": {
             "$ref": "#/components/schemas/KnowledgeBaseStatus"
+          },
+          "storage_bytes": {
+            "default": 0,
+            "title": "Storage Bytes",
+            "type": "integer"
           },
           "updated_at": {
             "format": "date-time",
@@ -3242,6 +4162,20 @@
                 "type": "null"
               }
             ]
+          },
+          "query_model_or_route": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^\\S+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Model Or Route"
           },
           "rerank_model_or_route": {
             "anyOf": [
@@ -3424,11 +4358,34 @@
         "type": "object"
       },
       "MigrationOut": {
-        "description": "进度是 done_chunks / total_chunks，只算在服务的分块：回填期间是估算，校验时重算。\n\neval_report 里有新旧两个空间的评测报告；eval_passed 为空表示没有评测集、没有评测。",
+        "description": "进度是 done_chunks / total_chunks，只算在服务的分块：回填期间是估算，校验时重算。\n\neval_report 里有新旧两个空间的评测报告；eval_passed 为空表示没有评测集、没有评测。\nrate_per_minute（块/分钟）、eta_seconds 只在回填中给；cost_cny 是这次回填的向量化花费（元），\n详情接口都给，列表只给未结束的那一条，写接口的响应不给（knowledge-admin-v2.md 第 3.7 节，\n算法见 spaces/progress.py）。",
         "properties": {
           "auto_switch": {
             "title": "Auto Switch",
             "type": "boolean"
+          },
+          "backfill_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backfill Started At"
+          },
+          "cost_cny": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Cny"
           },
           "created_at": {
             "format": "date-time",
@@ -3464,6 +4421,17 @@
               }
             ],
             "title": "Error Detail"
+          },
+          "eta_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta Seconds"
           },
           "eval_passed": {
             "anyOf": [
@@ -3522,6 +4490,17 @@
           "kb_id": {
             "title": "Kb Id",
             "type": "string"
+          },
+          "rate_per_minute": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Per Minute"
           },
           "retire_after": {
             "anyOf": [
@@ -4013,6 +4992,10 @@
             "title": "Provider Id",
             "type": "string"
           },
+          "provider_name": {
+            "title": "Provider Name",
+            "type": "string"
+          },
           "rate_limits": {
             "additionalProperties": {
               "type": "integer"
@@ -4033,6 +5016,18 @@
           "ttft_timeout_seconds": {
             "title": "Ttft Timeout Seconds",
             "type": "number"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           },
           "vision_upgrade_model_id": {
             "anyOf": [
@@ -4061,7 +5056,9 @@
           "default_params",
           "pricing",
           "rate_limits",
-          "status"
+          "status",
+          "provider_name",
+          "updated_at"
         ],
         "title": "ModelOut",
         "type": "object"
@@ -4133,6 +5130,17 @@
           "category": {
             "$ref": "#/components/schemas/ModelCategory"
           },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
           "economy_model_id": {
             "anyOf": [
               {
@@ -4164,6 +5172,18 @@
           },
           "status": {
             "$ref": "#/components/schemas/ResourceStatus"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "required": [
@@ -4173,7 +5193,9 @@
           "primary_model_id",
           "fallback_model_ids",
           "max_data_residency",
-          "status"
+          "status",
+          "description",
+          "updated_at"
         ],
         "title": "ModelRouteOut",
         "type": "object"
@@ -4248,6 +5270,179 @@
         "title": "ModelTier",
         "type": "string"
       },
+      "ModelUpdateIn": {
+        "properties": {
+          "api_options": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Options"
+          },
+          "capabilities": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ModelCapability"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capabilities"
+          },
+          "default_params": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Params"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "long_context_upgrade_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Long Context Upgrade Model Id"
+          },
+          "max_context_tokens": {
+            "anyOf": [
+              {
+                "minimum": 512.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Context Tokens"
+          },
+          "max_output_tokens": {
+            "anyOf": [
+              {
+                "minimum": 64.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Output Tokens"
+          },
+          "pricing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PricingConfigIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "protocol_override": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rate_limits": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Limits"
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelTier"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total_timeout_seconds": {
+            "anyOf": [
+              {
+                "maximum": 1800.0,
+                "minimum": 5.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Timeout Seconds"
+          },
+          "ttft_timeout_seconds": {
+            "anyOf": [
+              {
+                "maximum": 300.0,
+                "minimum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ttft Timeout Seconds"
+          },
+          "vision_upgrade_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vision Upgrade Model Id"
+          }
+        },
+        "title": "ModelUpdateIn",
+        "type": "object"
+      },
       "ParagraphCreateIn": {
         "properties": {
           "content": {
@@ -4272,6 +5467,16 @@
         "title": "ParagraphCreateIn",
         "type": "object"
       },
+      "ParagraphOrigin": {
+        "description": "段落从哪来（knowledge-admin-v2.md 第 4 节）：重建时据此继承手改、保留手工新增。",
+        "enum": [
+          "parsed",
+          "edited",
+          "added"
+        ],
+        "title": "ParagraphOrigin",
+        "type": "string"
+      },
       "ParagraphOut": {
         "properties": {
           "content": {
@@ -4286,6 +5491,10 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/ParagraphOrigin",
+            "default": "parsed"
           },
           "page_end": {
             "anyOf": [
@@ -4405,6 +5614,7 @@
                 "type": "null"
               }
             ],
+            "description": "生成用的对话模型或路由；为空时用知识库检索设置里的查询改写模型，都没有时 400 MODEL_TARGET_REQUIRED",
             "title": "Model Or Route"
           },
           "save": {
@@ -4905,6 +6115,13 @@
             "title": "Credentials",
             "type": "array"
           },
+          "custom_header_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Custom Header Names",
+            "type": "array"
+          },
           "data_residency": {
             "$ref": "#/components/schemas/DataResidency"
           },
@@ -5004,7 +6221,8 @@
           "embed_batch_limit",
           "status",
           "credentials",
-          "endpoints"
+          "endpoints",
+          "custom_header_names"
         ],
         "title": "ProviderOut",
         "type": "object"
@@ -5023,6 +6241,13 @@
           "default_base_url": {
             "title": "Default Base Url",
             "type": "string"
+          },
+          "default_rate_limits": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Default Rate Limits",
+            "type": "object"
           },
           "default_rerank_url": {
             "anyOf": [
@@ -5091,9 +6316,156 @@
           "auth_type",
           "default_base_url",
           "embed_batch_limit",
+          "default_rate_limits",
           "recommended_models"
         ],
         "title": "ProviderPresetOut",
+        "type": "object"
+      },
+      "ProviderUpdateIn": {
+        "properties": {
+          "base_url": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "chat_protocol": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "custom_headers": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Headers"
+          },
+          "data_residency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DataResidency"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dialect": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DialectKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "embed_batch_limit": {
+            "anyOf": [
+              {
+                "maximum": 512.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embed Batch Limit"
+          },
+          "embed_protocol": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "proxy_url": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy Url"
+          },
+          "rate_limits": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Limits"
+          },
+          "rerank_protocol": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rerank_url": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank Url"
+          }
+        },
+        "title": "ProviderUpdateIn",
         "type": "object"
       },
       "ReadinessResponse": {
@@ -5122,6 +6494,68 @@
           "checks"
         ],
         "title": "ReadinessResponse",
+        "type": "object"
+      },
+      "ReferenceKind": {
+        "description": "引用方的类别：前三项是模型中心内部，后三项来自知识库与配置。",
+        "enum": [
+          "route",
+          "embedding_space",
+          "model",
+          "knowledge_base",
+          "space_migration",
+          "config"
+        ],
+        "title": "ReferenceKind",
+        "type": "string"
+      },
+      "ReferenceOut": {
+        "description": "一处引用；kind 的前三项（route、embedding_space、model）是模型中心内部的。",
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ReferenceKind"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "label",
+          "field",
+          "target"
+        ],
+        "title": "ReferenceOut",
+        "type": "object"
+      },
+      "ReferencesOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReferenceOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ReferencesOut",
         "type": "object"
       },
       "ReindexIn": {
@@ -5225,6 +6659,11 @@
               }
             ],
             "title": "Rerank Threshold"
+          },
+          "rewrite_query": {
+            "default": false,
+            "title": "Rewrite Query",
+            "type": "boolean"
           },
           "rrf_k": {
             "default": 60,
@@ -5464,7 +6903,18 @@
         "type": "object"
       },
       "RetrievalTraceOut": {
+        "description": "rewrite 为空表示没开改写；neighbor_ms 为空表示没补邻段（neighbor_window 为 0）。",
         "properties": {
+          "budget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TraceBudgetOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "candidates": {
             "items": {
               "$ref": "#/components/schemas/TraceCandidateOut"
@@ -5478,6 +6928,17 @@
             },
             "title": "Expanded Terms",
             "type": "array"
+          },
+          "neighbor_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Neighbor Ms"
           },
           "options": {
             "$ref": "#/components/schemas/TraceOptionsOut"
@@ -5493,6 +6954,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/TraceRerankOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rewrite": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TraceRewriteOut"
               },
               {
                 "type": "null"
@@ -5696,6 +7167,149 @@
         "title": "RoleUpdateIn",
         "type": "object"
       },
+      "RouteTestOut": {
+        "description": "路由测试走完整规划（允许备用）：served_model_id 是实际落到的模型。",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/ModelCategory"
+          },
+          "credential_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Id"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "endpoint_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endpoint Url"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "number"
+          },
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "served_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Served Model Id"
+          },
+          "transition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transition"
+          }
+        },
+        "required": [
+          "ok",
+          "model_id",
+          "category",
+          "latency_ms",
+          "detail",
+          "served_model_id",
+          "transition"
+        ],
+        "title": "RouteTestOut",
+        "type": "object"
+      },
+      "RouteUpdateIn": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "economy_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Economy Model Id"
+          },
+          "fallback_model_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Model Ids"
+          },
+          "max_data_residency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DataResidency"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "primary_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Model Id"
+          }
+        },
+        "title": "RouteUpdateIn",
+        "type": "object"
+      },
       "SessionOut": {
         "description": "current：是否就是发起本次请求的会话。",
         "properties": {
@@ -5749,6 +7363,53 @@
           "current"
         ],
         "title": "SessionOut",
+        "type": "object"
+      },
+      "StageTimingOut": {
+        "description": "本次构建里一个阶段的时间（knowledge-admin-v2.md 第 2.2 节）；runs 是被认领的次数。",
+        "properties": {
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ms"
+          },
+          "runs": {
+            "default": 0,
+            "title": "Runs",
+            "type": "integer"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          }
+        },
+        "title": "StageTimingOut",
         "type": "object"
       },
       "SubjectOut": {
@@ -5835,6 +7496,24 @@
         "title": "SynthesizedCaseOut",
         "type": "object"
       },
+      "TagCountOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "tag": {
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "count"
+        ],
+        "title": "TagCountOut",
+        "type": "object"
+      },
       "TermOut": {
         "description": "term 与 synonyms 都是规范化后的值（NFKC、casefold、空白合一），分词和查询都按它匹配。",
         "properties": {
@@ -5918,11 +7597,41 @@
         "title": "TermsAddIn",
         "type": "object"
       },
+      "TraceBudgetOut": {
+        "description": "token 预算：limit 是参数，used 是结果段落本身的 token 数之和（预算不约束邻段）。",
+        "properties": {
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "used"
+        ],
+        "title": "TraceBudgetOut",
+        "type": "object"
+      },
       "TraceCandidateOut": {
+        "description": "一条融合候选（最多 100 条，按 RRF 名次）。\n\nroute_scores 是各路原始分：向量路是余弦距离（越小越近），关键词路是 ts_rank_cd；\ntoken_count 是所在段落的 token 数；outcome 是这条候选的去向（knowledge-admin-v2.md 第 3.5 节）。",
         "properties": {
           "chunk_id": {
             "title": "Chunk Id",
             "type": "string"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CandidateOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "paragraph_id": {
             "title": "Paragraph Id",
@@ -5946,9 +7655,21 @@
             ],
             "title": "Rerank"
           },
+          "route_scores": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Route Scores",
+            "type": "object"
+          },
           "rrf": {
             "title": "Rrf",
             "type": "number"
+          },
+          "token_count": {
+            "default": 0,
+            "title": "Token Count",
+            "type": "integer"
           }
         },
         "required": [
@@ -6138,6 +7859,71 @@
         "title": "TraceRerankOut",
         "type": "object"
       },
+      "TraceRewriteOut": {
+        "description": "查询改写这一步；degraded 取 no_model、timeout、error，正常时为空。",
+        "properties": {
+          "degraded": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Degraded"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "model_or_route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Or Route"
+          },
+          "ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ms"
+          },
+          "resolved_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved Model"
+          }
+        },
+        "required": [
+          "model_or_route"
+        ],
+        "title": "TraceRewriteOut",
+        "type": "object"
+      },
       "TraceRouteOut": {
         "properties": {
           "candidates": {
@@ -6324,6 +8110,643 @@
         "title": "UploadTicketOut",
         "type": "object"
       },
+      "UsageGranularity": {
+        "description": "趋势分桶粒度。",
+        "enum": [
+          "day",
+          "hour"
+        ],
+        "title": "UsageGranularity",
+        "type": "string"
+      },
+      "UsageGroupBy": {
+        "description": "用量分组维度。kb、user、credential 三项要 model.manage（第 5.3 节）。",
+        "enum": [
+          "model",
+          "provider",
+          "route",
+          "category",
+          "purpose",
+          "kb",
+          "user",
+          "credential"
+        ],
+        "title": "UsageGroupBy",
+        "type": "string"
+      },
+      "UsageGroupRowOut": {
+        "properties": {
+          "cached_input_tokens": {
+            "title": "Cached Input Tokens",
+            "type": "integer"
+          },
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "cost_cny": {
+            "title": "Cost Cny",
+            "type": "number"
+          },
+          "estimated_calls": {
+            "default": 0,
+            "title": "Estimated Calls",
+            "type": "integer"
+          },
+          "failed_calls": {
+            "title": "Failed Calls",
+            "type": "integer"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "p50_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Latency Ms"
+          },
+          "p95_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Latency Ms"
+          },
+          "reasoning_tokens": {
+            "title": "Reasoning Tokens",
+            "type": "integer"
+          },
+          "unit_quantity": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Unit Quantity",
+            "type": "object"
+          }
+        },
+        "required": [
+          "calls",
+          "failed_calls",
+          "input_tokens",
+          "output_tokens",
+          "reasoning_tokens",
+          "cached_input_tokens",
+          "cost_cny"
+        ],
+        "title": "UsageGroupRowOut",
+        "type": "object"
+      },
+      "UsageGroupsOut": {
+        "properties": {
+          "group_by": {
+            "$ref": "#/components/schemas/UsageGroupBy"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UsageGroupRowOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "others": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageTotalsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "group_by",
+          "items"
+        ],
+        "title": "UsageGroupsOut",
+        "type": "object"
+      },
+      "UsagePurpose": {
+        "description": "调用用途：计量流水按它统计花费去向（docs/design/model-hub-v2.md 第 3.2 节）。\n\n同一用途下再按 category 区分查询向量、重排、改写；没标注的流水 purpose 为空。",
+        "enum": [
+          "ingest_embed",
+          "ocr",
+          "figure_describe",
+          "question_generate",
+          "space_backfill",
+          "hit_test",
+          "eval_run",
+          "eval_synthesize",
+          "retrieval",
+          "chat",
+          "connectivity_test"
+        ],
+        "title": "UsagePurpose",
+        "type": "string"
+      },
+      "UsageRecordOut": {
+        "properties": {
+          "billing_unit": {
+            "default": "tokens",
+            "title": "Billing Unit",
+            "type": "string"
+          },
+          "cached_input_tokens": {
+            "default": 0,
+            "title": "Cached Input Tokens",
+            "type": "integer"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ModelCategory"
+          },
+          "cost_cny": {
+            "default": 0.0,
+            "title": "Cost Cny",
+            "type": "number"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "credential_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Id"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "estimated_usage": {
+            "default": false,
+            "title": "Estimated Usage",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "input_tokens": {
+            "default": 0,
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "kb_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kb Id"
+          },
+          "kb_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kb Name"
+          },
+          "latency_ms": {
+            "default": 0.0,
+            "title": "Latency Ms",
+            "type": "number"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "model_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Label"
+          },
+          "output_tokens": {
+            "default": 0,
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "provider_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Id"
+          },
+          "provider_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Name"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purpose"
+          },
+          "reasoning_tokens": {
+            "default": 0,
+            "title": "Reasoning Tokens",
+            "type": "integer"
+          },
+          "requested_target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested Target"
+          },
+          "status": {
+            "default": "ok",
+            "enum": [
+              "ok",
+              "error"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "transition": {
+            "default": "direct",
+            "title": "Transition",
+            "type": "string"
+          },
+          "transition_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transition Reason"
+          },
+          "ttft_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ttft Ms"
+          },
+          "unit_quantity": {
+            "default": 0.0,
+            "title": "Unit Quantity",
+            "type": "number"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "category"
+        ],
+        "title": "UsageRecordOut",
+        "type": "object"
+      },
+      "UsageSummaryOut": {
+        "properties": {
+          "cached_input_tokens": {
+            "title": "Cached Input Tokens",
+            "type": "integer"
+          },
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "cost_cny": {
+            "title": "Cost Cny",
+            "type": "number"
+          },
+          "estimated_calls": {
+            "default": 0,
+            "title": "Estimated Calls",
+            "type": "integer"
+          },
+          "failed_calls": {
+            "title": "Failed Calls",
+            "type": "integer"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "p50_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Latency Ms"
+          },
+          "p95_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Latency Ms"
+          },
+          "reasoning_tokens": {
+            "title": "Reasoning Tokens",
+            "type": "integer"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "unit_quantity": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Unit Quantity",
+            "type": "object"
+          },
+          "until": {
+            "format": "date-time",
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "calls",
+          "failed_calls",
+          "input_tokens",
+          "output_tokens",
+          "reasoning_tokens",
+          "cached_input_tokens",
+          "cost_cny",
+          "since",
+          "until"
+        ],
+        "title": "UsageSummaryOut",
+        "type": "object"
+      },
+      "UsageTotalsOut": {
+        "properties": {
+          "cached_input_tokens": {
+            "title": "Cached Input Tokens",
+            "type": "integer"
+          },
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "cost_cny": {
+            "title": "Cost Cny",
+            "type": "number"
+          },
+          "estimated_calls": {
+            "default": 0,
+            "title": "Estimated Calls",
+            "type": "integer"
+          },
+          "failed_calls": {
+            "title": "Failed Calls",
+            "type": "integer"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "p50_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Latency Ms"
+          },
+          "p95_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Latency Ms"
+          },
+          "reasoning_tokens": {
+            "title": "Reasoning Tokens",
+            "type": "integer"
+          },
+          "unit_quantity": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Unit Quantity",
+            "type": "object"
+          }
+        },
+        "required": [
+          "calls",
+          "failed_calls",
+          "input_tokens",
+          "output_tokens",
+          "reasoning_tokens",
+          "cached_input_tokens",
+          "cost_cny"
+        ],
+        "title": "UsageTotalsOut",
+        "type": "object"
+      },
+      "UsageTrendOut": {
+        "properties": {
+          "granularity": {
+            "$ref": "#/components/schemas/UsageGranularity"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/UsageTrendPointOut"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "tz": {
+            "title": "Tz",
+            "type": "string"
+          }
+        },
+        "required": [
+          "granularity",
+          "tz",
+          "points"
+        ],
+        "title": "UsageTrendOut",
+        "type": "object"
+      },
+      "UsageTrendPointOut": {
+        "properties": {
+          "bucket_start": {
+            "format": "date-time",
+            "title": "Bucket Start",
+            "type": "string"
+          },
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "cost_cny": {
+            "title": "Cost Cny",
+            "type": "number"
+          },
+          "failed_calls": {
+            "title": "Failed Calls",
+            "type": "integer"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bucket_start",
+          "calls",
+          "failed_calls",
+          "input_tokens",
+          "output_tokens",
+          "cost_cny"
+        ],
+        "title": "UsageTrendPointOut",
+        "type": "object"
+      },
       "UserBrief": {
         "properties": {
           "display_name": {
@@ -6406,6 +8829,34 @@
           "initial_password"
         ],
         "title": "UserCreatedOut",
+        "type": "object"
+      },
+      "UserNameOut": {
+        "description": "显示上传人、创建人等用：不返回邮箱。已停用的照样返回；查不到的（含已删除）不返回。",
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/UserStatus"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "username",
+          "status"
+        ],
+        "title": "UserNameOut",
         "type": "object"
       },
       "UserOut": {
@@ -7156,6 +9607,60 @@
           }
         },
         "summary": "Search Directory Endpoint",
+        "tags": [
+          "admin-iam-directory"
+        ]
+      }
+    },
+    "/api/admin/v1/iam/directory/users": {
+      "get": {
+        "description": "1–100 个 id，去重；停用的用户也返回，查不到（含已删除）的不返回。",
+        "operationId": "resolve_directory_users_endpoint_api_admin_v1_iam_directory_users_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ids",
+            "required": true,
+            "schema": {
+              "items": {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "title": "Ids",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserNameOut"
+                  },
+                  "title": "Response Resolve Directory Users Endpoint Api Admin V1 Iam Directory Users Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resolve Directory Users Endpoint",
         "tags": [
           "admin-iam-directory"
         ]
@@ -9002,9 +11507,56 @@
         ]
       }
     },
+    "/api/admin/v1/knowledge-bases/{kb_id}/document-tags": {
+      "get": {
+        "description": "未删除文档的标签和文档数，按数量倒序，最多 TAG_COUNTS_MAX 个。",
+        "operationId": "document_tags_endpoint_api_admin_v1_knowledge_bases__kb_id__document_tags_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TagCountOut"
+                  },
+                  "title": "Response Document Tags Endpoint Api Admin V1 Knowledge Bases  Kb Id  Document Tags Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Document Tags Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
     "/api/admin/v1/knowledge-bases/{kb_id}/documents": {
       "get": {
-        "description": "按上传时间倒序；q 按文件名包含匹配。",
+        "description": "按上传时间倒序；q 按文件名包含匹配。\n\ntags 命中任一即可，expired 为 true 只看已过期、false 只看未过期（含没设有效期的）。",
         "operationId": "list_documents_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_get",
         "parameters": [
           {
@@ -9014,6 +11566,34 @@
             "schema": {
               "title": "Kb Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
             }
           },
           {
@@ -9051,30 +11631,56 @@
           },
           {
             "in": "query",
-            "name": "cursor",
+            "name": "tags",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "items": {
+                    "maxLength": 32,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "title": "Cursor"
+              "title": "Tags"
             }
           },
           {
             "in": "query",
-            "name": "limit",
+            "name": "source_type",
             "required": false,
             "schema": {
-              "default": 20,
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DocumentSourceType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expired",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expired"
             }
           }
         ],
@@ -9101,6 +11707,59 @@
           }
         },
         "summary": "List Documents Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/batch": {
+      "post": {
+        "description": "一次最多 100 份；单个文档不满足条件时记进 failed，不让整批失败。",
+        "operationId": "batch_documents_endpoint_api_admin_v1_knowledge_bases__kb_id__documents_batch_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentBatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Batch Documents Endpoint",
         "tags": [
           "knowledge"
         ]
@@ -9308,6 +11967,7 @@
         ]
       },
       "get": {
+        "description": "计数只数在线版本：chunk_count 只数正文分块，关联问题在 question_count。",
         "operationId": "get_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__get",
         "parameters": [
           {
@@ -9416,6 +12076,103 @@
         ]
       }
     },
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/chunks": {
+      "get": {
+        "description": "在线版本的分块，按位置排序；paragraph_id 只看一个段落的。",
+        "operationId": "list_chunks_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__chunks_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "paragraph_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Paragraph Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_ChunkOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Chunks Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
     "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/complete": {
       "post": {
         "description": "对象不存在或大小不符时 409 UPLOAD_INCOMPLETE。",
@@ -9514,6 +12271,58 @@
           }
         },
         "summary": "Disable Document Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/{kb_id}/documents/{document_id}/download": {
+      "get": {
+        "description": "上传中、删除中的文档 409 DOCUMENT_STATE_CONFLICT。",
+        "operationId": "download_document_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__download_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadLinkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Document Endpoint",
         "tags": [
           "knowledge"
         ]
@@ -9757,6 +12566,65 @@
           }
         },
         "summary": "Delete Paragraph Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "get": {
+        "description": "当前在线版本的单个段落；不在当前版本时 404。",
+        "operationId": "get_paragraph_endpoint_api_admin_v1_knowledge_bases__kb_id__documents__document_id__paragraphs__paragraph_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "paragraph_id",
+            "required": true,
+            "schema": {
+              "title": "Paragraph Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParagraphOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Paragraph Endpoint",
         "tags": [
           "knowledge"
         ]
@@ -10806,7 +13674,7 @@
     },
     "/api/admin/v1/knowledge-bases/{kb_id}/hit-test": {
       "post": {
-        "description": "返回带引用的段落和执行详情（各路名次、融合分、重排分、耗时）。",
+        "description": "返回带引用的段落和执行详情（各路名次与原始分、融合分、重排分、去向、耗时、预算）。",
         "operationId": "hit_test_endpoint_api_admin_v1_knowledge_bases__kb_id__hit_test_post",
         "parameters": [
           {
@@ -11159,7 +14027,7 @@
     },
     "/api/admin/v1/knowledge-bases/{kb_id}/space-migrations": {
       "get": {
-        "description": "这个库的换模型任务，按发起时间倒序。",
+        "description": "这个库的换模型任务，按发起时间倒序；花费只给未结束的那一条，其余看详情。",
         "operationId": "list_space_migrations_api_admin_v1_knowledge_bases__kb_id__space_migrations_get",
         "parameters": [
           {
@@ -11291,6 +14159,7 @@
     },
     "/api/admin/v1/knowledge-bases/{kb_id}/space-migrations/{migration_id}": {
       "get": {
+        "description": "带速率、预计剩余（回填中）和这次回填的花费。",
         "operationId": "get_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations__migration_id__get",
         "parameters": [
           {
@@ -11669,6 +14538,7 @@
     },
     "/api/admin/v1/knowledge-bases/{kb_id}/terms": {
       "get": {
+        "description": "q 按 fold 包含匹配主词或任一同义词（knowledge-admin-v2.md 第 3.4 节）。",
         "operationId": "list_terms_endpoint_api_admin_v1_knowledge_bases__kb_id__terms_get",
         "parameters": [
           {
@@ -11678,6 +14548,23 @@
             "schema": {
               "title": "Kb Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
             }
           },
           {
@@ -11895,6 +14782,78 @@
         ]
       }
     },
+    "/api/admin/v1/knowledge-bases/{kb_id}/usage": {
+      "get": {
+        "description": "最近 days 天本库（或其中一份文档）的模型调用合计，并按用途分组。",
+        "operationId": "kb_usage_endpoint_api_admin_v1_knowledge_bases__kb_id__usage_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kb_id",
+            "required": true,
+            "schema": {
+              "title": "Kb Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 90,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "document_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KbUsageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Kb Usage Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
     "/api/admin/v1/model-hub/embedding-spaces": {
       "get": {
         "description": "查询全部向量空间配置。",
@@ -11956,6 +14915,49 @@
           }
         },
         "summary": "Create Embedding Space Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/embedding-spaces/{space_id}/references": {
+      "get": {
+        "description": "哪些知识库在用（当前空间、迁移中的新旧空间）；引用列表含库名，要 model.manage。",
+        "operationId": "space_references_endpoint_api_admin_v1_model_hub_embedding_spaces__space_id__references_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferencesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Space References Endpoint",
         "tags": [
           "admin-model-hub"
         ]
@@ -12055,9 +15057,262 @@
         ]
       }
     },
+    "/api/admin/v1/model-hub/models/{model_id}": {
+      "delete": {
+        "description": "有引用（路由、向量空间、升级关系、知识库、配置默认路由）时 409。",
+        "operationId": "delete_model_endpoint_api_admin_v1_model_hub_models__model_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Model Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      },
+      "get": {
+        "operationId": "get_model_endpoint_api_admin_v1_model_hub_models__model_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Model Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      },
+      "patch": {
+        "description": "被向量空间引用的模型不能改 dims（409 MODEL_HUB_FIELD_LOCKED）；单价只影响之后的调用。",
+        "operationId": "update_model_endpoint_api_admin_v1_model_hub_models__model_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Model Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/models/{model_id}/disable": {
+      "post": {
+        "operationId": "disable_model_endpoint_api_admin_v1_model_hub_models__model_id__disable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disable Model Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/models/{model_id}/enable": {
+      "post": {
+        "operationId": "enable_model_endpoint_api_admin_v1_model_hub_models__model_id__enable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enable Model Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/models/{model_id}/references": {
+      "get": {
+        "operationId": "model_references_endpoint_api_admin_v1_model_hub_models__model_id__references_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferencesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Model References Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
     "/api/admin/v1/model-hub/models/{model_id}/test": {
       "post": {
-        "description": "向指定模型发送真实最小探针请求，检验密钥、网络代理与协议连通性。",
+        "description": "向指定模型发送真实最小探针请求，检验密钥、网络代理与协议连通性。会产生费用，记审计。",
         "operationId": "test_model_connectivity_endpoint_api_admin_v1_model_hub_models__model_id__test_post",
         "parameters": [
           {
@@ -12190,6 +15445,132 @@
         ]
       }
     },
+    "/api/admin/v1/model-hub/providers/{provider_id}": {
+      "delete": {
+        "description": "名下还有模型时 409 MODEL_HUB_RESOURCE_IN_USE；凭据、节点随供应商级联删除。",
+        "operationId": "delete_provider_endpoint_api_admin_v1_model_hub_providers__provider_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Provider Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      },
+      "get": {
+        "operationId": "get_provider_endpoint_api_admin_v1_model_hub_providers__provider_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Provider Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      },
+      "patch": {
+        "operationId": "update_provider_endpoint_api_admin_v1_model_hub_providers__provider_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Provider Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
     "/api/admin/v1/model-hub/providers/{provider_id}/credentials": {
       "post": {
         "description": "为供应商追加备用/轮询 API Key 凭证。",
@@ -12243,6 +15624,418 @@
         ]
       }
     },
+    "/api/admin/v1/model-hub/providers/{provider_id}/credentials/{credential_id}": {
+      "delete": {
+        "operationId": "delete_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials__credential_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "credential_id",
+            "required": true,
+            "schema": {
+              "title": "Credential Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Credential Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      },
+      "patch": {
+        "operationId": "update_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials__credential_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "credential_id",
+            "required": true,
+            "schema": {
+              "title": "Credential Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Credential Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/providers/{provider_id}/credentials/{credential_id}/disable": {
+      "post": {
+        "operationId": "disable_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials__credential_id__disable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "credential_id",
+            "required": true,
+            "schema": {
+              "title": "Credential Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disable Credential Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/providers/{provider_id}/credentials/{credential_id}/enable": {
+      "post": {
+        "description": "启用同时负责恢复：无效、额度用尽、冷却中的凭据也回到正常。",
+        "operationId": "enable_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials__credential_id__enable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "credential_id",
+            "required": true,
+            "schema": {
+              "title": "Credential Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enable Credential Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/providers/{provider_id}/credentials/{credential_id}/rotate": {
+      "post": {
+        "operationId": "rotate_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials__credential_id__rotate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "credential_id",
+            "required": true,
+            "schema": {
+              "title": "Credential Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialRotateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rotate Credential Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/providers/{provider_id}/credentials/{credential_id}/test": {
+      "post": {
+        "description": "用指定模型、只用这把凭据发一次最小探针；model_id 须属于这个供应商。",
+        "operationId": "test_credential_endpoint_api_admin_v1_model_hub_providers__provider_id__credentials__credential_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "credential_id",
+            "required": true,
+            "schema": {
+              "title": "Credential Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectivityTestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Credential Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/providers/{provider_id}/disable": {
+      "post": {
+        "operationId": "disable_provider_endpoint_api_admin_v1_model_hub_providers__provider_id__disable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disable Provider Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/providers/{provider_id}/enable": {
+      "post": {
+        "operationId": "enable_provider_endpoint_api_admin_v1_model_hub_providers__provider_id__enable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enable Provider Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
     "/api/admin/v1/model-hub/providers/{provider_id}/endpoints": {
       "post": {
         "description": "为自建推理集群追加多实例负载均衡与并发控制节点。",
@@ -12291,6 +16084,305 @@
           }
         },
         "summary": "Add Provider Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/providers/{provider_id}/endpoints/{endpoint_id}": {
+      "delete": {
+        "operationId": "delete_endpoint_endpoint_api_admin_v1_model_hub_providers__provider_id__endpoints__endpoint_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "endpoint_id",
+            "required": true,
+            "schema": {
+              "title": "Endpoint Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Endpoint Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      },
+      "patch": {
+        "operationId": "update_endpoint_endpoint_api_admin_v1_model_hub_providers__provider_id__endpoints__endpoint_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "endpoint_id",
+            "required": true,
+            "schema": {
+              "title": "Endpoint Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Endpoint Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/providers/{provider_id}/endpoints/{endpoint_id}/check": {
+      "post": {
+        "description": "向节点发一次健康检查，写最近延迟、检查时间与错误。",
+        "operationId": "check_endpoint_endpoint_api_admin_v1_model_hub_providers__provider_id__endpoints__endpoint_id__check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "endpoint_id",
+            "required": true,
+            "schema": {
+              "title": "Endpoint Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Endpoint Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/providers/{provider_id}/endpoints/{endpoint_id}/disable": {
+      "post": {
+        "operationId": "disable_endpoint_endpoint_api_admin_v1_model_hub_providers__provider_id__endpoints__endpoint_id__disable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "endpoint_id",
+            "required": true,
+            "schema": {
+              "title": "Endpoint Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disable Endpoint Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/providers/{provider_id}/endpoints/{endpoint_id}/enable": {
+      "post": {
+        "operationId": "enable_endpoint_endpoint_api_admin_v1_model_hub_providers__provider_id__endpoints__endpoint_id__enable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "endpoint_id",
+            "required": true,
+            "schema": {
+              "title": "Endpoint Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enable Endpoint Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/providers/{provider_id}/references": {
+      "get": {
+        "operationId": "provider_references_endpoint_api_admin_v1_model_hub_providers__provider_id__references_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferencesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Provider References Endpoint",
         "tags": [
           "admin-model-hub"
         ]
@@ -12357,6 +16449,1342 @@
           }
         },
         "summary": "Create Route Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/routes/{route_id}": {
+      "delete": {
+        "description": "被知识库设置或配置默认路由引用时 409。",
+        "operationId": "delete_route_endpoint_api_admin_v1_model_hub_routes__route_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "route_id",
+            "required": true,
+            "schema": {
+              "title": "Route Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Route Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      },
+      "get": {
+        "operationId": "get_route_endpoint_api_admin_v1_model_hub_routes__route_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "route_id",
+            "required": true,
+            "schema": {
+              "title": "Route Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRouteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Route Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      },
+      "patch": {
+        "operationId": "update_route_endpoint_api_admin_v1_model_hub_routes__route_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "route_id",
+            "required": true,
+            "schema": {
+              "title": "Route Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRouteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Route Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/routes/{route_id}/disable": {
+      "post": {
+        "operationId": "disable_route_endpoint_api_admin_v1_model_hub_routes__route_id__disable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "route_id",
+            "required": true,
+            "schema": {
+              "title": "Route Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRouteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disable Route Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/routes/{route_id}/enable": {
+      "post": {
+        "operationId": "enable_route_endpoint_api_admin_v1_model_hub_routes__route_id__enable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "route_id",
+            "required": true,
+            "schema": {
+              "title": "Route Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRouteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enable Route Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/routes/{route_id}/references": {
+      "get": {
+        "operationId": "route_references_endpoint_api_admin_v1_model_hub_routes__route_id__references_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "route_id",
+            "required": true,
+            "schema": {
+              "title": "Route Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferencesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Route References Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/routes/{route_id}/test": {
+      "post": {
+        "description": "走完整规划（允许备用）发一次最小探针，返回实际落到的模型。",
+        "operationId": "test_route_endpoint_api_admin_v1_model_hub_routes__route_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "route_id",
+            "required": true,
+            "schema": {
+              "title": "Route Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteTestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Route Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/usage/groups": {
+      "get": {
+        "description": "按模型、供应商、路由、类别、用途、知识库、用户或凭据分组的合计。",
+        "operationId": "usage_groups_endpoint_api_admin_v1_model_hub_usage_groups_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "requested_target",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 160,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Requested Target"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ModelCategory"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "purpose",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/UsagePurpose"
+                },
+                {
+                  "const": "none",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Purpose"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ok",
+                    "error"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "credential_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Credential Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kb_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kb Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "document_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Document Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UsageGroupBy"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageGroupsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Usage Groups Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/usage/records": {
+      "get": {
+        "description": "计量流水明细，按 id 倒序翻页；要 model.manage。",
+        "operationId": "usage_records_endpoint_api_admin_v1_model_hub_usage_records_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "requested_target",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 160,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Requested Target"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ModelCategory"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "purpose",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/UsagePurpose"
+                },
+                {
+                  "const": "none",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Purpose"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ok",
+                    "error"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "credential_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Credential Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kb_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kb Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "document_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Document Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_UsageRecordOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Usage Records Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/usage/summary": {
+      "get": {
+        "description": "时间范围内的调用次数、失败数、Token、费用与延迟分位数。",
+        "operationId": "usage_summary_endpoint_api_admin_v1_model_hub_usage_summary_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "requested_target",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 160,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Requested Target"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ModelCategory"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "purpose",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/UsagePurpose"
+                },
+                {
+                  "const": "none",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Purpose"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ok",
+                    "error"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "credential_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Credential Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kb_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kb Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "document_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Document Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Usage Summary Endpoint",
+        "tags": [
+          "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/model-hub/usage/trend": {
+      "get": {
+        "description": "按日或按小时分桶的趋势，空桶补 0。",
+        "operationId": "usage_trend_endpoint_api_admin_v1_model_hub_usage_trend_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "requested_target",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 160,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Requested Target"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ModelCategory"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "purpose",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/UsagePurpose"
+                },
+                {
+                  "const": "none",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Purpose"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ok",
+                    "error"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "credential_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Credential Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kb_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kb Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "document_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Document Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "granularity",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/UsageGranularity",
+              "default": "day"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tz",
+            "required": false,
+            "schema": {
+              "default": "Asia/Shanghai",
+              "maxLength": 64,
+              "title": "Tz",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageTrendOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Usage Trend Endpoint",
         "tags": [
           "admin-model-hub"
         ]

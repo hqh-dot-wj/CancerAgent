@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitSynonyms, splitTerms } from './terms';
+import { splitTerms } from './terms';
 
 describe('splitTerms', () => {
   it('splits on line breaks, commas and enumeration commas', () => {
@@ -20,6 +20,14 @@ describe('splitTerms', () => {
     ]);
   });
 
+  it('treats the full-width equals sign as an assignment, like the backend', () => {
+    expect(splitTerms('红冲＝费用冲销，红字冲销\n冲销')).toEqual([
+      '红冲＝费用冲销，红字冲销',
+      '冲销',
+    ]);
+    expect(splitTerms('红冲 = 费用冲销\n红冲＝红字冲销')).toEqual(['红冲 = 费用冲销']);
+  });
+
   it('drops blank items and surrounding spaces', () => {
     expect(splitTerms('  RAG  \n\n , ，、\t\n 知识库 ')).toEqual(['RAG', '知识库']);
     expect(splitTerms('')).toEqual([]);
@@ -28,15 +36,5 @@ describe('splitTerms', () => {
 
   it('removes duplicates the way the backend folds terms, keeping the first spelling', () => {
     expect(splitTerms('RAG\nrag、ＲＡＧ\nvector  db,Vector db')).toEqual(['RAG', 'vector  db']);
-  });
-});
-
-describe('splitSynonyms', () => {
-  it('splits synonyms across line breaks and commas and folds duplicates', () => {
-    expect(splitSynonyms('费用冲销, 红字冲销\n费用冲销、红字发票')).toEqual([
-      '费用冲销',
-      '红字冲销',
-      '红字发票',
-    ]);
   });
 });

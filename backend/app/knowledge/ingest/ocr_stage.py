@@ -82,14 +82,15 @@ from app.knowledge.ingest.stages import (
     send_task,
     write_object,
 )
+from app.knowledge.retrieval.models import knowledge_attribution
 from app.knowledge.runtime import KnowledgeWorkerContext
 from app.knowledge.tables import DocumentTable, KnowledgeBaseTable
 from app.model_hub.domain import (
     AsyncJobStatus,
-    AttributionContext,
     DataResidency,
     DocumentParseJobRequest,
     DocumentParseJobResult,
+    UsagePurpose,
 )
 
 __all__ = ["run_ocr_poll_stage", "run_ocr_submit_stage"]
@@ -281,8 +282,12 @@ def _take(pieces: Iterator[JobPiece]) -> JobPiece | None:
 
 
 def _request(run: _Run, n: int, payload: bytes) -> DocumentParseJobRequest:
-    attribution = AttributionContext(
-        user_id=run.source.uploaded_by, max_data_residency=run.source.residency
+    attribution = knowledge_attribution(
+        run.source.uploaded_by,
+        kb_id=run.claim.kb_id,
+        document_id=run.claim.document_id,
+        purpose=UsagePurpose.OCR,
+        residency=run.source.residency,
     )
     return DocumentParseJobRequest(
         model_or_route=run.source.route,

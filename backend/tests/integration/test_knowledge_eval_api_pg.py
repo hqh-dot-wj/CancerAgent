@@ -351,7 +351,8 @@ async def test_runs_list_newest_first_and_detail_is_scoped(
     assert (first["has_more"], first["total"]) == (True, 3)
     newest, broken = first["items"]
     assert newest["metrics"]["recall_at_5"] == 1.0
-    assert "report" not in newest and "options" not in newest
+    # 列表不带完整报告；参数在列表上也有（knowledge-admin-v2.md 第 3.6 节），没带参数时为空
+    assert "report" not in newest and newest["options"] is None
     assert (broken["metrics"], broken["error_code"]) == (None, "EVAL_FAILED")
     second = (
         await library.viewer_client.get(url, params={"limit": 2, "cursor": first["next_cursor"]})

@@ -13,11 +13,29 @@ kbSpaces:
     progress: Progress
     eval: Evaluation
     actions: Actions
-  progress: '{done} / {total}'
+  progress: 'Done {done} / {total}'
+  rate: '{n} chunks/min'
+  eta: About {n} min left
+  etaHours: About {h} h {m} min left
+  etaUnderMinute: Less than a minute left
+  cost: '¥{amount}'
   sweepRound: Sweep {n}
   metrics:
     recall_at_5: "Recall{'@'}5"
     mrr: MRR
+    vector_recall_at_5: "Vector Recall{'@'}5"
+    case_count: Eval cases
+  detail:
+    autoSwitch: Auto switch
+    'yes': 'Yes'
+    'no': 'No'
+    createdBy: Started by
+    switchedBy: Switched by
+    switchedAt: Switched at
+    finishedAt: Finished at
+    retireAfter: Kept until
+    forceReason: Force switch reason
+    failure: Failure
   failure:
     EVAL_FAILED: Evaluation kept failing
   startDialog:

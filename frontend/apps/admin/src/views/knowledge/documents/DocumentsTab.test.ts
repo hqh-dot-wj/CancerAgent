@@ -71,6 +71,8 @@ function doc(id: string, patch: Partial<DocumentOut> = {}): DocumentOut {
     source_type: 'file',
     tags: [],
     uploaded_by: 'u-me',
+    attempts: 0,
+    stage_timings: {},
     created_at: '2026-12-20T08:00:00Z',
     updated_at: '2026-12-20T08:00:00Z',
     ...patch,
@@ -86,9 +88,9 @@ function rows(): HTMLElement[] {
 }
 
 function rowActions(row: HTMLElement): string[] {
-  return [...row.querySelectorAll('.document-actions button')].map(
-    (button) => button.textContent?.trim() ?? '',
-  );
+  return [...row.querySelectorAll('.document-actions button')]
+    .map((button) => button.textContent?.trim() ?? '')
+    .filter((text) => text !== '下载');
 }
 
 function queue(): HTMLElement | null {
@@ -195,7 +197,7 @@ describe('DocumentsTab', () => {
     expect(ready?.textContent).toContain('已就绪');
     expect(ready?.textContent).toContain('停用');
     expect(document.querySelector('.el-switch')).toBeNull();
-    expect(document.querySelector('.document-actions')).toBeNull();
+    expect(rows().map(rowActions)).toEqual([[], []]);
   });
 
   it('offers the row actions that fit each status', async () => {
@@ -243,7 +245,7 @@ describe('DocumentsTab', () => {
     [...box.querySelectorAll<HTMLButtonElement>('.el-message-box__btns button')].at(-1)?.click();
     await vi.waitFor(() => expect(reindexDocument).toHaveBeenCalledWith('kb1', 'd-ready', true));
     expect(onChanged).toHaveBeenCalled();
-    expect(getDocument).not.toHaveBeenCalled();
+    expect(document.querySelector('.el-drawer')).toBeNull();
   });
 
   it('deletes a document after confirming what will be lost', async () => {

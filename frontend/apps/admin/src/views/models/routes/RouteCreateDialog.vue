@@ -1,27 +1,12 @@
 <script setup lang="ts">
-import {
-  ElButton,
-  ElDialog,
-  ElForm,
-  ElFormItem,
-  ElInput,
-  ElMessage,
-  ElOption,
-  ElSelect,
-} from 'element-plus';
-import { computed, reactive, ref, watch } from 'vue';
+import { ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElMessage } from 'element-plus';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import {
-  createRoute,
-  type ModelCategory,
-  type ModelOut,
-  type ModelRouteOut,
-  ROUTE_ALIAS_PREFIX,
-} from '@/api/modelHub';
+import { createRoute, type ModelOut, type ModelRouteOut, ROUTE_ALIAS_PREFIX } from '@/api/modelHub';
 import { fieldProblem } from '@/api/problem';
 import HiddenSubmit from '@/components/common/HiddenSubmit.vue';
-import { DATA_RESIDENCIES, MODEL_CATEGORIES } from '../shared/options';
-import FallbackList from './FallbackList.vue';
+import { updateModel } from '../shared/useFieldModels';
+import RouteFields from './RouteFields.vue';
 import {
   ALIAS_BODY_MAX_LENGTH,
   aliasIssue,
@@ -29,19 +14,16 @@ import {
   type RouteForm,
   routeFormOf,
   routeFormReady,
-  routeModelChoices,
   sanitizeAliasBody,
-  withCategory,
-  withPrimary,
 } from './routeForm';
 
 defineOptions({ name: 'RouteCreateDialog' });
 
 /**
- * 新建路由：别名前固定显示 @，只能填小写字母、数字和 ._/-；
- * 主模型、备用模型都只列所选类别里启用的模型，备用模型按顺序排列。
+ * 新建路由：别名前固定显示 @，只能填小写字母、数字和 ._/-；其余项见 RouteFields
+ * （类别不含向量，向量模型不走路由；备用模型按顺序排列）。
  */
-const props = defineProps<{
+defineProps<{
   models: readonly ModelOut[];
 }>();
 
@@ -54,44 +36,33 @@ const emit = defineEmits<{
 const ALIAS_TAKEN = 'MODEL_ROUTE_ALIAS_CONFLICT';
 
 const { t } = useI18n();
-const form = reactive<RouteForm>(routeFormOf());
+const form = ref<RouteForm>(routeFormOf());
 const aliasTaken = ref('');
 const saving = ref(false);
 
-const choices = computed(() => routeModelChoices(props.models, form.category));
-const fallbackChoices = computed(() =>
-  choices.value.filter((model) => model.id !== form.primaryModelId),
-);
 const aliasError = computed(() => {
-  if (aliasIssue(form.aliasBody) === 'start') {
+  if (aliasIssue(form.value.aliasBody) === 'start') {
     return t('models.routes.form.aliasStart');
   }
   return aliasTaken.value;
 });
-const canSubmit = computed(() => routeFormReady(form));
+const canSubmit = computed(() => routeFormReady(form.value));
 
 watch(
   visible,
   (open) => {
     if (open) {
-      Object.assign(form, routeFormOf());
+      form.value = routeFormOf();
       aliasTaken.value = '';
     }
   },
   { immediate: true },
 );
 
+/** 经 updateModel 改：同一轮里接着在 RouteFields 里选类别时不会把别名盖掉 */
 function typeAlias(value: string): void {
-  form.aliasBody = sanitizeAliasBody(value);
+  updateModel(form, (current) => ({ ...current, aliasBody: sanitizeAliasBody(value) }));
   aliasTaken.value = '';
-}
-
-function pickCategory(category: ModelCategory): void {
-  Object.assign(form, withCategory(form, category));
-}
-
-function pickPrimary(modelId: string): void {
-  Object.assign(form, withPrimary(form, modelId));
 }
 
 async function submit(): Promise<void> {
@@ -100,7 +71,7 @@ async function submit(): Promise<void> {
   }
   saving.value = true;
   try {
-    const route = await createRoute(routeCreateInput(form));
+    const route = await createRoute(routeCreateInput(form.value));
     ElMessage.success(t('models.created'));
     visible.value = false;
     emit('created', route);
@@ -131,64 +102,7 @@ async function submit(): Promise<void> {
           <template #prepend>{{ ROUTE_ALIAS_PREFIX }}</template>
         </ElInput>
       </ElFormItem>
-      <div class="route-form__row">
-        <ElFormItem :label="t('models.routes.form.category')" required>
-          <ElSelect
-            :model-value="form.category"
-            class="route-form__category"
-            placeholder=""
-            :aria-label="t('models.routes.form.category')"
-            @update:model-value="pickCategory"
-          >
-            <ElOption
-              v-for="value in MODEL_CATEGORIES"
-              :key="value"
-              :value="value"
-              :label="t(`models.category.${value}`)"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem :label="t('models.routes.form.residency')">
-          <ElSelect
-            v-model="form.residency"
-            class="route-form__residency"
-            placeholder=""
-            :aria-label="t('models.routes.form.residency')"
-          >
-            <ElOption
-              v-for="value in DATA_RESIDENCIES"
-              :key="value"
-              :value="value"
-              :label="t(`models.residency.${value}`)"
-            />
-          </ElSelect>
-        </ElFormItem>
-      </div>
-      <ElFormItem :label="t('models.routes.form.primary')" required>
-        <ElSelect
-          :model-value="form.primaryModelId"
-          class="route-form__primary"
-          placeholder=""
-          :aria-label="t('models.routes.form.primary')"
-          :disabled="form.category === ''"
-          filterable
-          @update:model-value="pickPrimary"
-        >
-          <ElOption
-            v-for="model in choices"
-            :key="model.id"
-            :value="model.id"
-            :label="`${model.display_name} · ${model.model_name}`"
-          />
-        </ElSelect>
-      </ElFormItem>
-      <ElFormItem :label="t('models.routes.form.fallbacks')">
-        <FallbackList
-          v-model="form.fallbackIds"
-          :choices="fallbackChoices"
-          :disabled="form.category === ''"
-        />
-      </ElFormItem>
+      <RouteFields v-model="form" :models="models" />
       <HiddenSubmit />
     </ElForm>
     <template #footer>
@@ -203,15 +117,5 @@ async function submit(): Promise<void> {
 <style scoped lang="scss">
 .route-form {
   padding-top: 4px;
-
-  &__row {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 12px;
-  }
-
-  &__primary {
-    width: 100%;
-  }
 }
 </style>

@@ -1,7 +1,10 @@
 """docx 插件：按正文顺序遍历段落和表格。
 
 样式名 Heading N、标题 N，或大纲级别（段落自带的，或沿样式继承链找到的）映射为标题；
-List、列表开头的样式和带编号的段落映射为列表项；表格转成 Markdown。docx 没有页的概念。
+题注样式（Caption、题注，或基于它的自定义样式）映射为图注；List、列表开头的样式和带编号的
+段落映射为列表项；表格转成 Markdown。docx 没有页的概念。
+图注映射成 CAPTION 之后，图片理解插回描述时并进「[图] 标题」那一行，不再单独成一行；
+紧挨在表格前的图注（表题）分段时和表格同一段。
 正文里的图片（DrawingML 的 a:blip、VML 的 v:imagedata）按关系找到包里的文件登记，
 排在所在段落或表格的块之后；Word 原生图表不是图片，不登记。
 """
@@ -45,6 +48,8 @@ _MAIN_TYPES = frozenset(
 )
 _HEADING_STYLE = re.compile(r"^(?:heading|标题)\s*(\d{1,2})$", re.IGNORECASE)
 _LIST_STYLE_PREFIXES = ("list", "列表")
+# Word 内置的题注样式 w:name 是 caption（中文界面显示「题注」），python-docx 报成 Caption
+_CAPTION_STYLES = frozenset({"caption", "题注"})
 _OUTLINE_BODY = 9  # w:outlineLvl 取 0–8 时是标题 1–9，9 表示正文
 _NUMBERED = "./w:pPr/w:numPr/w:numId[@w:val!='0']"  # numId 为 0 表示去掉了编号
 _MAX_STYLE_DEPTH = 16  # 沿 basedOn 最多往上找这么多层，防样式互相继承成环
@@ -61,6 +66,7 @@ _VML_REL_ATTRS = (qn("r:id"), "{urn:schemas-microsoft-com:office:office}relid")
 class _StyleInfo:
     heading: int  # 0 表示不是标题
     is_list: bool
+    is_caption: bool = False
 
 
 class DocxPlugin:
@@ -165,6 +171,8 @@ def _paragraph_block(paragraph: Paragraph, styles: _Styles) -> Block | None:
     level = _outline_level(paragraph._p) or info.heading
     if level:
         return Block(BlockKind.HEADING, " ".join(text.split()), level=level)
+    if info.is_caption:
+        return Block(BlockKind.CAPTION, text)
     if info.is_list or paragraph._p.xpath(_NUMBERED):
         return Block(BlockKind.LIST_ITEM, text)
     return Block(BlockKind.PARAGRAPH, text)
@@ -176,7 +184,20 @@ def _classify(style: ParagraphStyle | None) -> _StyleInfo:
     name = str(style.name or "").strip()
     match = _HEADING_STYLE.match(name)
     heading = min(int(match.group(1)), MAX_HEADING_LEVEL) if match else _inherited_outline(style)
-    return _StyleInfo(heading=heading, is_list=name.casefold().startswith(_LIST_STYLE_PREFIXES))
+    is_list = name.casefold().startswith(_LIST_STYLE_PREFIXES)
+    return _StyleInfo(heading=heading, is_list=is_list, is_caption=_is_caption(style))
+
+
+def _is_caption(style: ParagraphStyle) -> bool:
+    """样式本身或沿 basedOn 往上是题注样式，例如基于「题注」的「图片标题」。"""
+    current: Any = style
+    for _ in range(_MAX_STYLE_DEPTH):
+        if current is None:
+            return False
+        if str(current.name or "").strip().casefold() in _CAPTION_STYLES:
+            return True
+        current = current.base_style
+    return False
 
 
 def _inherited_outline(style: ParagraphStyle) -> int:

@@ -41,6 +41,7 @@ from app.model_hub.domain import (
     ModelRateLimitedError,
     ModelUpstreamUnavailableError,
     SovereigntyViolationError,
+    UsagePurpose,
 )
 from tests.helpers.knowledge_figure_support import (
     CHART_REPLY,
@@ -153,6 +154,9 @@ async def test_describes_recorded_figures_and_inserts_them_into_chunks(
     assert shot_request.response_format.kind == "json_object"
     assert shot_request.attribution.user_id == SEED_OWNER_ID
     assert shot_request.attribution.max_data_residency is DataResidency.DOMESTIC
+    assert shot_request.attribution.purpose is UsagePurpose.FIGURE_DESCRIBE
+    assert shot_request.attribution.document_id == str(document_id)
+    assert shot_request.attribution.kb_id is not None
     assert image_parts(shot_request)[0].mime_type == "image/png"
     assert image_parts(requests[FLOW])[0].mime_type == "image/jpeg"
     context = user_text_of(shot_request)

@@ -20,7 +20,7 @@ from app.knowledge.ingest.ocr_stage import run_ocr_poll_stage, run_ocr_submit_st
 from app.knowledge.ingest.parse_stage import run_parse_stage
 from app.knowledge.ingest.parsing import BlockKind, load_blocks
 from app.knowledge.tables import DocumentTable
-from app.model_hub.domain import AsyncJobStatus, DataResidency
+from app.model_hub.domain import AsyncJobStatus, DataResidency, UsagePurpose
 from tests.helpers.knowledge_ingest_support import (
     OCR_ROUTE,
     Factory,
@@ -103,6 +103,11 @@ async def test_scanned_pages_go_through_ocr_into_ready(
     assert request.attribution.max_data_residency is DataResidency.INTERNAL
     assert hub.submitted_pages() == [["alpha", "omega"]]
     row = await document(harness.factory, document_id)
+    assert (request.attribution.purpose, request.attribution.kb_id) == (
+        UsagePurpose.OCR,
+        str(row.kb_id),
+    )
+    assert request.attribution.document_id == str(document_id)
     assert row.ocr_jobs is not None
     assert [job["pages"] for job in row.ocr_jobs["jobs"]] == [[2, 4]]
     # 等待期：租约放开但保留到下次轮询，巡检在那之前不补投

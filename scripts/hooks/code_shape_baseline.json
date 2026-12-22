@@ -96,7 +96,6 @@
       "magic-number@RedisManager.__init__": 1
     },
     "backend/app/core/storage.py": {
-      "magic-number@S3StorageClient.__init__": 2,
       "magic-number@sanitize_filename": 1
     },
     "backend/app/core/tasks.py": {
@@ -244,20 +243,17 @@
       "func-lines@CohereCompatRerankDriver.rerank": 1
     },
     "backend/app/model_hub/admin_service.py": {
-      "PLR0911@ModelHubAdminService.test_model_connectivity": 1,
       "PLR2004@mask_secret_prefix": 2,
       "await-in-loop@ModelHubAdminService.create_route": 2,
       "file-lines@<file>": 1,
       "func-lines@ModelHubAdminService.create_provider": 1,
       "func-lines@ModelHubAdminService.create_route": 1,
-      "func-lines@ModelHubAdminService.test_model_connectivity": 1,
       "magic-number@ModelHubAdminService.add_credential": 1,
       "magic-number@ModelHubAdminService.add_endpoint": 1,
       "magic-number@ModelHubAdminService.create_embedding_space": 2,
       "magic-number@ModelHubAdminService.create_model": 1,
       "magic-number@ModelHubAdminService.create_provider": 3,
-      "magic-number@ModelHubAdminService.create_route": 3,
-      "magic-number@ModelHubAdminService.test_model_connectivity": 8,
+      "magic-number@ModelHubAdminService.create_route": 2,
       "magic-number@mask_secret_prefix": 2
     },
     "backend/app/model_hub/catalog/pricing.py": {
@@ -348,10 +344,6 @@
       "file-lines@<file>": 1,
       "magic-number@CatalogSnapshotCache.__init__": 1,
       "magic-number@SqlAlchemyModelHubRepository.mark_credential_cooldown._write": 1
-    },
-    "backend/app/model_hub/router.py": {
-      "magic-number@get_model_hub_service": 1,
-      "query-writes@get_model_hub_service": 1
     },
     "backend/app/model_hub/routing/policy.py": {
       "C901@ModelRoutingPlanner.build_category_plan": 1,

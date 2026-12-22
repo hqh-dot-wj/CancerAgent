@@ -47,6 +47,21 @@ async def create_paragraph_endpoint(
     )
 
 
+@router.get(PARAGRAPH_PATH, response_model=ParagraphOut)
+async def get_paragraph_endpoint(
+    kb_id: str,
+    document_id: str,
+    paragraph_id: str,
+    *,
+    kb: ViewableKb,
+    session: DbSessionDep,
+) -> ParagraphOut:
+    """当前在线版本的单个段落；不在当前版本时 404。"""
+    return await paragraphs_service.get_paragraph(
+        session, kb, ParagraphTarget(document_id, paragraph_id)
+    )
+
+
 @router.patch(PARAGRAPH_PATH, response_model=ParagraphOut)
 async def update_paragraph_endpoint(
     kb_id: str,

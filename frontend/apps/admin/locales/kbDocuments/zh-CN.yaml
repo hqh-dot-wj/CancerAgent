@@ -12,6 +12,34 @@ kbDocuments:
     faq: 问答
     web: 网页
   statusWithStage: '{status} · {stage}'
+  # 筛选的占位文字与有效期选项（「已过期」用上面的 expired）
+  filters:
+    source: 来源
+    expiry: 有效期
+    unexpired: 未过期
+  batch:
+    selected: 已选 {n} 个
+    enable: 启用
+    disable: 停用
+    addTags: 加标签
+    removeTags: 移除标签
+    setExpires: 设有效期
+    delete: 删除
+    deleteConfirm: 选中的 {n} 个文档会连同段落、分块和向量一起删除，不能恢复。
+    clear: 取消选择
+    apply: 确定
+    tooMany: 一次最多 {max} 个
+    done: 已处理 {n} 个
+    failed: '{n} 个未处理'
+    failedItem: '{name}：{reason}'
+    # 单个文档没处理成的原因里，比 errors.<CODE> 说得更具体的
+    reasons:
+      DOCUMENT_TAG_INVALID: 标签会超过 {max} 个
+  # 耗时：不到一分钟保留一位小数
+  duration:
+    seconds: '{n} 秒'
+    minutes: '{m} 分 {s} 秒'
+    hours: '{h} 小时 {m} 分'
   separator: 、
   fields:
     name: 名称
@@ -38,11 +66,17 @@ kbDocuments:
     save: 保存
     addParagraph: 新增段落
     questions: 关联问题
+    download: 下载
+    chunks: 分块
   confirm:
     delete: 删除后，{name} 的段落、分块和向量都会清除，不能恢复。
     reparse: 会从原文件重新解析 {name}，扫描页会再次发给 OCR 服务，可能产生费用。
     # 知识库开了图片理解时用这一条；没换模型时，已识别过的图片（含装饰图）沿用原描述，不再调用
     reparseFigures: 会从原文件重新解析 {name}，扫描页会再次发给 OCR 服务，图片会发给视觉模型，可能产生费用；模型没换时，已识别过的图片沿用原描述，不再计费。
+    # 文档有手工修改（改过、删过的段落）时才确认；n 是这两类段落数之和
+    rechunk: 会重新分块 {name}；手工修改过的 {n} 段，源文件里对应内容变了的会被覆盖。
+    # 接在重新解析的确认后面
+    manualEdits: 手工修改过的 {n} 段，源文件里对应内容变了的会被覆盖。
   toast:
     queued: 已提交
     deleted: 已删除
@@ -50,6 +84,10 @@ kbDocuments:
     disabled: 已停用
     saved: 已保存
     webUnchanged: 网页内容无变化
+    questionsExist: 已存在
+    questionsAdded: 新增 {n} 条
+    questionsAddedSkipped: 新增 {n} 条，{skipped} 条已有
+    questionsNoneGenerated: 没有生成问题
   queue:
     waiting: 等待中
     hashing: 计算指纹
@@ -64,7 +102,21 @@ kbDocuments:
     sha256: SHA-256
     uploadedBy: 上传人
     version: 版本
+    attempts: 重试 {n} 次
+    chunks: 分块
+    questions: 关联问题
+    buildTime: 处理耗时
+    stageTimings: 阶段耗时
+    stageRunning: 进行中
+    runs: ×{n}
+    cost: 近 90 天花费
     report: 解析报告
+    parser: 解析器
+    ocrWholeFile: 整份 OCR
+    analyzerVersion: 分析器版本
+    cleaning: 清洗去除
+    charsRemoved: '{n} 字'
+    'yes': 是
     pagesTotal: 总页数
     pagesLocal: 本地页数
     pagesOcr: OCR 页数
@@ -78,20 +130,27 @@ kbDocuments:
     warnings: 警告
     paragraphs: 段落
     paragraphsEmpty: 暂无段落
+    tokens: '{n} token'
+    edited: 已修改
+    added: 手工添加
+    chunksEmpty: 暂无分块
+    chunkBody: 正文
+    chunkQuestion: 关联问题
     page: 第 {n} 页
     pageRange: 第 {start}–{end} 页
     expand: 展开
     collapse: 收起
     sourceUrl: 来源地址
     expiresAt: 过期时间
-    tagsPlaceholder: 输入标签回车添加
     neverExpire: 永不过期
-    paragraphTitlePath: 标题路径（用 / 分隔）
+    paragraphTitlePath: 标题路径
     paragraphContent: 正文
     paragraphDeleteConfirm: 删除后该段及其分块、向量将一并移除。
     questionCount: 关联问题 {n}
     questionsEmpty: 暂无关联问题
-    questionPlaceholder: 输入用户常见问法，一行一条
+    questionPlaceholder: 问法
+    questionsTooMany: 一次最多 {max} 条
+    questionTooLong: 每条最多 {max} 字
     addQuestions: 添加问法
     aiGenerate: AI 生成
     generateModel: 对话模型
@@ -100,14 +159,22 @@ kbDocuments:
     docName: 文档名称
     category: 分类
     question: 标准问题
-    similar: 相似问法（逗号分隔）
+    similar: 相似问法
     answer: 标准答案
     addRow: 添加一条
     submit: 导入
+    paste: 粘贴表格
+    csv: CSV 文件
+    # 粘贴框的占位：表头那一行，列之间是制表符
+    pastePlaceholder: "问题\t答案\t相似问法\t分类"
+    parse: 解析
+    parsed: 解析出 {n} 条
+    truncated: 超过 {max} 条，只保留前 {max} 条
+    parsedNone: 没有可导入的问答
   webDialog:
     title: 导入网页
     url: 网页地址
-    name: 文档名称（选填）
+    name: 文档名称
     submit: 抓取入库
   # 解析报告里的图片统计（parse_report.figures），各部分用「 · 」连接，原因之间用 separator
   figures:
@@ -126,6 +193,11 @@ kbDocuments:
       broken: 已损坏 {n}
       too_large: 过大 {n}
       over_limit: 超出上限 {n}
+  # 清洗删掉的行（parse_report.cleaning），悬停在「清洗去除」上时列出，各部分用「 · 」连接
+  cleaning:
+    pageEdges: 页眉页脚 {n} 行
+    watermarks: 水印 {n} 行
+    boilerplate: 样板文字 {n} 行
   # 解析报告的告警码（parse_report.warnings，形如「名称:参数」）；不在这里的码原样显示
   warningCodes:
     figures_not_described: '{n} 处图片未识别'
@@ -134,6 +206,8 @@ kbDocuments:
     figures_rejected: 图片识别不可用：{reason}
     ocr_skipped_pages: 第 {pages} 页未识别
     ocr_rejected: OCR 不可用：{reason}
+    manual_overridden: '{n} 段手改被源文件覆盖'
+    noise_high: 清洗去除了 {n}% 的文字
   # figures_rejected、ocr_rejected 带的原因码
   rejectReasons:
     MODEL_DATA_SOVEREIGNTY_VIOLATION: 未允许外发

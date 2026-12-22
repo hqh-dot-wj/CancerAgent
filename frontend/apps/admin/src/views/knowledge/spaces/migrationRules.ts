@@ -121,8 +121,10 @@ export function statusChanged(
 
 // ---------------------------------------------------------------- 评测指标
 
-/** 校验时判定达标的两项指标（后端 verify.judge），按显示顺序 */
-export const EVAL_METRIC_KEYS = ['recall_at_5', 'mrr'] as const;
+/** 校验时判定达标的两项指标（后端 verify.judge） */
+export const JUDGED_METRIC_KEYS = ['recall_at_5', 'mrr'] as const;
+/** 新旧对比列出的指标，按显示顺序：向量路 Recall@5 只看不判 */
+export const EVAL_METRIC_KEYS = [...JUDGED_METRIC_KEYS, 'vector_recall_at_5'] as const;
 export type EvalMetricKey = (typeof EVAL_METRIC_KEYS)[number];
 
 export interface EvalMetric {
@@ -152,6 +154,10 @@ function asNumber(value: unknown): number | undefined {
 
 function withinDrop(before: number, after: number, maxDrop: number): boolean {
   return Math.round((before - after) * DROP_SCALE) / DROP_SCALE <= maxDrop;
+}
+
+function isJudged(key: EvalMetricKey): boolean {
+  return (JUDGED_METRIC_KEYS as readonly string[]).includes(key);
 }
 
 function metricTone(
@@ -186,12 +192,58 @@ export function evalMetrics(
       return [];
     }
     const pair = { before, after };
-    return [{ key, ...pair, tone: metricTone(pair, maxDrop, migration.eval_passed) }];
+    const tone = isJudged(key) ? metricTone(pair, maxDrop, migration.eval_passed) : 'info';
+    return [{ key, ...pair, tone }];
   });
+}
+
+/** 新空间这次评测的用例数：已评测 / 全部；没有评测结果时为空 */
+export function evalCaseCount(
+  migration: Pick<MigrationOut, 'eval_report'>,
+): { evaluated: number; total: number } | null {
+  const next = asTree(asTree(asTree(migration.eval_report)?.metrics)?.new);
+  const total = asNumber(next?.case_count);
+  if (total === undefined) {
+    return null;
+  }
+  return { evaluated: asNumber(next?.evaluated_count) ?? total, total };
 }
 
 const METRIC_DIGITS = 3;
 
 export function formatMetric(value: number): string {
   return value.toFixed(METRIC_DIGITS);
+}
+
+// ---------------------------------------------------------------- 回填进度
+
+const MINUTE_S = 60;
+const HOUR_MIN = 60;
+
+/** 预计剩余：不到一分钟为 null（显示「不到 1 分钟」），否则按分钟向上取整，满一小时再拆出小时 */
+export function etaParts(seconds: number): { hours: number; minutes: number } | null {
+  if (seconds < MINUTE_S) {
+    return null;
+  }
+  const minutes = Math.ceil(seconds / MINUTE_S);
+  return { hours: Math.floor(minutes / HOUR_MIN), minutes: minutes % HOUR_MIN };
+}
+
+// ---------------------------------------------------------------- 失败原因
+
+export interface Translator {
+  t(key: string): string;
+  te(key: string): boolean;
+}
+
+/** 写在迁移行上的错误码：先找 kbSpaces.failure，再找文档错误码的文案，都没有时显示错误码；带上详情 */
+export function migrationFailureText(
+  row: Partial<Pick<MigrationOut, 'error_code' | 'error_detail'>>,
+  i18n: Translator,
+): string {
+  const code = row.error_code ?? '';
+  const own = `kbSpaces.failure.${code}`;
+  const shared = `knowledge.documentErrors.${code}`;
+  const text = i18n.te(own) ? i18n.t(own) : i18n.te(shared) ? i18n.t(shared) : code;
+  return row.error_detail ? `${text} · ${row.error_detail}` : text;
 }

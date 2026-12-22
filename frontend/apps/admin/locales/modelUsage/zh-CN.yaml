@@ -1,0 +1,77 @@
+# 模型中心用量页（MH-F2，docs/design/model-hub-v2.md 第 7.1 节）
+modelUsage:
+  filters:
+    start: 开始日期
+    end: 结束日期
+    provider: 供应商
+    model: 模型
+    purpose: 用途
+    status: 状态
+  shortcuts:
+    today: 今天
+    last7: 近 7 天
+    last30: 近 30 天
+  # 点汇总表的行加进来、没有下拉可放的筛选条件
+  picked: '{dimension}：{value}'
+  readouts:
+    calls: 调用次数
+    failureRate: 失败率
+    inputTokens: 输入 Token
+    outputTokens: 输出 Token
+    cost: 费用（元）
+    p95: P95 延迟
+  metrics:
+    calls: 调用次数
+    cost: 费用
+    tokens: Token
+  sections:
+    groups: 汇总
+    records: 明细
+  dimensions:
+    model: 模型
+    provider: 供应商
+    route: 路由
+    purpose: 用途
+    kb: 知识库
+    user: 用户
+    credential: 凭据
+  columns:
+    name: 名称
+    calls: 调用次数
+    failureRate: 失败率
+    inputTokens: 输入 Token
+    outputTokens: 输出 Token
+    cost: 费用
+    p95: P95 延迟
+    time: 时间
+    model: 模型
+    purpose: 用途
+    kb: 知识库
+    user: 用户
+    tokens: Token（入 / 出）
+    latency: 延迟
+    status: 状态
+  purpose:
+    ingest_embed: 入库向量化
+    ocr: 文档解析
+    figure_describe: 图片理解
+    question_generate: 问法生成
+    space_backfill: 空间回填
+    hit_test: 命中测试
+    eval_run: 评测
+    eval_synthesize: 评测题合成
+    retrieval: 检索
+    chat: 对话
+    connectivity_test: 连通测试
+  status:
+    ok: 成功
+    error: 失败
+  unlabeled: 未标注
+  me: 我
+  others: 其他
+  empty: 暂无调用
+  latency: '{n} ms'
+errors:
+  MODEL_USAGE_RANGE_INVALID: 开始时间要早于结束时间
+  MODEL_USAGE_RANGE_TOO_LARGE: 时间范围过长：最多 92 天，按小时统计最多 7 天
+  MODEL_USAGE_TZ_INVALID: 时区无效

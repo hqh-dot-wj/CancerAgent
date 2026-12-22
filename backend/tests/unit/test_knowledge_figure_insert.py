@@ -100,9 +100,10 @@ def test_caption_is_merged_and_tables_stay_whole() -> None:
     )
     result = describe_blocks(blocks, ITEMS)
     kinds = [block.kind for block in result]
+    # 正文以表格开头：标题行记成 CAPTION，分段时和表格同一段（chunking 的表题规则）
     assert kinds == [
         BlockKind.PARAGRAPH,
-        BlockKind.PARAGRAPH,
+        BlockKind.CAPTION,
         BlockKind.TABLE,
         BlockKind.PARAGRAPH,
         BlockKind.PARAGRAPH,
@@ -110,7 +111,15 @@ def test_caption_is_merged_and_tables_stay_whole() -> None:
     assert result[1].text == "[图表] 图 2 季度营收"  # 图注已包含标题，只留图注
     assert result[2].text.startswith("| 季度 | 营收 |") and result[2].page == 3
     assert result[3].text == "营收逐季上升。"
-    assert all(block.kind is not BlockKind.CAPTION for block in result)  # 图注并进描述
+    # 原来的图注块并进了描述的标题行
+    assert [b.text for b in result if b.kind is BlockKind.CAPTION] == ["[图表] 图 2 季度营收"]
+
+
+def test_cleaned_caption_still_matches_the_title() -> None:
+    """图注在插回之前已经清洗过（NFKC），模型给的标题没有：全角冒号不挡住包含关系。"""
+    item = _described(DescriptionKind.CHART, "图 2：季度营收", "营收逐季上升。")
+    blocks = (_figure(CHART), Block(BlockKind.CAPTION, "图 2:季度营收"))
+    assert describe_blocks(blocks, {CHART: item})[0].text == "[图表] 图 2：季度营收"
 
 
 def test_caption_before_the_figure_is_used_when_none_follows() -> None:

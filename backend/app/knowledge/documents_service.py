@@ -5,7 +5,8 @@
 - 去重：同库未删除的文档里 sha256 唯一，部分唯一索引兜住并发的两次上传；
 - 文档级变更（完成上传、重试、重建、启停、删除）只锁文档行，知识库只读一下状态（第 7 节）；
 - 改状态时清掉租约：还拿着旧租约的 worker 凭令牌提交时影响 0 行，自己放弃。
-- 改了文档数或已启用分块数的操作（新建上传、启停、删除），提交之后另起事务刷新知识库的统计列。
+- 改了库级统计的操作（新建上传、重试、重建、启停、改标签和有效期、删除），提交之后另起事务
+  刷新知识库的统计列；列表筛选和详情读数在 documents_query.py。
 """
 
 from __future__ import annotations
@@ -16,17 +17,10 @@ from collections.abc import Mapping
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.pagination import (
-    CursorPage,
-    CursorPayload,
-    capped_count,
-    decode_cursor,
-    encode_cursor,
-)
 from app.core.storage import raw_document_key, sanitize_filename
 from app.core.utils import utcnow, uuid7
 from app.iam.resource_deps import AuthorizedResource
@@ -34,21 +28,17 @@ from app.knowledge import task_names
 from app.knowledge.bases_service import (
     STAGE_TASKS,
     KnowledgeContext,
-    dispatch,
     ensure_kb_writable,
-    invalid_cursor,
     kb_event,
     kb_id_of,
     lock_kb,
-    name_filter,
-    newest_first_page,
     record_kb_event,
     reject,
     restart_values,
-    time_cursor,
 )
 from app.knowledge.counts import refresh_kb_counts_after_commit
-from app.knowledge.enums import ChunkSourceType, DocumentStage, DocumentStatus
+from app.knowledge.dispatch import dispatch
+from app.knowledge.enums import DocumentStage, DocumentStatus
 from app.knowledge.errors import (
     document_duplicate,
     document_not_found,
@@ -60,16 +50,14 @@ from app.knowledge.errors import (
 from app.knowledge.file_types import UPLOAD_EXTENSIONS, extension_of
 from app.knowledge.ports import ObjectStorage, TaskQueue
 from app.knowledge.schemas.documents import (
-    DocumentDetailOut,
     DocumentOut,
     DocumentUpdateIn,
-    ParagraphOut,
     UploadCreatedOut,
     UploadCreateIn,
     UploadTicketOut,
     normalize_document_tags,
 )
-from app.knowledge.tables import ChunkTable, DocumentTable, ParagraphTable
+from app.knowledge.tables import DocumentTable
 from app.knowledge.vectors import set_document_vectors_enabled
 
 DEFAULT_MIME_TYPE = "application/octet-stream"
@@ -227,7 +215,7 @@ async def _restart(
     _apply(row, restart_values(stage))
     await ctx.session.flush()
     await record_kb_event(ctx, action, resource.ref, {"document_id": str(row.id), **summary})
-    await ctx.session.commit()
+    await refresh_kb_counts_after_commit(ctx.session, row.kb_id)  # 处理中、失败的文档数会变
     await dispatch(queue, STAGE_TASKS[stage], row.id)
     return DocumentOut.from_row(row)
 
@@ -264,115 +252,6 @@ async def complete_upload(
         action="knowledge.document.complete",
         summary={},
         queue=queue,
-    )
-
-
-# ---------------------------------------------------------------- 查询
-
-
-async def list_documents(
-    session: AsyncSession,
-    resource: AuthorizedResource,
-    *,
-    status: DocumentStatus | None,
-    q: str | None,
-    cursor: str | None,
-    limit: int,
-) -> CursorPage[DocumentOut]:
-    table = DocumentTable
-    conditions = [table.kb_id == kb_id_of(resource)]
-    if status is not None:
-        conditions.append(table.status == status.value)
-    matched = name_filter(table.name, q)
-    if matched is not None:
-        conditions.append(matched)
-    page = await newest_first_page(
-        session, table, conditions, keys=(table.created_at, table.id), cursor=cursor, limit=limit
-    )
-    items = [DocumentOut.from_row(row) for row in page.rows]
-    return page.to_page(items, lambda row: time_cursor(row.created_at, row.id))
-
-
-async def get_document(
-    session: AsyncSession, resource: AuthorizedResource, document_id: str
-) -> DocumentDetailOut:
-    """段落数、分块数只数正在提供检索的版本；还没有可用版本时都是 0。"""
-    row = await find_document(session, kb_id_of(resource), document_id)
-    paragraphs = (
-        select(func.count())
-        .select_from(ParagraphTable)
-        .where(
-            ParagraphTable.document_id == row.id, ParagraphTable.doc_version == row.active_version
-        )
-        .scalar_subquery()
-    )
-    chunks = (
-        select(func.count())
-        .select_from(ChunkTable)
-        .where(ChunkTable.document_id == row.id, ChunkTable.doc_version == row.active_version)
-        .scalar_subquery()
-    )
-    counts = (await session.execute(select(paragraphs, chunks))).one()
-    return DocumentDetailOut(
-        **DocumentOut.fields_of(row),
-        parse_report=dict(row.parse_report or {}),
-        paragraph_count=int(counts[0]),
-        chunk_count=int(counts[1]),
-    )
-
-
-def _position_cursor(row: ParagraphTable) -> str:
-    return encode_cursor(CursorPayload(sort_value=str(row.position), id=str(row.id)))
-
-
-def _position_after(cursor: str) -> int:
-    try:
-        return int(decode_cursor(cursor).sort_value)
-    except ValueError as exc:
-        raise invalid_cursor() from exc
-
-
-async def list_paragraphs(
-    session: AsyncSession,
-    resource: AuthorizedResource,
-    document_id: str,
-    *,
-    cursor: str | None,
-    limit: int,
-) -> CursorPage[ParagraphOut]:
-    """正在提供检索的版本的段落，按文档内顺序（position 在一个版本内唯一）。"""
-    row = await find_document(session, kb_id_of(resource), document_id)
-    table = ParagraphTable
-    conditions = [table.document_id == row.id, table.doc_version == row.active_version]
-    total, capped = await capped_count(session, select(table.id).where(*conditions))
-    stmt = select(table).where(*conditions)
-    if cursor is not None:
-        stmt = stmt.where(table.position > _position_after(cursor))
-    stmt = stmt.order_by(table.position).limit(limit + 1)
-    rows = list((await session.execute(stmt)).scalars().all())
-    page = rows[:limit]
-    has_more = len(rows) > limit
-    q_counts: dict[uuid.UUID, int] = {}
-    if page:
-        q_stmt = (
-            select(ChunkTable.paragraph_id, func.count())
-            .where(
-                ChunkTable.paragraph_id.in_([item.id for item in page]),
-                ChunkTable.source_type == ChunkSourceType.QUESTION.value,
-            )
-            .group_by(ChunkTable.paragraph_id)
-        )
-        q_rows = (await session.execute(q_stmt)).all()
-        q_counts = {pid: int(cnt) for pid, cnt in q_rows}
-    return CursorPage(
-        items=[
-            ParagraphOut.from_row(paragraph, question_count=q_counts.get(paragraph.id, 0))
-            for paragraph in page
-        ],
-        next_cursor=_position_cursor(page[-1]) if has_more else None,
-        has_more=has_more,
-        total=total,
-        total_capped=capped,
     )
 
 
@@ -469,6 +348,7 @@ async def update_document_meta(
         await ctx.session.flush()
         summary = {"document_id": str(row.id), "fields": changed}
         await record_kb_event(ctx, "knowledge.document.update", resource.ref, summary)
+        await refresh_kb_counts_after_commit(ctx.session, row.kb_id)  # 最近变动时间
     return DocumentOut.from_row(row)
 
 

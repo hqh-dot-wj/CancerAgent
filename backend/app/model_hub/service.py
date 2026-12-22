@@ -22,6 +22,9 @@ from app.core.redis import RedisManager
 from app.core.storage import S3StorageClient
 from app.core.telemetry import TelemetryManager
 from app.model_hub.adapters import OAuth2TokenCache, default_oauth2_token_cache
+from app.model_hub.admin import ModelHubManagement, ModelHubUsage
+from app.model_hub.admin.references import ModelReferenceRegistry, ModelReferenceSource
+from app.model_hub.admin.wiring import CoreDeps, ManagementWiring, build_subfacades
 from app.model_hub.admin_service import ModelHubAdminService, mask_secret_prefix
 from app.model_hub.doc_jobs import DocumentParseJobRunner, JobRunnerDeps
 from app.model_hub.domain import (
@@ -51,7 +54,9 @@ from app.model_hub.domain import (
     SpeechTranscribeRequest,
     SpeechTranscribeResponse,
 )
+from app.model_hub.domain.references import ExternalReference, ReferenceKind, ReferenceQuery
 from app.model_hub.gateway import ModelGateway
+from app.model_hub.manage_repo import SqlAlchemyManageStore
 from app.model_hub.repo import (
     CachedModelHubStore,
     CatalogSnapshotCache,
@@ -75,10 +80,18 @@ from app.model_hub.schemas import (
     ProviderOut,
     ProviderPresetOut,
 )
+from app.model_hub.usage_recorder import MeteredGateway
+from app.model_hub.usage_repo import SqlAlchemyUsageQueryStore
 
 __all__ = [
+    "ExternalReference",
+    "ManagementWiring",
     "ModelHubDeps",
     "ModelHubService",
+    "ModelReferenceRegistry",
+    "ModelReferenceSource",
+    "ReferenceKind",
+    "ReferenceQuery",
     "build_db_model_hub_service",
     "build_model_hub_service",
     "create_model_hub_runtime_state",
@@ -87,7 +100,10 @@ __all__ = [
 
 
 class ModelHubService:
-    """模型中心统一应用门面（运行期网关入口 + 后台管理与连通性验收委托）。"""
+    """模型中心统一应用门面（运行期网关入口 + 后台管理与连通性验收委托）。
+
+    v2 的管理操作和用量查询不再逐个写转发方法，经 management、usage 两个子门面暴露。
+    """
 
     def __init__(
         self,
@@ -102,8 +118,18 @@ class ModelHubService:
         doc_jobs: DocumentParseJobRunner | None = None,
     ) -> None:
         self._store = store
-        self._gateway = gateway
+        self._gateway = MeteredGateway(gateway, store)
         self._doc_jobs = doc_jobs
+        self._core = CoreDeps(
+            catalog=store,
+            gateway=gateway,
+            cipher=cipher,
+            audit_session=audit_session,
+            allowed_cidrs=allowed_cidrs,
+            require_explicit_cidr=require_explicit_cidr,
+            host_resolver=host_resolver,
+        )
+        self._management, self._usage = build_subfacades(self._core, None)
         self._admin = ModelHubAdminService(
             store=store,
             gateway=gateway,
@@ -113,6 +139,20 @@ class ModelHubService:
             require_explicit_cidr=require_explicit_cidr,
             host_resolver=host_resolver,
         )
+
+    def attach(self, wiring: ManagementWiring) -> None:
+        """装上 v2 子门面要的数据库依赖；build_db_model_hub_service 构造完调用。"""
+        self._management, self._usage = build_subfacades(self._core, wiring)
+
+    @property
+    def management(self) -> ModelHubManagement:
+        """供应商、凭据、节点、模型、路由、向量空间的修改、启停、删除、引用与测试。"""
+        return self._management
+
+    @property
+    def usage(self) -> ModelHubUsage:
+        """用量的汇总、分组、趋势与明细；不判权限，由调用方负责。"""
+        return self._usage
 
     # --- 运行期全类型模型调用契约（供 runtime / knowledge / agent / toolhub 等模块统一调用） ---
 
@@ -150,7 +190,7 @@ class ModelHubService:
         self,
         request: DocumentParseJobRequest,
     ) -> DocumentParseJobHandle:
-        return await self._require_doc_jobs().submit(request)
+        return await self._gateway.submit_document_parse_job(self._require_doc_jobs(), request)
 
     async def poll_document_parse_job(
         self,
@@ -283,8 +323,12 @@ class ModelHubService:
     async def list_routes(self) -> list[ModelRouteOut]:
         return await self._admin.list_routes()
 
-    async def test_model_connectivity(self, model_id: str) -> ConnectivityTestOut:
-        return await self._admin.test_model_connectivity(model_id)
+    async def test_model_connectivity(
+        self, model_id: str, *, actor_id: str = "system", client_ip: str | None = None
+    ) -> ConnectivityTestOut:
+        return await self._admin.test_model_connectivity(
+            model_id, actor_id=actor_id, client_ip=client_ip
+        )
 
 
 def create_model_hub_runtime_state(
@@ -347,6 +391,7 @@ def build_db_model_hub_service(
     http_client_pool: HttpClientPool | None = None,
     allowed_cidrs: Sequence[IPNetwork] | None = None,
     require_explicit_cidr: bool = False,
+    references: ModelReferenceRegistry | None = None,
 ) -> ModelHubService:
     """在单个数据库事务会话上装配生产级 ModelHubService（计量与冷却走独立短事务）。"""
     limiter = redis_mgr.limiter if redis_mgr is not None else None
@@ -369,7 +414,7 @@ def build_db_model_hub_service(
     )
     gateway = _gateway_from(runner_deps, cache=cache, storage=storage)
     doc_jobs = DocumentParseJobRunner(runner_deps)
-    return ModelHubService(
+    service = ModelHubService(
         store=store,
         gateway=gateway,
         cipher=cipher,
@@ -378,6 +423,16 @@ def build_db_model_hub_service(
         require_explicit_cidr=require_explicit_cidr,
         doc_jobs=doc_jobs,
     )
+    service.attach(
+        ManagementWiring(
+            manage_store=SqlAlchemyManageStore(db_session, invalidator=catalog_cache),
+            usage_store=SqlAlchemyUsageQueryStore(db_session),
+            references=references,
+            key_pool=key_pool,
+            oauth_cache=runner_deps.oauth_cache,
+        )
+    )
+    return service
 
 
 @dataclass(frozen=True, slots=True)
@@ -396,6 +451,8 @@ class ModelHubDeps:
     http_client_pool: HttpClientPool | None = None
     allowed_cidrs: Sequence[IPNetwork] | None = None
     require_explicit_cidr: bool = False
+    # 管理面查外部引用用；worker 不需要
+    model_references: ModelReferenceRegistry | None = None
 
     @classmethod
     def from_app_state(cls, state: Any) -> ModelHubDeps | None:
@@ -418,6 +475,7 @@ class ModelHubDeps:
             http_client_pool=getattr(state, "http_client_pool", None),
             allowed_cidrs=settings.self_hosted_cidr_list() if settings is not None else None,
             require_explicit_cidr=bool(settings is not None and settings.app_env == "prod"),
+            model_references=getattr(state, "model_references", None),
         )
 
 
@@ -437,4 +495,5 @@ def build_model_hub_service(deps: ModelHubDeps, db_session: AsyncSession) -> Mod
         http_client_pool=deps.http_client_pool,
         allowed_cidrs=deps.allowed_cidrs,
         require_explicit_cidr=deps.require_explicit_cidr,
+        references=deps.model_references,
     )

@@ -3,7 +3,7 @@ import { WarningFilled } from '@element-plus/icons-vue';
 import { ElIcon, ElTooltip, type TooltipTriggerType } from 'element-plus';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { type Translator, warningText } from './documentFormat';
+import { type Translator, warningText } from './parseReportFormat';
 
 /**
  * 文档表里的告警图标：列表接口带回的告警码（parse_report.warnings）不为空时出现，

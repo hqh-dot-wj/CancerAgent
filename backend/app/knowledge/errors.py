@@ -5,7 +5,7 @@ from __future__ import annotations
 from enum import StrEnum
 
 from app.core.errors import AppError
-from app.iam.errors import bad_request, conflict, not_found
+from app.iam.errors import bad_request, conflict, forbidden, not_found
 
 
 class DocumentErrorCode(StrEnum):
@@ -203,3 +203,19 @@ def model_target_required() -> AppError:
 
 def synthesize_no_paragraphs() -> AppError:
     return conflict("SYNTHESIZE_NO_PARAGRAPHS", "知识库里还没有可用于生成评测题的已就绪段落")
+
+
+def hit_test_model_override_forbidden() -> AppError:
+    return forbidden(
+        "HIT_TEST_MODEL_OVERRIDE_FORBIDDEN",
+        "自选改写或重排模型需要编辑权限",
+        "只有查看权限时只能用知识库设置里的模型",
+    )
+
+
+def write_set_changed() -> AppError:
+    return conflict(
+        "WRITE_SET_CHANGED",
+        "知识库正在切换向量模型",
+        "向量空间在写入前又变了，请稍后重试",
+    )
