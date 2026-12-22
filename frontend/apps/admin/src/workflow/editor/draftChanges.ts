@@ -1,5 +1,5 @@
 import { ref, type Ref } from 'vue';
-import { applyOp, type GraphOp, opField } from '../dsl/graph';
+import { applyOp, type GraphOp, opField, touchedFields } from '../dsl/graph';
 import type { Graph } from '../dsl/types';
 import { type DraftState, markStale } from './draftState';
 import { createHistory, type HistoryStep } from './history';
@@ -40,10 +40,10 @@ export function createDraftChanges(state: DraftState, options: DraftChangesOptio
     return options.readonly.value ? null : state.graph.value;
   }
 
-  function commit(next: Graph, field: string | null): void {
+  function commit(next: Graph, fields: readonly string[]): void {
     state.graph.value = next;
     state.edits.value += 1;
-    markStale(state, field);
+    markStale(state, fields);
     // 有没存上的修改：工具栏显示「保存中」，失败过的这时也会自动再试
     state.saveStatus.value = 'saving';
     sync();
@@ -56,17 +56,18 @@ export function createDraftChanges(state: DraftState, options: DraftChangesOptio
     if (!current || !next || next === current) {
       return;
     }
-    const { nodeId, path } = opField(op);
-    const field = issueKey(nodeId, path);
-    history.record(current, field, Date.now());
-    commit(next, field);
+    const field = opField(op);
+    const merge = field ? issueKey(field.nodeId, field.path) : null;
+    const fields = touchedFields(current, op).map((item) => issueKey(item.nodeId, item.path));
+    history.record(current, { merge, fields }, Date.now());
+    commit(next, fields);
   }
 
   function step(move: (current: Graph) => HistoryStep | null): void {
     const current = editable();
     const target = current ? move(current) : null;
     if (target) {
-      commit(target.graph, target.field);
+      commit(target.graph, target.fields);
     }
   }
 

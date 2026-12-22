@@ -28,8 +28,10 @@ const props = withDefaults(
     types?: readonly VarType[];
     template?: boolean;
     trustedOnly?: boolean;
+    /** 再按位置自己的规则筛（同 VariableFilter.accept） */
+    accept?: (variable: ScopeVariable) => boolean;
   }>(),
-  { types: undefined, template: false, trustedOnly: false },
+  { types: undefined, template: false, trustedOnly: false, accept: undefined },
 );
 
 const emit = defineEmits<{ pick: [variable: ScopeVariable]; close: [] }>();
@@ -49,6 +51,7 @@ const variables = computed(() =>
     types: props.types,
     template: props.template,
     trustedOnly: props.trustedOnly,
+    accept: props.accept,
   }),
 );
 

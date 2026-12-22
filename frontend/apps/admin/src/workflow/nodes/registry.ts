@@ -7,8 +7,8 @@
 import type { AgentKind, NodeType } from '../dsl/types';
 import { type AnyNodeSpec, MILESTONES, type Milestone, type NodeSpec } from './spec';
 
-/** 节点库列到哪个里程碑；画布上线（M2.2）时改成 M2.2 */
-export const CURRENT_MILESTONE: Milestone = 'M2.1';
+/** 节点库列到哪个里程碑 */
+export const CURRENT_MILESTONE: Milestone = 'M2.2';
 
 export interface NodeRegistry {
   /** 登记一种节点；同一类型登记两次时报错 */

@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { collapsesAround, findFieldElement, focusTarget, revealField } from './fieldFocus';
+import { nextTick } from 'vue';
+import {
+  EXPAND_EVENT,
+  expandAround,
+  findFieldElement,
+  focusFieldIn,
+  focusTarget,
+  revealField,
+} from './fieldFocus';
 
 function render(html: string): HTMLElement {
   const root = document.createElement('div');
@@ -42,10 +50,28 @@ describe('fieldFocus', () => {
     expect(findFieldElement(root, 'agent', '/limits/timeout_seconds')).toBeNull();
   });
 
-  it('lists the collapses around a field from inside out', () => {
+  it('asks the collapses around a field to expand, from inside out', () => {
     const root = render(FORM);
+    const expanded: string[] = [];
+    root.querySelectorAll('[data-collapse]').forEach((item) => {
+      item.addEventListener(EXPAND_EVENT, () =>
+        expanded.push(item.getAttribute('data-collapse') ?? ''),
+      );
+    });
     const field = findFieldElement(root, 'agent', '/config/knowledge/options/top_n');
-    expect(field && collapsesAround(field)).toEqual(['retrievalOptions', 'advanced']);
+    if (field) {
+      expandAround(field);
+    }
+    expect(expanded).toEqual(['retrievalOptions', 'advanced']);
+  });
+
+  it('focuses a field in a root after the collapses open, and reports a miss', async () => {
+    const root = render(FORM);
+    expect(focusFieldIn(root, 'agent', '/config/knowledge/options/top_n')).toBe(true);
+    await nextTick();
+    expect(document.activeElement?.id).toBe('top-n-input');
+    expect(focusFieldIn(root, 'llm', '/config/prompt')).toBe(false);
+    expect(focusFieldIn(null, 'agent', '/config/knowledge/kb_ids')).toBe(false);
   });
 
   it('focuses the first enabled control, and nothing when all are disabled', () => {

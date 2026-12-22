@@ -92,6 +92,8 @@ describe('run history', () => {
     await vi.waitFor(() =>
       expect(document.querySelector('.chat-turn__query')?.textContent).toBe('退货怎么办理？'),
     );
+    // 单节点试跑：写上方式
+    expect(document.querySelector('.chat-turn__note')?.textContent).toBe('单节点「智能体」');
     // 流已过期：后端补一条合成的终止事件
     lastStream().push('run.end', {
       status: 'succeeded',

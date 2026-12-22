@@ -16,7 +16,7 @@ import RestoreDraftAction from './RestoreDraftAction.vue';
 
 /**
  * 版本表（新的在前）：版本号（当前版本后接「当前」）、说明、发布人、发布时间和行操作。
- * 行操作：查看都有；回滚要 publish 且不是当前版本；覆盖草稿要 edit。
+ * 行操作：查看、对比（和当前草稿比）都有；回滚要 publish 且不是当前版本；覆盖草稿要 edit。
  * 回滚被拒（400 GRAPH_INVALID，问题指向那个版本的图）时 emit rejected，由页签弹窗列出问题。
  * 发布人用接口带的姓名（UserBrief），不再经 useUserNames 查；账号删了显示占位符。
  */
@@ -29,6 +29,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   view: [version: AgentVersionOut];
+  compare: [version: AgentVersionOut];
   rolledBack: [version: AgentVersionOut];
   rejected: [version: AgentVersionOut, issues: Issue[]];
   restored: [version: AgentVersionOut];
@@ -86,6 +87,9 @@ function onRollbackError(version: AgentVersionOut, error: unknown): void {
         <div class="version-table__actions">
           <ElButton link type="primary" @click="emit('view', row)">
             {{ t('agentVersions.actions.view') }}
+          </ElButton>
+          <ElButton link type="primary" @click="emit('compare', row)">
+            {{ t('agentVersions.actions.compare') }}
           </ElButton>
           <ConfirmAction
             v-if="canPublish && !row.is_current"

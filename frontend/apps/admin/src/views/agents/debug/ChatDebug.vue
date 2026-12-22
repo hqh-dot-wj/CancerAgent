@@ -2,21 +2,25 @@
 import { ElButton, ElCollapse, ElCollapseItem, ElInput } from 'element-plus';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { FieldDecl } from '@/workflow/dsl/types';
+import type { FieldDecl, Graph } from '@/workflow/dsl/types';
 import ChatTurn from './ChatTurn.vue';
 import InputFields from './InputFields.vue';
 import { collectInputs } from './inputForm';
-import type { DebugSession } from './useDebugSession';
+import { useModeText } from './runText';
+import type { DebugSession, DebugTurn } from './useDebugSession';
 import { useInputValues } from './useInputValues';
 
 /**
  * 对话型调试（admin-agent-v1.md 第 5.4 节）：消息列表；开始节点有声明的输入时，输入框上方是默认收起的
  * 「输入」区，每轮都带上；输入框回车发送、Shift+回车换行，运行中「发送」变成「停止」。
+ * 从画布发起的单节点试跑、从这里运行也列在消息里，问题的位置写方式（第 5.6 节）。
  */
 const props = defineProps<{
   session: DebugSession;
   fields: readonly FieldDecl[];
   disabled: boolean;
+  /** 当前草稿：方式里写节点名 */
+  graph: Graph | null;
 }>();
 
 const emit = defineEmits<{ detail: [runId: string] }>();
@@ -31,11 +35,20 @@ const query = ref('');
 const openInputs = ref<string[]>([]);
 const listRef = ref<HTMLElement>();
 const { values, setValue, formProblem } = useInputValues(() => props.fields, props.session);
+const modeText = useModeText(() => props.graph);
 
 const lastIndex = computed(() => props.session.turns.length - 1);
 const canSend = computed(
   () => !props.disabled && !props.session.starting && query.value.trim() !== '',
 );
+
+function queryOf(turn: DebugTurn): string {
+  return turn.request.mode === 'full' ? String(turn.request.inputs.query ?? '') : '';
+}
+
+function noteOf(turn: DebugTurn): string {
+  return turn.request.mode === 'full' ? '' : modeText(turn.request.mode, turn.request.nodeId);
+}
 
 async function send(): Promise<void> {
   if (!canSend.value || props.session.running) {
@@ -89,7 +102,8 @@ watch(
       <ChatTurn
         v-for="(turn, index) in session.turns"
         :key="turn.key"
-        :query="String(turn.inputs.query ?? '')"
+        :query="queryOf(turn)"
+        :note="noteOf(turn)"
         :state="turn.state"
         :can-retry="index === lastIndex && !session.running && !session.starting"
         :failure="index === lastIndex ? session.failure : ''"

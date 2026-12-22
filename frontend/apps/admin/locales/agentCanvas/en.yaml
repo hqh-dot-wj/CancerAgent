@@ -1,13 +1,41 @@
-# Build tab: toolbar, save status, variable picker, template editor.
+# Build tab toolbar, save status, variable picker, template editor (FA2b); canvas, palette, inspector, flow settings (FC1).
 agentCanvas:
   toolbar:
     issues: Issues {n}
     debug: Debug
+    form: Form
+    canvas: Canvas
+    undo: Undo
+    redo: Redo
+    shortcut: '{action} {keys}'
+    arrange: Tidy up
+    settings: Flow settings
   save:
     saving: Saving
     saved: Saved
     failed: Save failed
-  customShape: This flow can only be edited on the canvas
+  palette:
+    groups:
+      basic: Basic
+      logic: Logic
+      transform: Transform
+      external: External
+  node:
+    unsupported: Unsupported node
+    add: Add node
+    menu:
+      test: Test run
+      runFrom: Run from here
+      duplicate: Duplicate
+      delete: Delete
+  inspector:
+    title: Name
+    config: Settings
+    run: Run
+  settings:
+    variables: Conversation variables
+    limits: Run limits
+    emptyVariables: No conversation variables
   picker:
     search: Variable name
     empty: No variables available

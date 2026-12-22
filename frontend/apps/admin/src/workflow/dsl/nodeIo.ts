@@ -111,6 +111,11 @@ export function handlesOf<T extends NodeType>(type: T, config: NodeConfigOf<T>):
   return HANDLES[type](config);
 }
 
+/** 草稿里的节点的出口：缺了 config 时按空配置算；不认识的类型（以后的版本建的）为 null */
+export function nodeHandles(node: AnyNode): string[] | null {
+  return Object.hasOwn(HANDLES, node.type) ? handlesOf(node.type, node.config ?? {}) : null;
+}
+
 /** 草稿里的节点：缺了 config 时按空配置算（同后端的默认值）；不认识的类型（以后的版本建的）没有输出 */
 export function nodeOutputs(node: AnyNode, kind: AgentKind): NodeOutput[] {
   return Object.hasOwn(OUTPUTS, node.type) ? outputsOf(node.type, node.config ?? {}, kind) : [];

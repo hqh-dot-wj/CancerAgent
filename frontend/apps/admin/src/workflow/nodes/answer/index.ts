@@ -1,5 +1,5 @@
 import { ChatDotRound } from '@element-plus/icons-vue';
-import { HANDLE_OUT } from '../../dsl/nodeIo';
+import { handlesOf, outputsOf } from '../../dsl/nodeIo';
 import { registerNode } from '../registry';
 import { defineNodeSpec } from '../spec';
 import AnswerCard from './AnswerCard.vue';
@@ -18,8 +18,8 @@ export const answerSpec = defineNodeSpec({
   allowInContainer: false,
   supportsErrorPolicy: false,
   defaultConfig: () => ({ text: '' }),
-  outlets: () => [{ id: HANDLE_OUT }],
-  outputs: () => [],
+  outlets: (config) => handlesOf('answer', config).map((id) => ({ id })),
+  outputs: (config, ctx) => outputsOf('answer', config, ctx.kind),
   card: AnswerCard,
   panel: AnswerPanel,
 });

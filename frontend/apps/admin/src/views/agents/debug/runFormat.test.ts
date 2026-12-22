@@ -4,14 +4,21 @@ import { defineComponent, h } from 'vue';
 import type { RunStepOut } from '@/api/agentRuns';
 import { i18n, setI18nLocale } from '@/plugins/i18n';
 import { mount, unmountAll } from '@/testing';
-import { collectInputs, matchInputField, syncValues } from './inputForm';
+import { collectInputs, syncValues } from './inputForm';
 import RunReadouts from './RunReadouts.vue';
-import { clockTime, formatValue, orderSteps, RUN_ERROR_CODES, STATUS_TONE } from './runFormat';
+import {
+  clockTime,
+  foldText,
+  formatValue,
+  orderSteps,
+  RUN_ERROR_CODES,
+  STATUS_TONE,
+} from './runFormat';
 import { useRunText } from './runText';
 import { field, stepOut } from './testing/fixtures';
 
 const LOCALES = ['zh-CN', 'en'] as const;
-// 调试面板自己的接口错误码（admin-agent-v1.md 第 5.1 节）和后端后加的两个
+// 调试面板自己的接口错误码（admin-agent-v1.md 第 5.1、15 节）和后端后加的几个
 const API_ERRORS = [
   'RUN_NOT_FOUND',
   'RUN_STEP_NOT_FOUND',
@@ -24,6 +31,8 @@ const API_ERRORS = [
   'DEBUG_RUN_LIMIT',
   'DEBUG_MODE_UNSUPPORTED',
   'RUNTIME_UNINITIALIZED',
+  'DEBUG_NODE_INVALID',
+  'AGENT_NODE_NOT_FOUND',
 ];
 
 function missing(keys: readonly string[]): string[] {
@@ -144,6 +153,17 @@ describe('run format', () => {
     expect([null, undefined, ''].map(formatValue)).toEqual([EMPTY_VALUE, EMPTY_VALUE, EMPTY_VALUE]);
   });
 
+  it('folds long values to their first lines or characters', () => {
+    const lines = Array.from({ length: 8 }, (_, index) => `第 ${index + 1} 行`).join('\n');
+    expect(foldText(lines)).toEqual({
+      text: `${lines.split('\n').slice(0, 6).join('\n')}…`,
+      folded: true,
+    });
+    const long = 'x'.repeat(401);
+    expect(foldText(long)).toEqual({ text: `${'x'.repeat(400)}…`, folded: true });
+    expect(foldText('短')).toEqual({ text: '短', folded: false });
+  });
+
   it('shows the clock time of a step, or a dash', () => {
     const at = '2026-12-22T02:03:04Z';
     expect(clockTime(at)).toBe(new Date(at).toTimeString().slice(0, 8));
@@ -157,18 +177,9 @@ describe('run format', () => {
 
 describe('debug inputs', () => {
   const name = field('name', 'string', { label: '名称' });
-  const product = field('product', 'string', { label: '产品名称' });
   const count = field('count', 'number', { default: { value: 3 } });
   const formal = field('formal', 'boolean');
   const tags = field('tags', 'array[string]');
-
-  it('finds the field the server named, the longest label first', () => {
-    const fields = [name, product, count];
-    expect(matchInputField('缺少必填输入：产品名称', fields)).toBe('product');
-    expect(matchInputField('名称 超过 20 个字符', fields)).toBe('name');
-    expect(matchInputField('count 应为数字', fields)).toBe('count');
-    expect(matchInputField('未声明的输入：extra', fields)).toBeNull();
-  });
 
   it('fills defaults, keeps values that still fit and drops removed fields', () => {
     expect(syncValues([name, count, formal, tags], {})).toEqual({

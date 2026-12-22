@@ -37,6 +37,11 @@ export type RunStepOut = Schemas['RunStepOut'];
 /** 一个步骤的完整 input、output（各不超过 64 KiB，超出时 *_truncated 为真） */
 export type RunStepDetailOut = Schemas['RunStepDetailOut'];
 export type StepStatus = Schemas['StepStatus'];
+/** 变量池（M2.2）：运行结束或暂停时存下，之前各组为空 */
+export type RunVariablesOut = Schemas['RunVariablesOut'];
+export type RunVariableOut = Schemas['RunVariableOut'];
+/** 调试运行的 400：GRAPH_INVALID 带 issues，RUN_INPUT_INVALID 带 field */
+export type DebugRunProblem = Schemas['DebugRunProblem'];
 
 export const RUNS_PATH = '/admin/v1/runs';
 
@@ -104,4 +109,9 @@ export function getRunStep(
   return api.request<RunStepDetailOut>(runPath(runId, `/steps/${encodeURIComponent(stepId)}`), {
     signal,
   });
+}
+
+/** 变量池的预览：sys、conv 和各节点（开始节点的键是 start）；值超长时截断，truncated 为真 */
+export function getRunVariables(runId: string, signal?: AbortSignal): Promise<RunVariablesOut> {
+  return api.request<RunVariablesOut>(runPath(runId, '/variables'), { signal });
 }

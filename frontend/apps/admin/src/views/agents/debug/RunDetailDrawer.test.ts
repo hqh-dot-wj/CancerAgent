@@ -1,7 +1,13 @@
 import '@/workflow/nodes';
 import { formatDateTime } from '@agent-platform/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getRun, getRunStep, listRunSteps, type RunStepDetailOut } from '@/api/agentRuns';
+import {
+  getRun,
+  getRunStep,
+  listRunSteps,
+  type RunStepDetailOut,
+  type RunStepOut,
+} from '@/api/agentRuns';
 import { i18n } from '@/plugins/i18n';
 import { findByText, flush, mount, probeTableColumns, unmountAll } from '@/testing';
 import { sampleGraph } from '@/testing/draftEditor';
@@ -19,10 +25,12 @@ vi.mock('@/api/agentRuns', async (original) => ({
 const t = i18n.global.t;
 const STARTED_AT = '2026-12-22T02:00:00Z';
 const TIMEOUT = { code: 'NODE_TIMEOUT' as const, message: 'node agent timed out after 60s' };
+// 以后的版本才有的节点类型：注册表里没有，没有图标，名字用节点 id
+const FUTURE_TYPE = 'code' as RunStepOut['node_type'];
 // 接口按开始时间排：容器里的步骤可能排在容器后面别的步骤之后
 const STEPS = [
   stepOut({ id: 'st0', node_id: 'start', node_type: 'start', tokens: { input: 0, output: 0 } }),
-  stepOut({ id: 'st1', node_id: 'tpl', node_type: 'template', elapsed_ms: null }),
+  stepOut({ id: 'st1', node_id: 'code_1', node_type: FUTURE_TYPE, elapsed_ms: null }),
   stepOut({ id: 'st4', node_id: 'answer', node_type: 'answer', status: 'cancelled' }),
   stepOut({ id: 'st2', parent_step_id: 'st1', iteration_index: 0 }),
   stepOut({
@@ -114,7 +122,7 @@ describe('run detail drawer', () => {
 
   it('names each step after its node and nests the steps of a container', async () => {
     await openDrawer();
-    expect(nodeCells()).toEqual(['开始', '模板', '答疑 第 1 轮', '答疑 第 2 轮 第 2 次', '回复']);
+    expect(nodeCells()).toEqual(['开始', 'code_1', '答疑 第 1 轮', '答疑 第 2 轮 第 2 次', '回复']);
     // 容器里的步骤缩进；注册表里没有的类型没有图标
     expect(rows()[2]?.querySelector<HTMLElement>('.run-steps__node')?.style.paddingLeft).toBe(
       '20px',

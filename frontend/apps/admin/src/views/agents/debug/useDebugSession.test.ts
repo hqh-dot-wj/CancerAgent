@@ -140,10 +140,12 @@ describe('debug session', () => {
     expect(session.turns).toEqual([]);
   });
 
-  it('points RUN_INPUT_INVALID at the field named in the detail', async () => {
+  it('points RUN_INPUT_INVALID at the field the server names', async () => {
     const { session } = setup();
     vi.mocked(createDebugRun)
-      .mockRejectedValueOnce(problem(400, 'RUN_INPUT_INVALID', '缺少必填输入：主题'))
+      .mockRejectedValueOnce(
+        problem(400, 'RUN_INPUT_INVALID', '缺少必填输入：主题', { field: 'topic' }),
+      )
       .mockRejectedValueOnce(problem(400, 'RUN_INPUT_INVALID', '未声明的输入：extra'));
 
     await session.start({});
@@ -153,6 +155,74 @@ describe('debug session', () => {
 
     await session.start({ topic: '年假', extra: 1 });
     expect(session.inputProblem).toEqual({ field: null, message: '未声明的输入：extra' });
+  });
+
+  it('tests a node and runs from a node in the same session', async () => {
+    const { session, editor } = setup();
+    editor.meta.value = sampleDraftMeta({ revision: 3 });
+    await session.start({ topic: '一' });
+    lastStream().push('run.end', { status: 'succeeded', elapsed_ms: 1 });
+    expect(session.lastEnded?.runId).toBe('r1');
+    expect(session.baseRun?.runId).toBe('r1');
+
+    vi.mocked(createDebugRun).mockResolvedValue({ run_id: 'r2', debug_session_id: 's1' });
+    const nodeInputs = { 'start.topic': '二' };
+    await expect(
+      session.launch({ mode: 'single_node', nodeId: 'agent', nodeInputs }),
+    ).resolves.toEqual({ status: 'started', runId: 'r2' });
+    expect(vi.mocked(createDebugRun).mock.calls[1]?.[1]).toEqual({
+      draft_revision: 3,
+      debug_session_id: 's1',
+      mode: 'single_node',
+      node_id: 'agent',
+      node_inputs: nodeInputs,
+    });
+    // 同一时间只有一次
+    await expect(
+      session.launch({ mode: 'from_node', nodeId: 'agent', baseRunId: 'r1' }),
+    ).resolves.toEqual({ status: 'busy' });
+    lastStream().push('run.end', { status: 'succeeded', elapsed_ms: 1 });
+    // 单节点试跑的变量池能先填，但上游都没有结果，不能作基准
+    expect(session.lastEnded?.runId).toBe('r2');
+    expect(session.baseRun?.runId).toBe('r1');
+
+    vi.mocked(createDebugRun).mockResolvedValue({ run_id: 'r3', debug_session_id: 's1' });
+    await session.launch({ mode: 'from_node', nodeId: 'agent', baseRunId: 'r1' });
+    expect(vi.mocked(createDebugRun).mock.calls[2]?.[1]).toEqual({
+      draft_revision: 3,
+      mode: 'from_node',
+      node_id: 'agent',
+      base_run_id: 'r1',
+    });
+    lastStream().push('run.error', {
+      status: 'interrupted',
+      code: 'INTERRUPTED',
+      message: 'heartbeat lost',
+      retryable: true,
+    });
+    // 被标为中断的没有变量池
+    expect(session.lastEnded?.runId).toBe('r2');
+
+    // 重试按原来的方式再发，换掉最后一次
+    vi.mocked(createDebugRun).mockResolvedValue({ run_id: 'r4', debug_session_id: 's1' });
+    await expect(session.retry()).resolves.toBe(true);
+    expect(vi.mocked(createDebugRun).mock.calls[3]?.[1]).toMatchObject({
+      mode: 'from_node',
+      base_run_id: 'r1',
+    });
+    expect(session.turns.map((turn) => turn.runId)).toEqual(['r1', 'r2', 'r4']);
+  });
+
+  it('hands the errors of a canvas launch back without marking the start inputs', async () => {
+    const { session } = setup();
+    const error = problem(400, 'RUN_INPUT_INVALID', '应为文本', { field: 'start.topic' });
+    vi.mocked(createDebugRun).mockRejectedValueOnce(error);
+
+    await expect(
+      session.launch({ mode: 'single_node', nodeId: 'agent', nodeInputs: { 'start.topic': 1 } }),
+    ).resolves.toEqual({ status: 'failed', error });
+    expect(session.inputProblem).toBeNull();
+    expect(messageText()).toBe('');
   });
 
   it('shows the error code text when too many debug runs are going on', async () => {

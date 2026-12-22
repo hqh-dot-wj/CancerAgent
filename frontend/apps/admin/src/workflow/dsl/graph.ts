@@ -1,8 +1,30 @@
-import type { AnyNode, ConversationVariable, Graph, GraphLimits } from './types';
+import {
+  addEdge,
+  addNode,
+  dropStaleOutletEdges,
+  duplicateNode,
+  type EdgeKey,
+  moveNodes,
+  neighborsOf,
+  type Point,
+  removedNodeIds,
+  removeEdges,
+  removeNodes,
+  setLayout,
+} from './structure';
+import type {
+  AnyNode,
+  ConversationVariable,
+  Graph,
+  GraphLayout,
+  GraphLimits,
+  NodePosition,
+} from './types';
 
 /**
  * 对草稿图的修改操作（admin-agent-v1.md 第 4.2 节）。编辑器的 apply(op) 只收这些：表单、画布、
- * 配置面板都把用户的修改翻译成操作，不直接改图。这里是 M2.1 表单用到的几种，M2.2 的画布再往联合里加。
+ * 配置面板都把用户的修改翻译成操作，不直接改图。改字段的几种是 M2.1 表单用的，结构操作是 M2.2 画布的
+ * （实现在 structure.ts）。
  */
 
 /** 节点 config 里的路径，如 ['model', 'model_or_route']、['knowledge', 'kb_ids'] */
@@ -26,7 +48,33 @@ export type GraphOp =
   | {
       readonly type: 'graph.conversationVariables';
       readonly value: readonly ConversationVariable[];
-    };
+    }
+  /** 新建节点（节点库、出口的「+」）；带 edge 时同时连上 */
+  | {
+      readonly type: 'node.add';
+      readonly node: AnyNode;
+      readonly position: NodePosition;
+      readonly edge?: EdgeKey;
+    }
+  /** 复制节点；newId 由调用方按登记项取 */
+  | {
+      readonly type: 'node.duplicate';
+      readonly nodeId: string;
+      readonly newId: string;
+      readonly position: Point;
+    }
+  /** 删节点，一并删相连的线；edges 是同时选中的其余连线 */
+  | {
+      readonly type: 'nodes.remove';
+      readonly nodeIds: readonly string[];
+      readonly edges?: readonly EdgeKey[];
+    }
+  /** 拖动结束时的新位置 */
+  | { readonly type: 'nodes.move'; readonly positions: Readonly<Record<string, Point>> }
+  | { readonly type: 'edge.add'; readonly edge: EdgeKey }
+  | { readonly type: 'edges.remove'; readonly edges: readonly EdgeKey[] }
+  /** 整理布局 */
+  | { readonly type: 'graph.layout'; readonly layout: GraphLayout };
 
 /** 一个操作改的是哪个字段：节点 id（整张图的字段为 null）和 JSON Pointer，和 Issue 的 node_id、path 对应 */
 export interface OpField {
@@ -55,8 +103,11 @@ export function configPointer(path: ConfigPath): string {
   return jsonPointer(['config', ...path]);
 }
 
-/** 操作改的字段：自动保存记 staleFields、历史合并同一字段的连续输入都按它 */
-export function opField(op: GraphOp): OpField {
+/**
+ * 改字段的操作改的是哪个字段：历史合并同一字段的连续输入按它。结构操作（新建、删除、连线、拖动、整理）
+ * 不对应字段，为 null，每次一步。
+ */
+export function opField(op: GraphOp): OpField | null {
   switch (op.type) {
     case 'node.config':
       return { nodeId: op.nodeId, path: configPointer(op.path) };
@@ -66,7 +117,47 @@ export function opField(op: GraphOp): OpField {
       return { nodeId: null, path: jsonPointer(['limits', op.name]) };
     case 'graph.conversationVariables':
       return { nodeId: null, path: '/conversation_variables' };
+    default:
+      return null;
   }
+}
+
+/** 线两端的节点 */
+function edgeEnds(edges: readonly EdgeKey[]): string[] {
+  return edges.flatMap((edge) => [edge.source, edge.target]);
+}
+
+/** 结构操作牵动的节点：它们的问题（悬空、到不了结束、出口没连……）在保存前都不作数 */
+function touchedNodes(graph: Graph, op: GraphOp): string[] {
+  switch (op.type) {
+    case 'node.add':
+      return [op.node.id, ...edgeEnds(op.edge ? [op.edge] : [])];
+    case 'node.duplicate':
+      return [op.newId];
+    case 'nodes.remove': {
+      const removed = removedNodeIds(graph, op.nodeIds);
+      return [...removed, ...neighborsOf(graph, removed), ...edgeEnds(op.edges ?? [])];
+    }
+    case 'edge.add':
+      return edgeEnds([op.edge]);
+    case 'edges.remove':
+      return edgeEnds(op.edges);
+    default:
+      // 拖动、整理只改位置，和问题无关
+      return [];
+  }
+}
+
+/**
+ * 操作改动的字段，自动保存前这些字段的问题先灰显（editor 的 staleFields）。改字段的操作是那个字段；
+ * 结构操作是牵动的节点整个（path 为空串：这个节点的问题都灰显）。graph 是改之前的图。
+ */
+export function touchedFields(graph: Graph, op: GraphOp): OpField[] {
+  const field = opField(op);
+  if (field) {
+    return [field];
+  }
+  return [...new Set(touchedNodes(graph, op))].map((nodeId) => ({ nodeId, path: '' }));
 }
 
 // ---------------------------------------------------------------- 不可变更新
@@ -159,16 +250,30 @@ function withConversationVariables(graph: Graph, value: readonly ConversationVar
   return same ? graph : { ...graph, conversation_variables: [...value] };
 }
 
-/** 执行一个操作，返回新图：不可变更新，没变的节点沿用旧对象；节点不存在时原样返回 */
+type OpOf<T extends GraphOp['type']> = Extract<GraphOp, { readonly type: T }>;
+
+/** 每种操作的执行；用表而不是 switch：操作种类多，switch 的分支数超过复杂度上限 */
+const OP_HANDLERS: { readonly [T in GraphOp['type']]: (graph: Graph, op: OpOf<T>) => Graph } = {
+  'node.config': (graph, op) => {
+    const next = updateNode(graph, op.nodeId, (node) => withConfig(node, op.path, op.value));
+    // 出口随配置变了（删了条件、类别）：从删掉的出口连出的线同一步删掉
+    return next === graph ? graph : dropStaleOutletEdges(next, op.nodeId);
+  },
+  'node.title': (graph, op) => updateNode(graph, op.nodeId, (node) => withTitle(node, op.title)),
+  'graph.limits': (graph, op) => withLimit(graph, op.name, op.value),
+  'graph.conversationVariables': (graph, op) => withConversationVariables(graph, op.value),
+  'node.add': (graph, op) => addNode(graph, op.node, op.position, op.edge),
+  'node.duplicate': (graph, op) => duplicateNode(graph, op.nodeId, op.newId, op.position),
+  'nodes.remove': (graph, op) => removeNodes(graph, op.nodeIds, op.edges),
+  'nodes.move': (graph, op) => moveNodes(graph, op.positions),
+  'edge.add': (graph, op) => addEdge(graph, op.edge),
+  'edges.remove': (graph, op) => removeEdges(graph, op.edges),
+  'graph.layout': (graph, op) => setLayout(graph, op.layout),
+};
+
+/** 执行一个操作，返回新图：不可变更新，没变的节点沿用旧对象；什么都没变（节点不存在等）时原样返回 */
 export function applyOp(graph: Graph, op: GraphOp): Graph {
-  switch (op.type) {
-    case 'node.config':
-      return updateNode(graph, op.nodeId, (node) => withConfig(node, op.path, op.value));
-    case 'node.title':
-      return updateNode(graph, op.nodeId, (node) => withTitle(node, op.title));
-    case 'graph.limits':
-      return withLimit(graph, op.name, op.value);
-    case 'graph.conversationVariables':
-      return withConversationVariables(graph, op.value);
-  }
+  // 表按 type 取出的就是这种操作的执行函数
+  const handler = OP_HANDLERS[op.type] as (graph: Graph, op: GraphOp) => Graph;
+  return handler(graph, op);
 }

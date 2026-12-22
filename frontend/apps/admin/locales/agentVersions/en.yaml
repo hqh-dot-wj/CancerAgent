@@ -1,4 +1,4 @@
-# Agent detail: publish dialog, "Versions" tab and version viewer (views/agents/versions/), FA4.
+# Agent detail: publish dialog, "Versions" tab, version viewer and version diff (views/agents/versions/), FA4; FC4 from M2.2.
 # Keys must match zh-CN.yaml one to one.
 agentVersions:
   empty: No versions
@@ -12,6 +12,7 @@ agentVersions:
     actions: Actions
   actions:
     view: View
+    compare: Compare
     rollback: Roll back
     restore: Restore to draft
   confirm:
@@ -30,4 +31,21 @@ agentVersions:
   rejected:
     title: Can't roll back to v{version}
   viewer:
-    customShape: Custom workflows can't be viewed yet
+    modes:
+      form: Form
+      canvas: Canvas
+  diff:
+    title: Draft changes since v{version}
+    empty: No changes
+    kinds:
+      added: Added
+      removed: Removed
+      changed: Changed
+    groups:
+      edges: Connections
+      conversationVariables: Conversation variables
+      limits: Run limits
+    edge: '{source} → {target}'
+    edgeFrom: '{source} ({outlet}) → {target}'
+    expand: Show all
+    collapse: Show less

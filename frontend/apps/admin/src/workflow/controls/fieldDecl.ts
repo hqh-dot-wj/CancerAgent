@@ -24,8 +24,11 @@ export function maskFieldName(raw: string): string {
     .slice(0, FIELD_NAME_MAX_LENGTH);
 }
 
+/** 有名字的一项：字段声明、结束节点的输出 */
+export type Named = Pick<FieldDecl, 'name'>;
+
 /** 没被用过的名字：prefix_1、prefix_2…… */
-export function uniqueFieldName(prefix: string, fields: readonly FieldDecl[]): string {
+export function uniqueFieldName(prefix: string, fields: readonly Named[]): string {
   const taken = new Set(fields.map((field) => field.name));
   let index = 1;
   while (taken.has(`${prefix}_${index}`)) {
@@ -89,7 +92,7 @@ export type NameProblem = 'duplicate' | 'reserved';
 
 /** 就地标红的名字：保留名，以及和前面重名的（同后端，重名报在后出现的那个上）；键是下标 */
 export function nameProblems(
-  fields: readonly FieldDecl[],
+  fields: readonly Named[],
   reserved: readonly string[],
 ): Map<number, NameProblem> {
   const problems = new Map<number, NameProblem>();

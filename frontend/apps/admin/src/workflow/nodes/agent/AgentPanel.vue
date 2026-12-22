@@ -1,11 +1,74 @@
 <script setup lang="ts">
+import { ElForm } from 'element-plus';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+import AdvancedSection from '@/views/agents/build/AdvancedSection.vue';
+import KnowledgeSection from '@/views/agents/build/KnowledgeSection.vue';
+import PromptSection from '@/views/agents/build/PromptSection.vue';
+import ContextField from '../../controls/ContextField.vue';
+import FieldGroup from '../../controls/FieldGroup.vue';
+import HistoryTurnsField from '../../controls/HistoryTurnsField.vue';
+import ModelField from '../../controls/ModelField.vue';
+import type { GraphOp } from '../../dsl/graph';
+import type { NodePanelEmits, NodePanelProps } from '../spec';
+import { defaultAgentConfig } from './defaults';
+
 /**
- * 智能体节点的配置面板（admin-agent-v1.md 第 4.4 节）。M2.1 没有画布，简单形状的字段在
- * views/agents/build/SimpleForm.vue 里改；M2.2 在这里写面板。
+ * 智能体节点的配置面板正文（admin-agent-v1.md 第 4.4 节）：同简单表单（第 3.3 节）的各段，按本节点 id 改，
+ * 外加「资料」：引用上游知识检索的 result（只列 array[object]），和自带检索的结果合在一起放进资料区。
+ * 用户消息两种类型都放在「提示词」里（画布上新建的节点用户消息是空的，要填）；整次运行的上限在流程设置里，
+ * 这里没有。修改一律 emit；disabled 时只读，不 emit。换了节点整个面板重建。
  */
 defineOptions({ name: 'AgentPanel' });
+
+const props = defineProps<NodePanelProps<'agent'>>();
+
+const emit = defineEmits<NodePanelEmits>();
+
+const { t } = useI18n();
+/** 缺了 config 时按默认值显示（同后端） */
+const config = computed(() => props.node.config ?? defaultAgentConfig());
+const chat = computed(() => props.graph.kind === 'chat');
+
+function apply(op: GraphOp): void {
+  if (!props.disabled) {
+    emit('apply', op);
+  }
+}
 </script>
 
 <template>
-  <div class="agent-panel" />
+  <ElForm
+    :key="node.id"
+    class="agent-panel"
+    label-position="top"
+    :disabled="disabled"
+    @submit.prevent
+  >
+    <FieldGroup :title="t('agentNodes.groups.model')">
+      <ModelField
+        :node-id="node.id"
+        :model="config.model"
+        :fallbacks="config.fallback_models ?? []"
+        @apply="apply"
+      />
+    </FieldGroup>
+    <FieldGroup :title="t('agentNodes.groups.prompt')">
+      <PromptSection :graph="graph" :node-id="node.id" :config="config" show-query @apply="apply" />
+      <ContextField :graph="graph" :node-id="node.id" :value="config.context" @apply="apply" />
+    </FieldGroup>
+    <FieldGroup :title="t('agentNodes.groups.knowledge')">
+      <KnowledgeSection :node-id="node.id" :config="config" @apply="apply" />
+    </FieldGroup>
+    <FieldGroup v-if="chat" :title="t('agentNodes.groups.conversation')">
+      <HistoryTurnsField :node-id="node.id" :value="config.history_turns" @apply="apply" />
+    </FieldGroup>
+    <AdvancedSection
+      :graph="graph"
+      :node-id="node.id"
+      :config="config"
+      :show-query="false"
+      @apply="apply"
+    />
+  </ElForm>
 </template>

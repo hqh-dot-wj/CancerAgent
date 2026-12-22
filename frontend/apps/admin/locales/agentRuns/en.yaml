@@ -1,4 +1,4 @@
-# Debug panel, runs and steps (FA3b). errorCodes are run error codes (agent-v1.md 9.2), not API errors.
+# Debug panel, runs and steps (FA3b; from M2.2 FC3 adds the canvas link, single-node tests and variables). errorCodes are run error codes (agent-v1.md 9.2), not API errors.
 agentRuns:
   status:
     queued: Queued
@@ -9,6 +9,7 @@ agentRuns:
     skipped: Skipped
     cancelled: Stopped
     interrupted: Interrupted
+    reused: Reused
   debug:
     newSession: New session
     history: History
@@ -22,6 +23,20 @@ agentRuns:
     detail: Details
     notSaved: The draft was not saved, so the run was not started
     streamLost: Connection lost
+    variables: Variables
+  canvas:
+    runFrom: Run from here
+    fullRun: Full run
+    incompatible: '{text} ({detail})'
+  singleNode:
+    title: Test "{name}"
+    invalidJson: Not valid JSON
+    noInputs: No inputs
+  variables:
+    empty: No variables
+    truncated: Truncated
+    expand: Expand
+    collapse: Collapse
   citations:
     toggle: Citations {n}
     page: Page {n}
@@ -100,3 +115,5 @@ errors:
   DEBUG_RUN_LIMIT: Too many debug runs at once; wait for earlier ones to finish
   DEBUG_MODE_UNSUPPORTED: This debug mode is not supported yet
   RUNTIME_UNINITIALIZED: The runtime is not ready yet
+  DEBUG_NODE_INVALID: The node does not exist or cannot be tested on its own
+  AGENT_NODE_NOT_FOUND: The node does not exist

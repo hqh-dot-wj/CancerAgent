@@ -56,7 +56,8 @@ function useIndex(): IssueIndex | null {
   return (instance && OWN_INDEX.get(instance)) ?? inject(ISSUE_INDEX_KEY, null);
 }
 
-function keyOfIssue(issue: Issue): string {
+/** 问题在索引里的键 */
+export function keyOfIssue(issue: Issue): string {
   return issueKey(issue.node_id ?? null, issue.path || null);
 }
 
@@ -90,8 +91,9 @@ export function provideIssueSource(source: IssueSource): void {
 /**
  * 字段改过以后它的问题先灰显：改的是这个字段、它里面的某一项，或者包着它的对象
  * （比如整个换掉了 knowledge，knowledge/kb_ids 的问题也不作数了）。
+ * 结构操作记的是整个节点（issueKey(id, '')，即 `id:`），这个节点的问题都灰显。
  */
-function staleKey(staleFields: ReadonlySet<string> | undefined, key: string): boolean {
+export function staleKey(staleFields: ReadonlySet<string> | undefined, key: string): boolean {
   for (const changed of staleFields ?? []) {
     if (changed === key || changed.startsWith(`${key}/`) || key.startsWith(`${changed}/`)) {
       return true;

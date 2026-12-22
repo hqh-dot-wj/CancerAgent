@@ -1,0 +1,54 @@
+# Logic nodes (if/else, question classifier, parameter extractor, variable assigner): panel fields and buttons,
+# the condition editor and the value-or-variable input. Node type names, hints, outlets, operators and
+# variable type names live in agentNodes.
+agentLogic:
+  logic:
+    and: AND
+    or: OR
+  condition:
+    left: Variable
+    operator: Operator
+    value: Value
+    add: Add condition
+    remove: Remove condition
+  value:
+    variable: Variable
+    toVariable: Use a variable
+    toConstant: Use a constant
+  # Condition summaries on canvas cards
+  summary:
+    boolTrue: 'Yes'
+    boolFalse: 'No'
+    listSeparator: ', '
+  fields:
+    query: Query
+    instruction: Instructions
+    classes: Classes
+    parameters: Parameters
+  ifElse:
+    if: If
+    elseIf: Else if
+    add: Add branch
+    empty: No branches
+    moveUp: Move up
+    moveDown: Move down
+    remove: Remove branch
+  classifier:
+    name: Name
+    description: Description
+    add: Add class
+    empty: No classes
+    drag: Drag to reorder
+    remove: Remove class
+  assigner:
+    variable: Conversation variable
+    op: Operation
+    value: Value
+    ops:
+      set: Set to
+      append: Append
+      clear: Clear
+    add: Add assignment
+    empty: No assignments
+    remove: Remove assignment
+    noVariables: No conversation variables

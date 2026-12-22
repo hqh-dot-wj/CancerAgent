@@ -1,5 +1,5 @@
 import { VideoPlay } from '@element-plus/icons-vue';
-import { HANDLE_OUT, startOutputs } from '../../dsl/nodeIo';
+import { handlesOf, outputsOf } from '../../dsl/nodeIo';
 import { registerNode } from '../registry';
 import { defineNodeSpec } from '../spec';
 import StartCard from './StartCard.vue';
@@ -21,8 +21,8 @@ export const startSpec = defineNodeSpec({
   allowInContainer: false,
   supportsErrorPolicy: false,
   defaultConfig: () => ({ inputs: [] }),
-  outlets: () => [{ id: HANDLE_OUT }],
-  outputs: (config, ctx) => startOutputs(config, ctx.kind),
+  outlets: (config) => handlesOf('start', config).map((id) => ({ id })),
+  outputs: (config, ctx) => outputsOf('start', config, ctx.kind),
   card: StartCard,
   panel: StartPanel,
 });

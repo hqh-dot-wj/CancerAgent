@@ -6,16 +6,18 @@ import { formatValue, isStructured } from './runFormat';
 
 /**
  * 任务型的结果（admin-agent-v1.md 第 5.4 节）：run.end 的 outputs 逐项列出，字符串保留换行，
- * 对象和数组按格式化的 JSON；末尾是状态和读数。
+ * 对象和数组按格式化的 JSON；末尾是状态和读数。从画布发起的运行在开头写方式（note）。
  */
 const props = withDefaults(
   defineProps<{
+    /** 运行的方式：「单节点「大模型」」「从「大模型」开始」；完整运行为空 */
+    note?: string;
     state: RunState;
     canRetry?: boolean;
     failure?: string;
     startedAt?: string | null;
   }>(),
-  { canRetry: false, failure: '', startedAt: null },
+  { note: '', canRetry: false, failure: '', startedAt: null },
 );
 
 const emit = defineEmits<{
@@ -35,6 +37,7 @@ const outputs = computed(() =>
 
 <template>
   <div class="task-result">
+    <div v-if="note" class="task-result__note">{{ note }}</div>
     <dl v-if="outputs.length > 0" class="task-result__outputs">
       <div v-for="item in outputs" :key="item.name" class="task-result__output">
         <dt class="task-result__name">{{ item.name }}</dt>
@@ -63,6 +66,11 @@ const outputs = computed(() =>
   display: flex;
   flex-direction: column;
   gap: 12px;
+
+  &__note {
+    font-size: 12px;
+    color: var(--ap-text-secondary);
+  }
 
   &__outputs {
     display: grid;

@@ -4,12 +4,14 @@ import { computed, onMounted, shallowReactive, shallowRef, watch } from 'vue';
 import type { KnowledgeBaseOut } from '@/api/knowledge';
 import { useLatestLoad } from '@/composables/useLatestLoad';
 import { KB_IDS_MAX } from './bounds';
+import { rememberKnowledgeBases } from './kbNames';
 import { describeKnowledgeBases, kbUsable, listUsableKnowledgeBases } from './usable';
 
 /**
  * 选知识库（admin-agent-v1.md 第 3.3、4.5 节）：远程按名字搜，多选，只列自己能用的，最多 10 个。
  * 已选、却不能用的（别的编辑者选的、被删了、权限被收回）照样保留：取得到名字就显示名字，
  * 取不到显示 ID，控件标红；问题列表里对应 KB_NOT_USABLE、KB_NOT_FOUND。
+ * 搜到、取到的库顺手记进卡片用的名字缓存（kbNames.ts），画布卡片不用再查。
  */
 defineOptions({ name: 'KnowledgeBaseSelect' });
 
@@ -43,6 +45,7 @@ function runSearch(q: string): Promise<void> {
     (items) => {
       found.value = items;
       items.forEach((kb) => known.set(kb.id, kb));
+      rememberKnowledgeBases(items);
     },
   );
 }
@@ -52,7 +55,10 @@ function describeMissing(ids: readonly string[]): void {
   if (missing.length > 0) {
     void describing.run(
       (signal) => describeKnowledgeBases(missing, signal),
-      (result) => result.forEach((kb, id) => known.set(id, kb)),
+      (result) => {
+        result.forEach((kb, id) => known.set(id, kb));
+        rememberKnowledgeBases([...result.values()].filter((kb) => kb !== null));
+      },
     );
   }
 }

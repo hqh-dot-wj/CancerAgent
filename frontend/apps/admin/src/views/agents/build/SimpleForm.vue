@@ -1,32 +1,21 @@
 <script setup lang="ts">
-import { ElForm, ElInputNumber } from 'element-plus';
-import { computed, inject, nextTick, type Ref, ref, toRef } from 'vue';
+import { ElForm } from 'element-plus';
+import { computed, inject, ref, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { LimitBounds } from '@/api/agents';
-import { HISTORY_TURNS_MAX } from '@/workflow/controls/bounds';
-import FieldDeclEditor from '@/workflow/controls/FieldDeclEditor.vue';
-import { collapsesAround, findFieldElement, revealField } from '@/workflow/controls/fieldFocus';
-import IssueFormItem from '@/workflow/controls/IssueFormItem.vue';
+import { focusFieldIn } from '@/workflow/controls/fieldFocus';
+import HistoryTurnsField from '@/workflow/controls/HistoryTurnsField.vue';
 import ModelField from '@/workflow/controls/ModelField.vue';
+import RunLimitsFields from '@/workflow/controls/RunLimitsFields.vue';
 import type { GraphOp } from '@/workflow/dsl/graph';
 import type { Graph, Issue } from '@/workflow/dsl/types';
 import { DRAFT_EDITOR_KEY } from '@/workflow/editor/context';
 import { provideIssueSource, useIssueMessage, useUnmatchedIssues } from '@/workflow/editor/issues';
+import StartInputsField from '@/workflow/nodes/start/StartInputsField.vue';
 import AdvancedSection from './AdvancedSection.vue';
 import KnowledgeSection from './KnowledgeSection.vue';
 import PromptSection from './PromptSection.vue';
-import {
-  ADVANCED_COLLAPSE,
-  AGENT_NODE_ID,
-  agentNodeOf,
-  agentOp,
-  INPUTS_BASE,
-  OPTIONS_COLLAPSE,
-  START_INPUT_PREFIX,
-  START_INPUT_TYPES,
-  START_RESERVED_NAMES,
-  startNodeOf,
-} from './simpleShape';
+import { AGENT_NODE_ID, agentNodeOf, startNodeOf } from './simpleShape';
 
 /**
  * 简单模式表单（admin-agent-v1.md 第 3.3 节）：只改简单形状里的字段，每次修改 emit 一个操作，
@@ -34,6 +23,7 @@ import {
  * 所以这里不取编辑器，只在有编辑器时借它的 staleFields 把改过的字段的问题灰显。
  * 字段下的问题按节点 id 和 JSON Pointer 对上（IssueFormItem），对不上的列在表单顶部。
  * disabled 交给 ElForm，下面的控件（含模板编辑器）都跟着它，子组件不再各自传 disabled。
+ * 各段按节点 id 改智能体节点（画布的智能体面板也用它们），这里给的是简单形状固定的 agent。
  * 回复、结束节点在简单形状里固定，不显示。对外的 props、emits、expose 是契约，不改。
  */
 defineOptions({ name: 'SimpleForm' });
@@ -59,13 +49,10 @@ const unmatched = useUnmatchedIssues();
 const issueMessage = useIssueMessage();
 
 const root = ref<HTMLElement>();
-const advancedOpen = ref(false);
-const optionsOpen = ref(false);
 
 const start = computed(() => startNodeOf(props.graph));
 const agent = computed(() => agentNodeOf(props.graph));
 const agentConfig = computed(() => agent.value?.config);
-const inputs = computed(() => start.value?.config?.inputs ?? []);
 const chat = computed(() => props.graph.kind === 'chat');
 
 function apply(op: GraphOp): void {
@@ -74,25 +61,9 @@ function apply(op: GraphOp): void {
   }
 }
 
-const COLLAPSE_FLAGS: Readonly<Record<string, Ref<boolean>>> = {
-  [ADVANCED_COLLAPSE]: advancedOpen,
-  [OPTIONS_COLLAPSE]: optionsOpen,
-};
-
-/** 滚动到字段并聚焦；表单里没有这个字段时返回 false（编排页签据此把问题留在顶部） */
+/** 滚动到字段并聚焦（先展开它所在的折叠面板）；表单里没有这个字段时返回 false（编排页签据此把问题留在顶部） */
 function focusField(nodeId: string | null, path: string | null): boolean {
-  const field = root.value ? findFieldElement(root.value, nodeId, path) : null;
-  if (!field) {
-    return false;
-  }
-  for (const name of collapsesAround(field)) {
-    const flag = COLLAPSE_FLAGS[name];
-    if (flag) {
-      flag.value = true;
-    }
-  }
-  void nextTick(() => revealField(field));
-  return true;
+  return focusFieldIn(root.value, nodeId, path);
 }
 
 defineExpose({ focusField });
@@ -122,53 +93,40 @@ defineExpose({ focusField });
       </section>
       <section class="simple-form__group">
         <h3 class="simple-form__title">{{ t('agentNodes.groups.prompt') }}</h3>
-        <PromptSection :graph="graph" :kind="graph.kind" :config="agentConfig" @apply="apply" />
+        <PromptSection
+          :graph="graph"
+          :node-id="AGENT_NODE_ID"
+          :config="agentConfig"
+          :show-query="!chat"
+          @apply="apply"
+        />
       </section>
       <section class="simple-form__group">
         <h3 class="simple-form__title">{{ t('agentNodes.groups.knowledge') }}</h3>
-        <KnowledgeSection v-model:options-open="optionsOpen" :config="agentConfig" @apply="apply" />
+        <KnowledgeSection :node-id="AGENT_NODE_ID" :config="agentConfig" @apply="apply" />
       </section>
       <section v-if="start" class="simple-form__group">
         <h3 class="simple-form__title">{{ t('agentNodes.groups.inputs') }}</h3>
-        <IssueFormItem :node-id="start.id" path="/config/inputs">
-          <FieldDeclEditor
-            :node-id="start.id"
-            :base="INPUTS_BASE"
-            :fields="inputs"
-            :types="START_INPUT_TYPES"
-            :reserved="START_RESERVED_NAMES"
-            :name-prefix="START_INPUT_PREFIX"
-            @apply="apply"
-          />
-        </IssueFormItem>
+        <StartInputsField :node-id="start.id" :inputs="start.config?.inputs" @apply="apply" />
       </section>
       <section v-if="chat" class="simple-form__group">
         <h3 class="simple-form__title">{{ t('agentNodes.groups.conversation') }}</h3>
-        <IssueFormItem
+        <HistoryTurnsField
           :node-id="AGENT_NODE_ID"
-          path="/config/history_turns"
-          :label="t('agentNodes.fields.historyTurns')"
-        >
-          <ElInputNumber
-            :model-value="agentConfig.history_turns ?? 0"
-            :min="0"
-            :max="HISTORY_TURNS_MAX"
-            :precision="0"
-            :value-on-clear="0"
-            :aria-label="t('agentNodes.fields.historyTurns')"
-            controls-position="right"
-            @change="apply(agentOp(['history_turns'], $event ?? 0))"
-          />
-        </IssueFormItem>
+          :value="agentConfig.history_turns"
+          @apply="apply"
+        />
       </section>
       <AdvancedSection
-        v-model:open="advancedOpen"
         :graph="graph"
-        :kind="graph.kind"
+        :node-id="AGENT_NODE_ID"
         :config="agentConfig"
-        :limit-bounds="limitBounds"
+        :show-query="chat"
         @apply="apply"
-      />
+      >
+        <h4 class="simple-form__subtitle">{{ t('agentNodes.groups.runLimits') }}</h4>
+        <RunLimitsFields :limits="graph.limits" :bounds="limitBounds" @apply="apply" />
+      </AdvancedSection>
     </ElForm>
   </div>
 </template>
@@ -207,6 +165,13 @@ defineExpose({ focusField });
     font-size: 15px;
     font-weight: 600;
     color: var(--ap-text-primary);
+  }
+
+  &__subtitle {
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ap-text-secondary);
   }
 }
 </style>

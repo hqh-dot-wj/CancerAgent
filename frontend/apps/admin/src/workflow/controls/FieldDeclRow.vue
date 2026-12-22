@@ -23,14 +23,19 @@ import { varTypeLabelKey } from './labels';
  */
 defineOptions({ name: 'FieldDeclRow' });
 
-const props = defineProps<{
-  field: FieldDecl;
-  nodeId: string;
-  /** 这一行的 JSON Pointer，如 /config/inputs/2 */
-  pointer: string;
-  types: readonly VarType[];
-  nameProblem?: NameProblem;
-}>();
+const props = withDefaults(
+  defineProps<{
+    field: FieldDecl;
+    nodeId: string;
+    /** 这一行的 JSON Pointer，如 /config/inputs/2 */
+    pointer: string;
+    types: readonly VarType[];
+    nameProblem?: NameProblem;
+    /** 行数到了下限时为 false，「删除」不可点 */
+    removable?: boolean;
+  }>(),
+  { nameProblem: undefined, removable: true },
+);
 
 const emit = defineEmits<{
   change: [key: keyof FieldDecl, value: unknown];
@@ -138,10 +143,12 @@ function setOptions(values: string[]): void {
         @change="emit('change', 'max_length', $event ?? null)"
       />
     </IssueFormItem>
+    <!-- 能删时交给 ElForm 的 disabled（显式的 false 会盖过它） -->
     <ElButton
       class="field-decl-row__remove"
       :icon="Delete"
       text
+      :disabled="!removable || undefined"
       :aria-label="t('agentNodes.fieldDecl.remove')"
       :title="t('agentNodes.fieldDecl.remove')"
       @click="emit('remove')"

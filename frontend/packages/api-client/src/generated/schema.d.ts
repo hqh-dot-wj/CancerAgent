@@ -120,6 +120,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/agents/{agent_id}/draft/nodes/{node_id}/refs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Node Refs Endpoint
+         * @description 这个节点用到的变量，单节点试跑的表单按它生成；节点不在草稿里时 404 AGENT_NODE_NOT_FOUND。
+         */
+        get: operations["get_node_refs_endpoint_api_admin_v1_agents__agent_id__draft_nodes__node_id__refs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/agents/{agent_id}/publish": {
         parameters: {
             query?: never;
@@ -2337,6 +2357,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/runs/{run_id}/variables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Variables Endpoint
+         * @description 变量池的预览：运行结束或暂停时存下，之前各组为空。
+         */
+        get: operations["get_variables_endpoint_api_admin_v1_runs__run_id__variables_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/v1/login": {
         parameters: {
             query?: never;
@@ -3544,7 +3584,7 @@ export interface components {
             node_id?: string | null;
             /**
              * Node Inputs
-             * @description single_node 时手填的上游变量：{「节点 id.输出名」: 值}
+             * @description single_node 时手填的变量：{「命名空间.名字」: 值}，如 start.query
              */
             node_inputs?: {
                 [key: string]: unknown;
@@ -3580,6 +3620,58 @@ export interface components {
             node_id: string | null;
             status: components["schemas"]["RunStatus"];
             usage: components["schemas"]["RunUsageOut"];
+        };
+        /**
+         * DebugRunProblem
+         * @description 调试运行的 400。GRAPH_INVALID 带 issues，RUN_INPUT_INVALID 带 field，其余只有标准成员。
+         */
+        DebugRunProblem: {
+            /**
+             * Code
+             * @description 平台内部机器可读错误码
+             */
+            code?: string | null;
+            /**
+             * Detail
+             * @description 具体错误说明
+             */
+            detail?: string | null;
+            /**
+             * Field
+             * @description 出错的输入：开始节点的字段名；单节点试跑时是 node_inputs 的键
+             */
+            field?: string | null;
+            /**
+             * Instance
+             * @description 出错请求路径
+             */
+            instance?: string | null;
+            /**
+             * Issues
+             * @description 只有 GRAPH_INVALID 带
+             */
+            issues?: components["schemas"]["Issue"][] | null;
+            /**
+             * Request Id
+             * @description 便于日志检索的链路请求 ID
+             */
+            request_id?: string | null;
+            /**
+             * Status
+             * @description HTTP 状态码
+             */
+            status: number;
+            /**
+             * Title
+             * @description 简短可读的错误标题
+             */
+            title: string;
+            /**
+             * Type
+             * @description 问题类型 URI
+             * @default about:blank
+             */
+            type: string;
         };
         /** DeltaData */
         DeltaData: {
@@ -5649,6 +5741,37 @@ export interface components {
             /** Y */
             y: number;
         };
+        /**
+         * NodeRefOut
+         * @description 节点用到的一个变量。单节点试跑的表单按它生成，source 为 sys 的不用填。
+         */
+        NodeRefOut: {
+            /**
+             * Ref
+             * @description 「命名空间.名字」，如 start.query、kb_1.result；也是 node_inputs 的键
+             */
+            ref: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "sys" | "conv" | "start" | "node" | "container";
+            /** @description 推不出类型时为 null，如引用了结束节点的输出 */
+            type: components["schemas"]["VarType"] | null;
+        };
+        /**
+         * NodeRefsOut
+         * @description 按配置里第一次出现的顺序；同一个变量只列一次。
+         */
+        NodeRefsOut: {
+            /** Refs */
+            refs: components["schemas"]["NodeRefOut"][];
+            /**
+             * Revision
+             * @description 按哪一版草稿算的
+             */
+            revision: number;
+        };
         /** NodeStartData */
         NodeStartData: {
             /** Attempt */
@@ -6826,6 +6949,40 @@ export interface components {
              * @default 0
              */
             output_tokens: number;
+        };
+        /** RunVariableOut */
+        RunVariableOut: {
+            /** Name */
+            name: string;
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
+            /** @description 按这次运行的快照推导；推不出时为 null */
+            type: components["schemas"]["VarType"] | null;
+            /**
+             * Value
+             * @description 预览，超长时截断
+             */
+            value?: unknown;
+        };
+        /**
+         * RunVariablesOut
+         * @description 变量池（M2.2）。运行结束（含失败、停止）或暂停时存下；还没存下时各组为空。
+         */
+        RunVariablesOut: {
+            /** Conv */
+            conv: components["schemas"]["RunVariableOut"][];
+            /**
+             * Nodes
+             * @description 键是节点 id，开始节点是 start
+             */
+            nodes: {
+                [key: string]: components["schemas"]["RunVariableOut"][];
+            };
+            /** Sys */
+            sys: components["schemas"]["RunVariableOut"][];
         };
         /**
          * SessionOut
@@ -8082,13 +8239,13 @@ export interface operations {
                     "application/json": components["schemas"]["DebugRunCreatedOut"];
                 };
             };
-            /** @description 图有 error 级的问题 */
+            /** @description 图有 error 级的问题、输入不合法、调试方式的参数不合法 */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GraphInvalidProblem"];
+                    "application/json": components["schemas"]["DebugRunProblem"];
                 };
             };
             /** @description Validation Error */
@@ -8199,6 +8356,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DraftIssuesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_node_refs_endpoint_api_admin_v1_agents__agent_id__draft_nodes__node_id__refs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeRefsOut"];
                 };
             };
             /** @description Validation Error */
@@ -13293,6 +13482,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunStepDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_variables_endpoint_api_admin_v1_runs__run_id__variables_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunVariablesOut"];
                 };
             };
             /** @description Validation Error */

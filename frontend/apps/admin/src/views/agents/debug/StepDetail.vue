@@ -102,7 +102,6 @@ function showFull(): void {
   flex-direction: column;
   gap: 8px;
   align-items: flex-start;
-  padding: 4px 16px 8px 48px;
 
   &__blocks {
     display: grid;

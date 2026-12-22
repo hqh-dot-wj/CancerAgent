@@ -1,13 +1,41 @@
-# 编排页签的工具栏、保存状态、变量选择器、模板编辑器（FA2b；M2.2 起 FC1 接着加画布、节点库的部分）。
+# 编排页签的工具栏、保存状态、变量选择器、模板编辑器（FA2b），画布、节点库、配置面板、流程设置（FC1）。
 agentCanvas:
   toolbar:
     issues: 问题 {n}
     debug: 调试
+    form: 表单
+    canvas: 画布
+    undo: 撤销
+    redo: 重做
+    shortcut: '{action} {keys}'
+    arrange: 整理
+    settings: 流程设置
   save:
     saving: 保存中
     saved: 已保存
     failed: 保存失败
-  customShape: 这个流程只能在画布里编辑
+  palette:
+    groups:
+      basic: 基础
+      logic: 逻辑
+      transform: 转换
+      external: 外部
+  node:
+    unsupported: 暂不支持的节点
+    add: 添加节点
+    menu:
+      test: 试跑
+      runFrom: 从这里运行
+      duplicate: 复制
+      delete: 删除
+  inspector:
+    title: 名称
+    config: 配置
+    run: 运行
+  settings:
+    variables: 会话变量
+    limits: 运行上限
+    emptyVariables: 暂无会话变量
   picker:
     search: 变量名
     empty: 暂无可用变量

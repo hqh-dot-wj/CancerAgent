@@ -1,6 +1,6 @@
 /**
- * 发布弹窗、版本页签、历史版本查看的测试共用的数据（只给 *.test.ts 用）。
- * 别的组的组件换成替身：IssueListStub.ts、SimpleFormStub.ts。
+ * 发布弹窗、版本页签、历史版本查看、版本对比的测试共用的数据（只给 *.test.ts 用）。
+ * 别的组的组件换成替身：IssueListStub.ts、SimpleFormStub.ts、WorkflowCanvasStub.ts。
  */
 import {
   type MetaResponse,
@@ -10,7 +10,14 @@ import {
 import type { AgentOut, AgentVersionDetailOut, AgentVersionOut, DraftOut } from '@/api/agents';
 import type { CursorPage } from '@/composables/useCursorList';
 import { SAMPLE_LIMIT_BOUNDS, sampleGraph } from '@/testing/draftEditor';
-import type { Graph, GraphShape, Issue, IssueCode, IssueLevel } from '@/workflow/dsl/types';
+import type {
+  AnyNode,
+  Graph,
+  GraphShape,
+  Issue,
+  IssueCode,
+  IssueLevel,
+} from '@/workflow/dsl/types';
 
 /** 所有者：全部动作 */
 export const OWNER = [
@@ -100,6 +107,26 @@ export function pageOf<T>(items: T[]): CursorPage<T> {
 
 export function issueOf(code: IssueCode, level: IssueLevel = 'error'): Issue {
   return { code, level, node_id: 'agent', path: null, message: code, params: {}, edge: null };
+}
+
+/** 深拷贝一份图再改：样例图里的对象不会被别的用例改到 */
+export function editGraph(base: Graph, change: (graph: Graph) => void): Graph {
+  const copy = JSON.parse(JSON.stringify(base)) as Graph;
+  change(copy);
+  return copy;
+}
+
+export function nodeIn(graph: Graph, id: string): AnyNode {
+  const node = graph.nodes?.find((item) => item.id === id);
+  if (!node) {
+    throw new Error(`图里没有节点 ${id}`);
+  }
+  return node;
+}
+
+/** 节点的 config，当普通对象改 */
+export function configOf(graph: Graph, id: string): Record<string, unknown> {
+  return nodeIn(graph, id).config as Record<string, unknown>;
 }
 
 /** requestWithMeta 抛的错误；GRAPH_INVALID 的问题放在 extensions.issues */

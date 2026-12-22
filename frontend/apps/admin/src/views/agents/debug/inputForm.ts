@@ -71,26 +71,14 @@ function blank(value: unknown): boolean {
   );
 }
 
-/** 要发出去的输入：没填的不带，由服务端按声明取默认值，或报缺少必填输入 */
+/**
+ * 要发出去的输入：没填的不带，由服务端按声明取默认值，或报缺少必填输入。
+ * 400 RUN_INPUT_INVALID 的扩展成员 field 是出错的字段名，表单据此标红（debugLaunch.ts 的 inputProblemOf）。
+ */
 export function collectInputs(fields: readonly FieldDecl[], values: InputValues): InputValues {
   return Object.fromEntries(
     fields
       .filter((field) => !blank(values[field.name]))
       .map((field) => [field.name, values[field.name]]),
   );
-}
-
-/**
- * 400 RUN_INPUT_INVALID 的 detail 里写的是字段的显示名（「缺少必填输入：主题」「人数 应为数字」），
- * 按它找出是哪个字段；几个都对得上时取最长的（「名称」和「产品名称」）。对不上时为 null。
- */
-export function matchInputField(detail: string, fields: readonly FieldDecl[]): string | null {
-  let best: FieldDecl | null = null;
-  for (const field of fields) {
-    const label = fieldLabel(field);
-    if (detail.includes(label) && label.length > (best ? fieldLabel(best).length : 0)) {
-      best = field;
-    }
-  }
-  return best?.name ?? null;
 }

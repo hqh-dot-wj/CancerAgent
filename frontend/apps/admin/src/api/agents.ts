@@ -33,6 +33,9 @@ export type DraftOut = Schemas['DraftOut'];
 export type DraftIssuesOut = Schemas['DraftIssuesOut'];
 /** draft 只查结构和存在性；publish 另查使用权 */
 export type IssueScope = Schemas['IssueScope'];
+/** 单节点试跑的表单按它生成（M2.2） */
+export type NodeRefsOut = Schemas['NodeRefsOut'];
+export type NodeRefOut = Schemas['NodeRefOut'];
 /** 图上 limits 每一项的默认值和上限，按智能体类型给 */
 export type LimitBounds = Schemas['LimitBounds'];
 export type LimitBound = Schemas['LimitBound'];
@@ -124,6 +127,18 @@ export function getDraftIssues(
     query: { scope },
     signal,
   });
+}
+
+/** 要 edit：这个节点用到的变量，按当前草稿算；节点不在草稿里时 404 AGENT_NODE_NOT_FOUND */
+export function getNodeRefs(
+  agentId: string,
+  nodeId: string,
+  signal?: AbortSignal,
+): Promise<NodeRefsOut> {
+  return api.request<NodeRefsOut>(
+    agentPath(agentId, `/draft/nodes/${encodeURIComponent(nodeId)}/refs`),
+    { signal },
+  );
 }
 
 // ---------------------------------------------------------------- 发布与版本

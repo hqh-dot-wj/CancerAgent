@@ -13,6 +13,8 @@ export interface VariableFilter {
   template?: boolean;
   /** 只要可信变量（sys.*）：系统提示词、补充说明 */
   trustedOnly?: boolean;
+  /** 再按位置自己的规则筛（如资料只要知识检索节点的 result）；不给时不筛 */
+  accept?: (variable: ScopeVariable) => boolean;
 }
 
 const FILE_TYPES: ReadonlySet<VarType> = new Set<VarType>(['file', 'array[file]']);
@@ -44,7 +46,8 @@ export function pickableVariables(
     (variable) =>
       !HIDDEN_VARIABLES.has(refKey(variable.namespace, variable.name)) &&
       (!filter.trustedOnly || variable.trusted) &&
-      typeAllowed(variable.type, filter),
+      typeAllowed(variable.type, filter) &&
+      (filter.accept?.(variable) ?? true),
   );
 }
 

@@ -1,4 +1,4 @@
-# 智能体详情页的发布弹窗、「版本」页签和历史版本查看（views/agents/versions/）的文案（FA4）。
+# 智能体详情页的发布弹窗、「版本」页签、历史版本查看和版本对比（views/agents/versions/）的文案（FA4；M2.2 起 FC4）。
 # 顶层只放 agentVersions；接口错误码用 errors.*（在 locales/agents/），问题码用 agentIssues.*。
 # en.yaml 键要一一对应。
 agentVersions:
@@ -13,6 +13,7 @@ agentVersions:
     actions: 操作
   actions:
     view: 查看
+    compare: 对比
     rollback: 回滚
     restore: 覆盖草稿
   confirm:
@@ -31,4 +32,21 @@ agentVersions:
   rejected:
     title: 不能回滚到 v{version}
   viewer:
-    customShape: 自定义流程暂不能查看
+    modes:
+      form: 表单
+      canvas: 画布
+  diff:
+    title: 草稿相对 v{version} 的改动
+    empty: 暂无改动
+    kinds:
+      added: 新增
+      removed: 删除
+      changed: 修改
+    groups:
+      edges: 连线
+      conversationVariables: 会话变量
+      limits: 运行上限
+    edge: '{source} → {target}'
+    edgeFrom: '{source}（{outlet}）→ {target}'
+    expand: 展开
+    collapse: 收起

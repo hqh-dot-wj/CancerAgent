@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { ElCollapse, ElCollapseItem, ElInput, ElRadio, ElRadioGroup } from 'element-plus';
+import { ElInput, ElRadio, ElRadioGroup } from 'element-plus';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { NO_HIT_TEXT_MAX_LENGTH } from '@/workflow/controls/bounds';
+import FieldCollapse from '@/workflow/controls/FieldCollapse.vue';
+import { configOp } from '@/workflow/controls/fieldPath';
 import IssueFormItem from '@/workflow/controls/IssueFormItem.vue';
 import KnowledgeBaseSelect from '@/workflow/controls/KnowledgeBaseSelect.vue';
 import RetrievalOptionsFields from '@/workflow/controls/RetrievalOptionsFields.vue';
 import type { ConfigPath, GraphOp } from '@/workflow/dsl/graph';
 import {
-  AGENT_NODE_ID,
   type AgentConfig,
-  agentOp,
   knowledgeBasesOp,
   type NoHitMode,
   noHitPolicyOp,
@@ -19,19 +19,18 @@ import {
 } from './simpleShape';
 
 /**
- * 「知识库」一组：知识库（清空时 knowledge 整个置为 null）、没检索到时、固定回复、检索参数（折叠）。
- * 检索查询放在「高级」里。
+ * 「知识库」一组（智能体节点的自带检索）：知识库（清空时 knowledge 整个置为 null）、没检索到时、
+ * 固定回复、检索参数（折叠，定位到里面的字段时自己展开）。检索查询放在「高级」里。
+ * 改的是 nodeId 这个智能体节点。
  */
 defineOptions({ name: 'KnowledgeSection' });
 
 const props = defineProps<{
+  nodeId: string;
   config: AgentConfig;
 }>();
 
 const emit = defineEmits<{ apply: [op: GraphOp] }>();
-
-/** 检索参数是否展开；表单定位到里面的字段时由 SimpleForm 打开 */
-const optionsOpen = defineModel<boolean>('optionsOpen', { default: false });
 
 const OPTIONS_BASE: ConfigPath = ['knowledge', 'options'];
 const NO_HIT_MODES: readonly NoHitMode[] = ['fixed_reply', 'allow_model'];
@@ -50,36 +49,37 @@ watch(text, (value) => {
   }
 });
 
-const openNames = computed({
-  get: () => (optionsOpen.value ? [OPTIONS_COLLAPSE] : []),
-  set: (names: string[]) => {
-    optionsOpen.value = names.includes(OPTIONS_COLLAPSE);
-  },
-});
+function setKnowledgeBases(ids: string[]): void {
+  emit('apply', knowledgeBasesOp(knowledge.value, ids, props.nodeId));
+}
 
 function setMode(value: unknown): void {
   const next = NO_HIT_MODES.find((item) => item === value);
   if (next && next !== mode.value) {
-    emit('apply', noHitPolicyOp(next, lastText.value));
+    emit('apply', noHitPolicyOp(next, lastText.value, props.nodeId));
   }
+}
+
+function setText(value: string): void {
+  emit('apply', configOp(props.nodeId, ['knowledge', 'no_hit_policy', 'text'], value));
 }
 </script>
 
 <template>
   <IssueFormItem
-    :node-id="AGENT_NODE_ID"
+    :node-id="nodeId"
     path="/config/knowledge/kb_ids"
     :label="t('agentNodes.fields.knowledgeBases')"
   >
     <KnowledgeBaseSelect
       :model-value="kbIds"
       :placeholder="t('agentNodes.fields.knowledgeBases')"
-      @update:model-value="emit('apply', knowledgeBasesOp(knowledge, $event))"
+      @update:model-value="setKnowledgeBases"
     />
   </IssueFormItem>
   <template v-if="knowledge">
     <IssueFormItem
-      :node-id="AGENT_NODE_ID"
+      :node-id="nodeId"
       path="/config/knowledge/no_hit_policy/mode"
       :label="t('agentNodes.fields.noHitPolicy')"
     >
@@ -91,7 +91,7 @@ function setMode(value: unknown): void {
     </IssueFormItem>
     <IssueFormItem
       v-if="mode === 'fixed_reply'"
-      :node-id="AGENT_NODE_ID"
+      :node-id="nodeId"
       path="/config/knowledge/no_hit_policy/text"
       :label="t('agentNodes.fields.noHitText')"
     >
@@ -101,23 +101,21 @@ function setMode(value: unknown): void {
         :autosize="{ minRows: 2 }"
         :maxlength="NO_HIT_TEXT_MAX_LENGTH"
         :aria-label="t('agentNodes.fields.noHitText')"
-        @update:model-value="emit('apply', agentOp(['knowledge', 'no_hit_policy', 'text'], $event))"
+        @update:model-value="setText"
       />
     </IssueFormItem>
-    <ElCollapse v-model="openNames" class="knowledge-section__options">
-      <ElCollapseItem
-        :name="OPTIONS_COLLAPSE"
-        :title="t('agentNodes.fields.retrievalOptions')"
-        :data-collapse="OPTIONS_COLLAPSE"
-      >
-        <RetrievalOptionsFields
-          :node-id="AGENT_NODE_ID"
-          :base="OPTIONS_BASE"
-          :options="knowledge.options"
-          @apply="emit('apply', $event)"
-        />
-      </ElCollapseItem>
-    </ElCollapse>
+    <FieldCollapse
+      :name="OPTIONS_COLLAPSE"
+      :title="t('agentNodes.fields.retrievalOptions')"
+      class="knowledge-section__options"
+    >
+      <RetrievalOptionsFields
+        :node-id="nodeId"
+        :base="OPTIONS_BASE"
+        :options="knowledge.options"
+        @apply="emit('apply', $event)"
+      />
+    </FieldCollapse>
   </template>
 </template>
 

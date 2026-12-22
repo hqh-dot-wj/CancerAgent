@@ -96,6 +96,17 @@ describe('FieldDeclEditor', () => {
     expect(findByText('添加', 'button', root)?.hasAttribute('disabled')).toBe(true);
   });
 
+  it('cannot remove below the minimum', async () => {
+    const { root, props, onApply } = setup([field('a')], { min: 1 });
+    const remove = () => [...root.querySelectorAll<HTMLButtonElement>('button[aria-label="删除"]')];
+    expect(remove().map((button) => button.disabled)).toEqual([true]);
+    remove()[0]?.click();
+    expect(onApply).not.toHaveBeenCalled();
+    props.fields = [field('a'), field('b')];
+    await flush();
+    expect(remove().map((button) => button.disabled)).toEqual([false, false]);
+  });
+
   it('replaces the whole row when the type changes, dropping text-only settings', async () => {
     const city = field('city', { options: ['北京'], max_length: 10, default: { value: '北京' } });
     const { root, onApply } = setup([city]);

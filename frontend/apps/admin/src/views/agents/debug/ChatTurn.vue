@@ -7,17 +7,19 @@ import RunSummary from './RunSummary.vue';
 
 /**
  * 对话的一轮（admin-agent-v1.md 第 5.4 节）：用户的问题、助手的回答（各回复节点一段）、默认收起的引用，
- * 末尾是状态、读数和「详情」。
+ * 末尾是状态、读数和「详情」。从画布发起的单节点试跑、从这里运行没有问题，换成方式（note）。
  */
 const props = withDefaults(
   defineProps<{
     query: string;
+    /** 运行的方式：「单节点「大模型」」「从「大模型」开始」；完整运行为空 */
+    note?: string;
     state: RunState;
     canRetry?: boolean;
     failure?: string;
     startedAt?: string | null;
   }>(),
-  { canRetry: false, failure: '', startedAt: null },
+  { note: '', canRetry: false, failure: '', startedAt: null },
 );
 
 const emit = defineEmits<{
@@ -38,6 +40,7 @@ const segments = computed<readonly AnswerSegment[]>(() => {
 <template>
   <div class="chat-turn">
     <div v-if="query" class="chat-turn__query">{{ query }}</div>
+    <div v-if="note" class="chat-turn__note">{{ note }}</div>
     <div class="chat-turn__answer">
       <AnswerMarkdown v-for="segment in segments" :key="segment.nodeId" :text="segment.text" />
       <CitationList v-if="state.citations.length > 0" :citations="state.citations" />
@@ -71,6 +74,12 @@ const segments = computed<readonly AnswerSegment[]>(() => {
     white-space: pre-wrap;
     background: var(--el-color-primary-light-9);
     border-radius: 8px;
+  }
+
+  &__note {
+    align-self: flex-end;
+    font-size: 12px;
+    color: var(--ap-text-secondary);
   }
 
   &__answer {

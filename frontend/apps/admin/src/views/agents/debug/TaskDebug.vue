@@ -2,28 +2,36 @@
 import { ElButton } from 'element-plus';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { FieldDecl } from '@/workflow/dsl/types';
+import type { FieldDecl, Graph } from '@/workflow/dsl/types';
 import InputFields from './InputFields.vue';
 import { collectInputs } from './inputForm';
+import { useModeText } from './runText';
 import TaskResult from './TaskResult.vue';
 import type { DebugSession } from './useDebugSession';
 import { useInputValues } from './useInputValues';
 
 /**
  * 任务型调试（admin-agent-v1.md 第 5.4 节）：按开始节点的输入生成表单，「运行」，运行中变成「停止」；
- * 下面是最近一次运行的结果。
+ * 下面是最近一次运行的结果，从画布发起的（单节点试跑、从这里运行）在开头写方式。
  */
 const props = defineProps<{
   session: DebugSession;
   fields: readonly FieldDecl[];
   disabled: boolean;
+  /** 当前草稿：方式里写节点名 */
+  graph: Graph | null;
 }>();
 
 const emit = defineEmits<{ detail: [runId: string] }>();
 
 const { t } = useI18n();
 const { values, setValue, formProblem } = useInputValues(() => props.fields, props.session);
+const modeText = useModeText(() => props.graph);
 const last = computed(() => props.session.turns.at(-1) ?? null);
+const note = computed(() => {
+  const request = last.value?.request;
+  return request && request.mode !== 'full' ? modeText(request.mode, request.nodeId) : '';
+});
 const idle = computed(() => !props.session.running && !props.session.starting);
 
 function run(): void {
@@ -60,6 +68,7 @@ function openDetail(): void {
       v-if="last"
       :key="last.key"
       class="task-debug__result"
+      :note="note"
       :state="last.state"
       :can-retry="idle"
       :failure="session.failure"

@@ -82,6 +82,7 @@ agentNodes:
     conversation: 对话
     advanced: 高级
     runLimits: 整次运行
+    output: 输出
   fields:
     model: 模型
     temperature: 温度
@@ -102,11 +103,17 @@ agentNodes:
     maxNodeExecutions: 最多执行节点次数
     timeoutSeconds: 最长时间（秒）
     maxRunTokens: 最多 token
+    context: 资料
+    responseFormat: 输出格式
+    searchQuery: 查询
+    template: 模板
+    answerText: 回复内容
   # 占位文字：留空时用什么
   values:
     default: 默认
     sameAsQuery: 同用户消息
     unlimited: 不限
+    clear: 清除
   reasoning:
     low: 低
     medium: 中
@@ -114,6 +121,22 @@ agentNodes:
   noHit:
     fixed_reply: 固定回复
     allow_model: 模型直接回答
+  formats:
+    text: 文本
+    json: JSON
+  # 结束节点的输出
+  outputs:
+    name: 输出名
+    value: 取值
+    add: 添加
+    remove: 删除
+    empty: 暂无输出
+  # 画布卡片正文里的摘要
+  card:
+    userQuery: 用户问题
+    knowledgeBases: 知识库 {count}
+    tools: 工具 {count}
+    moreKbs: 等 {count} 个
   fieldDecl:
     name: 名字
     label: 显示名

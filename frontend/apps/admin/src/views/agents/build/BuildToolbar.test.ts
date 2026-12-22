@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ref } from 'vue';
 import { findByText, flush, mount, unmountAll } from '@/testing';
 import { fakeDraftEditor, provideFakeEditor } from '@/testing/draftEditor';
 import type { Issue } from '@/workflow/dsl/types';
@@ -40,26 +41,41 @@ function issue(level: Issue['level'], path = '/config/query'): Issue {
   return { code: 'FIELD_INVALID', level, message: 'invalid', node_id: 'agent', path };
 }
 
-function setup(options: { editable?: boolean; issues?: Issue[]; debugOpen?: boolean } = {}) {
+interface SetupOptions {
+  editable?: boolean;
+  issues?: Issue[];
+  debugOpen?: boolean;
+  switchable?: boolean;
+  canvas?: boolean;
+}
+
+function setup(options: SetupOptions = {}) {
   const editor = fakeDraftEditor();
   const flushDraft = vi.fn(() => Promise.resolve(true));
-  const spied = { ...editor, flush: flushDraft };
+  const history = { canUndo: ref(false), canRedo: ref(false), undo: vi.fn(), redo: vi.fn() };
+  const spied = { ...editor, ...history, flush: flushDraft };
   if (options.issues) {
     editor.showIssues(options.issues);
     editor.issueListOpen.value = false;
   }
-  const onDebug = vi.fn();
+  const events = { onDebug: vi.fn(), onMode: vi.fn(), onArrange: vi.fn(), onSettings: vi.fn() };
   const mounted = mount(
     BuildToolbar,
     {
       editable: options.editable ?? true,
+      switchable: options.switchable ?? false,
+      canvas: options.canvas ?? false,
+      settingsOpen: false,
       debugOpen: options.debugOpen ?? false,
-      'onUpdate:debugOpen': onDebug,
+      'onUpdate:debugOpen': events.onDebug,
+      onMode: events.onMode,
+      onArrange: events.onArrange,
+      onSettings: events.onSettings,
     },
     {},
     { provide: [provideFakeEditor(spied)] },
   );
-  return { ...mounted, editor, flushDraft, onDebug };
+  return { ...mounted, ...events, editor, history, flushDraft };
 }
 
 function saveText(root: HTMLElement): string {
@@ -143,5 +159,64 @@ describe('BuildToolbar', () => {
     expect(button?.getAttribute('aria-pressed')).toBe('true');
     button?.click();
     expect(onDebug).toHaveBeenLastCalledWith(false);
+  });
+
+  it('switches between form and canvas when the flow is simple', async () => {
+    const { root, props, onMode } = setup({ switchable: true });
+    const mode = (label: string) => findByText(label, 'label', root);
+    expect(mode('表单')?.classList.contains('is-active')).toBe(true);
+    mode('画布')?.click();
+    await flush();
+    expect(onMode).toHaveBeenLastCalledWith(true);
+    Object.assign(props, { canvas: true });
+    await flush();
+    mode('表单')?.click();
+    await flush();
+    expect(onMode).toHaveBeenLastCalledWith(false);
+    Object.assign(props, { switchable: false });
+    await flush();
+    expect(mode('画布')).toBeUndefined();
+  });
+
+  it('has no canvas tools in form mode', () => {
+    const { root } = setup();
+    expect(root.querySelector('.build-toolbar__undo')).toBeNull();
+    expect(findByText('整理', 'button', root)).toBeUndefined();
+    expect(findByText('流程设置', 'button', root)).toBeUndefined();
+  });
+
+  it('undoes and redoes on the canvas while the history allows', async () => {
+    const { root, history } = setup({ canvas: true });
+    const undo = root.querySelector<HTMLButtonElement>('.build-toolbar__undo');
+    const redo = root.querySelector<HTMLButtonElement>('.build-toolbar__redo');
+    expect(undo?.getAttribute('aria-label')).toBe('撤销');
+    expect(undo?.disabled).toBe(true);
+    expect(redo?.disabled).toBe(true);
+    history.canUndo.value = true;
+    await flush();
+    undo?.click();
+    expect(history.undo).toHaveBeenCalledTimes(1);
+    history.canRedo.value = true;
+    await flush();
+    redo?.click();
+    expect(history.redo).toHaveBeenCalledTimes(1);
+  });
+
+  it('tidies up and opens the flow settings on the canvas', async () => {
+    const { root, props, onArrange, onSettings } = setup({ canvas: true });
+    findByText('整理', 'button', root)?.click();
+    expect(onArrange).toHaveBeenCalledTimes(1);
+    findByText('流程设置', 'button', root)?.click();
+    expect(onSettings).toHaveBeenCalledTimes(1);
+    Object.assign(props, { settingsOpen: true });
+    await flush();
+    expect(findByText('流程设置', 'button', root)?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('only shows the flow settings on a read-only canvas', () => {
+    const { root } = setup({ canvas: true, editable: false });
+    expect(findByText('流程设置', 'button', root)).toBeDefined();
+    expect(root.querySelector('.build-toolbar__undo')).toBeNull();
+    expect(findByText('整理', 'button', root)).toBeUndefined();
   });
 });

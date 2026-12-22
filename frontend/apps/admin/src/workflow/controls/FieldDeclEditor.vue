@@ -13,8 +13,8 @@ import { configOp } from './fieldPath';
 /**
  * 字段声明的行编辑（admin-agent-v1.md 第 4.5 节）：列为名字、显示名、类型、必填、默认值、
  * 可选值（只对 string）、最大长度（只对 string）。名字用输入掩码，重名、保留名就地标红；
- * 能用的类型、保留名、上限由调用方给（开始节点：string、number、boolean、array[string]，
- * 保留 query、files，最多 20 个）。到上限后「添加」不可点。
+ * 能用的类型、保留名、上下限由调用方给（开始节点：string、number、boolean、array[string]，
+ * 保留 query、files，最多 20 个；参数提取：至少 1 个）。到上限后「添加」不可点，到下限后「删除」不可点。
  * 改一格 emit 这一格的 node.config 操作；增删行、换类型 emit 整行或整个列表。
  */
 defineOptions({ name: 'FieldDeclEditor' });
@@ -28,10 +28,12 @@ const props = withDefaults(
     types: readonly VarType[];
     reserved?: readonly string[];
     max?: number;
+    /** 最少几行：行数到这里时「删除」不可点；默认 0（可以删光） */
+    min?: number;
     /** 新建行的名字前缀：input_1、input_2…… */
     namePrefix?: string;
   }>(),
-  { reserved: () => [], max: FIELD_DECL_MAX, namePrefix: 'field' },
+  { reserved: () => [], max: FIELD_DECL_MAX, min: 0, namePrefix: 'field' },
 );
 
 const emit = defineEmits<{ apply: [op: GraphOp] }>();
@@ -39,6 +41,7 @@ const emit = defineEmits<{ apply: [op: GraphOp] }>();
 const { t } = useI18n();
 const problems = computed(() => nameProblems(props.fields, props.reserved));
 const full = computed(() => props.fields.length >= props.max);
+const atMin = computed(() => props.fields.length <= props.min);
 const COLUMNS = ['name', 'label', 'type', 'required', 'default', 'options', 'maxLength'] as const;
 
 function apply(path: ConfigPath, value: unknown): void {
@@ -52,6 +55,9 @@ function add(): void {
 }
 
 function remove(index: number): void {
+  if (atMin.value) {
+    return;
+  }
   apply(
     [],
     props.fields.filter((_, at) => at !== index),
@@ -81,6 +87,7 @@ function retype(index: number, type: VarType): void {
         :pointer="configPointer([...base, index])"
         :types="types"
         :name-problem="problems.get(index)"
+        :removable="!atMin"
         @change="(key, value) => apply([index, key], value)"
         @retype="retype(index, $event)"
         @remove="remove(index)"

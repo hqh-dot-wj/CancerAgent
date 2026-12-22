@@ -1,5 +1,5 @@
 import { Finished } from '@element-plus/icons-vue';
-import { endOutputs } from '../../dsl/nodeIo';
+import { handlesOf, outputsOf } from '../../dsl/nodeIo';
 import { registerNode } from '../registry';
 import { defineNodeSpec } from '../spec';
 import EndCard from './EndCard.vue';
@@ -20,8 +20,8 @@ export const endSpec = defineNodeSpec({
   allowInContainer: false,
   supportsErrorPolicy: false,
   defaultConfig: () => ({ outputs: [] }),
-  outlets: () => [],
-  outputs: (config) => endOutputs(config),
+  outlets: (config) => handlesOf('end', config).map((id) => ({ id })),
+  outputs: (config, ctx) => outputsOf('end', config, ctx.kind),
   card: EndCard,
   panel: EndPanel,
 });

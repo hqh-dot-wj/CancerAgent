@@ -3,13 +3,16 @@ import openapiText from '../../../../../../docs/api/openapi.json?raw';
 import { FIELD_LABEL_MAX_LENGTH, FIELD_NAME_MAX_LENGTH, FIELD_OPTIONS_MAX } from './fieldDecl';
 import {
   AGENT_LIMIT_SPECS,
+  END_OUTPUTS_MAX,
   FALLBACK_MODELS_MAX,
   FIELD_DECL_MAX,
   HISTORY_TURNS_MAX,
   KB_IDS_MAX,
   NO_HIT_TEXT_MAX_LENGTH,
+  OUTPUT_TOKENS,
   REASONING_EFFORTS,
   TEMPERATURE,
+  TEMPLATE_MAX_LENGTH,
   TOP_P,
 } from './bounds';
 
@@ -66,5 +69,18 @@ describe('control bounds match the DSL schema', () => {
     expect(FIELD_NAME_MAX_LENGTH).toBe(property('FieldDecl', 'name').maxLength);
     expect(FIELD_LABEL_MAX_LENGTH).toBe(property('FieldDecl', 'label').maxLength);
     expect(FIELD_OPTIONS_MAX).toBe(property('FieldDecl', 'options').maxItems);
+  });
+
+  it('content nodes of the canvas', () => {
+    const tokens = property('LlmConfig', 'max_output_tokens');
+    expect([OUTPUT_TOKENS.max, OUTPUT_TOKENS.fallback]).toEqual([tokens.maximum, tokens.default]);
+    expect(FALLBACK_MODELS_MAX).toBe(property('LlmConfig', 'fallback_models').maxItems);
+    expect(HISTORY_TURNS_MAX).toBe(property('LlmConfig', 'history_turns').maximum);
+    expect(FIELD_DECL_MAX).toBe(property('JsonResponseFormat', 'fields').maxItems);
+    expect(KB_IDS_MAX).toBe(property('KnowledgeRetrievalConfig', 'kb_ids').maxItems);
+    expect(END_OUTPUTS_MAX).toBe(property('EndConfig', 'outputs').maxItems);
+    expect(FIELD_NAME_MAX_LENGTH).toBe(property('EndOutput', 'name').maxLength);
+    const template = schemas.Template as unknown as Property;
+    expect(TEMPLATE_MAX_LENGTH).toBe(template.maxLength);
   });
 });

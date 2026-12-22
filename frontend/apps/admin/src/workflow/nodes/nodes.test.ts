@@ -1,69 +1,63 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import '@/workflow/nodes';
-import { mount, unmountAll } from '@/testing';
 import { ERROR_POLICY_TYPES } from '../dsl/nodeIo';
-import { NODE_TYPES, type NodeType } from '../dsl/types';
+import { type AgentKind, NODE_TYPES, type NodeType } from '../dsl/types';
 import { nodeRegistry } from './registry';
+import type { Milestone } from './spec';
 
-// 出口、输出、默认配置和后端的对照在 dsl/fixtures.test.ts（共用样例）
+// 出口、输出、默认配置和后端的对照在 dsl/fixtures.test.ts（共用样例）；卡片、面板的测试在各节点目录里
 
-/** 生成的 NodeType 里、M2.1 还没开放的类型：各自的里程碑再登记 */
-const LATER: readonly NodeType[] = [
-  'llm',
-  'knowledge_retrieval',
-  'if_else',
-  'question_classifier',
-  'parameter_extractor',
-  'template',
-  'variable_assigner',
-];
+const BOTH: readonly AgentKind[] = ['chat', 'task'];
+
+/** 每种节点的里程碑和能用在哪种智能体里（admin-agent-v1.md 第 4.3 节的表） */
+const EXPECTED: Record<NodeType, { milestone: Milestone; kinds: readonly AgentKind[] }> = {
+  start: { milestone: 'M2.1', kinds: BOTH },
+  agent: { milestone: 'M2.1', kinds: BOTH },
+  llm: { milestone: 'M2.2', kinds: BOTH },
+  knowledge_retrieval: { milestone: 'M2.2', kinds: BOTH },
+  if_else: { milestone: 'M2.2', kinds: BOTH },
+  question_classifier: { milestone: 'M2.2', kinds: BOTH },
+  parameter_extractor: { milestone: 'M2.2', kinds: BOTH },
+  template: { milestone: 'M2.2', kinds: BOTH },
+  variable_assigner: { milestone: 'M2.2', kinds: ['chat'] },
+  answer: { milestone: 'M2.1', kinds: ['chat'] },
+  end: { milestone: 'M2.1', kinds: ['task'] },
+};
+
 /** 以后的版本建的节点（admin-agent-v1.md 第 11.4 节）：前端不登记，显示「暂不支持的节点」 */
 const UNSUPPORTED = ['code', 'skill'];
 
-afterEach(unmountAll);
+function sorted(values: readonly string[]): string[] {
+  return [...values].sort();
+}
 
 describe('registered nodes', () => {
-  it('cover every generated node type, or list it as later', () => {
-    const registered = nodeRegistry.all().map((spec) => spec.type);
-    expect(registered).toEqual(['start', 'agent', 'answer', 'end']);
-    for (const type of NODE_TYPES) {
-      expect(registered.includes(type) || LATER.includes(type), type).toBe(true);
-    }
-    for (const type of LATER) {
-      expect(nodeRegistry.get(type), type).toBeUndefined();
-    }
+  it.each(NODE_TYPES)('%s is registered as designed', (type) => {
+    const spec = nodeRegistry.get(type);
+
+    expect(spec, type).toBeDefined();
+    expect(spec?.milestone).toBe(EXPECTED[type].milestone);
+    expect(sorted(spec?.kinds ?? [])).toEqual(sorted(EXPECTED[type].kinds));
+    expect(spec?.supportsErrorPolicy).toBe(ERROR_POLICY_TYPES.has(type));
+  });
+
+  it('leave the later versions unregistered', () => {
     for (const type of UNSUPPORTED) {
       expect(NODE_TYPES as readonly string[]).not.toContain(type);
       expect(nodeRegistry.lookup(type)).toBeUndefined();
     }
   });
 
-  it('declare where they can be used', () => {
-    expect(nodeRegistry.available('chat').map((spec) => spec.type)).toEqual([
-      'start',
-      'agent',
-      'answer',
-    ]);
-    expect(nodeRegistry.available('task').map((spec) => spec.type)).toEqual([
-      'start',
-      'agent',
-      'end',
-    ]);
-    for (const spec of nodeRegistry.all()) {
-      expect(spec.milestone, spec.type).toBe('M2.1');
-      expect(spec.supportsErrorPolicy, spec.type).toBe(ERROR_POLICY_TYPES.has(spec.type));
-    }
+  it('mark the singletons and what stays out of containers', () => {
     expect(nodeRegistry.get('start')?.singleton).toBe(true);
     expect(nodeRegistry.get('end')?.singleton).toBe(true);
     expect(nodeRegistry.get('agent')?.allowInContainer).toBe(true);
     expect(nodeRegistry.get('answer')?.allowInContainer).toBe(false);
   });
 
-  it('render the type name on the card', () => {
-    for (const spec of nodeRegistry.all()) {
-      const { root } = mount(spec.card, {});
-      expect(root.textContent?.trim(), spec.type).not.toBe('');
-      mount(spec.panel, {});
-    }
+  it.each(BOTH)('offer every node a %s agent can use', (kind) => {
+    const usable = NODE_TYPES.filter((type) => EXPECTED[type].kinds.includes(kind));
+
+    expect(sorted(nodeRegistry.available(kind).map((spec) => spec.type))).toEqual(sorted(usable));
   });
 });

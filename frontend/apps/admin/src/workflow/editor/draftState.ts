@@ -67,12 +67,14 @@ export function toMeta(draft: DraftOut, etag: string | undefined): DraftMeta {
   };
 }
 
-/** 记下这次修改改过的字段；结构操作没有字段 */
-export function markStale(state: DraftState, field: string | null): void {
-  if (field === null) {
+/** 记下这次修改改过的字段（issueKey）；拖动、整理只改位置，没有字段 */
+export function markStale(state: DraftState, fields: readonly string[]): void {
+  if (fields.length === 0) {
     return;
   }
-  state.stale.set(field, state.edits.value);
+  for (const field of fields) {
+    state.stale.set(field, state.edits.value);
+  }
   state.staleFields.value = new Set(state.stale.keys());
 }
 

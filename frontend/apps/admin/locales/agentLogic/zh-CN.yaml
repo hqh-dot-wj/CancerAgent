@@ -1,0 +1,53 @@
+# 逻辑节点（条件分支、问题分类、参数提取、变量赋值）的面板字段名和按钮，条件编辑器、取值输入。
+# 类型名、悬停说明、出口名、运算符、变量类型名在 agentNodes 里。
+agentLogic:
+  logic:
+    and: 且
+    or: 或
+  condition:
+    left: 变量
+    operator: 运算符
+    value: 值
+    add: 添加条件
+    remove: 删除条件
+  value:
+    variable: 变量
+    toVariable: 使用变量
+    toConstant: 使用常量
+  # 画布卡片上的条件摘要
+  summary:
+    boolTrue: 是
+    boolFalse: 否
+    listSeparator: 、
+  fields:
+    query: 查询
+    instruction: 补充说明
+    classes: 类别
+    parameters: 参数
+  ifElse:
+    if: 如果
+    elseIf: 否则如果
+    add: 添加分支
+    empty: 暂无分支
+    moveUp: 上移
+    moveDown: 下移
+    remove: 删除分支
+  classifier:
+    name: 名称
+    description: 描述
+    add: 添加类别
+    empty: 暂无类别
+    drag: 拖动排序
+    remove: 删除类别
+  assigner:
+    variable: 会话变量
+    op: 操作
+    value: 值
+    ops:
+      set: 设为
+      append: 追加
+      clear: 清空
+    add: 添加赋值
+    empty: 暂无赋值
+    remove: 删除赋值
+    noVariables: 暂无会话变量

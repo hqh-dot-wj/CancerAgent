@@ -1,18 +1,27 @@
 import { formatDateTime } from '@agent-platform/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getAgentVersion, listAgentVersions, restoreDraft, rollbackAgent } from '@/api/agents';
+import {
+  getAgentVersion,
+  getDraft,
+  listAgentVersions,
+  restoreDraft,
+  rollbackAgent,
+} from '@/api/agents';
 import { findByText, flush, mount, probeTableColumns, unmountAll } from '@/testing';
 import {
   type FakeDraftEditor,
   fakeDraftEditor,
   provideFakeEditor,
   sampleDraftMeta,
+  sampleGraph,
 } from '@/testing/draftEditor';
 import {
   agentOf,
   briefOf,
+  configOf,
   detailOf,
   draftOf,
+  editGraph,
   issueOf,
   OWNER,
   pageOf,
@@ -28,14 +37,18 @@ vi.mock('@/api/agents', async (original) => ({
   rollbackAgent: vi.fn(),
   restoreDraft: vi.fn(),
   getAgentVersion: vi.fn(),
+  getDraft: vi.fn(),
 }));
 
-// 问题列表（FA2a）、简单表单（FA2b）换成替身
+// 问题列表（FC1）、简单表单（FC2a）、画布（FC1）换成替身
 vi.mock('@/workflow/editor/IssueList.vue', async () => ({
   default: (await import('./IssueListStub')).default,
 }));
 vi.mock('@/views/agents/build/SimpleForm.vue', async () => ({
   default: (await import('./SimpleFormStub')).default,
+}));
+vi.mock('@/workflow/canvas/WorkflowCanvas.vue', async () => ({
+  default: (await import('./WorkflowCanvasStub')).default,
 }));
 
 const V3 = versionOf(3, { is_current: true, note: '换了模型' });
@@ -134,9 +147,9 @@ describe('AgentVersionsTab', () => {
   });
 
   it.each<[string, string[], string[], string[]]>([
-    ['the owner', OWNER, ['查看', '覆盖草稿'], ['查看', '回滚', '覆盖草稿']],
-    ['a publisher without edit', PUBLISHER_ONLY, ['查看'], ['查看', '回滚']],
-    ['a viewer', VIEWER, ['查看'], ['查看']],
+    ['the owner', OWNER, ['查看', '对比', '覆盖草稿'], ['查看', '对比', '回滚', '覆盖草稿']],
+    ['a publisher without edit', PUBLISHER_ONLY, ['查看', '对比'], ['查看', '对比', '回滚']],
+    ['a viewer', VIEWER, ['查看', '对比'], ['查看', '对比']],
   ])('shows %s the row actions their rights allow', async (_who, actions, current, older) => {
     const { root } = await setup(actions);
     const [currentRow, olderRow] = rows(root);
@@ -157,8 +170,8 @@ describe('AgentVersionsTab', () => {
 
     expect(rollbackAgent).toHaveBeenCalledWith('a1', 'ver-2');
     expect(listAgentVersions).toHaveBeenCalledTimes(2);
-    expect(actionsOf(rows(root)[0])).toEqual(['查看', '回滚', '覆盖草稿']);
-    expect(actionsOf(rows(root)[1])).toEqual(['查看', '覆盖草稿']);
+    expect(actionsOf(rows(root)[0])).toEqual(['查看', '对比', '回滚', '覆盖草稿']);
+    expect(actionsOf(rows(root)[1])).toEqual(['查看', '对比', '覆盖草稿']);
     expect(toasts()).toContain('已回滚到 v2');
   });
 
@@ -262,6 +275,47 @@ describe('AgentVersionsTab', () => {
     const message = '当前草稿会被 v2 替换，未发布的修改会丢失';
     await confirm(findByText('覆盖草稿', 'button', viewer), message, '覆盖草稿');
     await vi.waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+  });
+
+  it('compares a row with the draft in the editor', async () => {
+    vi.mocked(getAgentVersion).mockResolvedValue(detailOf(V2, 'simple', sampleGraph('chat')));
+    const draft = editGraph(sampleGraph('chat'), (graph) => {
+      configOf(graph, 'agent').system_prompt = '新的提示词';
+    });
+    const { root } = await setup(VIEWER, fakeDraftEditor({ graph: draft }));
+
+    findByText('对比', 'button', rows(root)[1])?.click();
+    const dialog = await vi.waitFor(() => {
+      const found = dialogTitled('草稿相对 v2 的改动');
+      expect(found?.querySelector('.diff-fields__path')).toBeTruthy();
+      return found as HTMLElement;
+    });
+
+    expect(getAgentVersion).toHaveBeenCalledWith('a1', 'ver-2', expect.any(AbortSignal));
+    expect(getDraft).not.toHaveBeenCalled();
+    expect(text(dialog.querySelector('.diff-fields__path'))).toBe('/config/system_prompt');
+    expect(document.querySelector('.el-dialog.is-fullscreen')).toBeNull();
+  });
+
+  it('compares from the version viewer and goes back to it when the comparison closes', async () => {
+    const { root } = await setup(VIEWER);
+
+    findByText('查看', 'button', rows(root)[1])?.click();
+    const viewer = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLElement>('.el-dialog.is-fullscreen');
+      expect(found?.querySelector('.simple-form-stub')).toBeTruthy();
+      return found as HTMLElement;
+    });
+    findByText('对比', 'button', viewer.querySelector('.el-dialog__header') ?? undefined)?.click();
+    const dialog = await vi.waitFor(() => {
+      const found = dialogTitled('草稿相对 v2 的改动');
+      expect(found?.querySelector('.version-diff')).toBeTruthy();
+      return found as HTMLElement;
+    });
+
+    dialog.querySelector<HTMLElement>('.el-dialog__headerbtn')?.click();
+    await vi.waitFor(() => expect(dialogTitled('草稿相对 v2 的改动')).toBeUndefined());
+    expect(document.querySelector('.el-dialog.is-fullscreen .simple-form-stub')).toBeTruthy();
   });
 
   it('reloads when the detail page brings a current version this page has not marked yet', async () => {

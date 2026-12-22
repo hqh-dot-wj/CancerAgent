@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n';
+import { computed } from 'vue';
+import SummaryTags from '../../controls/SummaryTags.vue';
+import type { NodeCardProps } from '../spec';
 
-/**
- * 结束节点的画布卡片正文（admin-agent-v1.md 第 4.4 节）。M2.1 没有画布，只显示类型名；
- * M2.2 换成摘要：输出名。
- */
+/** 结束节点的画布卡片正文（admin-agent-v1.md 第 4.4 节）：输出名。名字还空着的不列 */
 defineOptions({ name: 'EndCard' });
 
-const { t } = useI18n();
+const props = defineProps<NodeCardProps<'end'>>();
+
+const names = computed(() =>
+  (props.node.config?.outputs ?? []).map((output) => output.name).filter(Boolean),
+);
 </script>
 
 <template>
-  <span class="end-card">{{ t('agentNodes.types.end') }}</span>
+  <SummaryTags :items="names" />
 </template>

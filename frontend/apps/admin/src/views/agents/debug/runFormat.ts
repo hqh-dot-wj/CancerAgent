@@ -1,7 +1,7 @@
-import type { NodeRunStatus } from '@agent-platform/chat-ui';
 import { EMPTY_VALUE } from '@agent-platform/shared';
 import type { RunErrorCode, RunStatus, RunStepOut, StepStatus } from '@/api/agentRuns';
 import type { StatusTone } from '@/components/common/types';
+import type { CanvasNodeStatus } from '@/workflow/canvas/runBridge';
 
 /**
  * 运行和步骤的显示规则（admin-agent-v1.md 第 5.3、5.5 节）：状态的颜色、运行错误码表、步骤的排列、
@@ -9,10 +9,11 @@ import type { StatusTone } from '@/components/common/types';
  */
 
 /**
- * 运行、步骤（接口）、节点（事件归并）的状态合在一起：短词都在 agentRuns.status.<状态>。
- * cancelled 对运行是用户停止，对步骤和节点是运行停止或出错时被打断的那些，都写「已停止」。
+ * 运行、步骤（接口）、画布上节点（事件归并，另有沿用）的状态合在一起：短词都在 agentRuns.status.<状态>。
+ * cancelled 对运行是用户停止，对步骤和节点是运行停止或出错时被打断的那些，都写「已停止」；
+ * reused 是从这里往下跑时沿用基准运行结果的节点，写「沿用」。
  */
-export type AnyRunStatus = RunStatus | StepStatus | NodeRunStatus;
+export type AnyRunStatus = RunStatus | StepStatus | CanvasNodeStatus;
 
 export const STATUS_TONE: Readonly<Record<AnyRunStatus, StatusTone>> = {
   queued: 'info',
@@ -23,7 +24,12 @@ export const STATUS_TONE: Readonly<Record<AnyRunStatus, StatusTone>> = {
   skipped: 'info',
   cancelled: 'info',
   interrupted: 'danger',
+  reused: 'info',
 };
+
+// 变量值超过这么多行或字符时折叠
+const FOLD_LINES = 6;
+const FOLD_CHARS = 400;
 
 const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
   'succeeded',
@@ -87,6 +93,15 @@ export function formatValue(value: unknown): string {
     return value;
   }
   return JSON.stringify(value, null, 2) ?? String(value);
+}
+
+/** 长值折叠：超过 FOLD_LINES 行或 FOLD_CHARS 个字符时只留开头，接上省略号；folded 表示截掉过 */
+export function foldText(text: string): { text: string; folded: boolean } {
+  const lines = text.split('\n');
+  if (lines.length <= FOLD_LINES && text.length <= FOLD_CHARS) {
+    return { text, folded: false };
+  }
+  return { text: `${lines.slice(0, FOLD_LINES).join('\n').slice(0, FOLD_CHARS)}…`, folded: true };
 }
 
 function pad(value: number): string {

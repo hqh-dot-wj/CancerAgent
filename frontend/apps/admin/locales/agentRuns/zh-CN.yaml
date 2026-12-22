@@ -1,4 +1,4 @@
-# 调试面板、运行与步骤的文案（FA3b）。errorCodes 是运行错误码（agent-v1.md 9.2），不是接口错误。
+# 调试面板、运行与步骤的文案（FA3b；M2.2 起 FC3 加画布联动、单节点试跑、变量面板）。errorCodes 是运行错误码（agent-v1.md 9.2），不是接口错误。
 agentRuns:
   status:
     queued: 排队中
@@ -9,6 +9,7 @@ agentRuns:
     skipped: 跳过
     cancelled: 已停止
     interrupted: 已中断
+    reused: 沿用
   debug:
     newSession: 新会话
     history: 历史
@@ -22,6 +23,20 @@ agentRuns:
     detail: 详情
     notSaved: 草稿没有保存，未发起运行
     streamLost: 连接已断开
+    variables: 变量
+  canvas:
+    runFrom: 从这里运行
+    fullRun: 完整运行
+    incompatible: '{text}（{detail}）'
+  singleNode:
+    title: 试跑「{name}」
+    invalidJson: 不是合法的 JSON
+    noInputs: 暂无输入
+  variables:
+    empty: 暂无变量
+    truncated: 已截断
+    expand: 展开
+    collapse: 收起
   citations:
     toggle: 引用 {n}
     page: 第 {n} 页
@@ -100,3 +115,5 @@ errors:
   DEBUG_RUN_LIMIT: 同时进行的调试运行太多，等前面的结束后再试
   DEBUG_MODE_UNSUPPORTED: 暂不支持这种调试方式
   RUNTIME_UNINITIALIZED: 运行服务尚未就绪
+  DEBUG_NODE_INVALID: 节点不存在，或不能单独试跑
+  AGENT_NODE_NOT_FOUND: 节点不存在

@@ -5,7 +5,8 @@
  * 文案键：类型名 agentNodes.types.<type>，悬停说明 agentNodes.hints.<type>，出口名 agentNodes.outlets.<id>。
  */
 import type { Component } from 'vue';
-import type { AgentKind, NodeConfigOf, NodeType, VarType } from '../dsl/types';
+import type { GraphOp } from '../dsl/graph';
+import type { AgentKind, Graph, NodeConfigOf, NodeOf, NodeType, VarType } from '../dsl/types';
 
 /** 按先后排；前端开放节点的里程碑 */
 export const MILESTONES = ['M2.1', 'M2.2', 'M2.3', 'M2.4'] as const;
@@ -33,6 +34,31 @@ export interface NodeContext {
   kind: AgentKind;
 }
 
+/**
+ * 卡片正文（card）的 props：画布按 node.type 取登记项渲染，只读查看历史版本时也用。
+ * 正文只放摘要，不放输入控件（配置都在面板里），免得和拖动冲突。
+ */
+export interface NodeCardProps<T extends NodeType = NodeType> {
+  node: NodeOf<T>;
+  kind: AgentKind;
+}
+
+/**
+ * 配置面板正文（panel）的 props；emits 见 NodePanelEmits。
+ * - 修改一律 emit('apply', op)：画布交给编辑器，面板不直接调编辑器；
+ * - disabled：没有 edit，或在只读查看历史版本，这时不 emit；
+ * - 字段的问题用 useFieldIssue(node.id, path) 取，path 是 /config/… 的 JSON Pointer。
+ */
+export interface NodePanelProps<T extends NodeType = NodeType> {
+  graph: Graph;
+  node: NodeOf<T>;
+  disabled: boolean;
+}
+
+export interface NodePanelEmits {
+  apply: [op: GraphOp];
+}
+
 export interface NodeSpec<T extends NodeType = NodeType> {
   type: T;
   /** 当前里程碑（registry.ts 的 CURRENT_MILESTONE）还没到的不进节点库 */
@@ -56,9 +82,9 @@ export interface NodeSpec<T extends NodeType = NodeType> {
   outlets(config: NodeConfigOf<T>): OutletSpec[];
   /** 输出名和类型：变量选择器按它列候选 */
   outputs(config: NodeConfigOf<T>, ctx: NodeContext): OutputDecl[];
-  /** 画布卡片的正文 */
+  /** 画布卡片的正文，props 是 NodeCardProps<T> */
   card: Component;
-  /** 配置面板的正文 */
+  /** 配置面板的正文，props 是 NodePanelProps<T>，emits 是 NodePanelEmits */
   panel: Component;
 }
 

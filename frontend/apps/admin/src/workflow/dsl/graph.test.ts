@@ -8,8 +8,9 @@ import {
   jsonPointer,
   opField,
   setIn,
+  touchedFields,
 } from './graph';
-import type { Graph } from './types';
+import type { AnyNode, Graph, NodeOf } from './types';
 
 function agentConfig(graph: Graph): Record<string, unknown> {
   return findNode(graph, 'agent')?.config as Record<string, unknown>;
@@ -111,5 +112,122 @@ describe('opField', () => {
   it('escapes pointer segments', () => {
     expect(jsonPointer(['a/b', 'c~d', 0])).toBe('/a~1b/c~0d/0');
     expect(configPointer(['model', 'model_or_route'])).toBe('/config/model/model_or_route');
+  });
+});
+
+describe('structural operations', () => {
+  const remove: GraphOp = { type: 'nodes.remove', nodeIds: ['agent'] };
+  const move: GraphOp = { type: 'nodes.move', positions: { agent: { x: 16, y: 16 } } };
+
+  it('runs through applyOp', () => {
+    const graph = sampleGraph('chat');
+    expect(findNode(applyOp(graph, remove), 'agent')).toBeUndefined();
+    expect(applyOp(graph, move).layout?.agent).toEqual({ x: 16, y: 16 });
+    const edge = { source: 'start', source_handle: 'out', target: 'answer' };
+    expect(applyOp(graph, { type: 'edge.add', edge }).edges).toHaveLength(3);
+    expect(applyOp(graph, { type: 'edges.remove', edges: [edge] })).toBe(graph);
+    const layout = { start: { x: 0, y: 0 } };
+    expect(applyOp(graph, { type: 'graph.layout', layout }).layout).toEqual(layout);
+  });
+
+  it('has no field to merge history on', () => {
+    expect(opField(remove)).toBeNull();
+    expect(opField(move)).toBeNull();
+  });
+
+  it('marks the touched nodes as changed, whole', () => {
+    const graph = sampleGraph('chat');
+    expect(touchedFields(graph, remove)).toEqual([
+      { nodeId: 'agent', path: '' },
+      { nodeId: 'start', path: '' },
+      { nodeId: 'answer', path: '' },
+    ]);
+    const edge = { source: 'start', source_handle: 'out', target: 'answer' };
+    expect(touchedFields(graph, { type: 'edge.add', edge })).toEqual([
+      { nodeId: 'start', path: '' },
+      { nodeId: 'answer', path: '' },
+    ]);
+    expect(touchedFields(graph, move)).toEqual([]);
+    expect(touchedFields(graph, { type: 'node.title', nodeId: 'agent', title: 'x' })).toEqual([
+      { nodeId: 'agent', path: '/title' },
+    ]);
+  });
+});
+
+describe('outlets that go away take their edges along', () => {
+  /** 条件分支 if_1：两个条件 c1、c2 和「否则」，各连一个回复 */
+  function branching(): Graph {
+    const branch: NodeOf<'if_else'> = {
+      id: 'if_1',
+      type: 'if_else',
+      title: '',
+      parent_id: null,
+      error_policy: null,
+      config: {
+        cases: [
+          { id: 'c1', condition: { logic: 'and', items: [] } },
+          { id: 'c2', condition: { logic: 'and', items: [] } },
+        ],
+      },
+    };
+    const base = sampleGraph('chat');
+    return {
+      ...base,
+      nodes: [...(base.nodes ?? []), branch],
+      edges: [
+        ...(base.edges ?? []),
+        { source: 'if_1', source_handle: 'c1', target: 'answer' },
+        { source: 'if_1', source_handle: 'c2', target: 'agent' },
+        { source: 'if_1', source_handle: 'else', target: 'answer' },
+      ],
+    };
+  }
+
+  const handles = (graph: Graph) =>
+    (graph.edges ?? []).filter((edge) => edge.source === 'if_1').map((edge) => edge.source_handle);
+
+  it('removes the edges of a deleted condition in the same operation', () => {
+    const graph = branching();
+    const next = applyOp(graph, {
+      type: 'node.config',
+      nodeId: 'if_1',
+      path: ['cases'],
+      value: [{ id: 'c2', condition: { logic: 'and', items: [] } }],
+    });
+    expect(handles(next)).toEqual(['c2', 'else']);
+    expect(next.edges?.slice(0, 2)).toEqual(graph.edges?.slice(0, 2));
+  });
+
+  it('leaves the edges alone when the outlets stay', () => {
+    const graph = branching();
+    const next = applyOp(graph, {
+      type: 'node.config',
+      nodeId: 'if_1',
+      path: ['cases', 0, 'condition', 'logic'],
+      value: 'or',
+    });
+    expect(next).not.toBe(graph);
+    expect(next.edges).toBe(graph.edges);
+  });
+
+  /** 出错走 error 出口 */
+  function failing<T extends AnyNode>(node: T): T {
+    return { ...node, error_policy: { on_error: 'fail_branch' } };
+  }
+
+  it('keeps the error edge while the node goes down the fail branch', () => {
+    const base = sampleGraph('chat');
+    const graph: Graph = {
+      ...base,
+      nodes: (base.nodes ?? []).map((node) => (node.id === 'agent' ? failing(node) : node)),
+      edges: [...(base.edges ?? []), { source: 'agent', source_handle: 'error', target: 'answer' }],
+    };
+    const next = applyOp(graph, {
+      type: 'node.config',
+      nodeId: 'agent',
+      path: ['history_turns'],
+      value: 2,
+    });
+    expect(next.edges).toBe(graph.edges);
   });
 });

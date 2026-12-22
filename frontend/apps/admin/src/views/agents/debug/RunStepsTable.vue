@@ -55,7 +55,9 @@ function tokens(row: Partial<StepRow>): string {
     <!-- @vue-generic {StepRow} -->
     <ElTableColumn type="expand">
       <template #default="{ row }">
-        <StepDetail :run-id="runId" :step="row" />
+        <div class="run-steps__detail">
+          <StepDetail :run-id="runId" :step="row" />
+        </div>
       </template>
     </ElTableColumn>
     <!-- @vue-generic {StepRow} -->
@@ -98,6 +100,11 @@ function tokens(row: Partial<StepRow>): string {
 
 <style scoped lang="scss">
 .run-steps {
+  // 展开的内容和节点名对齐
+  &__detail {
+    padding: 4px 16px 8px 48px;
+  }
+
   &__node {
     display: inline-flex;
     flex-wrap: wrap;

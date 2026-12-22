@@ -80,6 +80,7 @@ agentNodes:
     conversation: Conversation
     advanced: Advanced
     runLimits: Whole run
+    output: Output
   fields:
     model: Model
     temperature: Temperature
@@ -100,10 +101,16 @@ agentNodes:
     maxNodeExecutions: Max node executions
     timeoutSeconds: Time limit (seconds)
     maxRunTokens: Max tokens
+    context: Context
+    responseFormat: Output format
+    searchQuery: Query
+    template: Template
+    answerText: Reply
   values:
     default: Default
     sameAsQuery: Same as user message
     unlimited: Unlimited
+    clear: Clear
   reasoning:
     low: Low
     medium: Medium
@@ -111,6 +118,20 @@ agentNodes:
   noHit:
     fixed_reply: Fixed reply
     allow_model: Let the model answer
+  formats:
+    text: Text
+    json: JSON
+  outputs:
+    name: Output name
+    value: Value
+    add: Add
+    remove: Delete
+    empty: No outputs
+  card:
+    userQuery: User question
+    knowledgeBases: Knowledge {count}
+    tools: Tools {count}
+    moreKbs: '{count} in total'
   fieldDecl:
     name: Name
     label: Display name

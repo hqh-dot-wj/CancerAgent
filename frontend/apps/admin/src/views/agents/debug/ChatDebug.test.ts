@@ -234,7 +234,7 @@ describe('chat debug', () => {
     expect(header?.getAttribute('aria-expanded')).toBe('false');
 
     vi.mocked(createDebugRun).mockRejectedValueOnce(
-      problem(400, 'RUN_INPUT_INVALID', '缺少必填输入：语言'),
+      problem(400, 'RUN_INPUT_INVALID', '缺少必填输入：语言', { field: 'lang' }),
     );
     await ask('你好');
     await vi.waitFor(() =>

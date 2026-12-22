@@ -18,6 +18,8 @@ export const HISTORY_TURNS_MAX = 20;
 export const NO_HIT_TEXT_MAX_LENGTH = 2000;
 /** 字段声明最多几个：开始节点的输入、大模型的 JSON 字段等都是 20 */
 export const FIELD_DECL_MAX = 20;
+/** 结束节点的输出最多几项 */
+export const END_OUTPUTS_MAX = 20;
 
 const TEMPERATURE_MAX = 2;
 const TEMPERATURE_STEP = 0.1;
@@ -67,6 +69,22 @@ const OUTPUT_TOKENS_MAX = 32000;
 const OUTPUT_TOKENS_DEFAULT = 2000;
 const OUTPUT_TOKENS_STEP = 100;
 
+/** 一个必填的整数：清空时回到 fallback（后端的默认值） */
+export interface RequiredIntBound {
+  min: number;
+  max: number;
+  step: number;
+  fallback: number;
+}
+
+/** 最大输出 token：大模型节点的 max_output_tokens、智能体节点的 limits.max_output_tokens 同一范围 */
+export const OUTPUT_TOKENS: RequiredIntBound = {
+  min: 1,
+  max: OUTPUT_TOKENS_MAX,
+  step: OUTPUT_TOKENS_STEP,
+  fallback: OUTPUT_TOKENS_DEFAULT,
+};
+
 export const AGENT_LIMIT_SPECS: readonly AgentLimitSpec[] = [
   {
     key: 'max_steps',
@@ -86,15 +104,7 @@ export const AGENT_LIMIT_SPECS: readonly AgentLimitSpec[] = [
     step: 1,
     milestone: 'M2.3',
   },
-  {
-    key: 'max_output_tokens',
-    label: 'maxOutputTokens',
-    min: 1,
-    max: OUTPUT_TOKENS_MAX,
-    fallback: OUTPUT_TOKENS_DEFAULT,
-    step: OUTPUT_TOKENS_STEP,
-    milestone: 'M2.1',
-  },
+  { key: 'max_output_tokens', label: 'maxOutputTokens', ...OUTPUT_TOKENS, milestone: 'M2.1' },
 ];
 
 // ---------------------------------------------------------------- 图上的 limits

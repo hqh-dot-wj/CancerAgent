@@ -4,8 +4,8 @@ import type { Graph } from '../dsl/types';
  * 撤销重做（admin-agent-v1.md 第 4.7 节）：存整张图的快照。不可变更新让没改的节点共用同一个对象，
  * 50 步的内存可以接受。不依赖 Vue，草稿编辑器把 canUndo、canRedo 同步到自己的 ref 上。
  *
- * - 同一个字段连续修改（两次之间不到 1 秒）合成一步，免得输入框每敲一个字一步；
- * - 结构操作（M2.2 的新建、删除、连线……）不传字段，每次一步；
+ * - 面板、表单里同一个字段连续修改（两次之间不到 1 秒）合成一步，免得输入框每敲一个字一步；
+ * - 结构操作（新建、删除、连线、复制、整理）、一次拖动（拖动结束时一个操作）不合并，每次一步；
  * - 撤销、重做以后重新计合并，接着输入另起一步。
  */
 
@@ -14,15 +14,23 @@ export const HISTORY_LIMIT = 50;
 /** 同一字段两次修改间隔不到它时合成一步（第 4.7 节：停顿 1 秒后结束） */
 export const MERGE_WINDOW_MS = 1000;
 
-/** 撤销或重做一步：要换上的图，以及这一步改过的字段（issueKey；结构操作为 null） */
+/** 记一次修改 */
+export interface HistoryEdit {
+  /** 合并用的键：改的字段（issueKey）；结构操作为 null，不合并 */
+  readonly merge: string | null;
+  /** 这次改动的字段（issueKey），撤销、重做时它们的问题同样先灰显 */
+  readonly fields: readonly string[];
+}
+
+/** 撤销或重做一步：要换上的图，以及这一步改过的字段 */
 export interface HistoryStep {
   readonly graph: Graph;
-  readonly field: string | null;
+  readonly fields: readonly string[];
 }
 
 export interface GraphHistory {
-  /** 记一次修改：before 是改之前的图，field 是改的字段；清掉能重做的步骤 */
-  record(before: Graph, field: string | null, now: number): void;
+  /** 记一次修改：before 是改之前的图；清掉能重做的步骤 */
+  record(before: Graph, edit: HistoryEdit, now: number): void;
   /** 撤销：current 是当前的图；没有能撤销的为 null */
   undo(current: Graph): HistoryStep | null;
   /** 重做：current 是当前的图；没有能重做的为 null */
@@ -34,7 +42,7 @@ export interface GraphHistory {
 }
 
 interface LastEdit {
-  readonly field: string;
+  readonly merge: string;
   readonly at: number;
 }
 
@@ -47,16 +55,17 @@ export function createHistory(
   const future: HistoryStep[] = [];
   let last: LastEdit | null = null;
 
-  function record(before: Graph, field: string | null, now: number): void {
+  function record(before: Graph, edit: HistoryEdit, now: number): void {
     future.length = 0;
-    const merged = field !== null && last?.field === field && now - last.at < mergeWindow;
+    const { merge } = edit;
+    const merged = merge !== null && last?.merge === merge && now - last.at < mergeWindow;
     if (!merged) {
-      past.push({ graph: before, field });
+      past.push({ graph: before, fields: edit.fields });
       if (past.length > limit) {
         past.shift();
       }
     }
-    last = field === null ? null : { field, at: now };
+    last = merge === null ? null : { merge, at: now };
   }
 
   function move(from: HistoryStep[], to: HistoryStep[], current: Graph): HistoryStep | null {
@@ -64,7 +73,7 @@ export function createHistory(
     if (!step) {
       return null;
     }
-    to.push({ graph: current, field: step.field });
+    to.push({ graph: current, fields: step.fields });
     last = null;
     return step;
   }

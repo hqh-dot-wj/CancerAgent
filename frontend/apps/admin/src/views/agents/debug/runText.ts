@@ -86,3 +86,12 @@ export function useNodeName(graph: MaybeRefOrGetter<Graph | null | undefined>) {
     return te(key) ? t(key) : nodeId;
   };
 }
+
+/** 运行的方式：「完整」「单节点「大模型」」「从「大模型」开始」（admin-agent-v1.md 第 5.8 节） */
+export function useModeText(graph: MaybeRefOrGetter<Graph | null | undefined>) {
+  const { t } = useI18n();
+  const nodeName = useNodeName(graph);
+
+  return (mode: string | null | undefined, nodeId: string | null | undefined): string =>
+    mode ? t(`agentRuns.history.modes.${mode}`, { name: nodeName(nodeId) }) : '';
+}

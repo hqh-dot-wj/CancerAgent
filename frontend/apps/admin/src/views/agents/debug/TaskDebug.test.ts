@@ -160,8 +160,12 @@ describe('task debug', () => {
     mountTask();
     await flush();
     vi.mocked(createDebugRun)
-      .mockRejectedValueOnce(problem(400, 'RUN_INPUT_INVALID', '缺少必填输入：主题'))
-      .mockRejectedValueOnce(problem(400, 'RUN_INPUT_INVALID', '未声明的输入：extra'));
+      .mockRejectedValueOnce(
+        problem(400, 'RUN_INPUT_INVALID', '缺少必填输入：主题', { field: 'topic' }),
+      )
+      .mockRejectedValueOnce(
+        problem(400, 'RUN_INPUT_INVALID', '未声明的输入：extra', { field: 'extra' }),
+      );
 
     runButton()?.click();
     await vi.waitFor(() =>

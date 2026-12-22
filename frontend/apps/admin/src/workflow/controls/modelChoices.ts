@@ -1,6 +1,7 @@
 import { type ModelCapability, ROUTE_ALIAS_PREFIX } from '@/api/modelHub';
 import { modelSupports, routeSupports } from '@/components/model/capability';
 import type { TargetCatalog } from '@/components/model/useTargetCatalog';
+import type { ModelSelection } from '../dsl/types';
 
 /**
  * 选大模型的选项和能力判断：口径同 ModelTargetSelect（只列启用的、category 为 llm 的，路由在前），
@@ -17,6 +18,17 @@ export interface TargetChoice {
 
 const LLM = 'llm';
 const ENABLED = 'enabled';
+
+/**
+ * 没选模型时的模型选择，同后端 ModelSelection 什么都不填时的值（共用样例 default-configs.json）：
+ * 智能体、大模型、问题分类、参数提取节点的默认配置都从它起。
+ */
+export function emptyModelSelection(): ModelSelection {
+  return {
+    model_or_route: null,
+    params: { temperature: null, top_p: null, reasoning_effort: null },
+  };
+}
 
 export function llmRouteChoices(lists: CatalogLists, capability?: ModelCapability): TargetChoice[] {
   return lists.routes
