@@ -4,3 +4,5 @@ coverage/
 pnpm-lock.yaml
 report.html
 packages/api-client/src/generated/
+# ESLint 生成，重写时不带结尾换行
+eslint-suppressions.json

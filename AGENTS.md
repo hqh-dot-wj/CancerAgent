@@ -49,7 +49,6 @@
 - 全量检查（收尾时）：
   - `make check-backend`、`check-frontend`、`check-executor`、`check-store`；Windows 上也可以用 `pwsh scripts/check.ps1 -Target backend|frontend|executor|store`。
   - 后端集成测试不在 make check 里，单独跑：`uv run --directory backend pytest -m integration`。
-- `pnpm format:check` 目前有一条已知失败：`frontend/eslint-suppressions.json`，这是受保护文件，等维护者处理；其余文件都应通过。
 - 起 testcontainers 的验证脚本：
   - 在脚本里给等待设超时，并在 `finally` 里停容器。不要靠外部 `timeout` 杀进程，进程被杀，容器就留下了。
   - 自己起的进程、容器按 id 停掉，不碰不是自己起的。
