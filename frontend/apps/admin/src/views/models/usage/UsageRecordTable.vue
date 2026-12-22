@@ -12,16 +12,17 @@ import { useUsageLabels } from './useUsageLabels';
 
 /**
  * 明细表（要 model.manage，没有时父组件不渲染它，也就不请求）：按时间倒序翻页，计数在分页条。
- * 知识库这一轮只有 id；用户本人显示「我」，其余显示 id。
+ * 知识库显示库名，库已删除时退回 id；用户本人显示「我」，其余显示姓名。
  */
 const props = defineProps<{
   filters: UsageFilters;
 }>();
 
 const { t } = useI18n();
-const { purposeLabel, userLabel, latencyText } = useUsageLabels();
+const { purposeLabel, userLabel, trackUsers, latencyText } = useUsageLabels();
 
 const list = useCursorList((cursor) => listUsageRecords({ ...props.filters, cursor }));
+trackUsers(() => list.items.map((record) => record.user_id));
 
 watch(
   () => JSON.stringify(props.filters),
@@ -58,7 +59,7 @@ function tokensText(record: Partial<UsageRecordOut>): string {
     </ElTableColumn>
     <!-- @vue-generic {UsageRecordOut} -->
     <ElTableColumn :label="t('modelUsage.columns.kb')" min-width="140" show-overflow-tooltip>
-      <template #default="{ row }">{{ row.kb_id || EMPTY_VALUE }}</template>
+      <template #default="{ row }">{{ row.kb_name || row.kb_id || EMPTY_VALUE }}</template>
     </ElTableColumn>
     <!-- @vue-generic {UsageRecordOut} -->
     <ElTableColumn :label="t('modelUsage.columns.user')" min-width="120" show-overflow-tooltip>

@@ -191,7 +191,7 @@ class UsageTotals(BaseSchema):
 
 - `UsageGroupRow(UsageTotals)` 多两个字段：`key: str | None`（空 = 未标注）、`label: str | None`。
   - `label` 的取法：模型取显示名，供应商取名称，凭据取「标签 · 前缀」，路由就是别名，知识库取库名。
-  - 知识库名由知识库登记的端口提供（第 6.8 节），查不到时为 `None`。用户名这一轮为 `None`，等 IAM 的按 id 批量查名接口。
+  - 知识库名由知识库登记的端口提供（第 6.8 节），查不到时为 `None`。用户名后端不填（`None`），前端按 id 批量查名（第 11 节第 3 条）。
   - `items` 按 `cost_cny` 降序、再按 `calls` 降序；`limit` 以外的合并进 `others`。
 - `group_by=route` 按 `requested_target` 分组，只统计以 `@` 开头的值。
 - `UsageTrendPoint`：`bucket_start, calls, failed_calls, input_tokens, output_tokens, cost_cny`。
@@ -568,7 +568,7 @@ frontend/apps/admin/src/
 
 1. **用量权限**（已定，2026-12-21）：按第 5.3 节，按知识库、用户、凭据分组和明细都要 `model.manage`，这一轮不做「本人只要 `model.read`」的例外。普通成员看自己的用量，等前台有个人中心时再做。
 2. **图表**（已定）：不引依赖，自写 SVG 组件 `TrendChart.vue`，支持两种画法：单序列柱状（用量页），多序列折线加图例（知识库评测趋势，Recall@5 和 MRR 两条线，见 knowledge-admin-v2.md 第 5.6 节）。归 MH-F2。以后要缩放、联动，再评估 ECharts。
-3. **用户名**（已定）：IAM 的按 id 批量查名接口由知识库线做（见 knowledge-admin-v2.md），和 `*_by` 字段显示姓名一起。接口上线前，用量分组和明细里的用户只显示 id，本人显示「我」；上线后由 `admin/usage.py` 的 `label` 接上。
+3. **用户名**（已定，2026-12-22 接上）：IAM 的按 id 批量查名接口由知识库线做（见 knowledge-admin-v2.md）。用量分组和明细里本人显示「我」，其余由前端 `useUserNames` 批量查名（`useUsageLabels` 的 `trackUsers` 登记本页的 id），查不到时显示 id；后端 `label` 不填用户名。明细的知识库列显示 `kb_name`，库已删除时退回 id。
 4. **日汇总表**（推后）：流水量上来后（比如超过千万行，或汇总接口 P95 超过 1 秒），按（日、模型、供应商、凭据、知识库、用途、用户、状态）建汇总表，由 beat 任务滚动生成。
 5. **定时健康检查**（推后）：自建节点这一轮只有手动检查。要不要加 beat 定时检查、间隔多少，看自建部署的规模再定。
 

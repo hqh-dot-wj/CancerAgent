@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolveUserNames } from '@/api/directory';
 import { listModels, listProviders } from '@/api/modelHub';
 import {
   getUsageGroups,
@@ -8,6 +9,7 @@ import {
   type UsageGroupsOut,
   type UsageGroupsQuery,
 } from '@/api/modelHubUsage';
+import { resetUserNames } from '@/composables/useUserNames';
 import { flush, ME_ID, mount, probeTableColumns, unmountAll } from '@/testing';
 import { messageTexts, model, pickOption, problem, provider } from '../shared/fixtures';
 import {
@@ -33,6 +35,11 @@ vi.mock('@/api/modelHubUsage', async (original) => ({
   getUsageGroups: vi.fn(),
   getUsageTrend: vi.fn(),
   listUsageRecords: vi.fn(),
+}));
+
+vi.mock('@/api/directory', async (original) => ({
+  ...(await original<typeof import('@/api/directory')>()),
+  resolveUserNames: vi.fn(),
 }));
 
 vi.mock('@/api/modelHub', async (original) => ({
@@ -86,6 +93,10 @@ function tagTexts(): string[] {
 
 describe('UsageView', () => {
   beforeEach(() => {
+    resetUserNames();
+    vi.mocked(resolveUserNames)
+      .mockReset()
+      .mockResolvedValue([{ id: 'u-2', display_name: '李四', username: 'lisi', status: 'active' }]);
     vi.mocked(getUsageSummary)
       .mockReset()
       .mockResolvedValue(
@@ -112,9 +123,17 @@ describe('UsageView', () => {
       .mockReset()
       .mockResolvedValue(
         page([
-          record('r1', { user_id: ME_ID, input_tokens: 1200, output_tokens: 80 }),
+          record('r1', {
+            user_id: ME_ID,
+            kb_id: 'kb-1',
+            kb_name: '产品手册',
+            input_tokens: 1200,
+            output_tokens: 80,
+          }),
           record('r2', {
             user_id: 'u-2',
+            kb_id: 'kb-gone',
+            kb_name: null,
             purpose: null,
             status: 'error',
             error_code: 'UPSTREAM_GONE',
@@ -169,7 +188,6 @@ describe('UsageView', () => {
     expect(records[0]?.textContent).toContain('我');
     expect(records[0]?.textContent).toContain('1,200 / 80');
     expect(records[0]?.textContent).toContain('成功');
-    expect(records[1]?.textContent).toContain('u-2');
     expect(records[1]?.textContent).toContain('未标注');
     expect(records[1]?.textContent).toContain('失败');
     expect(root.textContent).toContain('共 2 条');
@@ -240,11 +258,23 @@ describe('UsageView', () => {
     expect(tagTexts()).toEqual([]);
   });
 
-  it('names users as me or by id and skips rows without a value', async () => {
+  it('names knowledge bases and other users in the detail table', async () => {
+    const { root } = mount(UsageView, {}, MANAGER);
+    await flush();
+
+    const rowText = (index: number): string =>
+      tableRows(root.querySelector('.cursor-table'))[index]?.textContent ?? '';
+    expect(rowText(0)).toContain('产品手册');
+    await vi.waitFor(() => expect(rowText(1)).toContain('李四'));
+    expect(rowText(1)).toContain('kb-gone');
+    expect(resolveUserNames).toHaveBeenCalledWith(['u-2']);
+  });
+
+  it('names users as me or by name and skips rows without a value', async () => {
     mount(UsageView, {}, MANAGER);
     await flush();
     await chooseRadio(dimensionGroup(), '用户');
-    await vi.waitFor(() => expect(firstCells(groupTable())).toEqual(['我', 'u-2', '未标注']));
+    await vi.waitFor(() => expect(firstCells(groupTable())).toEqual(['我', '李四', '未标注']));
 
     const calls = vi.mocked(getUsageSummary).mock.calls.length;
     tableRows(groupTable())[2]?.click();

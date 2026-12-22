@@ -49,10 +49,13 @@ interface GroupRow extends UsageTotalsOut {
 }
 
 const { t } = useI18n();
-const { groupName, latencyText } = useUsageLabels();
+const { groupName, trackUsers, latencyText } = useUsageLabels();
 const groupBy = ref<UsageDimension>('model');
 const result = shallowRef<UsageGroupsOut | null>(null);
 const load = useLatestLoad();
+trackUsers(() =>
+  result.value?.group_by === 'user' ? result.value.items.map((item) => item.key) : [],
+);
 
 const dimensions = computed(() =>
   props.canManage ? [...READ_DIMENSIONS, ...MANAGE_DIMENSIONS] : READ_DIMENSIONS,

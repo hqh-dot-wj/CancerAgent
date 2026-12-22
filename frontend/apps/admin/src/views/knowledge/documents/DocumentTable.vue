@@ -76,7 +76,7 @@ function isExpired(row: Partial<DocumentOut>): boolean {
       <ElTableColumn :label="t('kbDocuments.fields.name')" min-width="240" show-overflow-tooltip>
         <template #default="{ row }">
           <span class="document-table__name">
-            <span>{{ row.name }}</span>
+            <span class="document-table__filename">{{ row.name }}</span>
             <ElTag
               v-if="row.source_type === 'faq' || row.source_type === 'web'"
               size="small"
@@ -154,10 +154,22 @@ function isExpired(row: Partial<DocumentOut>): boolean {
     cursor: pointer;
   }
 
+  // 单元格里是 flex，表格自带的省略号管不到里面的文字：名字自己截断，标签不压缩
   &__name {
-    display: inline-flex;
+    display: flex;
     gap: 6px;
     align-items: center;
+    min-width: 0;
+
+    :deep(.el-tag) {
+      flex-shrink: 0;
+    }
+  }
+
+  &__filename {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   &__tags {

@@ -1,13 +1,17 @@
 import { EMPTY_VALUE } from '@agent-platform/shared';
 import { useI18n } from 'vue-i18n';
 import type { UsageGroupRowOut } from '@/api/modelHubUsage';
+import { userNameOf, useUserNames } from '@/composables/useUserNames';
 import { useSessionStore } from '@/stores/session';
 import { roundedMs } from './usageFormat';
 import type { UsageDimension } from './usageQuery';
 
+type MaybeId = string | null | undefined;
+
 /**
- * 用量页的显示名：用途、用户（本人显示「我」，其余显示 id，等按 id 查名的接口上线后换成姓名）、
+ * 用量页的显示名：用途、用户（本人显示「我」，其余显示姓名，没查到时显示 id）、
  * 错误码文案、延迟，以及汇总表各行的名称。需在 setup 中调用。
+ * 表格用 trackUsers 登记本页要显示的用户 id，姓名批量查回后自动刷新。
  */
 export function useUsageLabels() {
   const { t, te } = useI18n();
@@ -22,11 +26,16 @@ export function useUsageLabels() {
     return te(key) ? t(key) : value;
   }
 
-  function userLabel(userId: string | null | undefined): string {
+  /** 登记要显示姓名的用户 id（本人显示「我」，不查）；需在 setup 中调用 */
+  function trackUsers(ids: () => readonly MaybeId[]): void {
+    useUserNames(() => ids().filter((id) => id !== session.me?.user.id));
+  }
+
+  function userLabel(userId: MaybeId): string {
     if (!userId) {
       return EMPTY_VALUE;
     }
-    return userId === session.me?.user.id ? t('modelUsage.me') : userId;
+    return userId === session.me?.user.id ? t('modelUsage.me') : userNameOf(userId);
   }
 
   /** 错误码文案（errors.<CODE>，各领域的文案合并在一起）；没有时显示错误码本身 */
@@ -52,11 +61,11 @@ export function useUsageLabels() {
     if (dimension === 'purpose') {
       return purposeLabel(key);
     }
-    if (dimension === 'user' && key === session.me?.user.id) {
-      return t('modelUsage.me');
+    if (dimension === 'user') {
+      return label || userLabel(key);
     }
     return label || key;
   }
 
-  return { purposeLabel, userLabel, errorText, latencyText, groupName };
+  return { purposeLabel, userLabel, trackUsers, errorText, latencyText, groupName };
 }
