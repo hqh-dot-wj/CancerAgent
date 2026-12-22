@@ -323,11 +323,17 @@ class ScannedPdf:
     extensions = frozenset({".pdf"})
 
     def __init__(
-        self, *, pages: int = 3, ocr_pages: tuple[int, ...] = (2,), text: bool = True
+        self,
+        *,
+        pages: int = 3,
+        ocr_pages: tuple[int, ...] = (2,),
+        text: bool = True,
+        page_titles: bool = False,
     ) -> None:
         self.pages = pages
         self.ocr_pages = ocr_pages
         self.text = text
+        self.page_titles = page_titles
 
     def matches(self, head: bytes) -> bool:
         return True
@@ -341,7 +347,12 @@ class ScannedPdf:
             if self.text
             else ()
         )
-        return ParsedDocument(blocks=blocks, page_count=self.pages, ocr_pages=self.ocr_pages)
+        return ParsedDocument(
+            blocks=blocks,
+            page_count=self.pages,
+            ocr_pages=self.ocr_pages,
+            page_titles=self.page_titles,
+        )
 
 
 def use_plugin(monkeypatch: pytest.MonkeyPatch, plugin: ScannedPdf) -> None:
@@ -363,6 +374,18 @@ async def test_pages_without_text_go_to_ocr(
     local, _ = load_blocks(harness.storage.objects[parsed_local_key(str(document_id))].data)
     assert local.ocr_pages == (2,)
     assert [block.text for block in local.blocks] == ["第一页文字。", "第三页文字。"]
+
+
+async def test_slide_page_titles_go_into_local_json(
+    harness: IngestHarness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """幻灯片式 PDF 的 page_titles 随 local.json 存下：合并 OCR 结果时按页提标题要用。"""
+    use_plugin(monkeypatch, ScannedPdf(page_titles=True))
+    kb_id = await create_kb(harness, ocr_model_or_route=OCR_ROUTE)
+    _, document_id = await seed_upload(harness, b"%PDF-1.7", kb_id=kb_id, name="幻灯片.pdf")
+    await run_parse_stage(harness.ctx, document_id)
+    local, _ = load_blocks(harness.storage.objects[parsed_local_key(str(document_id))].data)
+    assert (local.ocr_pages, local.page_titles) == ((2,), True)
 
 
 async def test_local_mode_skips_ocr_pages(

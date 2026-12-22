@@ -2,6 +2,7 @@
 
 不嵌字体：只要文本层取得出字（PDFium 按 ToUnicode 取文字），显示成什么样无所谓。
 每行一个 Tj，用 T* 换行，和排版软件导出的 PDF 一样一行一行出字；图片按 JPEG 原样存（DCTDecode）。
+页面默认 A4 竖版，size 可以换成横版（如 16:9 的幻灯片 SLIDE_SIZE）。
 """
 
 from __future__ import annotations
@@ -10,13 +11,14 @@ import io
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-__all__ = ["MAX_LINE_CHARS", "PdfImage", "PdfPage", "cjk_pdf"]
+__all__ = ["A4_SIZE", "MAX_LINE_CHARS", "SLIDE_SIZE", "PdfImage", "PdfPage", "cjk_pdf"]
 
-_PAGE_WIDTH, _PAGE_HEIGHT = 595, 842  # A4，单位磅
+A4_SIZE = (595, 842)  # 宽、高，单位磅
+SLIDE_SIZE = (960, 540)  # 16:9 的幻灯片
 _FONT_SIZE, _LEADING = 8, 14
-_LEFT, _TOP = 40, 790
+_LEFT, _TOP_MARGIN = 40, 52
 # 字宽都是 1000（一个字号宽），超出页宽的字 PDFium 取不到
-MAX_LINE_CHARS = (_PAGE_WIDTH - _LEFT * 2) // _FONT_SIZE
+MAX_LINE_CHARS = (A4_SIZE[0] - _LEFT * 2) // _FONT_SIZE
 _BFCHAR_BATCH = 100  # 一段 beginbfchar 最多 100 条
 
 
@@ -75,19 +77,23 @@ def _font_objects(pages: Sequence[PdfPage]) -> dict[int, bytes]:
     }
 
 
-def _text_ops(lines: Sequence[str]) -> list[bytes]:
-    too_long = [line for line in lines if len(line) > MAX_LINE_CHARS]
+def _text_ops(lines: Sequence[str], size: tuple[int, int]) -> list[bytes]:
+    width, height = size
+    max_chars = (width - _LEFT * 2) // _FONT_SIZE
+    too_long = [line for line in lines if len(line) > max_chars]
     if too_long:
-        raise ValueError(f"一行最多 {MAX_LINE_CHARS} 个字: {too_long}")
-    ops = [b"BT /F1 %d Tf %d TL %d %d Td" % (_FONT_SIZE, _LEADING, _LEFT, _TOP)]
+        raise ValueError(f"一行最多 {max_chars} 个字: {too_long}")
+    ops = [b"BT /F1 %d Tf %d TL %d %d Td" % (_FONT_SIZE, _LEADING, _LEFT, height - _TOP_MARGIN)]
     ops += [b"<%s> Tj T*" % "".join(f"{ord(ch):04X}" for ch in line).encode() for line in lines]
     return [*ops, b"ET"]
 
 
-def _page_objects(page: PdfPage, first_id: int) -> tuple[dict[int, bytes], int]:
+def _page_objects(
+    page: PdfPage, first_id: int, size: tuple[int, int]
+) -> tuple[dict[int, bytes], int]:
     """一页的内容流、图片和页对象；返回（对象，页对象号）。"""
     objects: dict[int, bytes] = {}
-    ops = _text_ops(page.lines) if page.lines is not None else []
+    ops = _text_ops(page.lines, size) if page.lines is not None else []
     refs: list[bytes] = []
     next_id = first_id
     for number, image in enumerate(page.images):
@@ -108,7 +114,7 @@ def _page_objects(page: PdfPage, first_id: int) -> tuple[dict[int, bytes], int]:
     objects[page_id] = (
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] "
         b"/Resources << /Font << /F1 3 0 R >>%s >> /Contents %d 0 R >>"
-        % (_PAGE_WIDTH, _PAGE_HEIGHT, xobjects, content_id)
+        % (*size, xobjects, content_id)
     )
     return objects, page_id
 
@@ -130,11 +136,11 @@ def _assemble(objects: Mapping[int, bytes]) -> bytes:
     return out.getvalue()
 
 
-def cjk_pdf(pages: Sequence[PdfPage]) -> bytes:
+def cjk_pdf(pages: Sequence[PdfPage], *, size: tuple[int, int] = A4_SIZE) -> bytes:
     objects: dict[int, bytes] = {1: b"<< /Type /Catalog /Pages 2 0 R >>", **_font_objects(pages)}
     kids: list[int] = []
     for page in pages:
-        page_objects, page_id = _page_objects(page, max(objects) + 1)
+        page_objects, page_id = _page_objects(page, max(objects) + 1, size)
         objects.update(page_objects)
         kids.append(page_id)
     refs = b" ".join(b"%d 0 R" % kid for kid in kids)

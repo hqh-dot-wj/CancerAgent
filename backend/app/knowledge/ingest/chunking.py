@@ -20,6 +20,7 @@ from enum import StrEnum
 
 from app.knowledge.ingest.packing import pack, split_sentences, split_table
 from app.knowledge.ingest.parsing.ir import Block, BlockKind
+from app.knowledge.ingest.parsing.slides import is_ordinal_heading
 from app.knowledge.schemas.common import ChunkPolicy
 from app.knowledge.text.normalize import fold
 
@@ -35,8 +36,6 @@ __all__ = [
     "split_table",
 ]
 
-# 只有序号的标题：不含汉字和字母、最多两位数字，如「01」「3.」「(2)」；年份这类 4 位数字的不算
-_ORDINAL_HEADING = re.compile(r"[\W_]*\d{1,2}[\W_]*")
 _SPACES = re.compile(r"\s+")
 
 
@@ -158,7 +157,7 @@ class _ParagraphBuilder:
 
     def _heading(self, block: Block) -> None:
         text = block.text.strip()
-        if _ORDINAL_HEADING.fullmatch(text):
+        if is_ordinal_heading(text):
             return
         self._flush()
         level = max(block.level, 1)

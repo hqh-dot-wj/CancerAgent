@@ -49,6 +49,13 @@ def test_blocks_roundtrip_keeps_everything() -> None:
     assert doc == SAMPLE
     assert report == {"plugin": "pdf"}
     assert b'"k":"heading","t":"\xe5\xae\x89\xe8\xa3\x85","l":1,"p":1' in raw
+    assert b"page_titles" not in raw  # 不是幻灯片时不写，旧的 blocks.json 读出来也是 False
+
+
+def test_blocks_roundtrip_keeps_slide_page_titles() -> None:
+    slides = ParsedDocument(SAMPLE.blocks, SAMPLE.page_count, (2,), page_titles=True)
+    doc, _ = load_blocks(dump_blocks(slides))
+    assert doc == slides
 
 
 @pytest.mark.parametrize(

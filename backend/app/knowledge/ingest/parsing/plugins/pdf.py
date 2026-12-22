@@ -6,8 +6,10 @@ PDFium 不是线程安全的，本模块对它的调用都放在同一把锁里�
 不等垃圾回收，几千页的文件也不会把内存攒满。
 有文字层的页登记页上的图片对象（含 Form XObject 里的），排在这一页的文字块之后；
 扫描页本身就是一张图，交给 OCR，不在这里取图。
-文本层没有标题信息：编号标题行（「一、」「1.1」等，numbered_headings.py）单独成标题块，
-层级等全部页读完、知道用了哪几种编号之后再定。
+文本层没有标题信息：编号标题行（「一、」「1.1」等，numbered_headings.py）单独成标题块；
+整份是幻灯片时，每页再取一行作 1 级的页标题（slides.py），编号标题从 2 级排起。
+这些都要全部页读完才定（用了哪几种编号、是不是幻灯片、哪些行是页眉页脚），所以先逐页取文字、
+登记图片，最后再排块，图片的位置按页回填。
 """
 
 from __future__ import annotations
@@ -16,8 +18,9 @@ import io
 import logging
 import re
 import threading
-from collections.abc import Generator, Iterator, Sequence
+from collections.abc import Generator, Iterator, Mapping, Sequence
 from contextlib import closing, contextmanager
+from dataclasses import replace
 from typing import Any
 
 import pypdfium2 as pdfium
@@ -26,12 +29,25 @@ from PIL import Image
 
 from app.knowledge.errors import DocumentErrorCode
 from app.knowledge.ingest.parsing.figures import FigureCollector, classify_size
-from app.knowledge.ingest.parsing.ir import Block, BlockKind, FigureSkip, ParsedDocument
+from app.knowledge.ingest.parsing.ir import (
+    Block,
+    BlockKind,
+    FigureNote,
+    FigureSkip,
+    ParsedDocument,
+)
 from app.knowledge.ingest.parsing.limits import ParseError, ParseLimits, TextBudget
 from app.knowledge.ingest.parsing.numbered_headings import (
     NumberKind,
     split_numbered_headings,
     with_heading_levels,
+)
+from app.knowledge.ingest.parsing.slides import (
+    LANDSCAPE_RATIO,
+    PageText,
+    is_slide_deck,
+    repeated_lines,
+    split_title,
 )
 
 __all__ = ["MIN_TEXT_CHARS", "PdfPlugin", "build_sub_pdf", "page_count", "render_pages"]
@@ -47,6 +63,8 @@ _PDFIUM_LOCK = threading.Lock()
 _BLANK_LINES = re.compile(r"\n[ \t\f\v]*\n+")
 _WHITESPACE = re.compile(r"\s+")
 _IMAGE_OBJECTS = (pdfium_c.FPDF_PAGEOBJ_IMAGE,)
+_SLIDE_TITLE_LEVEL = 1
+_SLIDE_NUMBERED_TOP = 2  # 幻灯片的编号标题排在页标题下面
 
 
 class PdfPlugin:
@@ -143,8 +161,7 @@ def _extract(pdf: Any, limits: ParseLimits) -> ParsedDocument:
     count = len(pdf)
     limits.check_pages(count)
     budget = TextBudget(limits)
-    blocks: list[Block] = []
-    numbered: dict[int, NumberKind] = {}  # 编号标题块的下标 → 编号种类
+    pages: list[PageText] = []
     ocr_pages: list[int] = []
     figures = FigureCollector(limits)
     for number in range(1, count + 1):
@@ -153,18 +170,66 @@ def _extract(pdf: Any, limits: ParseLimits) -> ParsedDocument:
             if len(_WHITESPACE.sub("", text)) < MIN_TEXT_CHARS:
                 ocr_pages.append(number)
                 continue
-            for kind, block in _text_blocks(text, number, budget):
-                if kind is not None:
-                    numbered[len(blocks)] = kind
-                blocks.append(block)
-            _page_figures(page, number, figures, position=len(blocks))
+            # 按每页原文边读边扣：超过上限立刻停，不把几千页的文字都攒下来再判断
+            pages.append(PageText(number, budget.take(text), _is_landscape(page)))
+            _page_figures(page, number, figures, position=0)  # 位置等排好块再按页回填
+    slides = is_slide_deck(pages)
+    blocks, ends = _layout(pages, slides=slides)
     return ParsedDocument(
-        blocks=tuple(with_heading_levels(blocks, numbered)),
+        blocks=blocks,
         page_count=count,
         ocr_pages=tuple(ocr_pages),
-        figures=figures.finish(),
+        figures=tuple(_placed(note, ends) for note in figures.finish()),
+        page_titles=slides,
         figure_images=figures.kept_images(),
     )
+
+
+def _is_landscape(page: Any) -> bool:
+    width, height = page.get_size()
+    return bool(width >= height * LANDSCAPE_RATIO)
+
+
+def _layout(pages: Sequence[PageText], *, slides: bool) -> tuple[tuple[Block, ...], dict[int, int]]:
+    """按页排块，返回（块，每页最后一个块之后的下标）。
+
+    幻灯片每页的页标题单独成 1 级标题块（认得出的话），编号标题从 2 级排起；其余文档只认编号标题。
+    """
+    repeated = repeated_lines(pages) if slides else frozenset()
+    blocks: list[Block] = []
+    numbered: dict[int, NumberKind] = {}  # 编号标题块的下标 → 编号种类
+    ends: dict[int, int] = {}
+    for page in pages:
+        pieces = _slide_blocks(page, repeated) if slides else _text_blocks(page.text, page.number)
+        for kind, block in pieces:
+            if kind is not None:
+                numbered[len(blocks)] = kind
+            blocks.append(block)
+        ends[page.number] = len(blocks)
+    top = _SLIDE_NUMBERED_TOP if slides else 1
+    return tuple(with_heading_levels(blocks, numbered, top=top)), ends
+
+
+def _slide_blocks(
+    page: PageText, repeated: frozenset[str]
+) -> list[tuple[NumberKind | None, Block]]:
+    """幻灯片的一页：标题前的行（页眉、页码）、页标题、其余文字，顺序和文本层一致。"""
+    parts = split_title(page.text, repeated)
+    if parts is None:
+        return _text_blocks(page.text, page.number)
+    before, title, after = parts
+    heading = Block(BlockKind.HEADING, title, _SLIDE_TITLE_LEVEL, page.number)
+    return [
+        *_text_blocks(before, page.number),
+        (None, heading),
+        *_text_blocks(after, page.number),
+    ]
+
+
+def _placed(note: FigureNote, ends: Mapping[int, int]) -> FigureNote:
+    """图片排在所在页的文字块之后：位置是这一页最后一个块之后的下标。"""
+    end = ends.get(note.page) if note.page is not None else None
+    return note if end is None else replace(note, position=end)
 
 
 def _page_text(page: Any) -> str:
@@ -208,13 +273,13 @@ def _paragraphs(text: str) -> list[str]:
     return [part for part in parts if part]
 
 
-def _text_blocks(text: str, page: int, budget: TextBudget) -> list[tuple[NumberKind | None, Block]]:
+def _text_blocks(text: str, page: int) -> list[tuple[NumberKind | None, Block]]:
     """一页的文字块：按空行分段，段里的编号标题行单独成标题块（层级先不填）。"""
     pieces = [piece for part in _paragraphs(text) for piece in split_numbered_headings(part)]
     blocks: list[tuple[NumberKind | None, Block]] = []
     for kind, piece in pieces:
         block_kind = BlockKind.PARAGRAPH if kind is None else BlockKind.HEADING
-        blocks.append((kind, Block(block_kind, budget.take(piece), page=page)))
+        blocks.append((kind, Block(block_kind, piece, page=page)))
     return blocks
 
 

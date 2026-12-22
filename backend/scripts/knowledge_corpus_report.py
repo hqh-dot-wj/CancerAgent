@@ -238,7 +238,7 @@ def _planned_blocks(
     local = ParsedDocument(blocks, parsed.page_count)
     if decision.needs_ocr:
         pages = decision.ocr_pages or tuple(range(1, (parsed.page_count or 1) + 1))
-        local = ParsedDocument(blocks, parsed.page_count, pages)
+        local = ParsedDocument(blocks, parsed.page_count, pages, page_titles=parsed.page_titles)
         local = merge_pages(local, _ocr_blocks(replay.ocr, pages))
     return local, decision.warnings
 

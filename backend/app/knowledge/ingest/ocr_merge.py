@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from types import MappingProxyType
 from typing import Any
@@ -16,6 +16,7 @@ from app.knowledge.ingest.parsing import Block, BlockKind, ParsedDocument, dump_
 from app.knowledge.ingest.parsing.ir import MAX_HEADING_LEVEL
 from app.knowledge.ingest.parsing.planner import skipped_pages_warning
 from app.knowledge.ingest.parsing.plugins import pdf
+from app.knowledge.ingest.parsing.slides import is_ordinal_heading
 from app.model_hub.domain import LayoutKind, ParsedLayoutBlock
 
 __all__ = [
@@ -182,12 +183,34 @@ def _page_key(block: Block) -> int:
 def merge_pages(local: ParsedDocument, ocr_blocks: Iterable[Block]) -> ParsedDocument:
     """送了 OCR 的页（local.ocr_pages）用 OCR 结果，其余页用本地结果，按原文页序排列。
 
-    排序是稳定的：同一页里本地块、OCR 块各自保持原来的先后。
+    排序是稳定的：同一页里本地块、OCR 块各自保持原来的先后。幻灯片式 PDF 的 OCR 页先按页提标题。
     """
     replaced = frozenset(local.ocr_pages)
     kept = [block for block in local.blocks if block.page not in replaced]
-    blocks = sorted([*kept, *ocr_blocks], key=_page_key)
+    ocr = _lift_page_headings(ocr_blocks) if local.page_titles else list(ocr_blocks)
+    blocks = sorted([*kept, *ocr], key=_page_key)
     return ParsedDocument(tuple(blocks), local.page_count, local.ocr_pages, local.warnings)
+
+
+def _lift_page_headings(blocks: Iterable[Block]) -> list[Block]:
+    """OCR 页上的标题按页整体上提，这一页最高的标题成 1 级，和本地页的页标题同级。
+
+    OCR 的层级是整份作业一起排的：封面的标题是 1 级，章节扉页、内容页的标题从 2 级起，不提的话
+    扉页的标题会挂在上一页（本地解析）的页标题下面。只有序号的标题（「01」）分段时不算，这里也不算。
+    """
+    items = list(blocks)
+    tops: dict[int | None, int] = {}
+    for block in items:
+        if block.kind is BlockKind.HEADING and not is_ordinal_heading(block.text):
+            level = max(block.level, 1)
+            tops[block.page] = min(tops.get(block.page, level), level)
+    return [_lifted(block, tops.get(block.page, 1)) for block in items]
+
+
+def _lifted(block: Block, top: int) -> Block:
+    if block.kind is not BlockKind.HEADING or top <= 1:
+        return block
+    return replace(block, level=max(block.level - top + 1, 1))
 
 
 def has_text(doc: ParsedDocument) -> bool:

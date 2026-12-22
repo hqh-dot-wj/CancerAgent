@@ -121,15 +121,20 @@ def split_numbered_headings(text: str) -> list[tuple[NumberKind | None, str]]:
     return [(kind, piece) for kind, piece in pieces if piece.strip()]
 
 
-def heading_levels(kinds: Iterable[NumberKind]) -> dict[NumberKind, int]:
-    """出现过的编号种类按层级排，依次是 1、2、3 级……，超过 6 级的都算 6 级。"""
+def heading_levels(kinds: Iterable[NumberKind], *, top: int = 1) -> dict[NumberKind, int]:
+    """出现过的编号种类按层级排，依次是 top、top+1……级，超过 6 级的都算 6 级。
+
+    幻灯片式 PDF 的页标题占了 1 级（slides.py），编号标题从 2 级排起。
+    """
     ranked = sorted(set(kinds))
-    return {kind: min(rank, MAX_HEADING_LEVEL) for rank, kind in enumerate(ranked, start=1)}
+    return {kind: min(rank, MAX_HEADING_LEVEL) for rank, kind in enumerate(ranked, start=top)}
 
 
-def with_heading_levels(blocks: Sequence[Block], numbered: Mapping[int, NumberKind]) -> list[Block]:
+def with_heading_levels(
+    blocks: Sequence[Block], numbered: Mapping[int, NumberKind], *, top: int = 1
+) -> list[Block]:
     """numbered 是编号标题块的下标 → 编号种类：全部页读完后，按 heading_levels 填上层级。"""
-    levels = heading_levels(numbered.values())
+    levels = heading_levels(numbered.values(), top=top)
     return [
         replace(block, level=levels[numbered[index]]) if index in numbered else block
         for index, block in enumerate(blocks)

@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -189,6 +190,34 @@ def test_merge_uses_ocr_for_ocr_pages_in_page_order() -> None:
     merged = merge_pages(local, ocr)
     assert [block.text for block in merged.blocks] == ["p1", "o2", "p3a", "p3b", "h4", "o4"]
     assert (merged.page_count, merged.ocr_pages, merged.warnings) == (4, (2, 4), ("w",))
+
+
+def test_merge_lifts_ocr_headings_per_page_for_slides() -> None:
+    """幻灯片：OCR 页上最高的标题提到 1 级（「01」不算），不挂在上一页的页标题下面。"""
+    local = ParsedDocument(
+        blocks=(Block(H, "封面", 1, 1), Block(H, "全球出货量", 1, 3), Block(P, "正文", page=3)),
+        page_count=4,
+        ocr_pages=(2, 4),
+        page_titles=True,
+    )
+    ocr = [
+        Block(H, "01", 1, 2),
+        Block(H, "市场概况", 2, 2),
+        Block(H, "小标题", 3, 2),
+        Block(P, "扉页", page=2),
+        Block(P, "没有标题的页", page=4),
+    ]
+    merged = merge_pages(local, ocr)
+    assert [(block.text, block.level) for block in merged.blocks if block.page == 2] == [
+        ("01", 1),
+        ("市场概况", 1),
+        ("小标题", 2),
+        ("扉页", 0),
+    ]
+    assert merged.blocks[-1] == Block(P, "没有标题的页", page=4)
+    # 不是幻灯片时 OCR 的层级原样保留：扫描页上的小节标题照旧挂在本地页的章标题下面
+    plain = merge_pages(replace(local, page_titles=False), ocr)
+    assert [block.level for block in plain.blocks if block.page == 2] == [1, 2, 3, 0]
 
 
 def test_merge_whole_image_is_ocr_only() -> None:

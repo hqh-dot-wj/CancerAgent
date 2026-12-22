@@ -84,6 +84,11 @@ def test_levels_follow_the_kinds_used_in_the_document() -> None:
     assert heading_levels([NumberKind.HAN, NumberKind.CHAPTER])[NumberKind.HAN] == 2
     assert heading_levels([NumberKind.DOTTED_2]) == {NumberKind.DOTTED_2: 1}
     assert heading_levels(list(NumberKind))[NumberKind.DOTTED_4] == 6  # 最多 6 级
+    # 幻灯片的页标题占了 1 级，编号标题从 2 级排起
+    assert heading_levels([NumberKind.HAN, NumberKind.DOTTED_2], top=2) == {
+        NumberKind.HAN: 2,
+        NumberKind.DOTTED_2: 3,
+    }
 
 
 def test_pdf_plugin_splits_numbered_headings_out_of_the_text_layer() -> None:

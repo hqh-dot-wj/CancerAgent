@@ -1,0 +1,45 @@
+# PPT 导出的 PDF（16:9）：每页取一行作页标题，分段按页断开；母版页眉不当标题，清洗时删掉；
+# 第 2 页章节扉页的文字是图片，标题从 OCR 来，不套到后面的页上；第 4 页的柱状图描述并进这一页
+covers:
+  - slide_title
+  - page_edges
+  - ocr_replay
+  - heading_only
+  - figure_description
+# 封面、章节扉页（只有标题）、全球出货量、价格带分布（带图表）、下一个增长点、竞争格局
+paragraphs: {min: 6, max: 6}
+chunks: {min: 6, max: 6}
+cleaning:
+  page_edges: 4
+  watermarks: 0
+  boilerplate: 0
+figures:
+  found: 1
+  content: 1
+  described: 1
+  filtered: 0
+  unreadable: 0
+warnings: []
+must_contain:
+  - "[图表] 各价格带销量占比"
+must_not_contain:
+  - 示例咨询 | 智能手表行业洞察
+title_paths:
+  - path: [2026 年智能手表行业洞察]
+    equals: 示例咨询研究院 2026 年 7 月
+  # 章节扉页：OCR 认出的标题自己成段，后面本地解析的页不挂在它下面
+  - path: [市场概况]
+    equals: 市场概况
+  - path: [价格带分布]
+    contains: 千元以下机型贡献六成销量，三千元以上的旗舰机型增长最快。
+  - path: [价格带分布]
+    contains: "| 三千元以上 | 约 10% |"
+  # 页标题带问号也认
+  - path: [下一个增长点在哪里？]
+    equals: "健康监测：血压、血糖等无创监测功能进入临床验证阶段。\n家庭用户：定位、跌倒检测带动老人和儿童的第二块手表。"
+  - path: [竞争格局]
+    equals: 头部五家品牌合计约占七成份额，国产品牌在儿童手表和运动手表两个细分市场领先。
+known_issues:
+  - note: 文本层没有字号，幻灯片里的小标题（「2025 年出货规模」）仍和下一行接成一句
+    path: [全球出货量]
+    contains: 2025 年出货规模全球智能手表出货量约 1.9 亿台

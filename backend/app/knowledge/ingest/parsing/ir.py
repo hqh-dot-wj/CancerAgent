@@ -84,6 +84,9 @@ class ParsedDocument:
     ocr_pages: tuple[int, ...] = ()  # 本地提取不出文字、需要 OCR 的页（从 1 开始）
     warnings: tuple[str, ...] = ()  # 机器可读的短码，如 "ocr_skipped_pages:3,7"
     figures: tuple[FigureNote, ...] | None = None  # None：这种格式不取图（如 xlsx、图片文件）
+    # 幻灯片式 PDF：本地页的页标题都是 1 级（parsing/slides.py），合并 OCR 结果时 OCR 页上的标题
+    # 按页提到 1 级（ocr_merge.merge_pages）。只在 local.json 里用得到
+    page_titles: bool = False
     # 要识别的图片的原始字节，键是 sha256。只有 ParseLimits.figure_keep > 0 时插件才留，
     # 最多 figure_keep 张、按文档顺序；不进 blocks.json
     figure_images: Mapping[str, bytes] = field(default_factory=dict, compare=False)
@@ -109,6 +112,8 @@ def dump_blocks(doc: ParsedDocument, report: Mapping[str, Any] | None = None) ->
         "blocks": [_dump_block(block) for block in doc.blocks],
         "report": dict(report or {}),
     }
+    if doc.page_titles:
+        payload["page_titles"] = True
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
@@ -136,6 +141,7 @@ def load_blocks(raw: bytes) -> tuple[ParsedDocument, dict[str, Any]]:
             page_count=int(page_count) if page_count is not None else None,
             ocr_pages=tuple(int(page) for page in payload.get("ocr_pages", ())),
             warnings=tuple(str(code) for code in payload.get("warnings", ())),
+            page_titles=payload.get("page_titles") is True,
         )
         return doc, dict(payload.get("report") or {})
     except (KeyError, TypeError, AttributeError, json.JSONDecodeError) as exc:

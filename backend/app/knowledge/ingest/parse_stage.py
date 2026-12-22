@@ -300,7 +300,13 @@ async def _to_ocr(
 ) -> None:
     """local.json 的 ocr_pages 是要送 OCR 的页（整份送时为全部页），整份与否见 ocr_whole_file。"""
     pages = decision.ocr_pages or tuple(range(1, (parsed.page_count or 1) + 1))
-    local = ParsedDocument(parsed.blocks, parsed.page_count, pages, decision.warnings)
+    local = ParsedDocument(
+        parsed.blocks,
+        parsed.page_count,
+        pages,
+        decision.warnings,
+        page_titles=parsed.page_titles,
+    )
     key = parsed_local_key(str(claim.document_id))
     await write_object(ctx.storage, key, dump_blocks(local, report), content_type=JSON_CONTENT_TYPE)
     if await _advance(ctx, claim, DocumentStage.OCR, _stage_values(parsed, report)):

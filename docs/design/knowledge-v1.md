@@ -382,7 +382,7 @@ class ParsedDocument:
 
 - `figures`、`figure_images` 不写进 `blocks.json`：解析阶段把前者汇总进 `parse_report.figures`，图片告警并进 `warnings`；后者处理后存进对象存储。
 - `dump_blocks(doc, report)` 和 `load_blocks(raw)` 负责 `blocks.json` 的读写。现在写版本 2（FIGURE 块多一个 `f` 键），版本 1 照常能读。
-- JSON 格式：`{"version":1,"page_count":12,"ocr_pages":[3,7],"warnings":["…"],"blocks":[{"k":"heading","t":"…","l":1,"p":3},…],"report":{…}}`；`l`、`p` 为默认值时省略。
+- JSON 格式：`{"version":1,"page_count":12,"ocr_pages":[3,7],"warnings":["…"],"blocks":[{"k":"heading","t":"…","l":1,"p":3},…],"report":{…}}`；`l`、`p` 为默认值时省略。幻灯片式 PDF 另有 `"page_titles":true`（不是时不写），合并 OCR 结果时要用（knowledge-figures-v1.md 第 8.4 节）。
 - `load_blocks` 返回 `(ParsedDocument, report)`，格式不对时抛 `ValueError`。`local.json` 用同一格式。
 - `render_markdown(blocks)` 负责渲染 `content.md`。
 
@@ -415,7 +415,7 @@ class ParserPlugin(Protocol):
 | `.docx` | docx（K1） | 按正文顺序遍历段落和表格。样式 `Heading N`、`标题 N` 或大纲级别（段落自带的，或沿 basedOn 继承来的）映射为标题；`Caption`、`题注` 样式（包括沿 basedOn 继承来的）映射为 CAPTION；`List`、`列表` 开头的样式和带编号的段落映射为列表项；表格转成 Markdown |
 | `.xlsx` | xlsx（K1） | openpyxl，`read_only=True, data_only=True`。每个工作表出一个标题块，再按 50 行一组出表格块，每组都重复表头 |
 | `.pptx` | pptx（K1） | 每页幻灯片：有标题就出一个标题块，再出正文段落和表格，page 为幻灯片序号 |
-| `.pdf` | pdf（K1） | 用 pypdfium2 逐页取文字。去掉空白后不足 `MIN_TEXT_CHARS = 20` 个字符的页记进 `ocr_pages`；有文字的页按空行分段，段里的编号标题行（「第一章」「一、」「（一）」「1.1」等，`parsing/numbered_headings.py`）单独成标题块，层级在全部页读完后按出现过的编号种类排 |
+| `.pdf` | pdf（K1） | 用 pypdfium2 逐页取文字。去掉空白后不足 `MIN_TEXT_CHARS = 20` 个字符的页记进 `ocr_pages`；有文字的页按空行分段，段里的编号标题行（「第一章」「一、」「（一）」「1.1」等，`parsing/numbered_headings.py`）单独成标题块，层级在全部页读完后按出现过的编号种类排。整份是幻灯片（横版页、每页字少）时，每页再取一行作 1 级的页标题（`parsing/slides.py`），编号标题从 2 级排起（knowledge-figures-v1.md 第 8.4 节） |
 | `.png`、`.jpg`、`.jpeg`、`.bmp`、`.tif`、`.tiff`、`.webp` | image（K1） | 不提取文字，返回 `page_count=1, ocr_pages=(1,)` |
 
 K1 还提供（已实现）：
@@ -629,6 +629,7 @@ async def poll_document_parse_job(self, handle: DocumentParseJobHandle) -> Docum
    - 全部完成后，与 `local.json` 按页合并：
      - HEADER、FOOTER、OTHER 丢掉，CAPTION 保留；IMAGE 在没开图片理解时丢掉，开了时按 `figure_regions` 裁图、放 FIGURE 块（`ingest/ocr_figures.py`，见 knowledge-figures-v1.md 第 3.1 节）；
      - TITLE 转为 HEADING，其余按同名的 BlockKind 映射；
+     - `local.json` 有 `page_titles`（幻灯片式 PDF）时，OCR 页上的标题按页整体上提，这一页最高的标题（只有序号的「01」不算）成 1 级，和本地页的页标题同级；
    - 合并结果写入 `blocks.json`；本地页上还有 FIGURE 块时进入 figure 阶段，否则进入分块阶段。
 3. **失败**：
    - 任何一个作业失败，文档就以 `OCR_FAILED` 失败；
@@ -688,7 +689,7 @@ async def poll_document_parse_job(self, handle: DocumentParseJobHandle) -> Docum
 - 只有序号的标题直接忽略，不进标题路径，也不单独成段：不含汉字和字母、最多两位数字，如「01」「02」「3.」，多见于幻灯片的章节过渡页。年份这类 4 位数字的标题保留。
 - 同一标题路径下的连续正文块，用换行拼接，长度不超过 `paragraph_max_chars`；超过时在句末切开。
 - 没有正文的标题（如只有标题的幻灯片）自己成一段，文字不丢；这一段的标题路径含它自己（先成段再出栈）。原来出栈后才成段，顶层标题的这一段路径为空，又被短段合并并进了上一页。
-- 部分页送 OCR 时，OCR 页上认出的标题只管 OCR 页：回到本地解析的页时出栈，没有正文的照样自己成段。`ocr_pages` 取 `blocks.json` 的 `ocr_pages`（送了 OCR 的页）。本地页只认得出编号标题（PDF 插件，knowledge-figures-v1.md 第 8.4 节），OCR 页上的标题要是一直留在栈里，后面本地页的内容都会挂到它下面。本地页的标题只在离开 OCR 页之后才入栈，OCR 页的标题总在栈顶一段，OCR 页之前的本地标题不受影响。
+- 部分页送 OCR 时，OCR 页上认出的标题只管 OCR 页：回到本地解析的页时出栈，没有正文的照样自己成段。`ocr_pages` 取 `blocks.json` 的 `ocr_pages`（送了 OCR 的页）。本地页只认得出编号标题和幻灯片的页标题（PDF 插件，knowledge-figures-v1.md 第 8.4 节），OCR 页上的标题要是一直留在栈里，后面本地页的内容都会挂到它下面。本地页的标题只在离开 OCR 页之后才入栈，OCR 页的标题总在栈顶一段，OCR 页之前的本地标题不受影响。
 - 表格、代码各自单独成段。紧挨在表格前的图注（CAPTION，即表题，如 OCR 的 `table_caption`、Word 的题注样式）和表格同一段，放在表格前面；后面不是表格的图注照旧当正文。表格超长时按行切开，每段都重复表头；表格段开头不含竖线的说明行（表题、并进来的引导语）算在表头里一起重复。
 - 每段记下起止页码。
 - 标题路径去冗余：路径里一个标题的文字被另一个完整包含、且长度不短于对方的一半时（按 `fold` 比较，忽略空白），只留长的那个；完全相同的只留第一次出现的。OCR 常把同一句话认成相邻两级标题，或在下层重复上层的标题。不到一半长的是子节名，保留：「软镜」之于「内窥镜：6月软镜5亿元，硬镜5.5亿元」。

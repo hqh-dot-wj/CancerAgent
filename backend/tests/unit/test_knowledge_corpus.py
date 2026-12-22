@@ -47,6 +47,15 @@ def _numbered_heading(_: str, result: CorpusResult, __: Mapping[str, Any]) -> bo
     return any(numbered_kind(title) is not None for title in titles)
 
 
+def _slide_titles(_: str, result: CorpusResult, __: Mapping[str, Any]) -> bool:
+    """PDF 里不带编号的页标题成了标题路径（文本层本来没有标题信息），至少两页。"""
+    if not result.name.casefold().endswith(".pdf"):
+        return False
+    titled = (p for p in result.paragraphs if len(p.title_path) == 1)
+    pages = {p.page_start for p in titled if numbered_kind(p.title_path[0]) is None}
+    return len(pages) >= 2
+
+
 def _table_neighbours(_: str, result: CorpusResult, __: Mapping[str, Any]) -> bool:
     """有表格段带着不是表格行的说明行（表题、引导语、注释）。"""
     tables = (p for p in result.paragraphs if p.kind is ParagraphKind.TABLE)
@@ -71,6 +80,7 @@ EVIDENCE: dict[str, Evidence] = {
     "watermark": lambda _, result, __: result.cleaning.watermarks > 0,
     "boilerplate": lambda _, result, __: result.cleaning.boilerplate > 0,
     "numbered_heading": _numbered_heading,
+    "slide_title": _slide_titles,
     "table_neighbours": _table_neighbours,
     "heading_only": _heading_only,
     "figure_caption": _figure_caption,

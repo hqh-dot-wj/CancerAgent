@@ -1,4 +1,5 @@
-"""四份合成样本：研报式 PDF、带截图的 Word、带图片的 PPT、带懒加载占位图的公众号 md。
+"""五份合成样本：研报式 PDF、带截图的 Word、带图片的 PPT、PPT 导出的 PDF、
+带懒加载占位图的公众号 md。
 
 每个样本给出文件名、字节和嵌进去的图片（名字 → 原始字节）：录下的视觉模型回包按名字对应，
 测试里换成图片的 sha256。文字和机构名都是编的。
@@ -18,7 +19,7 @@ from pptx import Presentation
 from pptx.util import Inches
 
 from tests.corpus.knowledge import images
-from tests.corpus.knowledge.pdf import PdfImage, PdfPage, cjk_pdf
+from tests.corpus.knowledge.pdf import SLIDE_SIZE, PdfImage, PdfPage, cjk_pdf
 
 __all__ = ["SAMPLES", "SampleDocument"]
 
@@ -211,6 +212,50 @@ def slides() -> SampleDocument:
     return SampleDocument("产品规划.pptx", _saved(presentation), named)
 
 
+# ---------------------------------------------------------------- PPT 导出的 PDF
+
+DECK_HEADER = "示例咨询 | 智能手表行业洞察"
+# 16:9 横版，每页一张幻灯片：内容页最上面是母版页眉，下面一行是页标题；第 2 页是章节扉页，
+# 文字是图片（没有文本层），从 OCR 回包来；第 4 页带一张柱状图
+_DECK_PAGES: dict[int, list[str]] = {
+    1: ["2026 年智能手表行业洞察", "示例咨询研究院 2026 年 7 月"],
+    3: [
+        DECK_HEADER,
+        "全球出货量",
+        "2025 年出货规模",
+        "全球智能手表出货量约 1.9 亿台，同比增长 8%；其中儿童手表约占三成。",
+    ],
+    4: [
+        DECK_HEADER,
+        "价格带分布",
+        "千元以下机型贡献六成销量，三千元以上的旗舰机型增长最快。",
+    ],
+    5: [
+        DECK_HEADER,
+        "下一个增长点在哪里？",
+        "健康监测：血压、血糖等无创监测功能进入临床验证阶段。",
+        "家庭用户：定位、跌倒检测带动老人和儿童的第二块手表。",
+    ],
+    6: [
+        DECK_HEADER,
+        "竞争格局",
+        "头部五家品牌合计约占七成份额，国产品牌在儿童手表和运动手表两个细分市场领先。",
+    ],
+}
+_DECK_PAGE_COUNT = 6
+
+
+def slide_pdf() -> SampleDocument:
+    chart = images.encoded(images.bar_chart([180, 90, 40], color="slateblue"), "JPEG")
+    pages: list[PdfPage] = []
+    for number in range(1, _DECK_PAGE_COUNT + 1):
+        lines = _DECK_PAGES.get(number)
+        on_page = [PdfImage(chart, 480, 320, (240, 60, 480, 320))] if number == 4 else []
+        pages.append(PdfPage(lines, on_page))
+    data = cjk_pdf(pages, size=SLIDE_SIZE)
+    return SampleDocument("智能手表行业洞察.pdf", data, {"price_chart": chart})
+
+
 # ---------------------------------------------------------------- 公众号文章另存的 md
 
 # 公众号的懒加载占位图：1px 的 SVG（URL 编码）和 1×1 的 GIF
@@ -279,5 +324,6 @@ SAMPLES: dict[str, Callable[[], SampleDocument]] = {
     "research_report": research_report,
     "word_manual": word_manual,
     "slides": slides,
+    "slide_pdf": slide_pdf,
     "wechat_article": wechat_article,
 }

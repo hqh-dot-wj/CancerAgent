@@ -66,6 +66,22 @@ def test_pdf_errors() -> None:
     assert _error(many, ParseLimits(max_chars=80)) is DocumentErrorCode.TEXT_TOO_LONG
 
 
+def test_pdf_text_limit_stops_reading_pages(monkeypatch: pytest.MonkeyPatch) -> None:
+    """边读边扣字数：超过上限就停，后面的页不再取文字（不把几千页的文字都攒下来再判断）。"""
+    read: list[object] = []
+    original = pdf_module._page_text
+
+    def counted(page: object) -> str:
+        read.append(page)
+        return original(page)
+
+    monkeypatch.setattr(pdf_module, "_page_text", counted)
+    many = pdf_bytes([PAGE_ONE, PAGE_ONE, PAGE_ONE, PAGE_ONE])
+    limits = ParseLimits(max_chars=len(PAGE_ONE) * 3 // 2)  # 一页半：读到第 2 页超限
+    assert _error(many, limits) is DocumentErrorCode.TEXT_TOO_LONG
+    assert len(read) == 2
+
+
 def test_pdf_library_error_becomes_parse_failed(monkeypatch: pytest.MonkeyPatch) -> None:
     def broken(page: object) -> str:
         raise RuntimeError("内部细节 /secret/path")

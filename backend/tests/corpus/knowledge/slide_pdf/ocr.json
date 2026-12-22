@@ -1,0 +1,30 @@
+{
+  "file_name": "智能手表行业洞察.pdf",
+  "file_id": "file-corpus-slide-p2",
+  "pages": [
+    {
+      "page_id": "page-0",
+      "page_num": 0,
+      "page_angle": 0,
+      "meta": {
+        "page_width": 960,
+        "page_height": 540
+      },
+      "layouts": [
+        {
+          "layout_id": "p0-l0",
+          "type": "paragraph_title",
+          "sub_type": "title_2",
+          "text": "01"
+        },
+        {
+          "layout_id": "p0-l1",
+          "type": "paragraph_title",
+          "sub_type": "title_2",
+          "text": "市场概况"
+        }
+      ],
+      "tables": []
+    }
+  ]
+}
