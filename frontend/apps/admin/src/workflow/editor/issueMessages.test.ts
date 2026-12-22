@@ -57,6 +57,10 @@ const ISSUE_CODES: Record<IssueCode, true> = {
   SUBFLOW_NOT_USABLE: true,
   CALL_CYCLE: true,
   CALL_DEPTH_EXCEEDED: true,
+  SUBFLOW_INPUT_MISSING: true,
+  SUBFLOW_OUTPUTS_CHANGED: true,
+  SUBFLOW_PAUSE_UNSUPPORTED: true,
+  CONTAINER_PAUSE_UNSUPPORTED: true,
 };
 
 /** 取值要翻译的参数：后端 drafts.py 的 GRAPH_TOO_LARGE item、validation/structure.py 的 FEATURE_* */

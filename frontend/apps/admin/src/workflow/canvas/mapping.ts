@@ -1,8 +1,9 @@
 import type { EdgeChange, Edge as FlowEdge, Node as FlowNode, NodeChange } from '@xyflow/vue';
 import type { GraphOp } from '../dsl/graph';
 import { type EdgeKey, handleOf, type Point } from '../dsl/structure';
-import type { AnyNode, Graph, Issue, NodePosition } from '../dsl/types';
+import type { AnyNode, Graph, GraphLayout, Issue, NodePosition } from '../dsl/types';
 import { connectionIssue, type Connection } from './connect';
+import type { Size } from './layout';
 
 /**
  * DSL 和 Vue Flow 的映射（admin-agent-v1.md 第 4.2 节）：草稿图推导 Vue Flow 的节点和连线，不反向同步；
@@ -23,11 +24,16 @@ export interface CanvasNodeData extends Record<string, unknown> {
 export type CanvasNode = FlowNode<CanvasNodeData>;
 export type CanvasEdge = FlowEdge;
 
-/** 节点在画布上的样子：位置（拖动中是拖到的位置）、容器的宽高、是否选中 */
+/** 节点在画布上的样子：位置（拖动中是拖到的位置）、容器的宽高（调整中是调到的）、是否选中 */
 export interface NodeView {
   readonly position: Point;
   readonly size?: Pick<NodePosition, 'width' | 'height'>;
   readonly selected: boolean;
+  /**
+   * 画在哪个容器里：parent_id 指向的不是图里的迭代、循环时为 null，画在主图上（同 dsl/scope.ts 的
+   * containerParents）；不给时照 node.parent_id
+   */
+  readonly parentId?: string | null;
 }
 
 export function edgeId(edge: EdgeKey): string {
@@ -64,8 +70,9 @@ export function toCanvasNode(node: AnyNode, view: NodeView): CanvasNode {
     selected: view.selected,
     deletable: node.type !== START_TYPE,
   };
-  if (node.parent_id) {
-    flow.parentId = node.parent_id;
+  const parentId = view.parentId === undefined ? node.parent_id : view.parentId;
+  if (parentId) {
+    flow.parentId = parentId;
     flow.extent = 'parent';
   }
   if (typeof view.size?.width === 'number' && typeof view.size.height === 'number') {
@@ -96,6 +103,7 @@ function sameView(a: NodeView, b: NodeView): boolean {
     a.position.x === b.position.x &&
     a.position.y === b.position.y &&
     a.selected === b.selected &&
+    a.parentId === b.parentId &&
     sameSize(a.size, b.size)
   );
 }
@@ -197,6 +205,39 @@ export function moveOp(changes: Iterable<NodeChange>): GraphOp | null {
     }
   }
   return moved ? { type: 'nodes.move', positions } : null;
+}
+
+/** 容器调整大小中的尺寸：resizing 为真的 dimensions 变更（NodeResizeControl 发的），只改界面，不进草稿 */
+export function resizingSizes(changes: Iterable<NodeChange>): Map<string, Size> {
+  const sizes = new Map<string, Size>();
+  for (const change of changes) {
+    if (change.type === 'dimensions' && change.resizing === true && change.dimensions) {
+      sizes.set(change.id, { width: change.dimensions.width, height: change.dimensions.height });
+    }
+  }
+  return sizes;
+}
+
+/**
+ * 调整大小结束（resizing 为假的 dimensions 变更）：容器的新宽高写进 layout，一次 graph.layout，进一条历史。
+ * layout 里还没有这个容器时，位置取画布上现在的（positionOf）。量尺寸发的 dimensions 不带 resizing，不管。
+ */
+export function resizeOp(
+  graph: Graph,
+  changes: Iterable<NodeChange>,
+  positionOf: (nodeId: string) => Point,
+): GraphOp | null {
+  const layout: GraphLayout = { ...graph.layout };
+  let resized = false;
+  for (const change of changes) {
+    if (change.type === 'dimensions' && change.resizing === false && change.dimensions) {
+      const current = layout[change.id] ?? positionOf(change.id);
+      const { width, height } = change.dimensions;
+      layout[change.id] = { ...current, width: Math.round(width), height: Math.round(height) };
+      resized = true;
+    }
+  }
+  return resized ? { type: 'graph.layout', layout } : null;
 }
 
 /** select 变更应用到选中的集合上；没有 select 变更时原样返回 */

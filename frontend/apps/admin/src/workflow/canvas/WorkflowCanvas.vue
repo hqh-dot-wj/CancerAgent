@@ -10,8 +10,10 @@ import type { Point } from '../dsl/structure';
 import type { Graph, Issue } from '../dsl/types';
 import { DRAFT_EDITOR_KEY } from '../editor/context';
 import { connectionValidator } from './connect';
+import ContainerNode from './ContainerNode.vue';
 import { provideCanvasContext, useCanvasInteraction, useCanvasRegistry } from './context';
 import GraphSettings from './GraphSettings.vue';
+import { selectedContainer } from './insert';
 import Inspector from './Inspector.vue';
 import { GRID } from './layout';
 import { issuesByNode } from './mapping';
@@ -34,6 +36,8 @@ import { useNodeMenu } from './useNodeMenu';
  * - 运行状态、「试跑」「从这里运行」走 useRunBridge()，没有桥时都不出现；
  * - 插槽 run：配置面板「运行」页签的内容，编排页签放 NodeRunTab。
  * 左边是节点库，右边是配置区（节点面板或流程设置，互斥）。根元素是单个 div，撑满父元素（外面给的 class 落在它上面）。
+ * 容器（迭代、循环，M2.4）画成 ContainerNode，别的节点画成 NodeFrame；选中容器（或容器里的节点）时，
+ * 节点库只列能放进容器的，点一下、拖进来的都加到这个容器里。
  * 快捷键在根元素上听：撤销重做在画布和配置区里都生效，删除只在画布上；输入框、CodeMirror 里的按键不管。
  * 对外另 expose：focusField（问题定位）、arrange（整理）、toggleSettings、closePanel、settingsOpen、panelOpen。
  */
@@ -82,7 +86,7 @@ function apply(op: GraphOp): void {
 const state = useFlowState({
   graph,
   issues: toRef(props, 'issues'),
-  isContainer: (type) => registry.lookup(type)?.container === true,
+  isContainer: isContainerType,
   apply,
 });
 const editing = useCanvasEditing({ graph, registry, flow, state, editable, apply });
@@ -90,7 +94,13 @@ const panels = useCanvasPanels({ graph, state, flow, bridge, inspector, settings
 const { panelNode, settingsOpen, tab: inspectorTab } = panels;
 
 const nodesById = computed(() => new Map((props.graph.nodes ?? []).map((node) => [node.id, node])));
-const palette = computed(() => (editable.value ? paletteGroups(registry, props.graph) : []));
+const mainGroups = computed(() => (editable.value ? paletteGroups(registry, props.graph) : []));
+const innerGroups = computed(() =>
+  editable.value ? paletteGroups(registry, props.graph, { inContainer: true }) : [],
+);
+/** 节点库往哪个容器里加；为 null 时加在主图上 */
+const target = computed(() => selectedContainer(props.graph, state.selectedNodes.value));
+const palette = computed(() => (target.value ? innerGroups.value : mainGroups.value));
 /** 图里出现的节点类型：每种都经 #node-<type> 插槽画成 NodeFrame（没登记的类型也画，显示暂不支持） */
 const nodeTypes = computed(() => [...new Set((props.graph.nodes ?? []).map((node) => node.type))]);
 const validator = connectionValidator(() => props.graph);
@@ -111,7 +121,8 @@ provideCanvasContext({
   nodes: nodesById,
   issues: computed(() => issuesByNode(props.issues)),
   staleFields: editor?.staleFields ?? null,
-  insertable: computed(() => palette.value.map((group) => group.specs)),
+  insertable: computed(() => mainGroups.value.map((group) => group.specs)),
+  insertableInContainer: computed(() => innerGroups.value.map((group) => group.specs)),
   insertAfter: (nodeId, outletId, type) => openCreated(editing.insertAfter(nodeId, outletId, type)),
 });
 
@@ -194,6 +205,10 @@ function viewportCenter(): Point | null {
 }
 
 function onPick(type: string): void {
+  if (target.value) {
+    openCreated(editing.insertInto(target.value, type, null));
+    return;
+  }
   const center = viewportCenter();
   if (center) {
     openCreated(editing.insertAt(type, center, true));
@@ -214,7 +229,15 @@ function onDrop(event: DragEvent): void {
   }
   event.preventDefault();
   const point = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
-  openCreated(editing.insertAt(type, point, false));
+  openCreated(
+    target.value
+      ? editing.insertInto(target.value, type, point)
+      : editing.insertAt(type, point, false),
+  );
+}
+
+function isContainerType(type: string): boolean {
+  return registry.lookup(type)?.container === true;
 }
 
 defineExpose({
@@ -260,7 +283,13 @@ defineExpose({
         @move-start="closeContextMenu"
       >
         <template v-for="type in nodeTypes" :key="type" #[`node-${type}`]="node">
-          <NodeFrame :id="node.id" :data="node.data" :selected="node.selected" />
+          <ContainerNode
+            v-if="isContainerType(type)"
+            :id="node.id"
+            :data="node.data"
+            :selected="node.selected"
+          />
+          <NodeFrame v-else :id="node.id" :data="node.data" :selected="node.selected" />
         </template>
         <Background :gap="GRID" />
       </VueFlow>

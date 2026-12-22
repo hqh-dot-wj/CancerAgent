@@ -3,7 +3,7 @@ import { ElInput, type InputInstance } from 'element-plus';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import EmptyState from '@/components/common/EmptyState.vue';
-import { availableVariables, type ScopeVariable } from '../dsl/scope';
+import type { ScopeVariable } from '../dsl/scope';
 import type { Graph, VarType } from '../dsl/types';
 import { useNodeNames, varTypeLabelKey } from './labels';
 import {
@@ -13,6 +13,7 @@ import {
   refKey,
   type VariableGroup,
 } from './variableOptions';
+import { useVariableScope } from './variableScope';
 
 /**
  * 变量选择器（admin-agent-v1.md 第 4.5 节）：nodeId 这个节点的配置里能引用的变量，按来源分组，
@@ -45,9 +46,10 @@ const names = useNodeNames();
 const keyword = ref('');
 const active = ref(0);
 const search = ref<InputInstance>();
+const scope = useVariableScope();
 
 const variables = computed(() =>
-  pickableVariables(availableVariables(props.graph, props.nodeId), {
+  pickableVariables(scope(props.graph, props.nodeId), {
     types: props.types,
     template: props.template,
     trustedOnly: props.trustedOnly,

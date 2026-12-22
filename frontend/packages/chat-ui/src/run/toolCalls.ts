@@ -119,28 +119,57 @@ function freshStatus(node: NodeRunState): ToolCallStatus {
   return node.status === 'running' ? 'running' : 'cancelled';
 }
 
+type CallPart = Pick<ToolCallState, 'bindingId' | 'operation' | 'agentId' | 'argumentsPreview'>;
+type ResultPart = Pick<ToolCallState, 'status' | 'elapsedMs' | 'resultPreview' | 'childRunId'>;
+
+/** 两个事件都还没到的部分 */
+const BLANK: Omit<ToolCallState, 'callId' | 'status'> = {
+  bindingId: null,
+  operation: null,
+  agentId: null,
+  childRunId: null,
+  argumentsPreview: null,
+  elapsedMs: null,
+  resultPreview: null,
+};
+
+/** tool.call 带来的：工具调用有绑定和操作，智能体工具（M2.4）有目标智能体 */
+function callPart(data: CallData): CallPart {
+  return {
+    bindingId: data.binding_id ?? null,
+    operation: data.operation ?? null,
+    agentId: data.agent_id ?? null,
+    argumentsPreview: data.arguments_preview ?? null,
+  };
+}
+
+/** tool.result 带来的：智能体工具另带子运行 */
+function resultPart(data: ResultData): ResultPart {
+  return {
+    status: data.status,
+    elapsedMs: data.elapsed_ms ?? null,
+    resultPreview: data.result_preview ?? null,
+    childRunId: data.child_run_id ?? null,
+  };
+}
+
 /** tool.call：开始调用；已经有结果时只补上操作和参数 */
 export function recordCall(state: RunState, data: CallData): RunState {
   return withCall(state, data.node_id, data.call_id, (node, known) => ({
+    ...BLANK,
+    ...known,
     callId: data.call_id,
     status: known?.status ?? freshStatus(node),
-    elapsedMs: known?.elapsedMs ?? null,
-    resultPreview: known?.resultPreview ?? null,
-    bindingId: data.binding_id,
-    operation: data.operation,
-    argumentsPreview: data.arguments_preview ?? null,
+    ...callPart(data),
   }));
 }
 
 /** tool.result：调用的结果；tool.call 还没到时操作和参数先空着 */
 export function recordResult(state: RunState, data: ResultData): RunState {
   return withCall(state, data.node_id, data.call_id, (_node, known) => ({
+    ...BLANK,
+    ...known,
     callId: data.call_id,
-    bindingId: known?.bindingId ?? null,
-    operation: known?.operation ?? null,
-    argumentsPreview: known?.argumentsPreview ?? null,
-    status: data.status,
-    elapsedMs: data.elapsed_ms ?? null,
-    resultPreview: data.result_preview ?? null,
+    ...resultPart(data),
   }));
 }

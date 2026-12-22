@@ -1,0 +1,38 @@
+# Containers (iteration, loop): panel fields, cards and per-round run state (FX1, M2.4).
+# Type names, hints and outlet names (body) live in agentNodes.
+agentContainers:
+  iteration:
+    items: List
+    parallelism: Parallelism
+    output: Collected output
+    onItemError: When an item fails
+    onItemErrors:
+      terminate: Stop
+      skip: Skip
+      'null': Record as empty
+  loop:
+    maxIterations: Max rounds
+    variables: Loop variables
+    variable:
+      name: Name
+      type: Type
+      initial: Initial value
+    addVariable: Add loop variable
+    removeVariable: Remove loop variable
+    noVariables: No loop variables
+    breakCondition: Stop condition
+    addBreakCondition: Add stop condition
+    removeBreakCondition: Remove stop condition
+    updates: Update after each round
+    update:
+      variable: Loop variable
+      value: Value
+    addUpdate: Add update
+    removeUpdate: Remove update
+    noUpdates: No updates
+  card:
+    parallel: Parallel {n}
+    maxRounds: Up to {n} rounds
+  run:
+    roundOf: Round {n} / {total}
+    round: Round {n}

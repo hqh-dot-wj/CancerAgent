@@ -128,12 +128,20 @@ describe('SimpleForm', () => {
   it('groups the fields by kind; chat puts the user message under advanced', async () => {
     setup(graphWith('chat'));
     await flush();
-    expect(titles()).toEqual(['模型', '提示词', '知识库', '输入字段', '对话', '高级']);
+    expect(titles()).toEqual([
+      '模型',
+      '提示词',
+      '知识库',
+      '智能体工具',
+      '输入字段',
+      '对话',
+      '高级',
+    ]);
     expect(field('/config/query')?.closest('[data-collapse="advanced"]')).not.toBeNull();
     unmountAll();
     setup(graphWith('task'));
     await flush();
-    expect(titles()).toEqual(['模型', '提示词', '知识库', '输入字段', '高级']);
+    expect(titles()).toEqual(['模型', '提示词', '知识库', '智能体工具', '输入字段', '高级']);
     expect(field('/config/query')?.closest('[data-collapse="advanced"]')).toBeNull();
     expect(field('/config/history_turns')).toBeNull();
   });
@@ -197,7 +205,8 @@ describe('SimpleForm', () => {
     changeNumber('带上最近几轮', '3');
     await flush();
     expect(lastOp(onApply)).toMatchObject({ nodeId: 'agent', path: ['history_turns'], value: 3 });
-    findByText('添加', 'button')?.click();
+    // 「智能体工具」一组也有「添加」：按字段找输入字段的那个
+    findByText('添加', 'button', field('/config/inputs', 'start') ?? undefined)?.click();
     expect(lastOp(onApply)).toEqual({
       type: 'node.config',
       nodeId: 'start',

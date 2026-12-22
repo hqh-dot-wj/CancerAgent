@@ -7,6 +7,8 @@ import type { StatusTone } from '@/components/common/types';
  * HTTP 请求节点是 detail.http（请求真正发出去了才有）。detail 是后端写的 JSON，逐个字段按类型取，
  * 对不上的当作没有。还在跑的节点用事件流归并出的 toolCalls（chat-ui 的 NodeRunState）。
  * 步骤已经结束、运行已经结束时还在等确认（pending）的调用不会再执行，显示成「未执行」（skipped）。
+ * 智能体工具（M2.4，agent-v1.md 第 28.5 节）的调用没有绑定和操作，另带目标智能体 agent_id，结果里带子运行
+ * child_run_id。子流程节点的子运行是 detail.child_run_id；错误策略处理过的失败步骤是 detail.error_handling。
  */
 
 export interface ToolCallError {
@@ -18,7 +20,12 @@ export interface ToolCallView {
   readonly callId: string;
   /** 智能体节点里模型调的函数名；工具节点、事件流里的为 null */
   readonly functionName: string | null;
+  /** 智能体工具没有操作 */
   readonly operation: string | null;
+  /** 智能体工具调的目标智能体；工具调用为 null */
+  readonly agentId: string | null;
+  /** 智能体工具的子运行：有结果以后才有 */
+  readonly childRunId: string | null;
   /** running、pending、succeeded、failed、rejected、timeout、cancelled、skipped；没有时为空串 */
   readonly status: string;
   readonly elapsedMs: number | null;
@@ -100,6 +107,8 @@ function callOf(value: unknown, index: number, settled: boolean): ToolCallView[]
       callId: textOf(call.call_id) ?? String(index),
       functionName: textOf(call.function_name),
       operation: textOf(call.operation),
+      agentId: textOf(call.agent_id),
+      childRunId: textOf(call.child_run_id),
       status: statusOf(call.status, settled),
       elapsedMs: numberOf(call.elapsed_ms),
       arguments: call.arguments ?? null,
@@ -138,6 +147,8 @@ export function liveCallViews(calls: readonly ToolCallState[]): ToolCallView[] {
     callId: call.callId,
     functionName: null,
     operation: call.operation,
+    agentId: call.agentId,
+    childRunId: call.childRunId,
     status: call.status,
     elapsedMs: call.elapsedMs,
     arguments: call.argumentsPreview,
@@ -152,4 +163,26 @@ export function httpTone(statusCode: number | null): StatusTone {
     return 'success';
   }
   return kind >= HTTP_ERROR_CLASS ? 'danger' : 'info';
+}
+
+// ---------------------------------------------------------------- 子运行、错误处理（M2.4）
+
+/** 错误策略处理过的失败步骤：按默认值继续（default）、走了失败分支（fail_branch） */
+export type ErrorHandling = 'default' | 'fail_branch';
+
+const ERROR_HANDLINGS: readonly ErrorHandling[] = ['default', 'fail_branch'];
+
+/** 子流程节点的子运行（detail.child_run_id，成功、失败都有） */
+export function childRunOf(detail: Json | null | undefined): string | null {
+  return textOf(detail?.child_run_id);
+}
+
+/** 失败步骤怎么处理的（detail.error_handling）；终止运行、没失败时为 null */
+export function errorHandlingOf(detail: Json | null | undefined): ErrorHandling | null {
+  return ERROR_HANDLINGS.find((item) => item === detail?.error_handling) ?? null;
+}
+
+/** 调用里的目标智能体：要取名字的 */
+export function agentIdsOf(calls: readonly ToolCallView[]): string[] {
+  return calls.flatMap((call) => (call.agentId ? [call.agentId] : []));
 }

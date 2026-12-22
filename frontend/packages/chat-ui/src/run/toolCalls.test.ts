@@ -53,6 +53,8 @@ const SEARCH: ToolCallState = {
   callId: 'c1',
   bindingId: 'bind_1',
   operation: 'search_orders',
+  agentId: null,
+  childRunId: null,
   argumentsPreview: { q: 'c1' },
   status: 'succeeded',
   elapsedMs: 320,

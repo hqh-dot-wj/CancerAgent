@@ -64,6 +64,7 @@ const RUN_ERROR_CODE_FLAGS: Record<RunErrorCode, true> = {
   TOOL_ARGUMENTS_INVALID: true,
   SUBFLOW_FAILED: true,
   ITERATION_TOO_MANY_ITEMS: true,
+  PAUSE_UNSUPPORTED: true,
   END_NOT_REACHED: true,
   INTERRUPTED: true,
   INTERNAL_ERROR: true,

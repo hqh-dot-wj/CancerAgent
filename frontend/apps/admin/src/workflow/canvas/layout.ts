@@ -1,5 +1,6 @@
 import { Graph as LayoutGraph, layout as runLayout } from '@dagrejs/dagre';
 import type { EdgeLabel, GraphLabel, NodeLabel } from '@dagrejs/dagre';
+import { containerParents } from '../dsl/scope';
 import type { Point } from '../dsl/structure';
 import type { AnyNode, Edge, Graph, GraphLayout, NodePosition } from '../dsl/types';
 
@@ -29,6 +30,18 @@ export const PLACE_OFFSET_X = 280;
 /** 容器的内边距、标题栏高度：内部的节点排在这之内 */
 export const CONTAINER_PADDING = 32;
 export const CONTAINER_HEADER = 48;
+const DEFAULT_CONTAINER_WIDTH = 480;
+const DEFAULT_CONTAINER_HEIGHT = 224;
+/** 新建的容器、layout 里没写宽高的容器的大小 */
+export const DEFAULT_CONTAINER_SIZE: Size = {
+  width: DEFAULT_CONTAINER_WIDTH,
+  height: DEFAULT_CONTAINER_HEIGHT,
+};
+/** 容器最小能缩到放下一个默认尺寸的节点 */
+export const CONTAINER_MIN_SIZE: Size = {
+  width: DEFAULT_NODE_WIDTH + CONTAINER_PADDING * 2,
+  height: CONTAINER_HEADER + DEFAULT_NODE_HEIGHT + CONTAINER_PADDING,
+};
 
 export type SizeOf = (nodeId: string) => Size;
 
@@ -66,11 +79,22 @@ function layoutGroup(
   return { positions, size: { width, height } };
 }
 
+/**
+ * 节点 → 所在的容器 id，主图上的是空串。parent_id 指向的不是迭代、循环时按主图上的节点算
+ * （同 dsl/scope.ts 的 containerParents，画布也把它画在主图上）。
+ */
+export function parentKeys(graph: Graph): Map<string, string> {
+  return new Map([...containerParents(graph)].map(([id, parent]) => [id, parent ?? '']));
+}
+
 /** 按所在的容器分组；主图的键是空串 */
-function groupByParent(nodes: readonly AnyNode[]): Map<string, AnyNode[]> {
+function groupByParent(
+  nodes: readonly AnyNode[],
+  parents: ReadonlyMap<string, string>,
+): Map<string, AnyNode[]> {
   const groups = new Map<string, AnyNode[]>();
   for (const node of nodes) {
-    const key = node.parent_id ?? '';
+    const key = parents.get(node.id) ?? '';
     groups.set(key, [...(groups.get(key) ?? []), node]);
   }
   return groups;
@@ -80,8 +104,8 @@ function groupByParent(nodes: readonly AnyNode[]): Map<string, AnyNode[]> {
 function containerOrder(
   groups: ReadonlyMap<string, AnyNode[]>,
   nodes: readonly AnyNode[],
+  parentOf: ReadonlyMap<string, string>,
 ): string[] {
-  const parentOf = new Map(nodes.map((node) => [node.id, node.parent_id ?? '']));
   const depth = (id: string): number => {
     let level = 0;
     // 父子关系成环的图（手写的）最多走节点数那么多层
@@ -95,15 +119,17 @@ function containerOrder(
 
 /** 先排各容器的内部：返回内部节点相对容器的位置，和按内容撑开的容器大小 */
 function layoutContainers(
-  nodes: readonly AnyNode[],
-  edges: readonly Edge[],
+  graph: Graph,
+  parents: ReadonlyMap<string, string>,
   sizeOf: SizeOf,
 ): { layout: GraphLayout; sizes: Map<string, Size> } {
-  const groups = groupByParent(nodes);
+  const nodes = graph.nodes ?? [];
+  const edges = graph.edges ?? [];
+  const groups = groupByParent(nodes, parents);
   const sizes = new Map<string, Size>();
   const sized: SizeOf = (id) => sizes.get(id) ?? sizeOf(id);
   const layout: GraphLayout = {};
-  for (const containerId of containerOrder(groups, nodes)) {
+  for (const containerId of containerOrder(groups, nodes, parents)) {
     const { positions, size } = layoutGroup(groups.get(containerId) ?? [], edges, sized);
     for (const [id, point] of positions) {
       layout[id] = { x: point.x + CONTAINER_PADDING, y: point.y + CONTAINER_HEADER };
@@ -122,10 +148,10 @@ function layoutContainers(
  */
 export function arrangeLayout(graph: Graph, sizeOf: SizeOf): GraphLayout {
   const nodes = graph.nodes ?? [];
-  const edges = graph.edges ?? [];
-  const { layout, sizes } = layoutContainers(nodes, edges, sizeOf);
-  const topNodes = nodes.filter((node) => !node.parent_id);
-  const top = layoutGroup(topNodes, edges, (id) => sizes.get(id) ?? sizeOf(id));
+  const parents = parentKeys(graph);
+  const { layout, sizes } = layoutContainers(graph, parents, sizeOf);
+  const topNodes = nodes.filter((node) => !parents.get(node.id));
+  const top = layoutGroup(topNodes, graph.edges ?? [], (id) => sizes.get(id) ?? sizeOf(id));
   for (const [id, point] of top.positions) {
     // 空的容器没有内容可撑：沿用原来的宽高（NodeResizer 调过的）
     layout[id] = { ...point, ...keptSize(graph.layout?.[id]), ...sizes.get(id) };
@@ -137,12 +163,13 @@ export function arrangeLayout(graph: Graph, sizeOf: SizeOf): GraphLayout {
 function occupiedIn(
   nodes: readonly AnyNode[],
   layout: GraphLayout,
-  parentId: string,
+  parentOf: (nodeId: string) => string,
   sizeOf: SizeOf,
-): Rect[] {
-  return nodes
-    .filter((node) => (node.parent_id ?? '') === parentId && layout[node.id])
-    .map((node) => ({ x: 0, y: 0, ...layout[node.id], ...sizeOf(node.id) }));
+): (parentId: string) => Rect[] {
+  return (parentId) =>
+    nodes
+      .filter((node) => parentOf(node.id) === parentId && layout[node.id])
+      .map((node) => ({ x: 0, y: 0, ...layout[node.id], ...sizeOf(node.id) }));
 }
 
 /**
@@ -161,9 +188,11 @@ export function fillLayout(graph: Graph, sizeOf: SizeOf): GraphLayout {
     return arranged;
   }
   const filled: GraphLayout = { ...layout };
+  const parents = parentKeys(graph);
+  const occupied = occupiedIn(nodes, filled, (id) => parents.get(id) ?? '', sizeOf);
   for (const node of missing) {
-    const occupied = occupiedIn(nodes, filled, node.parent_id ?? '', sizeOf);
-    filled[node.id] = { ...placeAt(pointOf(arranged[node.id]), sizeOf(node.id), occupied) };
+    const taken = occupied(parents.get(node.id) ?? '');
+    filled[node.id] = { ...placeAt(pointOf(arranged[node.id]), sizeOf(node.id), taken) };
   }
   return filled;
 }

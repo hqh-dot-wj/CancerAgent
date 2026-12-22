@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { connectionIssue } from './connect';
 import type { AnyNode, Edge, Graph } from './types';
 
-function nodeOf(id: string, parent: string | null = null): AnyNode {
-  return { id, type: 'template', title: '', parent_id: parent, error_policy: null } as AnyNode;
+function nodeOf(id: string, parent: string | null = null, type = 'template'): AnyNode {
+  return { id, type, title: '', parent_id: parent, error_policy: null } as AnyNode;
 }
 
 function graphOf(nodes: AnyNode[], edges: [string, string, string?][]): Graph {
@@ -40,7 +40,13 @@ describe('connectionIssue', () => {
 
   it('rejects crossing a container boundary except body into its own child', () => {
     const graph = graphOf(
-      [nodeOf('loop'), nodeOf('inner', 'loop'), nodeOf('other', 'iter'), nodeOf('after')],
+      [
+        nodeOf('loop', null, 'loop'),
+        nodeOf('iter', null, 'iteration'),
+        nodeOf('inner', 'loop'),
+        nodeOf('other', 'iter'),
+        nodeOf('after'),
+      ],
       [],
     );
     const crossing = 'CONTAINER_EDGE_CROSSING';
@@ -53,5 +59,30 @@ describe('connectionIssue', () => {
       crossing,
     );
     expect(connectionIssue(graph, { source: 'loop', target: 'after' })).toBeNull();
+  });
+
+  it('lets body lead only into its own container', () => {
+    const graph = graphOf(
+      [
+        nodeOf('loop', null, 'loop'),
+        nodeOf('after'),
+        nodeOf('stray', 'after'),
+        nodeOf('ghost', 'x'),
+      ],
+      [],
+    );
+    const crossing = 'CONTAINER_EDGE_CROSSING';
+    expect(connectionIssue(graph, { source: 'loop', target: 'after', sourceHandle: 'body' })).toBe(
+      crossing,
+    );
+    // parent_id 指向的不是容器：按主图上的节点算，同服务端（那里另报 FIELD_INVALID）
+    expect(connectionIssue(graph, { source: 'loop', target: 'stray', sourceHandle: 'body' })).toBe(
+      crossing,
+    );
+    expect(connectionIssue(graph, { source: 'stray', target: 'ghost' })).toBeNull();
+    expect(connectionIssue(graph, { source: 'after', target: 'stray' })).toBeNull();
+    expect(connectionIssue(graph, { source: 'loop', target: 'gone', sourceHandle: 'body' })).toBe(
+      null,
+    );
   });
 });

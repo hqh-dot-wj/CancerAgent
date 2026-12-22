@@ -5,6 +5,7 @@ import { sampleGraph } from '@/testing/draftEditor';
 import { canvasRegistry, stubSpec } from '@/testing/vueflow';
 import { findNode } from '../dsl/graph';
 import type { AnyNode, Issue } from '../dsl/types';
+import type { AnyNodeSpec } from '../nodes/spec';
 import type { InspectorTab } from './context';
 import Inspector from './Inspector.vue';
 import { createRunBridge, provideRunBridge, type RunBridge } from './runBridge';
@@ -58,7 +59,13 @@ function nodeOf(id: string): AnyNode {
 }
 
 function setup(
-  options: { node?: string; readonly?: boolean; issues?: Issue[]; bridge?: RunBridge } = {},
+  options: {
+    node?: string;
+    readonly?: boolean;
+    issues?: Issue[];
+    bridge?: RunBridge;
+    specs?: readonly AnyNodeSpec[];
+  } = {},
 ) {
   hostBridge = options.bridge ?? null;
   const apply = vi.fn();
@@ -73,7 +80,7 @@ function setup(
       onAction: action,
     },
     {},
-    { provide: [canvasRegistry(SPECS)] },
+    { provide: [canvasRegistry(options.specs ?? SPECS)] },
   );
   return { ...mounted, apply, action };
 }
@@ -121,6 +128,29 @@ describe('Inspector', () => {
     expect(titleInput(root)?.disabled).toBe(true);
     findByText('改名', 'button', root)?.click();
     expect(apply).not.toHaveBeenCalled();
+  });
+
+  it('adds the error policy after the panel only for nodes that support it', async () => {
+    expect(setup().root.querySelector('.error-policy-fields')).toBeNull();
+    unmountAll();
+    const specs = [stubSpec('start'), stubSpec('agent', { supportsErrorPolicy: true })];
+    const { root, apply } = setup({ specs });
+    const body = root.querySelector('.node-inspector__body');
+    expect(body?.lastElementChild?.classList.contains('error-policy-fields')).toBe(true);
+    root.querySelector<HTMLElement>('.error-policy-fields .el-switch')?.click();
+    // 开关点过以后要等它把 checked 写回去，再卸载
+    await flush();
+    expect(apply).toHaveBeenLastCalledWith({
+      type: 'node.errorPolicy',
+      nodeId: 'agent',
+      path: [],
+      value: { on_error: 'terminate', retry: { max_retries: 2, interval_ms: 1000 } },
+    });
+    unmountAll();
+    const readonly = setup({ specs, readonly: true });
+    readonly.root.querySelector<HTMLElement>('.error-policy-fields .el-switch')?.click();
+    await flush();
+    expect(readonly.apply).not.toHaveBeenCalled();
   });
 
   it('gives field issues to their fields and lists the rest on top', async () => {

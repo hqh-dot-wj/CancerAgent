@@ -15,6 +15,8 @@ import {
   moveOp,
   type NodeView,
   removeOp,
+  resizeOp,
+  resizingSizes,
   toCanvasEdges,
   toCanvasNode,
 } from './mapping';
@@ -60,6 +62,19 @@ describe('DSL → Vue Flow', () => {
       size: { width: 400, height: 300 },
     });
     expect(container).toMatchObject({ width: 400, height: 300 });
+  });
+
+  it('draws a node whose parent is not a container on the main graph', () => {
+    const stray = toCanvasNode(node('tpl', 'agent'), { ...VIEW, parentId: null });
+    expect(stray.parentId).toBeUndefined();
+    expect(stray.extent).toBeUndefined();
+    const first = mapCanvasNodes([node('tpl', 'loop_1')], () => VIEW, new Map());
+    const moved = mapCanvasNodes(
+      [first.cache.get('tpl')?.node ?? node('tpl')],
+      () => ({ ...VIEW, parentId: null }),
+      first.cache,
+    );
+    expect(moved.nodes[0]).not.toBe(first.nodes[0]);
   });
 
   it('orders containers before their children and keeps the rest in place', () => {
@@ -159,6 +174,27 @@ describe('Vue Flow → operations', () => {
     expect(moveOp([change])).toBeNull();
     const selected = new Set(['agent']);
     expect(applySelection(selected, [change])).toBe(selected);
+  });
+
+  it('resizes a container live, and writes the size into the layout when done', () => {
+    const live: NodeChange = {
+      id: 'loop_1',
+      type: 'dimensions',
+      resizing: true,
+      dimensions: { width: 512, height: 260 },
+    };
+    expect(resizingSizes([live]).get('loop_1')).toEqual({ width: 512, height: 260 });
+    expect(resizeOp(sampleGraph('chat'), [live], () => ({ x: 0, y: 0 }))).toBeNull();
+    const graph = { ...sampleGraph('chat'), layout: { agent: { x: 5, y: 6 } } };
+    const done: NodeChange = {
+      ...live,
+      resizing: false,
+      dimensions: { width: 512.4, height: 260 },
+    };
+    expect(resizeOp(graph, [done], () => ({ x: 32, y: 48 }))).toEqual({
+      type: 'graph.layout',
+      layout: { agent: { x: 5, y: 6 }, loop_1: { x: 32, y: 48, width: 512, height: 260 } },
+    });
   });
 
   it('applies select changes to the selection only', () => {

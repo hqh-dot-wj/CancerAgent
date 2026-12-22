@@ -4,10 +4,12 @@ import { computed } from 'vue';
 import type { NodeType } from '../dsl/types';
 import AddNodeMenu from './AddNodeMenu.vue';
 import { useCanvasContext } from './context';
+import { outletContainer } from './insert';
 
 /**
  * 一个出口：右边框上的连接点（Handle，id 即连线的 source_handle），旁边是「+」。
- * 外框（出口只有一个 out 时）和 OutletRow 都用它。只读画布、没登记的类型不能连线，也没有「+」。
+ * 外框（出口只有一个 out 时）、OutletRow 和容器（ContainerNode）都用它。只读画布、没登记的类型不能连线，
+ * 也没有「+」。新节点要放进容器时（容器的 body、容器里节点的出口），「+」只列能放进容器的。
  * 不在画布的节点里（没有 Vue Flow 的上下文）时什么都不画。
  */
 defineOptions({ name: 'OutletHandle' });
@@ -20,7 +22,14 @@ const context = useCanvasContext();
 const nodeId = useNodeId();
 
 const editable = computed(() => props.connectable && context !== null && !context.readonly.value);
-const groups = computed(() => (editable.value ? (context?.insertable.value ?? []) : []));
+const groups = computed(() => {
+  const node = nodeId === null ? undefined : context?.nodes.value.get(nodeId);
+  if (!editable.value || !context || !node) {
+    return [];
+  }
+  const inside = outletContainer(context.graph.value, node, props.outletId) !== null;
+  return inside ? context.insertableInContainer.value : context.insertable.value;
+});
 
 function insert(type: NodeType): void {
   if (nodeId !== null) {

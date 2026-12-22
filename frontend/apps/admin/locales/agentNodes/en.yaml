@@ -83,6 +83,8 @@ agentNodes:
     output: Output
     tools: Tools
     arguments: Arguments
+    agentTools: Agent tools
+    onError: On error
   fields:
     model: Model
     temperature: Temperature
@@ -124,6 +126,17 @@ agentNodes:
     body: Body
     auth: Authentication
     httpTimeout: Timeout (ms)
+    groupName: Group name
+    groupMode: Mode
+    groupRef: Variable
+    targetAgent: Target agent
+    functionName: Function name
+    functionDescription: Description
+    retry: Retry
+    maxRetries: Times
+    retryInterval: Interval (ms)
+    onError: When it fails
+    defaultOutput: Default values
   values:
     default: Default
     sameAsQuery: Same as user message
@@ -194,3 +207,27 @@ agentNodes:
     add: Add
     remove: Delete
     urlFixed: Scheme, host and port cannot contain variables
+  # Aggregator, subflow, agent tools and error policy (FX2, M2.4)
+  aggregator:
+    modes:
+      first: First with a value
+      all: Collect all
+    addGroup: Add group
+    removeGroup: Delete group
+  subflow:
+    query: User question
+    refresh: Refresh
+    remove: Delete
+    noAgents: No agents
+  agentTools:
+    add: Add
+    remove: Delete
+    empty: No agent tools
+  errorPolicy:
+    modes:
+      terminate: Stop the run
+      default: Output defaults
+      fail_branch: Take the failure branch
+    invalidJson: Not valid JSON
+    typeMismatch: Does not match the output type
+    remove: Delete

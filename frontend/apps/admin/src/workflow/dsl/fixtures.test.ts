@@ -4,7 +4,7 @@ import { nodeRegistry } from '../nodes/registry';
 import { OPERATORS_BY_TYPE, operatorsFor, rightType } from './conditions';
 import { connectionIssue } from './connect';
 import { handlesOf, outputsOf } from './nodeIo';
-import { availableVariables, type ScopeVariable } from './scope';
+import { availableVariables, bodyVariables, type ScopeVariable } from './scope';
 import { parseTemplate, type TemplateSegment, templateRefs } from './template';
 import {
   type AgentKind,
@@ -44,7 +44,12 @@ interface ExpectedIssue {
 interface GraphCase {
   name: string;
   graph: Graph;
-  expected: { issues: ExpectedIssue[]; variables: Record<string, unknown[]> };
+  expected: {
+    issues: ExpectedIssue[];
+    variables: Record<string, unknown[]>;
+    /** 带容器的样例：按容器 id 列出每轮跑完时取值的引用能用的变量（M2.4） */
+    body_variables?: Record<string, unknown[]>;
+  };
 }
 
 interface NodeSpecCase {
@@ -84,6 +89,7 @@ function segmentOf(segment: TemplateSegment) {
 describe('shared DSL fixtures', () => {
   it('reads every fixture file', () => {
     expect(GRAPHS.length).toBeGreaterThan(0);
+    expect(GRAPHS.some((item) => item.expected.body_variables !== undefined)).toBe(true);
     expect(read<unknown[]>('node-specs.json').length).toBeGreaterThan(0);
     expect(read<unknown[]>('templates.json').length).toBeGreaterThan(0);
   });
@@ -95,6 +101,13 @@ describe('shared DSL fixtures', () => {
       for (const [nodeId, expected] of entries) {
         const actual = availableVariables(item.graph, nodeId).map(asFixture);
         expect(actual, nodeId).toEqual(expected);
+      }
+    });
+
+    it('derives the same variables for the body of each container', () => {
+      for (const [containerId, expected] of Object.entries(item.expected.body_variables ?? {})) {
+        const actual = bodyVariables(item.graph, containerId).map(asFixture);
+        expect(actual, containerId).toEqual(expected);
       }
     });
 

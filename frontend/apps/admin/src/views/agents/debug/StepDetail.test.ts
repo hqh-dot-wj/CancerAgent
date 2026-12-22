@@ -1,14 +1,30 @@
 import type { ToolCallState } from '@agent-platform/chat-ui';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getRunStep, type RunStepDetailOut, type RunStepOut } from '@/api/agentRuns';
+import {
+  getRun,
+  getRunStep,
+  listRunSteps,
+  type RunStepDetailOut,
+  type RunStepOut,
+} from '@/api/agentRuns';
 import { i18n } from '@/plugins/i18n';
 import { findByText, flush, mount, unmountAll } from '@/testing';
+import { resetAgentIo } from '@/workflow/nodes/subflow/agentIo';
 import StepDetail from './StepDetail.vue';
-import { problem, stepOut } from './testing/fixtures';
+import { problem, runOut, stepOut } from './testing/fixtures';
 
 vi.mock('@/api/agentRuns', async (original) => ({
   ...(await original<typeof import('@/api/agentRuns')>()),
   getRunStep: vi.fn(),
+  getRun: vi.fn(),
+  listRunSteps: vi.fn(),
+}));
+
+const getAgentIo = vi.fn();
+
+vi.mock('@/api/agents', async (original) => ({
+  ...(await original<typeof import('@/api/agents')>()),
+  getAgentIo: (...args: unknown[]) => getAgentIo(...args),
 }));
 
 const t = i18n.global.t;
@@ -36,6 +52,7 @@ function items(): { name: string; status: string; elapsed: string; blocks: strin
 describe('step detail with tool calls', () => {
   afterEach(() => {
     unmountAll();
+    resetAgentIo();
     vi.clearAllMocks();
   });
 
@@ -191,6 +208,8 @@ describe('step detail with tool calls', () => {
         callId: 'c1',
         bindingId: 'b1',
         operation: 'search',
+        agentId: null,
+        childRunId: null,
         argumentsPreview: { q: '年假' },
         status: 'running',
         elapsedMs: null,
@@ -241,5 +260,134 @@ describe('step detail with tool calls', () => {
     await flush();
     expect(document.querySelector('.el-message')).toBeNull();
     expect(document.querySelectorAll('.step-detail__pre').length).toBeGreaterThan(0);
+  });
+
+  it('names an agent tool after its target and opens its child run', async () => {
+    const step = stepOut();
+    vi.mocked(getRun).mockResolvedValue(runOut({ id: 'r-child', agent_id: 'a-sum' }));
+    vi.mocked(listRunSteps).mockResolvedValue([]);
+    vi.mocked(getRunStep).mockResolvedValue(
+      detailOf(step, {
+        tool_calls: [
+          {
+            call_id: 'call_1',
+            function_name: 'summarize',
+            binding_id: null,
+            operation: null,
+            agent_id: 'a-sum',
+            arguments: { doc: '长文' },
+            status: 'succeeded',
+            elapsed_ms: 2100,
+            result_preview: { summary: '三句话' },
+            error: null,
+            child_run_id: 'r-child',
+          },
+          {
+            call_id: 'call_2',
+            function_name: 'faq',
+            binding_id: null,
+            operation: null,
+            agent_id: 'a-gone',
+            status: 'failed',
+            error: { code: 'SUBFLOW_FAILED', message: '' },
+          },
+        ],
+      }),
+    );
+    getAgentIo.mockImplementation((id: string) =>
+      id === 'a-sum'
+        ? Promise.resolve({ agent_id: id, name: '摘要', kind: 'task' })
+        : Promise.reject(problem(404, 'AGENT_NOT_FOUND')),
+    );
+    mount(StepDetail, { runId: 'r1', step });
+
+    await vi.waitFor(() => expect(items()[0]?.name).toBe('摘要'));
+    // 取不到目标的名字时写函数名
+    expect(items()[1]?.name).toBe('faq');
+    const codes = [...document.querySelectorAll('.tool-call-list__operation')].map((item) =>
+      item.textContent?.trim(),
+    );
+    expect(codes).toEqual(['summarize']);
+
+    const link = findByText(t('agentRuns.steps.childRun'), 'button');
+    expect(document.querySelectorAll('.tool-call-list .child-run-link')).toHaveLength(1);
+    link?.click();
+    await vi.waitFor(() => expect(getRun).toHaveBeenCalledWith('r-child', expect.any(AbortSignal)));
+    expect(listRunSteps).toHaveBeenCalledWith('r-child', expect.any(AbortSignal));
+  });
+
+  it('uses the agent and child run of live agent-tool calls', async () => {
+    getAgentIo.mockResolvedValue({ agent_id: 'a-sum', name: '摘要', kind: 'task' });
+    const live: ToolCallState[] = [
+      {
+        callId: 'c1',
+        bindingId: null,
+        operation: null,
+        agentId: 'a-sum',
+        childRunId: 'r-child',
+        argumentsPreview: null,
+        status: 'succeeded',
+        elapsedMs: 40,
+        resultPreview: null,
+      },
+    ];
+    mount(StepDetail, {
+      runId: 'r1',
+      step: stepOut({ status: 'running' }),
+      liveToolCalls: live as ToolCallState[] | null,
+    });
+    await vi.waitFor(() => expect(items()[0]?.name).toBe('摘要'));
+    expect(findByText(t('agentRuns.steps.childRun'), 'button')).toBeDefined();
+  });
+
+  it('opens the child run of a subflow step', async () => {
+    const step = stepOut({ node_id: 'sub_1', node_type: 'subflow' });
+    vi.mocked(getRunStep).mockResolvedValue(detailOf(step, { child_run_id: 'r-child' }));
+    vi.mocked(getRun).mockResolvedValue(runOut({ id: 'r-child', agent_id: 'a-sum' }));
+    vi.mocked(listRunSteps).mockResolvedValue([]);
+    getAgentIo.mockResolvedValue({ agent_id: 'a-sum', name: '摘要', kind: 'task' });
+    mount(StepDetail, { runId: 'r1', step });
+
+    expect(getRunStep).toHaveBeenCalledWith('r1', 'st1', expect.any(AbortSignal));
+    await vi.waitFor(() =>
+      expect(findByText(t('agentRuns.steps.childRun'), 'button')).toBeDefined(),
+    );
+    findByText(t('agentRuns.steps.childRun'), 'button')?.click();
+    await vi.waitFor(() => expect(getRun).toHaveBeenCalledWith('r-child', expect.any(AbortSignal)));
+  });
+
+  it('says how a failed step was handled by its error policy', async () => {
+    const error = { code: 'NODE_TIMEOUT' as const, message: '' };
+    const failed = stepOut({ node_id: 'llm', node_type: 'llm', status: 'failed', error });
+    vi.mocked(getRunStep).mockResolvedValue(detailOf(failed, { error_handling: 'default' }));
+    mount(StepDetail, { runId: 'r1', step: failed });
+
+    expect(getRunStep).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() =>
+      expect(document.querySelector('.step-detail .el-tag')?.textContent?.trim()).toBe(
+        t('agentRuns.steps.errorHandling.default'),
+      ),
+    );
+    expect(document.querySelector('.step-detail__error')?.textContent).toBe(
+      t('agentRuns.errorCodes.NODE_TIMEOUT'),
+    );
+    unmountAll();
+
+    vi.mocked(getRunStep).mockResolvedValue(detailOf(failed, { error_handling: 'fail_branch' }));
+    mount(StepDetail, { runId: 'r1', step: failed });
+    await vi.waitFor(() =>
+      expect(document.querySelector('.step-detail .el-tag')?.textContent?.trim()).toBe(
+        t('agentRuns.steps.errorHandling.fail_branch'),
+      ),
+    );
+    unmountAll();
+
+    // 终止运行：没有 error_handling，只有错误
+    vi.mocked(getRunStep).mockResolvedValue(detailOf(failed, {}));
+    mount(StepDetail, { runId: 'r1', step: failed });
+    expect(getRunStep).toHaveBeenCalledTimes(3);
+    await flush();
+    expect(document.querySelector('.step-detail__error')).not.toBeNull();
+    expect(document.querySelector('.step-detail .el-tag')).toBeNull();
   });
 });

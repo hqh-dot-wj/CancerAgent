@@ -85,6 +85,8 @@ agentNodes:
     output: 输出
     tools: 工具
     arguments: 参数
+    agentTools: 智能体工具
+    onError: 出错时
   fields:
     model: 模型
     temperature: 温度
@@ -126,6 +128,17 @@ agentNodes:
     body: 请求体
     auth: 认证
     httpTimeout: 超时（毫秒）
+    groupName: 组名
+    groupMode: 方式
+    groupRef: 变量
+    targetAgent: 目标智能体
+    functionName: 函数名
+    functionDescription: 说明
+    retry: 重试
+    maxRetries: 次数
+    retryInterval: 间隔（毫秒）
+    onError: 失败时
+    defaultOutput: 默认值
   # 占位文字：留空时用什么
   values:
     default: 默认
@@ -199,3 +212,27 @@ agentNodes:
     add: 添加
     remove: 删除
     urlFixed: 协议、主机和端口不能含变量
+  # 聚合、子流程、智能体工具、错误策略（FX2，M2.4）
+  aggregator:
+    modes:
+      first: 取第一个有值的
+      all: 全部收集
+    addGroup: 添加分组
+    removeGroup: 删除分组
+  subflow:
+    query: 用户问题
+    refresh: 刷新
+    remove: 删除
+    noAgents: 暂无智能体
+  agentTools:
+    add: 添加
+    remove: 删除
+    empty: 暂无智能体工具
+  errorPolicy:
+    modes:
+      terminate: 终止运行
+      default: 输出默认值
+      fail_branch: 走失败分支
+    invalidJson: 不是合法的 JSON
+    typeMismatch: 类型和输出不一致
+    remove: 删除

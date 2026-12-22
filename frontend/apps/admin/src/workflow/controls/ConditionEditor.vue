@@ -4,7 +4,6 @@ import { ElButton } from 'element-plus';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { type ConfigPath, configPointer, type GraphOp } from '../dsl/graph';
-import { availableVariables } from '../dsl/scope';
 import type {
   CompareOp,
   Condition,
@@ -26,11 +25,13 @@ import {
 } from './conditionRules';
 import { configOp } from './fieldPath';
 import IssueFormItem from './IssueFormItem.vue';
+import { useVariableScope } from './variableScope';
 
 /**
  * 条件编辑器（admin-agent-v1.md 第 4.5 节，agent-v1.md 第 2.7 节）：一组比较，1–10 行，多行时左侧一个
  * 「且 / 或」切换，整组一个值。每行：左边选变量，运算符只列左边类型能用的，右边按类型给输入、可换成变量。
- * - base 是条件在节点 config 里的路径（条件分支是 ['cases', 下标, 'condition']，循环的结束条件以后也用它）；
+ * - base 是条件在节点 config 里的路径（条件分支是 ['cases', 下标, 'condition']，循环是 ['break_condition']）；
+ * - 左边的候选和类型按 useVariableScope 取：默认是 nodeId 能引用的，循环的结束条件包在 BodyScope 里；
  * - 改右边只 emit 右边这一格；换左边、运算符时整行换掉：运算符不适用于新类型时换成第一个，右边的类型变了就清空，
  *   清除左边时整行清空；
  * - 问题按 <base>/items/<行>/left、/op、/right 对到格子，<base>/items（一行都没有）显示在「添加条件」下；
@@ -51,8 +52,9 @@ const props = withDefaults(
 const emit = defineEmits<{ apply: [op: GraphOp] }>();
 
 const { t } = useI18n();
+const scope = useVariableScope();
 
-const variables = computed(() => availableVariables(props.graph, props.nodeId));
+const variables = computed(() => scope(props.graph, props.nodeId));
 const items = computed<readonly ConditionItem[]>(() => props.condition?.items ?? []);
 const logic = computed(() => props.condition?.logic ?? 'and');
 const pointer = computed(() => configPointer(props.base));

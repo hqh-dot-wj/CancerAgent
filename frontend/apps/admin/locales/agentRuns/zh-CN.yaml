@@ -79,6 +79,12 @@ agentRuns:
     full: 完整内容
     truncated: 已截断
     empty: 暂无步骤
+    # 子流程节点、智能体工具的子运行（M2.4）
+    childRun: 子运行
+    # 错误策略处理过的失败步骤（detail.error_handling）
+    errorHandling:
+      default: 已按默认值继续
+      fail_branch: 已走失败分支
   pending:
     approve: 执行
     reject: 拒绝
@@ -122,6 +128,7 @@ agentRuns:
     TOOL_ARGUMENTS_INVALID: 工具参数不符合要求
     SUBFLOW_FAILED: 子流程失败
     ITERATION_TOO_MANY_ITEMS: 迭代的列表太长
+    PAUSE_UNSUPPORTED: 容器和子流程里的节点不能暂停
     END_NOT_REACHED: 没有走到结束节点
     INTERRUPTED: 运行被中断
     INTERNAL_ERROR: 运行出错

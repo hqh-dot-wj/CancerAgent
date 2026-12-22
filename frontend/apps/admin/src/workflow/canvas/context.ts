@@ -21,6 +21,8 @@ export interface CanvasContext {
   readonly staleFields: Readonly<Ref<ReadonlySet<string>>> | null;
   /** 出口的「+」能新建的节点类型，按节点库的分组 */
   readonly insertable: Readonly<Ref<readonly (readonly AnyNodeSpec[])[]>>;
+  /** 新节点要放进容器时（容器的 body 出口、容器里节点的出口）能新建的：只有能放进容器的（M2.4） */
+  readonly insertableInContainer: Readonly<Ref<readonly (readonly AnyNodeSpec[])[]>>;
   /** 在 nodeId 的 outletId 出口后面接一个新节点 */
   insertAfter(nodeId: string, outletId: string, type: NodeType): void;
 }

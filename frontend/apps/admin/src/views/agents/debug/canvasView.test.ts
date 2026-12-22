@@ -187,6 +187,51 @@ describe('canvas view', () => {
     });
   });
 
+  it('shows a node inside a container by its rounds', () => {
+    const round = (index: number, total: number | null) => ({
+      node_id: 'inner',
+      step_id: `s${index}`,
+      parent_step_id: 'p1',
+      iteration_index: index,
+      iteration_total: total,
+    });
+    const live = stateOf(
+      ['node.start', { ...round(0, 2), node_type: 'llm', attempt: 1 }],
+      ['node.start', { ...round(1, 2), node_type: 'llm', attempt: 1 }],
+      ['node.end', { ...round(0, 2), status: 'succeeded', elapsed_ms: 5 }],
+    );
+    const running = { status: 'running', elapsedMs: null, errorCode: null };
+    expect(nodesFromState(live).get('inner')).toEqual({
+      ...running,
+      round: { index: 1, total: 2 },
+    });
+    const view = (state: RunState) => ({
+      runId: 'r1',
+      baseRunId: null,
+      nodes: nodesFromState(state),
+    });
+    const loop = stateOf(['node.start', { ...round(1, null), node_type: 'llm', attempt: 1 }]);
+    expect(sameView(view(live), view(loop))).toBe(false);
+
+    const inner = { node_id: 'inner', parent_step_id: 'p1' };
+    const later = '2026-12-22T02:00:01Z';
+    const ended = nodesFromSteps([
+      stepOut({ ...inner, id: 's0', iteration_index: 0, ended_at: later, elapsed_ms: 7 }),
+      stepOut({ ...inner, id: 's1', iteration_index: 1, status: 'failed' }),
+    ]);
+    expect(ended.get('inner')).toEqual({
+      status: 'succeeded',
+      elapsedMs: 7,
+      errorCode: null,
+      round: { index: 0, total: null },
+    });
+    const busy = nodesFromSteps([
+      stepOut({ ...inner, id: 's0', iteration_index: 0, status: 'running', ended_at: null }),
+      stepOut({ ...inner, id: 's1', iteration_index: 1 }),
+    ]);
+    expect(busy.get('inner')).toEqual({ ...running, round: { index: 0, total: null } });
+  });
+
   it('finds the nodes downstream of the selected one, with the nodes of a container', () => {
     expect([...downstreamOf(branchGraph(), 'b')].sort()).toEqual(['answer', 'b', 'inner']);
     expect([...downstreamOf(branchGraph(), 'cls')].sort()).toEqual(

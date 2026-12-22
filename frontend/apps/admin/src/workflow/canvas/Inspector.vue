@@ -2,6 +2,7 @@
 import { ElTabPane, ElTabs } from 'element-plus';
 import { computed, inject, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import ErrorPolicyFields from '../controls/ErrorPolicyFields.vue';
 import { focusFieldIn } from '../controls/fieldFocus';
 import type { GraphOp } from '../dsl/graph';
 import type { AnyNode, Graph, Issue } from '../dsl/types';
@@ -18,6 +19,7 @@ import UnmatchedIssues from './UnmatchedIssues.vue';
  * - 面板头见 InspectorHeader；
  * - 「配置」：注册表里这种节点的 panel，props { graph, node, disabled }，按 node.id 作 key；
  *   面板 emit 的 apply 原样交给画布。面板的根已经是 ElForm（带 disabled），这里不再包；
+ *   支持错误策略的节点（spec.supportsErrorPolicy）在面板后面多一组「出错时」（ErrorPolicyFields，M2.4）；
  * - 「运行」：只在画布当前显示的运行里有这个节点、画布给了 run 插槽时出现，内容是插槽；
  * - 字段的问题：这个节点的问题经 provideIssueSource 交给面板的字段，没有字段认领的列在顶部。
  * 外框能获得焦点（tabindex），焦点在面板上时画布的撤销重做快捷键照样生效。
@@ -109,6 +111,14 @@ defineExpose({ focusField });
             @apply="apply"
           />
           <p v-else class="node-inspector__unsupported">{{ t('agentCanvas.node.unsupported') }}</p>
+          <ErrorPolicyFields
+            v-if="spec?.supportsErrorPolicy"
+            :key="`${node.id}:error-policy`"
+            :graph="graph"
+            :node="node"
+            :disabled="readonly"
+            @apply="apply"
+          />
         </div>
       </ElTabPane>
       <ElTabPane v-if="hasRun" :label="t('agentCanvas.inspector.run')" name="run" lazy>

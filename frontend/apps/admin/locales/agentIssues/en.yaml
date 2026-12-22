@@ -50,6 +50,10 @@ agentIssues:
   SUBFLOW_NOT_USABLE: No permission to use the subflow agent
   CALL_CYCLE: Subflow calls form a cycle
   CALL_DEPTH_EXCEEDED: Subflows are nested too deeply
+  SUBFLOW_INPUT_MISSING: 'The subflow is missing a required input: {name}'
+  SUBFLOW_OUTPUTS_CHANGED: The subflow outputs changed; refresh them before publishing
+  SUBFLOW_PAUSE_UNSUPPORTED: The target has human input or tools that need confirmation, so it cannot be called here
+  CONTAINER_PAUSE_UNSUPPORTED: Nodes inside a container cannot wait for confirmation
   detailed:
     REF_TYPE_MISMATCH: 'The referenced variable has the wrong type: {ref} is {actual}, {expected} is required here'
     TOOL_OPERATION_NOT_FOUND: 'Tool operation not found: {operation}'

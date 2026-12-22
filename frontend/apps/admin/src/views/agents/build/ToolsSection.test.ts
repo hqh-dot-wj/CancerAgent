@@ -139,7 +139,16 @@ describe('ToolsSection', () => {
       onApply: vi.fn(),
     });
     await flush();
-    expect(titles()).toEqual(['模型', '提示词', '知识库', '工具', '输入字段', '对话', '高级']);
+    expect(titles()).toEqual([
+      '模型',
+      '提示词',
+      '知识库',
+      '工具',
+      '智能体工具',
+      '输入字段',
+      '对话',
+      '高级',
+    ]);
     unmountAll();
     mount(PageHost, { inner: page(SimpleForm, null), graph: graphWith('chat'), onApply: vi.fn() });
     await flush();

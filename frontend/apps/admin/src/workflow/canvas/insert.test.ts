@@ -9,12 +9,23 @@ import {
   duplicateOp,
   insertAfterOp,
   insertAtOp,
+  insertIntoOp,
+  outletContainer,
   type Placement,
+  selectedContainer,
 } from './insert';
-import { DEFAULT_NODE_SIZE, PLACE_OFFSET_X } from './layout';
+import {
+  CONTAINER_HEADER,
+  CONTAINER_PADDING,
+  DEFAULT_CONTAINER_SIZE,
+  DEFAULT_NODE_SIZE,
+  PLACE_OFFSET_X,
+} from './layout';
 
 const template = stubSpec('template', { defaultConfig: () => ({ template: '' }) });
 const end = stubSpec('end', { singleton: true });
+const answer = stubSpec('answer', { allowInContainer: false });
+const loopSpec = stubSpec('loop', { container: true, allowInContainer: false });
 
 /** start、agent、answer 从左到右，间距 280 */
 const GRAPH: Graph = {
@@ -63,20 +74,97 @@ describe('insertAfterOp', () => {
       edge: { source: 'start', source_handle: 'out', target: 'template_1' },
     });
     // 右侧 280px 是 agent：往下错开
-    expect(op.type === 'node.add' && op.position.x).toBe(PLACE_OFFSET_X);
-    expect(op.type === 'node.add' && op.position.y).toBeGreaterThanOrEqual(
+    expect(op?.type === 'node.add' && op.position.x).toBe(PLACE_OFFSET_X);
+    expect(op?.type === 'node.add' && op.position.y).toBeGreaterThanOrEqual(
       DEFAULT_NODE_SIZE.height,
     );
   });
 
-  it('puts the node into the container for its body outlet', () => {
+  it('puts the node into the container for its body outlet, and next to inner nodes', () => {
+    const graph = withLoop();
+    const loop = findNode(graph, 'loop_1') as AnyNode;
+    const op = insertAfterOp(graph, { source: loop, outletId: 'body' }, template, placement);
+    expect(op).toMatchObject({
+      node: { parent_id: 'loop_1' },
+      edge: { source_handle: 'body' },
+      position: { x: CONTAINER_PADDING },
+    });
+    const inner = findNode(graph, 'tpl_in') as AnyNode;
+    const next = insertAfterOp(graph, { source: inner, outletId: 'out' }, template, placement);
+    expect(next).toMatchObject({ node: { parent_id: 'loop_1' } });
+    expect(outletContainer(graph, loop, 'out')).toBeNull();
+  });
+
+  it('does not put nodes that cannot go into a container there', () => {
+    const graph = withLoop();
+    const loop = findNode(graph, 'loop_1') as AnyNode;
+    expect(insertAfterOp(graph, { source: loop, outletId: 'body' }, answer, placement)).toBeNull();
+    expect(
+      insertAfterOp(graph, { source: loop, outletId: 'body' }, loopSpec, placement),
+    ).toBeNull();
+  });
+
+  it('gives a new container its default size', () => {
     const op = insertAfterOp(
       GRAPH,
-      { source: sourceOf('agent'), outletId: 'body' },
-      template,
+      { source: sourceOf('agent'), outletId: 'out' },
+      loopSpec,
       placement,
     );
-    expect(op).toMatchObject({ node: { parent_id: 'agent' }, edge: { source_handle: 'body' } });
+    expect(op).toMatchObject({ position: DEFAULT_CONTAINER_SIZE });
+  });
+});
+
+function withId<T extends AnyNode>(node: T, id: string): T {
+  return { ...node, id };
+}
+
+/** 样例图里加一个循环 loop_1，里面一个模板 tpl_in */
+function withLoop(): Graph {
+  const loop = withId(createNode(GRAPH, loopSpec, null), 'loop_1');
+  const inner = withId(createNode(GRAPH, template, 'loop_1'), 'tpl_in');
+  return {
+    ...GRAPH,
+    nodes: [...(GRAPH.nodes ?? []), loop, inner],
+    layout: { ...GRAPH.layout, loop_1: { x: 0, y: 200, ...DEFAULT_CONTAINER_SIZE } },
+  };
+}
+
+describe('insertIntoOp and selectedContainer', () => {
+  const sized: Placement = {
+    ...placement,
+    sizeOf: (id) => (id === 'loop_1' ? DEFAULT_CONTAINER_SIZE : DEFAULT_NODE_SIZE),
+  };
+
+  it('drops into the container where released, or finds a free spot inside', () => {
+    const graph = withLoop();
+    const dropped = insertIntoOp(
+      graph,
+      template,
+      { containerId: 'loop_1', point: { x: 300, y: 120 } },
+      sized,
+    );
+    expect(dropped).toMatchObject({ node: { parent_id: 'loop_1' }, position: { x: 176, y: 80 } });
+    const clicked = insertIntoOp(graph, template, { containerId: 'loop_1', point: null }, sized);
+    expect(clicked).toMatchObject({ position: { x: CONTAINER_PADDING } });
+    // 松手处在标题栏上：不压住标题栏
+    const top = insertIntoOp(
+      graph,
+      template,
+      { containerId: 'loop_1', point: { x: 0, y: 0 } },
+      sized,
+    );
+    expect(top).toMatchObject({ position: { x: CONTAINER_PADDING, y: CONTAINER_HEADER } });
+    expect(insertIntoOp(graph, answer, { containerId: 'loop_1', point: null }, sized)).toBeNull();
+  });
+
+  it('targets the selected container, or the container of the selected node', () => {
+    const graph = withLoop();
+    expect(selectedContainer(graph, new Set(['loop_1']))).toBe('loop_1');
+    expect(selectedContainer(graph, new Set(['tpl_in']))).toBe('loop_1');
+    expect(selectedContainer(graph, new Set(['agent']))).toBeNull();
+    expect(selectedContainer(graph, new Set(['loop_1', 'agent']))).toBeNull();
+    expect(selectedContainer(graph, new Set())).toBeNull();
   });
 });
 

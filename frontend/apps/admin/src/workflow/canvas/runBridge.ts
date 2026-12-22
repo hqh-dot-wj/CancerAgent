@@ -19,6 +19,12 @@ import {
 /** 节点在画布上的运行状态；reused：从这里往下跑时沿用基准运行的结果，没有重跑 */
 export type CanvasNodeStatus = NodeRunStatus | 'reused';
 
+/** 容器里的节点（M2.4）显示的那一轮：序号从 0 起；总数是迭代的总项数，循环和历史步骤里没有，为 null */
+export interface CanvasNodeRound {
+  readonly index: number;
+  readonly total: number | null;
+}
+
 export interface CanvasNodeRun {
   readonly status: CanvasNodeStatus;
   /** 毫秒；还在跑、沿用、跳过时为 null */
@@ -32,6 +38,8 @@ export interface CanvasNodeRun {
   readonly sourceRunId?: string;
   /** 事件流归并出的工具调用：只在当前会话的运行里有，节点还在跑或停着时「运行」页签用它 */
   readonly toolCalls?: readonly ToolCallState[];
+  /** 容器里的节点：卡片写「第 n / 总数 轮」，没有总数写「第 n 轮」 */
+  readonly round?: CanvasNodeRound;
 }
 
 /** 画布显示的一次运行 */

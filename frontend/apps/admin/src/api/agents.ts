@@ -39,6 +39,11 @@ export type NodeRefOut = Schemas['NodeRefOut'];
 /** 图上 limits 每一项的默认值和上限，按智能体类型给 */
 export type LimitBounds = Schemas['LimitBounds'];
 export type LimitBound = Schemas['LimitBound'];
+/**
+ * 当前版本的输入输出（agent-v1.md 第 28.4 节）：子流程的输入、output_fields 和智能体工具按它生成。
+ * inputs 任务型是开始节点的输入、对话型是 query；outputs 任务型是结束节点的输出、对话型是 text。
+ */
+export type AgentIoOut = Schemas['AgentIoOut'];
 
 /** 列表查询：q 按名称包含；action=use 只列自己能用的；published=true 只列发布过的 */
 export type AgentListQuery = NonNullable<
@@ -73,6 +78,11 @@ export async function listAgents(
 /** 有任一动作就给（只有 agent.manage_any 也可以，my_actions 里没有 view）；一个也没有时 404 */
 export function getAgent(agentId: string, signal?: AbortSignal): Promise<AgentOut> {
   return api.request<AgentOut>(agentPath(agentId), { signal });
+}
+
+/** 要 use；没有当前版本时 409 AGENT_NOT_PUBLISHED，看不到时 404 */
+export function getAgentIo(agentId: string, signal?: AbortSignal): Promise<AgentIoOut> {
+  return api.request<AgentIoOut>(agentPath(agentId, '/io-schema'), { signal });
 }
 
 /**

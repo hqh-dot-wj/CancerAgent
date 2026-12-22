@@ -1,4 +1,12 @@
-import type { AgentKind, AnyNode, FieldDecl, NodeConfigOf, NodeType, VarType } from './types';
+import type {
+  AgentKind,
+  AnyNode,
+  FieldDecl,
+  NodeConfigOf,
+  NodeType,
+  RefPath,
+  VarType,
+} from './types';
 
 /**
  * 各种节点的出口和输出（agent-v1.md 第 3 节、admin-agent-v1.md 第 4.3 节的表）。后端是
@@ -20,6 +28,14 @@ export const HANDLE_ELSE = 'else';
 export const HANDLE_ERROR = 'error';
 /** 人工输入超时走的出口，排在各按钮之后 */
 export const HANDLE_TIMEOUT = 'timeout';
+/** 迭代、循环连向内部第一个节点的出口 */
+export const HANDLE_BODY = 'body';
+/** 迭代、循环都给内部节点的容器变量：第几项或第几轮，从 0 起 */
+export const CONTAINER_INDEX = 'index';
+/** 容器（agent-v1.md 第 3.4 节）：内部节点的 parent_id 指向它 */
+export const CONTAINER_TYPES: ReadonlySet<NodeType> = new Set<NodeType>(['iteration', 'loop']);
+/** 聚合节点默认的一组（同后端 AggregatorConfig 的默认值） */
+export const DEFAULT_AGGREGATOR_GROUP = 'output';
 /** 工具节点固定的两个输出；output_fields 里和它们重名的不算 */
 const TOOL_BASE_OUTPUTS: readonly NodeOutput[] = [
   { name: 'text', type: 'string' },
@@ -36,6 +52,7 @@ export const ERROR_POLICY_TYPES: ReadonlySet<NodeType> = new Set<NodeType>([
   'parameter_extractor',
   'tool',
   'http_request',
+  'subflow',
 ]);
 
 type Outputs<T extends NodeType> = (config: NodeConfigOf<T>, kind: AgentKind) => NodeOutput[];
@@ -43,6 +60,23 @@ type Handles<T extends NodeType> = (config: NodeConfigOf<T>) => string[];
 
 const none = (): NodeOutput[] => [];
 const outOnly = (): string[] => [HANDLE_OUT];
+const bodyAndOut = (): string[] => [HANDLE_BODY, HANDLE_OUT];
+
+type AggregatorGroup = NonNullable<NodeConfigOf<'aggregator'>['groups']>[number];
+
+/** 缺了 groups 时同后端的默认值：一组 output，取第一个有值的 */
+function aggregatorGroups(
+  config: Pick<NodeConfigOf<'aggregator'>, 'groups'>,
+): readonly AggregatorGroup[] {
+  return config.groups ?? [{ name: DEFAULT_AGGREGATOR_GROUP, mode: 'first', refs: [] }];
+}
+
+// 生成类型里带默认值的字段是必填的（max_iterations），草稿里缺了 config 时只看 variables
+function loopVariables(config: Pick<NodeConfigOf<'loop'>, 'variables'>): NodeOutput[] {
+  return (config.variables ?? [])
+    .filter((item) => item.name)
+    .map(({ name, type }) => ({ name, type: type ?? 'string' }));
+}
 
 /** 字段声明对应的输出；名字还空着的不算 */
 export function declaredOutputs(fields: readonly FieldDecl[] | undefined): NodeOutput[] {
@@ -109,6 +143,18 @@ const OUTPUTS: { [T in NodeType]: Outputs<T> } = {
     { name: 'body', type: 'string' },
     { name: 'json', type: 'object' },
   ],
+  // 类型跟着被收集的输出走，记作 null；推导见 derivedOutputs
+  iteration: () => [{ name: 'output', type: null }],
+  loop: (config) => [...loopVariables(config), { name: 'iterations', type: 'number' }],
+  aggregator: (config) =>
+    aggregatorGroups(config)
+      .filter((group) => group.name)
+      .map(({ name }) => ({ name, type: null })),
+  // output_fields 由面板按目标的 io-schema 填
+  subflow: (config) =>
+    (config.output_fields ?? [])
+      .filter((item) => item.name)
+      .map(({ name, type }) => ({ name, type })),
 };
 
 const HANDLES: { [T in NodeType]: Handles<T> } = {
@@ -126,6 +172,10 @@ const HANDLES: { [T in NodeType]: Handles<T> } = {
   tool: outOnly,
   human_input: (config) => [...(config.actions ?? []).map((item) => item.id), HANDLE_TIMEOUT],
   http_request: outOnly,
+  iteration: bodyAndOut,
+  loop: bodyAndOut,
+  aggregator: outOnly,
+  subflow: outOnly,
 };
 
 /** 某种节点在这份配置下的输出 */
@@ -150,4 +200,117 @@ export function nodeHandles(node: AnyNode): string[] | null {
 /** 草稿里的节点：缺了 config 时按空配置算（同后端的默认值）；不认识的类型（以后的版本建的）没有输出 */
 export function nodeOutputs(node: AnyNode, kind: AgentKind): NodeOutput[] {
   return Object.hasOwn(OUTPUTS, node.type) ? outputsOf(node.type, node.config ?? {}, kind) : [];
+}
+
+// ---------------------------------------------------------------- 推导类型（agent-v1.md 第 28.1 节）
+
+/** 推导类型时查一个引用的类型；推不出来为 null */
+export type TypeOf = (ref: RefPath) => VarType | null;
+
+/** 配置里的一处引用：path 是节点内的 JSON Pointer */
+export interface RefSite {
+  readonly path: string;
+  readonly ref: RefPath;
+}
+
+const ARRAY_OF: Partial<Record<VarType, VarType>> = {
+  string: 'array[string]',
+  number: 'array[number]',
+  boolean: 'array[boolean]',
+  object: 'array[object]',
+  file: 'array[file]',
+};
+const ELEMENT_OF: Partial<Record<VarType, VarType>> = Object.fromEntries(
+  Object.entries(ARRAY_OF).map(([element, array]) => [array, element]),
+);
+
+/** 元素类型对应的数组类型；数组不能再套数组，这时为 null */
+export function arrayOf(type: VarType): VarType | null {
+  return ARRAY_OF[type] ?? null;
+}
+
+/** 数组类型的元素类型；不是数组时为 null */
+export function elementOf(type: VarType): VarType | null {
+  return ELEMENT_OF[type] ?? null;
+}
+
+function typeOfRef(ref: { ref: RefPath } | null | undefined, typeOf: TypeOf): VarType | null {
+  return ref ? typeOf(ref.ref) : null;
+}
+
+/** 聚合的一组：first 同第一个引用的类型，all 是它的数组；all 收集的是数组时推不出来 */
+export function groupType(group: AggregatorGroup, typeOf: TypeOf): VarType | null {
+  const first = typeOfRef(group.refs?.[0], typeOf);
+  if (first === null || (group.mode ?? 'first') === 'first') {
+    return first;
+  }
+  return arrayOf(first);
+}
+
+/**
+ * 输出类型跟着引用走的节点（结束、迭代、聚合）按 typeOf 算出的输出，对应后端规格的 derived_outputs；
+ * 别的节点为 null，输出照 nodeOutputs。
+ */
+export function derivedOutputs(node: AnyNode, typeOf: TypeOf): NodeOutput[] | null {
+  switch (node.type) {
+    case 'end':
+      return (node.config?.outputs ?? [])
+        .filter((item) => item.name)
+        .map((item) => ({ name: item.name ?? '', type: typeOfRef(item.value, typeOf) }));
+    case 'iteration': {
+      const collected = typeOfRef(node.config?.output, typeOf);
+      return [{ name: 'output', type: collected === null ? null : arrayOf(collected) }];
+    }
+    case 'aggregator':
+      return aggregatorGroups(node.config ?? {})
+        .filter((group) => group.name)
+        .map((group) => ({ name: group.name ?? '', type: groupType(group, typeOf) }));
+    default:
+      return null;
+  }
+}
+
+/** 容器给内部节点的变量，对应后端规格的 container_variables；不是容器为 null */
+export function containerVariables(node: AnyNode, typeOf: TypeOf): NodeOutput[] | null {
+  if (node.type === 'iteration') {
+    const items = typeOfRef(node.config?.items, typeOf);
+    return [
+      { name: 'item', type: items === null ? null : elementOf(items) },
+      { name: CONTAINER_INDEX, type: 'number' },
+    ];
+  }
+  if (node.type === 'loop') {
+    return [{ name: CONTAINER_INDEX, type: 'number' }, ...loopVariables(node.config ?? {})];
+  }
+  return null;
+}
+
+/**
+ * 每轮跑完时在容器里取值的引用，对应后端规格的 body_ref_sites：迭代的 output，
+ * 循环的 updates[].value（在前）和 break_condition（在后）。不是容器为空。
+ */
+export function bodyRefSites(node: AnyNode): RefSite[] {
+  if (node.type === 'iteration') {
+    const output = node.config?.output;
+    return output ? [{ path: '/config/output', ref: output.ref }] : [];
+  }
+  if (node.type !== 'loop') {
+    return [];
+  }
+  const sites: RefSite[] = [];
+  (node.config?.updates ?? []).forEach((item, index) => {
+    if (item.value) {
+      sites.push({ path: `/config/updates/${index}/value`, ref: item.value.ref });
+    }
+  });
+  (node.config?.break_condition?.items ?? []).forEach((item, index) => {
+    const base = `/config/break_condition/items/${index}`;
+    if (item.left) {
+      sites.push({ path: `${base}/left`, ref: item.left.ref });
+    }
+    if (item.right && 'ref' in item.right) {
+      sites.push({ path: `${base}/right`, ref: item.right.ref });
+    }
+  });
+  return sites;
 }

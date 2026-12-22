@@ -4,7 +4,7 @@ import { findNode, type GraphOp } from '../dsl/graph';
 import type { EdgeKey, Point } from '../dsl/structure';
 import type { Graph, NodeType } from '../dsl/types';
 import type { NodeRegistry } from '../nodes/registry';
-import { duplicateOp, insertAfterOp, insertAtOp, type Placement } from './insert';
+import { duplicateOp, insertAfterOp, insertAtOp, insertIntoOp, type Placement } from './insert';
 import { arrangeLayout, centeredAt, DEFAULT_NODE_SIZE, type Size } from './layout';
 import { connectOp, removeOp } from './mapping';
 import type { FlowState } from './useFlowState';
@@ -12,7 +12,7 @@ import type { FlowState } from './useFlowState';
 /**
  * 画布上的结构操作：「+」和节点库新建、复制、删除、连线、整理。每个都是一次 emit('apply', op)，进一条历史。
  * 只读时什么都不做。节点尺寸取 Vue Flow 量到的（measured），量不到时用默认尺寸。
- * 新建、复制返回新节点的 id，画布选中它、打开配置面板。
+ * 新建、复制返回新节点的 id，画布选中它、打开配置面板。选中容器时节点库往容器里加（insertInto，M2.4）。
  */
 
 export interface CanvasEditingOptions {
@@ -28,6 +28,8 @@ export interface CanvasEditing {
   insertAfter(nodeId: string, outletId: string, type: NodeType): string | null;
   /** 节点库：中心落在 point（画布坐标）；avoidOverlap 时和已有的重叠就往下错开。type 没登记时不建 */
   insertAt(type: string, point: Point, avoidOverlap: boolean): string | null;
+  /** 节点库往容器里加：point 是松手处（画布坐标），点一下加的为 null；放不进容器的不建 */
+  insertInto(containerId: string, type: string, point: Point | null): string | null;
   duplicate(nodeId: string): string | null;
   remove(nodeIds: readonly string[], edges?: readonly EdgeKey[]): void;
   connect(connection: Connection): void;
@@ -78,6 +80,17 @@ export function useCanvasEditing(options: CanvasEditingOptions): CanvasEditing {
     return run(insertAtOp(graph.value, spec, position, avoidOverlap ? placement : null));
   }
 
+  function insertInto(containerId: string, type: string, point: Point | null): string | null {
+    const spec = registry.lookup(type);
+    if (!spec || !findNode(graph.value, containerId)) {
+      return null;
+    }
+    // 容器在主图上（不能嵌套），它的位置就是画布坐标
+    const origin = state.positionOf(containerId);
+    const relative = point ? { x: point.x - origin.x, y: point.y - origin.y } : null;
+    return run(insertIntoOp(graph.value, spec, { containerId, point: relative }, placement));
+  }
+
   function duplicate(nodeId: string): string | null {
     const node = findNode(graph.value, nodeId);
     const spec = node ? registry.lookup(node.type) : undefined;
@@ -87,6 +100,7 @@ export function useCanvasEditing(options: CanvasEditingOptions): CanvasEditing {
   return {
     insertAfter,
     insertAt,
+    insertInto,
     duplicate,
     remove: (nodeIds, edges = []) => void run(removeOp(graph.value, nodeIds, edges)),
     connect: (connection) => void run(connectOp(graph.value, connection)),

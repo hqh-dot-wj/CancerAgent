@@ -4,9 +4,11 @@ import { findNode } from './graph';
 import {
   addEdge,
   addNode,
+  CONTAINER_FORBIDDEN_TYPES,
   duplicateNode,
   moveNodes,
   neighborsOf,
+  placementIssue,
   removeEdges,
   removeNodes,
   setLayout,
@@ -142,5 +144,30 @@ describe('setLayout', () => {
     expect(setLayout(graph, { agent: { x: 1, y: 2, width: null } })).toBe(graph);
     const next = setLayout(graph, { start: { x: 0, y: 0 } });
     expect(next.layout).toEqual({ start: { x: 0, y: 0 } });
+  });
+});
+
+describe('placementIssue', () => {
+  const loop: AnyNode = {
+    id: 'loop_1',
+    type: 'loop',
+    title: '',
+    parent_id: null,
+    error_policy: null,
+    config: { max_iterations: 10 },
+  };
+  const graph = addNode(sampleGraph('chat'), loop, { x: 0, y: 0, width: 480, height: 240 });
+
+  it('allows anything on the main graph and ordinary nodes inside a container', () => {
+    expect(placementIssue(graph, 'answer', null)).toBeNull();
+    expect(placementIssue(graph, 'template', 'loop_1')).toBeNull();
+  });
+
+  it('reports nodes that cannot go into a container, and parents that are not containers', () => {
+    for (const type of CONTAINER_FORBIDDEN_TYPES) {
+      expect(placementIssue(graph, type, 'loop_1'), type).toBe('CONTAINER_NODE_FORBIDDEN');
+    }
+    expect(placementIssue(graph, 'template', 'agent')).toBe('FIELD_INVALID');
+    expect(placementIssue(graph, 'template', 'ghost')).toBe('FIELD_INVALID');
   });
 });

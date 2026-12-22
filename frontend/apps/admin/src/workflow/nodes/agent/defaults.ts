@@ -23,6 +23,7 @@ export function defaultAgentConfig(): NodeConfigOf<'agent'> {
     context: null,
     knowledge: null,
     tool_binding_ids: [],
+    agent_tools: [],
     history_turns: 0,
     limits: {
       max_steps: MAX_STEPS,

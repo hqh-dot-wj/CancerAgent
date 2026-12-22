@@ -1,6 +1,7 @@
 import type { SseEvent } from '../sse/stream';
 import { addPending, endPending, resumed } from './pending';
-import { endedNode, recordCall, recordResult, startedNode, stopCalls } from './toolCalls';
+import { endedRound, startedRound, stoppedNode } from './rounds';
+import { recordCall, recordResult } from './toolCalls';
 import type {
   AnswerSegment,
   Citation,
@@ -15,7 +16,7 @@ export { dismissPending, replacePending } from './pending';
 /**
  * 事件归并（admin-agent-v1.md 第 5.3 节）：纯函数，把一条事件并进运行状态。
  * 一次运行用一份 initialRunState()：不同运行的事件 id 可能相同，混用会被当成重复丢掉。
- * 待处理项见 pending.ts，工具调用见 toolCalls.ts。
+ * 待处理项见 pending.ts，工具调用见 toolCalls.ts，容器里的节点每轮的状态见 rounds.ts。
  */
 
 /** 事件名对应的 data，取自生成的 RunEvent 联合 */
@@ -86,14 +87,14 @@ function mergeCitations(
 
 /**
  * 后端取消节点时不发 node.end：运行结束时还在 running、paused 的节点改成 cancelled，
- * 它们还没有结果的工具调用一起改；已有结果的节点不动
+ * 它们还没有结果的工具调用、还在跑的轮一起改；已有结果的节点不动
  */
 function cancelRunning(nodes: RunState['nodes']): RunState['nodes'] {
   let next: Record<string, NodeRunState> | null = null;
   for (const [nodeId, node] of Object.entries(nodes)) {
     if (node.status !== 'running' && node.status !== 'paused') continue;
     next ??= { ...nodes };
-    next[nodeId] = { ...node, status: 'cancelled', toolCalls: stopCalls(node.toolCalls) };
+    next[nodeId] = stoppedNode(node);
   }
   return next ?? nodes;
 }
@@ -106,10 +107,10 @@ const HANDLERS: Handlers = {
     runId: data.run_id,
   }),
   'node.start': (state, data) =>
-    withNode(state, data.node_id, startedNode(state.nodes[data.node_id], data)),
+    withNode(state, data.node_id, startedRound(state.nodes[data.node_id], data)),
   // 跳过的节点只有 node.end
   'node.end': (state, data) =>
-    withNode(state, data.node_id, endedNode(state.nodes[data.node_id], data)),
+    withNode(state, data.node_id, endedRound(state.nodes[data.node_id], data)),
   'retrieval.done': (state, data) => ({
     ...state,
     citations: mergeCitations(state.citations, data.citations),

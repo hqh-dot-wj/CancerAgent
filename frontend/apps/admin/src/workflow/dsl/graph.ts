@@ -39,6 +39,17 @@ export type GraphOp =
       readonly value: unknown;
     }
   | { readonly type: 'node.title'; readonly nodeId: string; readonly title: string }
+  /**
+   * 改节点的错误策略（M2.4，admin-agent-v1.md 第 4.10 节）：path 是 error_policy 里的路径，为空时整份替换，
+   * null 是去掉。
+   * 不再走失败分支时，error 出口连出的线在同一个操作里删掉（一条历史，撤销时一起回来）
+   */
+  | {
+      readonly type: 'node.errorPolicy';
+      readonly nodeId: string;
+      readonly path: ConfigPath;
+      readonly value: unknown;
+    }
   /** 整次运行的上限；null 表示用平台默认值 */
   | {
       readonly type: 'graph.limits';
@@ -113,6 +124,8 @@ export function opField(op: GraphOp): OpField | null {
       return { nodeId: op.nodeId, path: configPointer(op.path) };
     case 'node.title':
       return { nodeId: op.nodeId, path: '/title' };
+    case 'node.errorPolicy':
+      return { nodeId: op.nodeId, path: jsonPointer(['error_policy', ...op.path]) };
     case 'graph.limits':
       return { nodeId: null, path: jsonPointer(['limits', op.name]) };
     case 'graph.conversationVariables':
@@ -237,6 +250,13 @@ function withTitle(node: AnyNode, title: string): AnyNode {
   return node.title === title ? node : { ...node, title };
 }
 
+function withErrorPolicy(node: AnyNode, path: ConfigPath, value: unknown): AnyNode {
+  const current = node.error_policy ?? null;
+  const policy = setIn(current, path, value);
+  // 按路径写出来的错误策略由服务端校验（agent-v1.md 第 2.8、28.1 节）
+  return policy === current ? node : ({ ...node, error_policy: policy } as AnyNode);
+}
+
 function withLimit(graph: Graph, name: keyof GraphLimits, value: number | null): Graph {
   const limits = graph.limits ?? {};
   return Object.is(limits[name], value)
@@ -260,6 +280,11 @@ const OP_HANDLERS: { readonly [T in GraphOp['type']]: (graph: Graph, op: OpOf<T>
     return next === graph ? graph : dropStaleOutletEdges(next, op.nodeId);
   },
   'node.title': (graph, op) => updateNode(graph, op.nodeId, (node) => withTitle(node, op.title)),
+  'node.errorPolicy': (graph, op) => {
+    const next = updateNode(graph, op.nodeId, (node) => withErrorPolicy(node, op.path, op.value));
+    // 不再走失败分支：error 出口连出的线同一步删掉
+    return next === graph ? graph : dropStaleOutletEdges(next, op.nodeId);
+  },
   'graph.limits': (graph, op) => withLimit(graph, op.name, op.value),
   'graph.conversationVariables': (graph, op) => withConversationVariables(graph, op.value),
   'node.add': (graph, op) => addNode(graph, op.node, op.position, op.edge),

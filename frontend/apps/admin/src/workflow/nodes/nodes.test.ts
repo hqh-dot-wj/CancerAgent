@@ -25,6 +25,10 @@ const EXPECTED: Record<NodeType, { milestone: Milestone; kinds: readonly AgentKi
   tool: { milestone: 'M2.3', kinds: BOTH },
   human_input: { milestone: 'M2.3', kinds: BOTH },
   http_request: { milestone: 'M2.3', kinds: BOTH },
+  iteration: { milestone: 'M2.4', kinds: BOTH },
+  loop: { milestone: 'M2.4', kinds: BOTH },
+  aggregator: { milestone: 'M2.4', kinds: BOTH },
+  subflow: { milestone: 'M2.4', kinds: BOTH },
 };
 
 /** 以后的版本建的节点（admin-agent-v1.md 第 11.4 节）：前端不登记，显示「暂不支持的节点」 */

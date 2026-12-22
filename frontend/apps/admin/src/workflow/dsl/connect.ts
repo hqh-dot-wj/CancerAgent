@@ -1,4 +1,5 @@
-import { HANDLE_OUT } from './nodeIo';
+import { HANDLE_BODY, HANDLE_OUT } from './nodeIo';
+import { containerParents } from './scope';
 import type { Graph, IssueCode } from './types';
 
 /**
@@ -14,9 +15,6 @@ export interface Connection {
   /** 不带时是 out */
   readonly sourceHandle?: string | null;
 }
-
-/** 容器的 body 出口连向容器内部的第一个节点 */
-const HANDLE_BODY = 'body';
 
 /** 在现有的图上从 from 往下游走，能不能走到 to（不看出口名，悬空的线不算） */
 function leadsTo(graph: Graph, from: string, to: string): boolean {
@@ -46,17 +44,22 @@ function duplicated(graph: Graph, connection: Connection, handle: string): boole
   );
 }
 
-/** 容器边界：两端的 parent_id 要相同；唯一的例外是容器的 body 出口连向自己内部的节点 */
+/**
+ * 容器边界（agent-v1.md 第 28.2 节）：容器 X 的 body 只能连向 X 里面的节点，连向别处都算跨边界；
+ * 别的出口两端要在同一个作用域里。作用域同服务端，取 containerParents：parent_id 指向的不是容器的
+ * 按主图上的节点算；两端有不在图里的不算
+ */
 function crossesContainer(graph: Graph, connection: Connection, handle: string): boolean {
-  const nodes = graph.nodes ?? [];
-  const source = nodes.find((node) => node.id === connection.source);
-  const target = nodes.find((node) => node.id === connection.target);
-  const sourceParent = source?.parent_id ?? null;
-  const targetParent = target?.parent_id ?? null;
-  if (sourceParent === targetParent) {
+  const parents = containerParents(graph);
+  const sourceParent = parents.get(connection.source);
+  const targetParent = parents.get(connection.target);
+  if (sourceParent === undefined || targetParent === undefined) {
     return false;
   }
-  return !(handle === HANDLE_BODY && targetParent === connection.source);
+  if (handle === HANDLE_BODY) {
+    return targetParent !== connection.source;
+  }
+  return sourceParent !== targetParent;
 }
 
 /**

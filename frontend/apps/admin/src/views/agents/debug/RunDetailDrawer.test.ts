@@ -12,6 +12,7 @@ import { i18n } from '@/plugins/i18n';
 import { findByText, flush, mount, probeTableColumns, unmountAll } from '@/testing';
 import { sampleGraph } from '@/testing/draftEditor';
 import type { Graph } from '@/workflow/dsl/types';
+import { resetAgentIo } from '@/workflow/nodes/subflow/agentIo';
 import RunDetailDrawer from './RunDetailDrawer.vue';
 import { problem, runOut, stepOut } from './testing/fixtures';
 
@@ -20,6 +21,13 @@ vi.mock('@/api/agentRuns', async (original) => ({
   getRun: vi.fn(),
   listRunSteps: vi.fn(),
   getRunStep: vi.fn(),
+}));
+
+const getAgentIo = vi.fn();
+
+vi.mock('@/api/agents', async (original) => ({
+  ...(await original<typeof import('@/api/agents')>()),
+  getAgentIo: (...args: unknown[]) => getAgentIo(...args),
 }));
 
 const t = i18n.global.t;
@@ -100,6 +108,7 @@ describe('run detail drawer', () => {
 
   afterEach(() => {
     unmountAll();
+    resetAgentIo();
     vi.clearAllMocks();
   });
 
@@ -210,6 +219,56 @@ describe('run detail drawer', () => {
       `${t('agentRuns.steps.output')} ${t('agentRuns.steps.truncated')}`,
     ]);
     expect(findByText(t('agentRuns.steps.full'))).toBeUndefined();
+  });
+
+  it('opens a child run on top, titled with its agent; its steps stay in it', async () => {
+    const CHILD_AT = '2026-12-22T02:00:01Z';
+    const subflow = stepOut({ id: 'st5', node_id: 'sub_1', node_type: 'subflow' });
+    const childStep = stepOut({ id: 'cs1', node_id: 'llm_9', node_type: 'llm' });
+    vi.mocked(getRun).mockImplementation((id) =>
+      Promise.resolve(
+        id === 'r-child'
+          ? runOut({ id, agent_id: 'a-sum', kind: 'task', started_at: CHILD_AT })
+          : runOut({ started_at: STARTED_AT }),
+      ),
+    );
+    vi.mocked(listRunSteps).mockImplementation((id) =>
+      Promise.resolve(id === 'r-child' ? [childStep] : [subflow]),
+    );
+    vi.mocked(getRunStep).mockResolvedValue({
+      ...subflow,
+      input: null,
+      output: null,
+      input_truncated: false,
+      output_truncated: false,
+      detail: { child_run_id: 'r-child' },
+    } as RunStepDetailOut);
+    getAgentIo.mockResolvedValue({ agent_id: 'a-sum', name: '摘要', kind: 'task' });
+    await openDrawer();
+    expect(nodeCells()).toEqual(['子流程']);
+
+    await toggle(0);
+    await vi.waitFor(() => expect(findByText(t('agentRuns.steps.childRun'))).toBeDefined());
+    findByText(t('agentRuns.steps.childRun'))?.click();
+    await vi.waitFor(() => expect(document.querySelectorAll('.el-drawer')).toHaveLength(2));
+    expect(getRun).toHaveBeenCalledWith('r-child', expect.any(AbortSignal));
+    expect(listRunSteps).toHaveBeenCalledWith('r-child', expect.any(AbortSignal));
+    const child = [...document.querySelectorAll<HTMLElement>('.el-drawer')].at(-1);
+    await vi.waitFor(() =>
+      expect(child?.querySelector('.run-detail__title')?.textContent?.trim()).toBe('摘要'),
+    );
+    expect(child?.querySelector('.run-detail__time')?.textContent).toBe(formatDateTime(CHILD_AT));
+    expect(getAgentIo).toHaveBeenCalledWith('a-sum');
+    // 子运行的步骤在子运行的抽屉里，节点名按类型写；父运行的步骤表不变
+    await vi.waitFor(() =>
+      expect(textsOf(child!, '.run-steps .el-table__row .run-steps__name')).toEqual(['大模型']),
+    );
+    const parent = document.querySelectorAll<HTMLElement>('.el-drawer')[0]!;
+    expect(textsOf(parent, '.run-steps .el-table__body .run-steps__name')).toEqual(['子流程']);
+    // 父运行的标题照旧是开始时间
+    expect(parent.querySelector('.run-detail__title')?.textContent?.trim()).toBe(
+      formatDateTime(STARTED_AT),
+    );
   });
 
   it('renders every column without throwing on partial rows', async () => {

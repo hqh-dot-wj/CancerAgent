@@ -3,7 +3,6 @@ import { ElForm } from 'element-plus';
 import { computed, inject, ref, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { LimitBounds } from '@/api/agents';
-import { modelCapabilityFor } from '@/views/agents/bindings/bindingForm';
 import { useAgentTools } from '@/views/agents/bindings/useAgentTools';
 import { focusFieldIn } from '@/workflow/controls/fieldFocus';
 import HistoryTurnsField from '@/workflow/controls/HistoryTurnsField.vue';
@@ -13,8 +12,10 @@ import type { GraphOp } from '@/workflow/dsl/graph';
 import type { Graph, Issue } from '@/workflow/dsl/types';
 import { DRAFT_EDITOR_KEY } from '@/workflow/editor/context';
 import { provideIssueSource, useIssueMessage, useUnmatchedIssues } from '@/workflow/editor/issues';
+import { agentModelCapability } from '@/workflow/nodes/agent/agentTools';
 import StartInputsField from '@/workflow/nodes/start/StartInputsField.vue';
 import AdvancedSection from './AdvancedSection.vue';
+import AgentToolsSection from './AgentToolsSection.vue';
 import KnowledgeSection from './KnowledgeSection.vue';
 import PromptSection from './PromptSection.vue';
 import { AGENT_NODE_ID, agentNodeOf, startNodeOf } from './simpleShape';
@@ -28,7 +29,8 @@ import ToolsSection from './ToolsSection.vue';
  * disabled 交给 ElForm，下面的控件（含模板编辑器）都跟着它，子组件不再各自传 disabled。
  * 各段按节点 id 改智能体节点（画布的智能体面板也用它们），这里给的是简单形状固定的 agent。
  * 回复、结束节点在简单形状里固定，不显示。对外的 props、emits、expose 是契约，不改。
- * 「工具」一组（M2.3）要页面提供的绑定上下文（provideAgentTools），没有时不放；绑了工具时模型只列能调工具的。
+ * 「工具」一组（M2.3）要页面提供的绑定上下文（provideAgentTools），没有时不放；「智能体工具」（M2.4）不要。
+ * 绑了工具或加了智能体工具时，模型只列能调工具的。
  */
 defineOptions({ name: 'SimpleForm' });
 
@@ -93,7 +95,7 @@ defineExpose({ focusField });
           :node-id="AGENT_NODE_ID"
           :model="agentConfig.model"
           :fallbacks="agentConfig.fallback_models ?? []"
-          :capability="modelCapabilityFor(agentConfig.tool_binding_ids)"
+          :capability="agentModelCapability(agentConfig)"
           @apply="apply"
         />
       </section>
@@ -114,6 +116,10 @@ defineExpose({ focusField });
       <section v-if="tools" class="simple-form__group">
         <h3 class="simple-form__title">{{ t('agentNodes.groups.tools') }}</h3>
         <ToolsSection :node-id="AGENT_NODE_ID" :config="agentConfig" @apply="apply" />
+      </section>
+      <section class="simple-form__group">
+        <h3 class="simple-form__title">{{ t('agentNodes.groups.agentTools') }}</h3>
+        <AgentToolsSection :node-id="AGENT_NODE_ID" :config="agentConfig" @apply="apply" />
       </section>
       <section v-if="start" class="simple-form__group">
         <h3 class="simple-form__title">{{ t('agentNodes.groups.inputs') }}</h3>

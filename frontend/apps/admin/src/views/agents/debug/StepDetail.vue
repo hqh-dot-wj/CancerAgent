@@ -7,16 +7,28 @@ import { getRunStep, type RunStepDetailOut, type RunStepOut } from '@/api/agentR
 import { showProblem } from '@/api/problem';
 import StatusTag from '@/components/common/StatusTag.vue';
 import { type LatestLoad, useLatestLoad } from '@/composables/useLatestLoad';
+import { ERROR_POLICY_TYPES } from '@/workflow/dsl/nodeIo';
+import type { NodeType } from '@/workflow/dsl/types';
+import ChildRunLink from './ChildRunLink.vue';
 import { formatValue, hasValue } from './runFormat';
 import { useRunText } from './runText';
 import ToolCallList from './ToolCallList.vue';
-import { httpCallOf, httpTone, liveCallViews, toolCallsOf } from './toolCalls';
+import {
+  childRunOf,
+  errorHandlingOf,
+  httpCallOf,
+  httpTone,
+  liveCallViews,
+  toolCallsOf,
+} from './toolCalls';
 
 /**
  * 步骤展开后（admin-agent-v1.md 第 5.5 节）：输入、输出的预览（格式化的 JSON）和错误；
  * 「完整内容」按 GET /runs/{id}/steps/{step_id} 取完整值，超过 64 KiB 截断的标「已截断」。
  * 智能体、工具、HTTP 请求节点另列工具调用、请求（第 17 节）：它们只在步骤详情的 detail 里，
  * 展开时就取一次，取不到不提示；还在跑的节点由调用方传事件流归并出的 liveToolCalls，不取。
+ * M2.4：子流程节点的子运行（detail.child_run_id）可以点开；错误策略处理过的失败步骤（detail.error_handling）
+ * 在错误旁写「已按默认值继续」「已走失败分支」，所以支持错误策略的节点失败时也取一次。
  */
 const props = withDefaults(
   defineProps<{
@@ -30,8 +42,8 @@ const props = withDefaults(
   { liveToolCalls: null, runEnded: false },
 );
 
-// detail 里有工具调用、请求的节点
-const DETAIL_TYPES: ReadonlySet<string> = new Set(['agent', 'tool', 'http_request']);
+// detail 里有工具调用、请求、子运行的节点
+const DETAIL_TYPES: ReadonlySet<string> = new Set(['agent', 'tool', 'http_request', 'subflow']);
 // 步骤还没结束：等确认的调用还可能执行
 const ACTIVE_STEP: ReadonlySet<string> = new Set(['running', 'paused']);
 
@@ -69,6 +81,8 @@ const toolCalls = computed(() =>
     : toolCallsOf(detail.value?.detail, settled.value),
 );
 const http = computed(() => httpCallOf(detail.value?.detail));
+const childRunId = computed(() => childRunOf(detail.value?.detail));
+const handling = computed(() => errorHandlingOf(detail.value?.detail));
 
 // 错误码的文案后面接上后端的 message（模型、工具给的原因）
 const errorText = computed(() => {
@@ -81,6 +95,14 @@ const errorText = computed(() => {
     ? t('agentRuns.steps.errorWithMessage', { text: codeText, message: error.message })
     : codeText;
 });
+
+/** 不点「完整内容」也要取 detail：有工具调用、请求、子运行的节点，或者失败了、可能按错误策略处理过 */
+function wantsDetail(step: RunStepOut): boolean {
+  const type = step.node_type;
+  return (
+    DETAIL_TYPES.has(type) || (step.status === 'failed' && ERROR_POLICY_TYPES.has(type as NodeType))
+  );
+}
 
 function fetchDetail(loader: LatestLoad): void {
   void loader.run(
@@ -98,7 +120,7 @@ watch(
     detail.value = null;
     if (expanded.value) {
       fetchDetail(load);
-    } else if (props.liveToolCalls === null && DETAIL_TYPES.has(props.step.node_type)) {
+    } else if (props.liveToolCalls === null && wantsDetail(props.step)) {
       fetchDetail(quiet);
     }
   },
@@ -147,20 +169,30 @@ function showFull(): void {
         <dt class="step-detail__label">{{ t('agentRuns.toolCalls.title') }}</dt>
         <dd class="step-detail__value"><ToolCallList :calls="toolCalls" /></dd>
       </div>
-      <div v-if="errorText" class="step-detail__block">
-        <dt class="step-detail__label">{{ t('agentRuns.steps.error') }}</dt>
-        <dd class="step-detail__value step-detail__error">{{ errorText }}</dd>
+      <div v-if="errorText || handling" class="step-detail__block">
+        <dt class="step-detail__label">
+          {{ t('agentRuns.steps.error') }}
+          <StatusTag
+            v-if="handling"
+            tone="warning"
+            :label="t(`agentRuns.steps.errorHandling.${handling}`)"
+          />
+        </dt>
+        <dd v-if="errorText" class="step-detail__value step-detail__error">{{ errorText }}</dd>
       </div>
     </dl>
-    <ElButton
-      v-if="!full && blocks.length > 0"
-      link
-      type="primary"
-      :loading="load.loading"
-      @click="showFull"
-    >
-      {{ t('agentRuns.steps.full') }}
-    </ElButton>
+    <div class="step-detail__actions">
+      <ElButton
+        v-if="!full && blocks.length > 0"
+        link
+        type="primary"
+        :loading="load.loading"
+        @click="showFull"
+      >
+        {{ t('agentRuns.steps.full') }}
+      </ElButton>
+      <ChildRunLink v-if="childRunId" :run-id="childRunId" />
+    </div>
   </div>
 </template>
 
@@ -176,6 +208,16 @@ function showFull(): void {
     gap: 8px;
     width: 100%;
     margin: 0;
+  }
+
+  &__actions {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+
+    &:empty {
+      display: none;
+    }
   }
 
   &__block {

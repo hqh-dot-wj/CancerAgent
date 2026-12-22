@@ -6,6 +6,7 @@ import { getRun, listRunSteps, type RunOut, type RunStepOut } from '@/api/agentR
 import { showProblem } from '@/api/problem';
 import { useLatestLoad } from '@/composables/useLatestLoad';
 import type { Graph } from '@/workflow/dsl/types';
+import { agentBrief, useAgentIo } from '@/workflow/nodes/subflow/agentIo';
 import RunReadouts from './RunReadouts.vue';
 import RunStatusTag from './RunStatusTag.vue';
 import RunStepsTable from './RunStepsTable.vue';
@@ -15,12 +16,19 @@ import { useRunText } from './runText';
 /**
  * 运行详情（admin-agent-v1.md 第 5.5 节）：顶部是开始时间、状态、读数（耗时、token、花费），
  * 失败时的错误文案；下面是步骤表。打开、换运行时拉一次运行和步骤。
+ * 子运行（nested，M2.4：子流程节点、智能体工具调起的，从父运行的步骤里打开）叠在父运行的抽屉上，
+ * 标题是目标智能体的名字，开始时间放在旁边；步骤的节点名按类型写（没有目标的图）。
  */
-const props = defineProps<{
-  runId: string;
-  /** 当前草稿：步骤的节点名取它的 title */
-  graph: Graph | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    runId: string;
+    /** 当前草稿：步骤的节点名取它的 title */
+    graph: Graph | null;
+    /** 子运行 */
+    nested?: boolean;
+  }>(),
+  { nested: false },
+);
 
 const visible = defineModel<boolean>({ required: true });
 
@@ -30,6 +38,13 @@ const load = useLatestLoad({ onError: showProblem });
 
 const shown = computed(() => (detail.value?.run.id === props.runId ? detail.value : null));
 const errorText = computed(() => text.errorText(shown.value?.run.error));
+const time = computed(() =>
+  formatDateTime(shown.value?.run.started_at ?? shown.value?.run.created_at),
+);
+const agentId = computed(() => (props.nested ? (shown.value?.run.agent_id ?? null) : null));
+const agentName = computed(() => agentBrief(agentId.value)?.name ?? '');
+
+useAgentIo(() => [agentId.value]);
 
 async function fetchDetail(signal: AbortSignal) {
   const id = props.runId;
@@ -54,9 +69,8 @@ watch(
   <ElDrawer v-model="visible" size="760px" append-to-body destroy-on-close>
     <template #header="{ titleId }">
       <div class="run-detail__head">
-        <h2 :id="titleId" class="run-detail__title">
-          {{ formatDateTime(shown?.run.started_at ?? shown?.run.created_at) }}
-        </h2>
+        <h2 :id="titleId" class="run-detail__title">{{ agentName || time }}</h2>
+        <span v-if="agentName" class="run-detail__time">{{ time }}</span>
         <RunStatusTag v-if="shown" :status="shown.run.status" />
       </div>
     </template>
@@ -96,6 +110,11 @@ watch(
     font-weight: 600;
     line-height: 1.4;
     color: var(--ap-text-primary);
+  }
+
+  &__time {
+    font-size: 13px;
+    color: var(--ap-text-secondary);
   }
 
   &__error {

@@ -208,6 +208,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/agents/{agent_id}/io-schema": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Agent Io Endpoint
+         * @description 当前版本的输入输出；没有当前版本 409 AGENT_NOT_PUBLISHED。
+         */
+        get: operations["get_agent_io_endpoint_api_admin_v1_agents__agent_id__io_schema_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/agents/{agent_id}/publish": {
         parameters: {
             query?: never;
@@ -2974,9 +2994,11 @@ export interface components {
         ActorType: "user" | "anonymous" | "system";
         /**
          * AgentConfig
-         * @description 智能体节点的配置。工具绑定从 M2.3 起才能填。
+         * @description 智能体节点的配置。工具绑定从 M2.3 起、智能体工具从 M2.4 起才能填。
          */
         AgentConfig: {
+            /** Agent Tools */
+            agent_tools?: components["schemas"]["AgentTool"][];
             /** @description 上游知识检索的 result，放进资料区 */
             context?: components["schemas"]["Ref"] | null;
             /** Fallback Models */
@@ -3022,6 +3044,34 @@ export interface components {
             kind: components["schemas"]["AgentKind"];
             /** Name */
             name: string;
+        };
+        /**
+         * AgentIoOut
+         * @description 当前版本的输入输出，子流程和智能体工具的面板用（第 28.4 节）。
+         *
+         *     inputs：任务型是开始节点的 inputs，对话型是 query；
+         *     outputs：任务型是结束节点的输出（类型已推导），对话型是 text。
+         */
+        AgentIoOut: {
+            /** Agent Id */
+            agent_id: string;
+            /** Description */
+            description: string;
+            /** Inputs */
+            inputs: components["schemas"]["FieldDecl"][];
+            kind: components["schemas"]["AgentKind"];
+            /** Name */
+            name: string;
+            /** Outputs */
+            outputs: components["schemas"]["AgentIoOutput"][];
+            /** Version Id */
+            version_id: string;
+        };
+        /** AgentIoOutput */
+        AgentIoOutput: {
+            /** Name */
+            name: string;
+            type: components["schemas"]["VarType"];
         };
         /**
          * AgentKind
@@ -3150,6 +3200,34 @@ export interface components {
             updated_at: string;
         };
         /**
+         * AgentTool
+         * @description 把另一个已发布的智能体当作一个函数交给模型（第 28.1 节）。
+         *
+         *     name 是给模型的函数名：匹配 ^[a-z][a-z0-9_]{0,31}$、不含 __（工具的函数名都带 __），
+         *     同一节点里不重复，由校验查。参数按目标的输入生成，目标的版本在发布时锁定，
+         *     存进快照的 subflows，调用点是「节点 id/目标智能体 id」。
+         */
+        AgentTool: {
+            /**
+             * Agent Id
+             * @description 目标智能体的 ID
+             * @default
+             */
+            agent_id: string;
+            /**
+             * Description
+             * @description 给模型看的说明；为空时用目标智能体的说明，说明也为空时用名称
+             * @default
+             */
+            description: string;
+            /**
+             * Name
+             * @description 给模型的函数名
+             * @default
+             */
+            name: string;
+        };
+        /**
          * AgentUpdateIn
          * @description 只改名称和说明；类型不能改。
          */
@@ -3219,6 +3297,59 @@ export interface components {
             version: number;
         };
         /**
+         * AggregatorConfig
+         * @description 聚合节点的配置。默认一组 output，取第一个有值的。
+         */
+        AggregatorConfig: {
+            /** Groups */
+            groups?: components["schemas"]["AggregatorGroup"][];
+        };
+        /**
+         * AggregatorGroup
+         * @description 一组：每组一个同名输出。
+         */
+        AggregatorGroup: {
+            /**
+             * Mode
+             * @default first
+             * @enum {string}
+             */
+            mode: "first" | "all";
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Refs */
+            refs?: components["schemas"]["Ref"][];
+        };
+        /**
+         * AggregatorNode
+         * @description 聚合节点。
+         */
+        AggregatorNode: {
+            config?: components["schemas"]["AggregatorConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "aggregator";
+        };
+        /**
          * AnswerConfig
          * @description 回复节点的配置。
          */
@@ -3252,7 +3383,7 @@ export interface components {
              */
             type: "answer";
         };
-        AnyNode: components["schemas"]["StartNode"] | components["schemas"]["AgentNode"] | components["schemas"]["LlmNode"] | components["schemas"]["KnowledgeRetrievalNode"] | components["schemas"]["IfElseNode"] | components["schemas"]["QuestionClassifierNode"] | components["schemas"]["ParameterExtractorNode"] | components["schemas"]["TemplateNode"] | components["schemas"]["VariableAssignerNode"] | components["schemas"]["AnswerNode"] | components["schemas"]["EndNode"] | components["schemas"]["ToolNode"] | components["schemas"]["HumanInputNode"] | components["schemas"]["HttpRequestNode"];
+        AnyNode: components["schemas"]["StartNode"] | components["schemas"]["AgentNode"] | components["schemas"]["LlmNode"] | components["schemas"]["KnowledgeRetrievalNode"] | components["schemas"]["IfElseNode"] | components["schemas"]["QuestionClassifierNode"] | components["schemas"]["ParameterExtractorNode"] | components["schemas"]["TemplateNode"] | components["schemas"]["VariableAssignerNode"] | components["schemas"]["AnswerNode"] | components["schemas"]["EndNode"] | components["schemas"]["ToolNode"] | components["schemas"]["HumanInputNode"] | components["schemas"]["HttpRequestNode"] | components["schemas"]["IterationNode"] | components["schemas"]["LoopNode"] | components["schemas"]["AggregatorNode"] | components["schemas"]["SubflowNode"];
         /**
          * AuditLogOut
          * @description 一条审计日志。actor_name、resource_name 是写入时的快照，之后改名或删除不影响。
@@ -4972,7 +5103,9 @@ export interface components {
         };
         /**
          * ErrorPolicy
-         * @description 重试也失败以后怎么办。M2.1 只接受 terminate 且不带 retry，其余在 M2.4 放开。
+         * @description 重试也失败以后怎么办（第 2.8、28.1 节）。
+         *
+         *     retry 的下限（1 次、100 毫秒）由校验查：M2.1–M2.3 存下的草稿里可能有 0，写进 schema 会读不出来。
          */
         ErrorPolicy: {
             /**
@@ -6030,7 +6163,7 @@ export interface components {
          * IssueCode
          * @enum {string}
          */
-        IssueCode: "NODE_ID_DUPLICATE" | "EDGE_DUPLICATE" | "GRAPH_TOO_LARGE" | "START_MISSING" | "START_DUPLICATE" | "NODE_TYPE_UNAVAILABLE" | "FEATURE_UNAVAILABLE" | "KIND_NODE_MISMATCH" | "EDGE_DANGLING" | "HANDLE_UNKNOWN" | "NODE_UNREACHABLE" | "PATH_NOT_TERMINATED" | "CYCLE" | "CONTAINER_EDGE_CROSSING" | "CONTAINER_NODE_FORBIDDEN" | "OUTLET_UNCONNECTED" | "FIELD_REQUIRED" | "FIELD_INVALID" | "NAME_DUPLICATE" | "HANDLE_RESERVED" | "REF_NOT_FOUND" | "REF_NOT_UPSTREAM" | "REF_TYPE_MISMATCH" | "REF_UNTRUSTED" | "OP_TYPE_MISMATCH" | "MODEL_NOT_FOUND" | "MODEL_DISABLED" | "MODEL_CAPABILITY_MISSING" | "MODEL_NOT_USABLE" | "KB_NOT_FOUND" | "KB_NOT_USABLE" | "TOOL_BINDING_NOT_FOUND" | "TOOL_OPERATION_NOT_FOUND" | "TOOL_OPERATION_PENDING_REVIEW" | "TOOL_OPERATION_REMOVED" | "TOOL_DISABLED" | "TOOL_REVOKED" | "TOOL_NOT_USABLE" | "TOOL_ARGUMENT_MISSING" | "TOOL_FUNCTIONS_TOO_MANY" | "TOOL_OUTPUTS_CHANGED" | "HTTP_TARGET_NOT_ALLOWED" | "CREDENTIAL_NOT_FOUND" | "CREDENTIAL_ORIGIN_MISMATCH" | "SECRET_IN_DSL" | "SUBFLOW_NOT_FOUND" | "SUBFLOW_NOT_PUBLISHED" | "SUBFLOW_NOT_USABLE" | "CALL_CYCLE" | "CALL_DEPTH_EXCEEDED";
+        IssueCode: "NODE_ID_DUPLICATE" | "EDGE_DUPLICATE" | "GRAPH_TOO_LARGE" | "START_MISSING" | "START_DUPLICATE" | "NODE_TYPE_UNAVAILABLE" | "FEATURE_UNAVAILABLE" | "KIND_NODE_MISMATCH" | "EDGE_DANGLING" | "HANDLE_UNKNOWN" | "NODE_UNREACHABLE" | "PATH_NOT_TERMINATED" | "CYCLE" | "CONTAINER_EDGE_CROSSING" | "CONTAINER_NODE_FORBIDDEN" | "OUTLET_UNCONNECTED" | "FIELD_REQUIRED" | "FIELD_INVALID" | "NAME_DUPLICATE" | "HANDLE_RESERVED" | "REF_NOT_FOUND" | "REF_NOT_UPSTREAM" | "REF_TYPE_MISMATCH" | "REF_UNTRUSTED" | "OP_TYPE_MISMATCH" | "MODEL_NOT_FOUND" | "MODEL_DISABLED" | "MODEL_CAPABILITY_MISSING" | "MODEL_NOT_USABLE" | "KB_NOT_FOUND" | "KB_NOT_USABLE" | "TOOL_BINDING_NOT_FOUND" | "TOOL_OPERATION_NOT_FOUND" | "TOOL_OPERATION_PENDING_REVIEW" | "TOOL_OPERATION_REMOVED" | "TOOL_DISABLED" | "TOOL_REVOKED" | "TOOL_NOT_USABLE" | "TOOL_ARGUMENT_MISSING" | "TOOL_FUNCTIONS_TOO_MANY" | "TOOL_OUTPUTS_CHANGED" | "HTTP_TARGET_NOT_ALLOWED" | "CREDENTIAL_NOT_FOUND" | "CREDENTIAL_ORIGIN_MISMATCH" | "SECRET_IN_DSL" | "SUBFLOW_NOT_FOUND" | "SUBFLOW_NOT_PUBLISHED" | "SUBFLOW_NOT_USABLE" | "CALL_CYCLE" | "CALL_DEPTH_EXCEEDED" | "SUBFLOW_INPUT_MISSING" | "SUBFLOW_OUTPUTS_CHANGED" | "SUBFLOW_PAUSE_UNSUPPORTED" | "CONTAINER_PAUSE_UNSUPPORTED";
         /**
          * IssueEdge
          * @description 连线类问题指向的连线；字段同 DSL 的 Edge。
@@ -6053,6 +6186,54 @@ export interface components {
          * @enum {string}
          */
         IssueScope: "draft" | "publish";
+        /**
+         * IterationConfig
+         * @description 迭代节点的配置。items、output 发布前要选，缺了报 FIELD_REQUIRED。
+         */
+        IterationConfig: {
+            /** @description 引用一个数组，最多 100 项 */
+            items?: components["schemas"]["Ref"] | null;
+            /**
+             * On Item Error
+             * @description 某一项出错时：终止、丢掉这一项、这一项记为 null
+             * @default terminate
+             * @enum {string}
+             */
+            on_item_error: "terminate" | "skip" | "null";
+            /** @description 容器内某个节点的一个输出，每项跑完收集起来 */
+            output?: components["schemas"]["Ref"] | null;
+            /**
+             * Parallelism
+             * @default 1
+             */
+            parallelism: number;
+        };
+        /**
+         * IterationNode
+         * @description 迭代节点。
+         */
+        IterationNode: {
+            config?: components["schemas"]["IterationConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "iteration";
+        };
         /**
          * JsonResponseFormat
          * @description 按字段声明输出 JSON，每个字段再出一个同名输出。要求模型支持结构化输出。
@@ -6468,6 +6649,77 @@ export interface components {
             password: string;
             /** Username */
             username: string;
+        };
+        /**
+         * LoopConfig
+         * @description 循环节点的配置。
+         */
+        LoopConfig: {
+            /** @description 每轮跑完、更新循环变量以后判断，成立就结束；不填一直跑到上限 */
+            break_condition?: components["schemas"]["Condition"] | null;
+            /**
+             * Max Iterations
+             * @default 10
+             */
+            max_iterations: number;
+            /** Updates */
+            updates?: components["schemas"]["LoopUpdate"][];
+            /** Variables */
+            variables?: components["schemas"]["LoopVariable"][];
+        };
+        /**
+         * LoopNode
+         * @description 循环节点。
+         */
+        LoopNode: {
+            config?: components["schemas"]["LoopConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "loop";
+        };
+        /**
+         * LoopUpdate
+         * @description 每轮跑完后把 value 写给循环变量 variable。
+         */
+        LoopUpdate: {
+            /** @description 容器内节点的输出，或容器变量 */
+            value?: components["schemas"]["Ref"] | null;
+            /**
+             * Variable
+             * @default
+             */
+            variable: string;
+        };
+        /**
+         * LoopVariable
+         * @description 一个循环变量。名字、类型由校验查（第 28.1 节）。
+         */
+        LoopVariable: {
+            /** @description 初值，常量或引用；不填为 null */
+            initial?: components["schemas"]["ValueOrRef"] | null;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** @default string */
+            type: components["schemas"]["VarType"];
         };
         /**
          * MeOut
@@ -6935,6 +7187,8 @@ export interface components {
             error?: components["schemas"]["EventError"] | null;
             /** Iteration Index */
             iteration_index?: number | null;
+            /** Iteration Total */
+            iteration_total?: number | null;
             /** Node Id */
             node_id: string;
             /** Output Preview */
@@ -7009,12 +7263,18 @@ export interface components {
              */
             revision: number;
         };
-        /** NodeStartData */
+        /**
+         * NodeStartData
+         * @description 容器内的节点带 parent_step_id（容器的步骤）、iteration_index（从 0 起），
+         *     迭代里的另带 iteration_total（总项数，循环为 null），第 28.5 节。
+         */
         NodeStartData: {
             /** Attempt */
             attempt: number;
             /** Iteration Index */
             iteration_index?: number | null;
+            /** Iteration Total */
+            iteration_total?: number | null;
             /** Node Id */
             node_id: string;
             node_type: components["schemas"]["NodeType"];
@@ -7039,10 +7299,10 @@ export interface components {
         };
         /**
          * NodeType
-         * @description 节点类型（第 3 节）。M2.4 的节点由对应的组加进来。
+         * @description 节点类型（第 3 节）。
          * @enum {string}
          */
-        NodeType: "start" | "agent" | "llm" | "knowledge_retrieval" | "if_else" | "question_classifier" | "parameter_extractor" | "template" | "variable_assigner" | "answer" | "end" | "tool" | "human_input" | "http_request";
+        NodeType: "start" | "agent" | "llm" | "knowledge_retrieval" | "if_else" | "question_classifier" | "parameter_extractor" | "template" | "variable_assigner" | "answer" | "end" | "tool" | "human_input" | "http_request" | "iteration" | "loop" | "aggregator" | "subflow";
         /**
          * OperationAnnotationsOut
          * @description MCP 的 ToolAnnotations，字段名转成下划线写法。都是不可信的提示（3.6）。
@@ -8081,7 +8341,7 @@ export interface components {
          * @description 写在 run.error_code、run_step.error_code 和 run.error 事件里。
          * @enum {string}
          */
-        RunErrorCode: "NODE_TIMEOUT" | "RUN_TIMEOUT" | "NODE_LIMIT_EXCEEDED" | "TOKEN_LIMIT_EXCEEDED" | "STEP_LIMIT_EXCEEDED" | "MODEL_UNAVAILABLE" | "MODEL_ERROR" | "OUTPUT_INVALID" | "CLASSIFIER_NO_MATCH" | "RETRIEVAL_FAILED" | "TOOL_FAILED" | "TOOL_TIMEOUT" | "TOOL_REJECTED" | "HTTP_FAILED" | "HTTP_TARGET_NOT_ALLOWED" | "REPUBLISH_REQUIRED" | "TOOL_UNAVAILABLE" | "TOOL_ARGUMENTS_INVALID" | "SUBFLOW_FAILED" | "ITERATION_TOO_MANY_ITEMS" | "END_NOT_REACHED" | "INTERRUPTED" | "INTERNAL_ERROR";
+        RunErrorCode: "NODE_TIMEOUT" | "RUN_TIMEOUT" | "NODE_LIMIT_EXCEEDED" | "TOKEN_LIMIT_EXCEEDED" | "STEP_LIMIT_EXCEEDED" | "MODEL_UNAVAILABLE" | "MODEL_ERROR" | "OUTPUT_INVALID" | "CLASSIFIER_NO_MATCH" | "RETRIEVAL_FAILED" | "TOOL_FAILED" | "TOOL_TIMEOUT" | "TOOL_REJECTED" | "HTTP_FAILED" | "HTTP_TARGET_NOT_ALLOWED" | "REPUBLISH_REQUIRED" | "TOOL_UNAVAILABLE" | "TOOL_ARGUMENTS_INVALID" | "SUBFLOW_FAILED" | "ITERATION_TOO_MANY_ITEMS" | "PAUSE_UNSUPPORTED" | "END_NOT_REACHED" | "INTERRUPTED" | "INTERNAL_ERROR";
         /** RunErrorData */
         RunErrorData: {
             code: components["schemas"]["RunErrorCode"];
@@ -8498,6 +8758,65 @@ export interface components {
             output: number;
         };
         /**
+         * SubflowConfig
+         * @description 子流程节点的配置。agent_id 发布前要选，缺了报 FIELD_REQUIRED。
+         */
+        SubflowConfig: {
+            /**
+             * Agent Id
+             * @description 目标智能体的 ID
+             * @default
+             */
+            agent_id: string;
+            /**
+             * Inputs
+             * @description {输入名: 常量或引用}
+             */
+            inputs?: {
+                [key: string]: components["schemas"]["ValueOrRef"];
+            };
+            /**
+             * Output Fields
+             * @description 选目标时按它当前版本的 io-schema 填
+             */
+            output_fields?: components["schemas"]["SubflowOutputField"][];
+        };
+        /**
+         * SubflowNode
+         * @description 子流程节点。
+         */
+        SubflowNode: {
+            config?: components["schemas"]["SubflowConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "subflow";
+        };
+        /**
+         * SubflowOutputField
+         * @description 目标的一个输出：名字和类型都照目标当前版本的 io-schema。
+         */
+        SubflowOutputField: {
+            /** Name */
+            name: string;
+            type: components["schemas"]["VarType"];
+        };
+        /**
          * SubjectOut
          * @description 授权主体的展示信息：detail 对用户是用户名，对部门是上级路径（如「研发中心 / 平台部」）。
          */
@@ -8713,18 +9032,23 @@ export interface components {
             /** Require Confirmation */
             require_confirmation?: boolean | null;
         };
-        /** ToolCallData */
+        /**
+         * ToolCallData
+         * @description 智能体工具（第 28.5 节）的调用没有 binding_id、operation，带 agent_id。
+         */
         ToolCallData: {
+            /** Agent Id */
+            agent_id?: string | null;
             /** Arguments Preview */
             arguments_preview?: unknown;
             /** Binding Id */
-            binding_id: string;
+            binding_id?: string | null;
             /** Call Id */
             call_id: string;
             /** Node Id */
             node_id: string;
             /** Operation */
-            operation: string;
+            operation?: string | null;
         };
         /** ToolCallEvent */
         ToolCallEvent: {
@@ -9110,10 +9434,15 @@ export interface components {
              */
             version: number | null;
         };
-        /** ToolResultData */
+        /**
+         * ToolResultData
+         * @description 智能体工具的结果带 child_run_id：子运行的 ID，步骤在子运行里看。
+         */
         ToolResultData: {
             /** Call Id */
             call_id: string;
+            /** Child Run Id */
+            child_run_id?: string | null;
             /**
              * Elapsed Ms
              * @default 0
@@ -10650,6 +10979,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HttpTargetCheckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_agent_io_endpoint_api_admin_v1_agents__agent_id__io_schema_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentIoOut"];
                 };
             };
             /** @description Validation Error */

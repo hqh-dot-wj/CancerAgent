@@ -101,6 +101,8 @@ describe('node run tab', () => {
       callId: 'c1',
       bindingId: 'bind_1',
       operation: 'search_orders',
+      agentId: null,
+      childRunId: null,
       argumentsPreview: { keyword: '台灯' },
       status: 'running' as const,
       elapsedMs: null,

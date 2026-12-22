@@ -2,9 +2,9 @@
 import { ElForm } from 'element-plus';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { modelCapabilityFor } from '@/views/agents/bindings/bindingForm';
 import { useAgentTools } from '@/views/agents/bindings/useAgentTools';
 import AdvancedSection from '@/views/agents/build/AdvancedSection.vue';
+import AgentToolsSection from '@/views/agents/build/AgentToolsSection.vue';
 import KnowledgeSection from '@/views/agents/build/KnowledgeSection.vue';
 import PromptSection from '@/views/agents/build/PromptSection.vue';
 import ToolsSection from '@/views/agents/build/ToolsSection.vue';
@@ -14,6 +14,7 @@ import HistoryTurnsField from '../../controls/HistoryTurnsField.vue';
 import ModelField from '../../controls/ModelField.vue';
 import type { GraphOp } from '../../dsl/graph';
 import type { NodePanelEmits, NodePanelProps } from '../spec';
+import { agentModelCapability } from './agentTools';
 import { defaultAgentConfig } from './defaults';
 
 /**
@@ -21,7 +22,8 @@ import { defaultAgentConfig } from './defaults';
  * 外加「资料」：引用上游知识检索的 result（只列 array[object]），和自带检索的结果合在一起放进资料区。
  * 用户消息两种类型都放在「提示词」里（画布上新建的节点用户消息是空的，要填）；整次运行的上限在流程设置里，
  * 这里没有。修改一律 emit；disabled 时只读，不 emit。换了节点整个面板重建。
- * 「工具」（M2.3）要页面提供的绑定上下文（provideAgentTools），没有时不放；绑了工具时模型只列能调工具的。
+ * 「工具」（M2.3）要页面提供的绑定上下文（provideAgentTools），没有时不放；「智能体工具」（M2.4）不要。
+ * 绑了工具或加了智能体工具时，模型只列能调工具的。
  */
 defineOptions({ name: 'AgentPanel' });
 
@@ -55,7 +57,7 @@ function apply(op: GraphOp): void {
         :node-id="node.id"
         :model="config.model"
         :fallbacks="config.fallback_models ?? []"
-        :capability="modelCapabilityFor(config.tool_binding_ids)"
+        :capability="agentModelCapability(config)"
         @apply="apply"
       />
     </FieldGroup>
@@ -68,6 +70,9 @@ function apply(op: GraphOp): void {
     </FieldGroup>
     <FieldGroup v-if="tools" :title="t('agentNodes.groups.tools')">
       <ToolsSection :node-id="node.id" :config="config" @apply="apply" />
+    </FieldGroup>
+    <FieldGroup :title="t('agentNodes.groups.agentTools')">
+      <AgentToolsSection :node-id="node.id" :config="config" @apply="apply" />
     </FieldGroup>
     <FieldGroup v-if="chat" :title="t('agentNodes.groups.conversation')">
       <HistoryTurnsField :node-id="node.id" :value="config.history_turns" @apply="apply" />

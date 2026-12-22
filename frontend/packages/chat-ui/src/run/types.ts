@@ -40,16 +40,36 @@ export type ToolCallStatus =
 /** 节点里的一次工具调用：tool.call、tool.result 按 call_id 配对 */
 export interface ToolCallState {
   readonly callId: string;
-  /** tool.result 比 tool.call 先到时还不知道 */
+  /** tool.result 比 tool.call 先到时还不知道；智能体工具（M2.4）没有这两项 */
   readonly bindingId: string | null;
   readonly operation: string | null;
+  /** 智能体工具调的目标智能体；工具调用为 null */
+  readonly agentId: string | null;
+  /** 智能体工具的子运行，tool.result 带来；步骤在子运行里看 */
+  readonly childRunId: string | null;
   readonly argumentsPreview: unknown;
   readonly status: ToolCallStatus;
   readonly elapsedMs: number | null;
   readonly resultPreview: unknown;
 }
 
+/**
+ * 容器里的节点（迭代、循环，M2.4）的轮次：每轮一个步骤，node.start、node.end 带 iteration_index、
+ * iteration_total、parent_step_id。并行迭代时几轮同时在跑
+ */
+export interface NodeRoundState {
+  /** 显示的那一轮的序号（从 0 起）：有轮还在跑时是最近开始的一轮，都结束了是最后结束的一轮 */
+  readonly index: number;
+  /** 迭代的总项数；循环为 null */
+  readonly total: number | null;
+  /** 容器的步骤 */
+  readonly parentStepId: string | null;
+  /** 还在跑的轮的步骤 id */
+  readonly running: readonly string[];
+}
+
 export interface NodeRunState {
+  /** 容器里的节点：有一轮还在跑就是 running，都结束了取最后结束的一轮 */
   readonly status: NodeRunStatus;
   /** 跳过的节点没有 node.start，只有 node.end；工具事件比 node.start 先到时为 null */
   readonly stepId: string | null;
@@ -58,6 +78,8 @@ export interface NodeRunState {
   readonly error: { readonly code: string; readonly message: string } | null;
   /** 这一步里的工具调用，按第一次出现的顺序；恢复（同一个 step_id 的 node.start）时保留 */
   readonly toolCalls: readonly ToolCallState[];
+  /** 只有容器里的节点有（M2.4） */
+  readonly round?: NodeRoundState;
 }
 
 /** 一个回复节点的流式文本 */

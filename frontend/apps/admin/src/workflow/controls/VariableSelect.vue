@@ -3,11 +3,12 @@ import { ArrowDown, CircleClose } from '@element-plus/icons-vue';
 import { ElIcon, ElPopover, useFormDisabled } from 'element-plus';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { availableVariables, type ScopeVariable } from '../dsl/scope';
+import type { ScopeVariable } from '../dsl/scope';
 import type { Graph, Ref as VarRef, VarType } from '../dsl/types';
 import { useNodeNames } from './labels';
 import VariablePicker from './VariablePicker.vue';
 import { pickableVariables, refKey } from './variableOptions';
+import { useVariableScope } from './variableScope';
 
 /**
  * 选一个变量（值只能是引用的位置：资料、结束节点的取值……）。显示成「节点名 / 输出名」，
@@ -46,6 +47,7 @@ const PICKER_WIDTH = 280;
 const { t } = useI18n();
 const names = useNodeNames();
 const isDisabled = useFormDisabled();
+const scope = useVariableScope();
 const open = ref(false);
 const picker = ref<InstanceType<typeof VariablePicker>>();
 
@@ -60,7 +62,7 @@ const label = computed(() => {
 });
 
 const candidates = computed(() => {
-  const found = pickableVariables(availableVariables(props.graph, props.nodeId), {
+  const found = pickableVariables(scope(props.graph, props.nodeId), {
     types: props.types,
     accept: props.accept,
   });

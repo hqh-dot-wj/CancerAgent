@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sampleGraph } from '@/testing/draftEditor';
-import { availableVariables, type ScopeVariable, SYS_VARIABLES } from './scope';
+import { availableVariables, bodyVariables, type ScopeVariable, SYS_VARIABLES } from './scope';
 import type { AnyNode, Edge, Graph } from './types';
 
 // 可用变量不经注册表：这里不导入 @/workflow/nodes 也能算（还没开放的节点类型也有输出）
@@ -156,5 +156,164 @@ describe('availableVariables', () => {
       const graph = branched(failing('stop'));
       expect(refs(availableVariables(graph, 'm'))).not.toContain('x.error_code');
     });
+  });
+});
+
+describe('containers', () => {
+  function inside(node: AnyNode, parentId: string): AnyNode {
+    return { ...node, parent_id: parentId };
+  }
+
+  const LIST_INPUT = { name: 'list', type: 'array[string]', label: '', description: '' };
+
+  /**
+   * start → before → it（迭代 start.list，收集 a.output）→ after；
+   * 迭代里 body → a → b（走失败分支），b 的 error → c；a 另有一条跨出容器连到 after 的线
+   */
+  function iterationGraph(): Graph {
+    const failing = { ...nodeOf('b', 'llm'), error_policy: { on_error: 'fail_branch' } };
+    return graphOf(
+      [
+        nodeOf('start', 'start', { inputs: [LIST_INPUT] }),
+        nodeOf('before', 'template'),
+        nodeOf('it', 'iteration', {
+          items: { ref: ['start', 'list'] },
+          parallelism: 1,
+          output: { ref: ['a', 'output'] },
+          on_item_error: 'terminate',
+        }),
+        inside(nodeOf('a', 'template'), 'it'),
+        inside(failing as AnyNode, 'it'),
+        inside(nodeOf('c', 'template'), 'it'),
+        nodeOf('after', 'template'),
+      ],
+      [
+        edge('start', 'before'),
+        edge('before', 'it'),
+        edge('it', 'a', 'body'),
+        edge('a', 'b'),
+        edge('b', 'c', 'error'),
+        edge('it', 'after'),
+        edge('a', 'after'),
+      ],
+      'task',
+    );
+  }
+
+  function typed(variables: readonly ScopeVariable[]): string[] {
+    return variables
+      .slice(SYS.length)
+      .map((item) => `${item.namespace}.${item.name}:${item.type}:${item.source}`);
+  }
+
+  it('gives inner nodes the container upstream and the container variables, not the container', () => {
+    const graph = iterationGraph();
+    expect(typed(availableVariables(graph, 'a'))).toEqual([
+      'start.list:array[string]:start',
+      'before.output:string:node',
+      'it.item:string:container',
+      'it.index:number:container',
+    ]);
+    // 按 id 排：容器内的上游、容器在主图里的上游、容器变量混在一起排
+    expect(refs(availableVariables(graph, 'c')).slice(SYS.length)).toEqual([
+      'start.list',
+      'a.output',
+      'b.text',
+      'b.error_code',
+      'b.error_message',
+      'before.output',
+      'it.item',
+      'it.index',
+    ]);
+  });
+
+  it('never shows inner nodes outside, only the derived container output', () => {
+    const graph = iterationGraph();
+    expect(typed(availableVariables(graph, 'after'))).toEqual([
+      'start.list:array[string]:start',
+      'before.output:string:node',
+      'it.output:array[string]:node',
+    ]);
+  });
+
+  it('scopes what the container reads after each round to every inner node', () => {
+    // 选了失败分支的 b 不管走没走 error 都带上失败输出
+    expect(refs(bodyVariables(iterationGraph(), 'it')).slice(SYS.length)).toEqual([
+      'start.list',
+      'a.output',
+      'b.text',
+      'b.error_code',
+      'b.error_message',
+      'before.output',
+      'c.output',
+      'it.item',
+      'it.index',
+    ]);
+    expect(bodyVariables(iterationGraph(), 'ghost')).toEqual([]);
+  });
+
+  it('gives loops the index and the loop variables, and outputs the variables', () => {
+    const graph = graphOf(
+      [
+        nodeOf('start', 'start', { inputs: [] }),
+        nodeOf('lp', 'loop', {
+          max_iterations: 10,
+          variables: [
+            { name: 'count', type: 'number', initial: 0 },
+            { name: '', type: 'string', initial: null },
+          ],
+          break_condition: null,
+          updates: [],
+        }),
+        inside(nodeOf('step', 'template'), 'lp'),
+        nodeOf('answer', 'answer'),
+      ],
+      [edge('start', 'lp'), edge('lp', 'step', 'body'), edge('lp', 'answer')],
+    );
+    expect(typed(availableVariables(graph, 'step')).slice(2)).toEqual([
+      'lp.index:number:container',
+      'lp.count:number:container',
+    ]);
+    expect(typed(availableVariables(graph, 'answer')).slice(2)).toEqual([
+      'lp.count:number:node',
+      'lp.iterations:number:node',
+    ]);
+  });
+
+  it('treats a parent that is not a container as the main graph', () => {
+    const graph = iterationGraph();
+    const stray = {
+      ...graph,
+      nodes: [...(graph.nodes ?? []), inside(nodeOf('x', 'template'), 'before')],
+    };
+    const withEdge = { ...stray, edges: [...(stray.edges ?? []), edge('before', 'x')] };
+    expect(refs(availableVariables(withEdge, 'x'))).toContain('before.output');
+  });
+
+  it('derives types lazily: unresolved and cyclic references are null', () => {
+    const aggregator = (id: string, other: string) =>
+      nodeOf(id, 'aggregator', {
+        groups: [{ name: 'output', mode: 'first', refs: [{ ref: [other, 'output'] }] }],
+      });
+    const graph = graphOf(
+      [
+        nodeOf('start', 'start', { inputs: [] }),
+        aggregator('g1', 'g2'),
+        aggregator('g2', 'g1'),
+        nodeOf('it', 'iteration', { items: null, output: { ref: ['it', 'item'] } }),
+        nodeOf('answer', 'answer'),
+      ],
+      [edge('start', 'g1'), edge('g1', 'g2'), edge('g2', 'it'), edge('it', 'answer')],
+    );
+    const types = Object.fromEntries(
+      availableVariables(graph, 'answer').map((item) => [
+        `${item.namespace}.${item.name}`,
+        item.type,
+      ]),
+    );
+    expect(types['g1.output']).toBeNull();
+    expect(types['g2.output']).toBeNull();
+    // 迭代的 output 引用自己的 item 不算环：item 推不出来，output 也推不出来
+    expect(types['it.output']).toBeNull();
   });
 });

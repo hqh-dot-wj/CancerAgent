@@ -79,6 +79,12 @@ agentRuns:
     full: Full content
     truncated: Truncated
     empty: No steps
+    # Child runs of subflow nodes and agent tools (M2.4)
+    childRun: Child run
+    # Failed steps handled by the error policy (detail.error_handling)
+    errorHandling:
+      default: Continued with defaults
+      fail_branch: Took the failure branch
   pending:
     approve: Run
     reject: Reject
@@ -122,6 +128,7 @@ agentRuns:
     TOOL_ARGUMENTS_INVALID: The tool arguments are invalid
     SUBFLOW_FAILED: The subflow failed
     ITERATION_TOO_MANY_ITEMS: The list to iterate is too long
+    PAUSE_UNSUPPORTED: Nodes inside containers and subflows cannot pause
     END_NOT_REACHED: The end node was not reached
     INTERRUPTED: The run was interrupted
     INTERNAL_ERROR: The run failed

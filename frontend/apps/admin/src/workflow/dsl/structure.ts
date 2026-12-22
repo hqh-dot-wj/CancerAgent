@@ -1,10 +1,10 @@
-import { HANDLE_ERROR, HANDLE_OUT, nodeHandles } from './nodeIo';
-import type { AnyNode, Edge, Graph, GraphLayout, NodePosition } from './types';
+import { CONTAINER_TYPES, HANDLE_ERROR, HANDLE_OUT, nodeHandles } from './nodeIo';
+import type { AnyNode, Edge, Graph, GraphLayout, IssueCode, NodePosition, NodeType } from './types';
 
 /**
  * 图的结构操作（admin-agent-v1.md 第 4.2 节的操作清单）：新建、删除、移动节点，连线、删线、复制、整理布局。
  * 全是纯函数，返回新图：没变的节点、线沿用旧对象；什么都没变时原样返回 graph。
- * 不查合不合法（连线的即时检查在 connect.ts，其余问题等保存后由服务端报）。
+ * 不查合不合法（连线的即时检查在 connect.ts，往容器里放节点的在 placementIssue，其余问题等保存后由服务端报）。
  */
 
 /** 画布上的一个点；容器内的节点相对容器 */
@@ -31,6 +31,38 @@ function hasNode(graph: Graph, nodeId: string): boolean {
 
 function toEdge(key: EdgeKey): Edge {
   return { source: key.source, source_handle: handleOf(key), target: key.target };
+}
+
+/**
+ * 不能放进容器的节点（agent-v1.md 第 28.2 节，同后端的 CONTAINER_FORBIDDEN_TYPES）：
+ * 开始、结束、回复、人工输入，以及另一个容器。注册表的 allowInContainer 与它一致。
+ */
+export const CONTAINER_FORBIDDEN_TYPES: ReadonlySet<string> = new Set<NodeType>([
+  'start',
+  'end',
+  'answer',
+  'human_input',
+  'iteration',
+  'loop',
+]);
+
+/**
+ * 往 parentId 里放一个 type 节点的即时检查（第 28.2 节），只报后端也会报的：parentId 不是图里的迭代、
+ * 循环为 FIELD_INVALID，这种节点不能放进容器为 CONTAINER_NODE_FORBIDDEN。放在主图上没有问题。
+ */
+export function placementIssue(
+  graph: Graph,
+  type: string,
+  parentId: string | null | undefined,
+): IssueCode | null {
+  if (!parentId) {
+    return null;
+  }
+  const parent = (graph.nodes ?? []).find((node) => node.id === parentId);
+  if (!parent || !CONTAINER_TYPES.has(parent.type)) {
+    return 'FIELD_INVALID';
+  }
+  return CONTAINER_FORBIDDEN_TYPES.has(type) ? 'CONTAINER_NODE_FORBIDDEN' : null;
 }
 
 /** 新建节点，position 写进 layout；带 edge 时同时连上（出口的「+」：新建和连线是一次操作） */
@@ -192,6 +224,26 @@ export function neighborsOf(graph: Graph, nodeIds: ReadonlySet<string>): string[
     }
   }
   return [...found];
+}
+
+/**
+ * 节点所在的容器 id：parent_id 指向图里的迭代、循环时是它，否则为 null（按主图上的节点算，
+ * 同 scope.ts 的 containerParents）
+ */
+export function containerOf(graph: Graph, node: Pick<AnyNode, 'id' | 'parent_id'>): string | null {
+  const parentId = node.parent_id;
+  if (!parentId || parentId === node.id) {
+    return null;
+  }
+  const parent = (graph.nodes ?? []).find((item) => item.id === parentId);
+  return parent && CONTAINER_TYPES.has(parent.type) ? parentId : null;
+}
+
+/** 直接放在这个容器里的节点 id，按图里的顺序 */
+export function childIds(graph: Graph, containerId: string): Set<string> {
+  return new Set(
+    (graph.nodes ?? []).filter((node) => node.parent_id === containerId).map((node) => node.id),
+  );
 }
 
 /** 删节点时一起删掉的全部节点：removeNodes 删的就是这些 */

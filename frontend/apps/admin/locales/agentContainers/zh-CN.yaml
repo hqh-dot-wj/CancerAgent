@@ -1,0 +1,40 @@
+# 容器（迭代、循环）的面板字段和卡片，以及运行时每一轮的状态（FX1，M2.4）。
+# 类型名、悬停说明、出口名（body「循环体」）在 agentNodes 里。
+agentContainers:
+  iteration:
+    items: 列表
+    parallelism: 并行数
+    output: 收集的输出
+    onItemError: 某项出错时
+    onItemErrors:
+      terminate: 终止
+      skip: 跳过
+      'null': 记为空
+  loop:
+    maxIterations: 最多几轮
+    variables: 循环变量
+    variable:
+      name: 名称
+      type: 类型
+      initial: 初值
+    addVariable: 添加循环变量
+    removeVariable: 删除循环变量
+    noVariables: 暂无循环变量
+    breakCondition: 结束条件
+    addBreakCondition: 添加结束条件
+    removeBreakCondition: 删除结束条件
+    updates: 每轮后更新
+    update:
+      variable: 循环变量
+      value: 取值
+    addUpdate: 添加更新
+    removeUpdate: 删除更新
+    noUpdates: 暂无更新
+  # 容器标题栏下的卡片
+  card:
+    parallel: 并行 {n}
+    maxRounds: 最多 {n} 轮
+  # 画布徽标、步骤表里的轮次和重试次数；n 从 1 起
+  run:
+    roundOf: 第 {n} / {total} 轮
+    round: 第 {n} 轮

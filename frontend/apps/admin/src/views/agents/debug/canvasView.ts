@@ -1,6 +1,11 @@
 import type { NodeRunState, RunState } from '@agent-platform/chat-ui';
 import type { DebugMode, DebugRunListItem, RunStepOut } from '@/api/agentRuns';
-import type { CanvasNodeRun, CanvasNodeStatus, CanvasRunView } from '@/workflow/canvas/runBridge';
+import type {
+  CanvasNodeRound,
+  CanvasNodeRun,
+  CanvasNodeStatus,
+  CanvasRunView,
+} from '@/workflow/canvas/runBridge';
 import type { Graph } from '@/workflow/dsl/types';
 import type { DebugTurn } from './useDebugSession';
 
@@ -9,6 +14,8 @@ import type { DebugTurn } from './useDebugSession';
  * 转成桥上的 CanvasRunView。纯函数；拉步骤、基准，写进桥在 useCanvasView.ts。
  * - 当前会话的运行（流式中的、刚结束的）用事件归并出的 RunState.nodes；
  * - 历史里点开的运行按 GET /runs/{id}/steps 画，它的事件流里有的节点以事件流为准（还在跑的接着更新）；
+ * - 容器里的节点（M2.4）带上显示的那一轮：有一轮还在跑就是运行中，都结束了取最后结束的一轮；
+ *   步骤里没有总数，按步骤画的只有序号；
  * - from_node：这次没跑、也不在选中节点下游的节点，在基准链上有结果（成功或跳过）的记为 reused。
  *   下游的节点这次会重跑，还没轮到时不显示沿用。基准本身也可以是 from_node 的运行，它沿用的节点
  *   没有步骤行，要顺着 base_run_id 往前找（agent-v1.md 25.6）。
@@ -91,9 +98,14 @@ export function historySource(view: HistoryView): ViewSource {
   };
 }
 
+/** 容器里的节点才有轮次 */
+function withRound(run: CanvasNodeRun, round: CanvasNodeRound | null | undefined): CanvasNodeRun {
+  return round ? { ...run, round: { index: round.index, total: round.total } } : run;
+}
+
 /** 一个节点的状态；只在有调用时带上：归并没改调用时数组不变，sameView 按引用比较 */
 function nodeEntry(node: NodeRunState): CanvasNodeRun {
-  const base = entry(node.status, node.elapsedMs, node.error?.code);
+  const base = withRound(entry(node.status, node.elapsedMs, node.error?.code), node.round);
   return node.toolCalls.length > 0 ? { ...base, toolCalls: node.toolCalls } : base;
 }
 
@@ -111,11 +123,46 @@ export function nodesFromState(state: RunState): Map<string, CanvasNodeRun> {
   return nodes;
 }
 
-/** 步骤表里的节点状态：接口按开始时间排，同一节点多次执行（重试、循环）时取最后一次 */
-export function nodesFromSteps(steps: readonly RunStepOut[]): Map<string, CanvasNodeRun> {
-  return new Map(
-    steps.map((step) => [step.node_id, entry(step.status, step.elapsed_ms, step.error?.code)]),
+/** 结束的时间；还没结束的按开始的时间 */
+function endedAt(step: RunStepOut): number {
+  return Date.parse(step.ended_at ?? step.started_at);
+}
+
+/**
+ * 一个节点显示哪一步（接口按开始时间排）：有一步还在跑时取最后开始的那一步，都结束了取最后结束的，
+ * 同时结束的取排在后面的。容器里并行的几轮各是一步；重试、恢复是同一步
+ */
+function shownStep(steps: readonly RunStepOut[]): RunStepOut | undefined {
+  const running = steps.filter((step) => step.status === 'running');
+  if (running.length > 0) {
+    return running.at(-1);
+  }
+  return steps.reduce<RunStepOut | undefined>(
+    (shown, step) => (shown && endedAt(shown) > endedAt(step) ? shown : step),
+    undefined,
   );
+}
+
+function stepEntry(step: RunStepOut): CanvasNodeRun {
+  const index = step.iteration_index;
+  const round = index === null ? null : { index, total: null };
+  return withRound(entry(step.status, step.elapsed_ms, step.error?.code), round);
+}
+
+/** 步骤表里的节点状态：同一节点的几步按 shownStep 取一步 */
+export function nodesFromSteps(steps: readonly RunStepOut[]): Map<string, CanvasNodeRun> {
+  const byNode = new Map<string, RunStepOut[]>();
+  for (const step of steps) {
+    byNode.set(step.node_id, [...(byNode.get(step.node_id) ?? []), step]);
+  }
+  const nodes = new Map<string, CanvasNodeRun>();
+  byNode.forEach((list, nodeId) => {
+    const step = shownStep(list);
+    if (step) {
+      nodes.set(nodeId, stepEntry(step));
+    }
+  });
+  return nodes;
 }
 
 /** 选中节点和它的全部下游：沿连线往后，容器连同里面的节点 */
@@ -208,6 +255,10 @@ export function buildCanvasView(
   return { runId: source.runId, baseRunId, nodes };
 }
 
+function sameRound(a: CanvasNodeRound | undefined, b: CanvasNodeRound | undefined): boolean {
+  return a?.index === b?.index && a?.total === b?.total;
+}
+
 function sameNode(a: CanvasNodeRun | undefined, b: CanvasNodeRun): boolean {
   return (
     a !== undefined &&
@@ -215,7 +266,8 @@ function sameNode(a: CanvasNodeRun | undefined, b: CanvasNodeRun): boolean {
     a.elapsedMs === b.elapsedMs &&
     a.errorCode === b.errorCode &&
     a.sourceRunId === b.sourceRunId &&
-    a.toolCalls === b.toolCalls
+    a.toolCalls === b.toolCalls &&
+    sameRound(a.round, b.round)
   );
 }
 
