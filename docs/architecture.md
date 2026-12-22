@@ -304,7 +304,7 @@ flowchart TB
 | 对象存储 | 原文件、解析中间结果、图片、包 | S3 兼容 | 云厂商 OSS 或自建 |
 | store-api、store-web | 仓库服务和发布者门户 | FastAPI、Vue | 独立部署 |
 
-运行时先作为平台服务里的一个模块：对话型的运行在 api 进程的后台协程里执行；任务型的运行可能持续数分钟，放在 worker 的 `runtime` 队列里执行（`app.runtime.tasks.execute_run`）。心跳超时的运行由 `reap_stale_runs` 每 15 秒巡检一次、标为中断，过了保留期的运行由 `purge_runs` 每天清理；并发、上限、超时、保留期等配置以 `RUNTIME_` 开头（agent-v1.md 第 20 节）。两者都把事件写进 Redis Stream，SSE 端点只读流，所以执行放在哪里不影响前端。并发上来之后，再把运行时拆成独立的 runtime 进程。
+运行时先作为平台服务里的一个模块：对话型的运行在 api 进程的后台协程里执行；任务型的运行可能持续数分钟，放在 worker 的 `runtime` 队列里执行（`app.runtime.tasks.execute_run`）。心跳超时的运行由 `reap_stale_runs` 每 15 秒巡检一次、标为中断，过了保留期的运行由 `purge_runs` 每天清理，子流程和智能体工具建的子运行跟着父运行清理；并发、上限、超时、保留期等配置以 `RUNTIME_` 开头（agent-v1.md 第 20 节）。两者都把事件写进 Redis Stream，SSE 端点只读流，所以执行放在哪里不影响前端。并发上来之后，再把运行时拆成独立的 runtime 进程。
 
 ---
 
@@ -336,8 +336,8 @@ flowchart LR
 | model_hub | 供应商、模型、向量空间；模型网关；限流、重试、降级、计量；查询向量缓存 | provider、model、embedding_space | `chat()`、`embed()`、`rerank()` |
 | knowledge | 知识库、文档、段落、分块、关联问题、术语库与同义词；入库流水线与问答表、网页导入；混合检索与命中测试；评测集与待优化问题回流池；换向量模型 | knowledge_base、kb_document、kb_paragraph、kb_chunk、kb_chunk_vector、kb_space_migration | `RetrievalService.retrieve()`，runtime 只经由 `knowledge.retrieval` 调用 |
 | toolhub | 已安装工具与操作的复核、绑定与函数名、凭据、出网白名单、MCP 连接与同步、调用的限流与熔断、HTTP 请求的执行；M4 加仓库客户端 | installed_tool、tool_operation、tool_binding、http_credential、egress_rule | `ToolhubService`：`describe_bindings()`、`check_bindings()`、`call_operation()`、`http_request()`、`check_http_target()`，见 `docs/design/toolhub-v1.md` 第 8 节 |
-| agent | 智能体草稿，即图 DSL 和各类节点的配置模型；结构与引用校验、版本快照、发布校验、调试会话 | agent、agent_version | `get_published(agent_id)`、`publish()`；DSL 的类型供 runtime 读取 |
-| runtime | 一次运行的执行：加载快照，由图引擎按图调度节点（变量池、暂停与恢复、上限、事件流、取消、超时）；各类节点的执行器；智能体节点里的检索、上下文组装、工具调用循环和人工确认 | run、run_step | `start_run()`、`cancel_run()`；待处理项处理完即恢复运行 |
+| agent | 智能体草稿，即图 DSL 和各类节点的配置模型；结构与引用校验、版本快照、发布校验（含子流程的调用链）、调试会话 | agent、agent_version | `get_published(agent_id)`、`publish()`；`describe_versions()`、`describe_current_io()` 给出子流程、智能体工具目标的输入输出；DSL 的类型供 runtime 读取 |
+| runtime | 一次运行的执行：加载快照，由图引擎按图调度节点（变量池、暂停与恢复、上限、事件流、取消、超时）；容器的每一轮和节点的错误策略；各类节点的执行器；智能体节点里的检索、上下文组装、工具调用循环和人工确认；子流程和智能体工具的子运行 | run、run_step | `start_run()`、`cancel_run()`；待处理项处理完即恢复运行 |
 | conversation | 会话、消息、引用、反馈、SSE 订阅与续传 | conversation、message | 前台 API |
 | openapi | API Key 鉴权、OpenAI 兼容的对话接口、调用配额 | — | 开放 API |
 
@@ -477,7 +477,7 @@ erDiagram
 | api_key | id, agent_id, key_hash, prefix, quota, expires_at | 只存哈希 |
 | conversation | id, agent_id, user_id, title | — |
 | message | id, conversation_id, role, content, agent_version_id, status | — |
-| run | id, agent_id, agent_version_id, kind, debug, debug_session_id, debug_mode, debug_node_id, base_run_id, parent_run_id, conversation_id, message_id, created_by, status, inputs, answer, outputs, state, usage, error_code, error_message, error_node_id, pending_deadline_at, heartbeat_at, created_at, started_at, ended_at | status 取 queued、running、paused、succeeded、failed、cancelled、interrupted；state 保存变量池、恢复点和暂停原因，暂停后从这里恢复；整次运行的摘要由 run_step 得出；message_id 只在对话型运行里有值；debug 为真时是后台调试，agent_version_id 为空，临时快照存在 state 里 |
+| run | id, agent_id, agent_version_id, kind, debug, debug_session_id, debug_mode, debug_node_id, base_run_id, parent_run_id, conversation_id, message_id, created_by, status, inputs, answer, outputs, state, usage, error_code, error_message, error_node_id, pending_deadline_at, heartbeat_at, created_at, started_at, ended_at | status 取 queued、running、paused、succeeded、failed、cancelled、interrupted；state 保存变量池、恢复点和暂停原因，暂停后从这里恢复；整次运行的摘要由 run_step 得出；message_id 只在对话型运行里有值；debug 为真时是后台调试，agent_version_id 为空，临时快照存在 state 里；parent_run_id 只在子运行上有值，指向调它的运行，子运行的 agent_version_id 是锁定的目标版本（父运行是调试运行时也带），没有会话 |
 | run_step | id, run_id, node_id, node_type, parent_step_id, iteration_index, attempt, status, input, output, detail, error_code, error_message, usage, started_at, ended_at | 每个节点执行一次记一行；status 取 running、succeeded、failed、skipped、paused、cancelled；容器里的步骤用 parent_step_id、iteration_index 挂在容器的步骤下；input、output 脱敏后保存，超长截断；执行详情和调试面板读这张表 |
 | outbox | id, topic, payload, published_at | 领域事件 |
 | audit_log | actor, action, resource, summary, ip, at | 只能追加 |
@@ -1001,7 +1001,7 @@ scheduler 每分钟巡检一次：补投卡住的回填和校验任务，执行�
 | 节点 | 作用 | 依赖 | 里程碑 |
 |---|---|---|---|
 | 开始 | 定义输入变量；对话型自带用户问题和文件 | — | M2.1 |
-| 智能体 | 模型、指令、知识库、工具、记忆、上限；内部是运行框架 | 模型网关、检索；带工具要 toolhub | M2.1，带工具在 M2.3 |
+| 智能体 | 模型、指令、知识库、工具、记忆、上限；内部是运行框架 | 模型网关、检索；带工具要 toolhub | M2.1，带工具在 M2.3，把别的智能体当工具在 M2.4 |
 | 大模型 | 一次调用，不带工具；可要求按 JSON Schema 输出 | 模型网关 | M2.1 |
 | 知识检索 | 调检索服务，输出分块和引用 | `knowledge.retrieval` | M2.1 |
 | 条件分支 | 结构化条件，一个条件一个出口，外加「否则」 | — | M2.1 |
@@ -1538,7 +1538,7 @@ flowchart LR
 | M2.1 引擎与简单模式 | 智能体、模型、工具三类资源的权限解析器，以及模型的使用授权；图 DSL 和校验；图引擎（调度、变量池、事件、取消、上限、`run_step`）；10.6 里标为 M2.1 的节点，智能体节点先只带检索；表单编辑；调试面板；发布、版本、回滚 | 两个智能体绑定不同的知识库，自动化测试证明互相检索不到；改草稿不影响线上版本；回滚立即生效；发布人对引用的资源没有使用权时发布失败 |
 | M2.2 画布 | 画布编辑器、节点注册表、连线检查、单节点试跑、从这里往下跑、只读查看历史版本 | 同一个智能体用表单和画布编辑，发布出的快照一致 |
 | M2.3 MCP 与暂停恢复 | toolhub、MCP 客户端、出口代理；工具节点；智能体节点带工具；工具确认；人工输入节点；HTTP 请求节点 | 确认超时按拒绝处理；恢复后已完成的节点不重跑；MCP 和 HTTP 请求节点访问内网地址被拒；MCP 凭据不出现在日志和执行详情里 |
-| M2.4 控制流 | 迭代、循环、聚合、子流程；节点的错误策略 | 循环超过上限即终止；子流程有环时发布被拒 |
+| M2.4 控制流 | 迭代、循环、聚合、子流程；节点的错误策略；智能体节点把别的智能体当工具 | 循环超过上限即终止；子流程有环时发布被拒 |
 | M3 工具执行 | executor、函数工具、代码节点 | 安全测试证明：沙箱访问不到内网和其他执行的文件；密钥不出现在日志和执行详情里 |
 | M4 仓库与技能 | 仓库服务、上架流水线、签名索引；安装、升级、回滚、吊销；技能执行、技能节点 | 被吊销的包在一个轮询周期内自动停用；被篡改的包无法安装 |
 | M5 前台与开放 API | 前台对话（流式、续传、引用、停止、工具确认、人工输入）；开放 API，含任务型的调用 | 断线续传可用；前台请求里带资源 ID 被拒 |

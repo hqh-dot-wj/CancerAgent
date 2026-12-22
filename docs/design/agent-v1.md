@@ -1980,3 +1980,448 @@ M2.1 实现时补充或改动的地方。和前面各节冲突时以这里和代
 
 - 待处理项全部处理完、提交以后，api 进程在启动恢复前挂掉：运行停在 `running`，要等 1800 秒后被失联巡检中断，没有补投。
 - `state.pending` 被改坏的暂停运行，巡检每分钟记一条错误日志后跳过，运行一直停在 `paused`，可以手动取消。
+
+## 28 M2.4 开工前定下的契约
+
+范围：迭代、循环、聚合、子流程四种节点；错误策略的重试、默认值和失败分支；智能体当工具（第 24 节第 5 条，已定，和子流程共用调用链的校验）。`CURRENT_MILESTONE` 改为 `M2.4`，前端 `nodes/registry.ts` 同步。
+
+### 28.1 DSL
+
+四种节点的配置模型、规格由主控在骨架里写好（`dsl/nodes/{iteration,loop,aggregator,subflow}.py`），各组不改字段。业务上必填的字段在 schema 里仍可缺省，交给校验（2.10）。
+
+**迭代 `iteration`**
+
+| 字段 | 取值 | 默认 |
+| --- | --- | --- |
+| `items` | 引用一个数组 | `null` |
+| `parallelism` | 1–10 | 1 |
+| `output` | 引用容器内某个节点的输出 | `null` |
+| `on_item_error` | `terminate`、`skip`、`null` | `terminate` |
+
+- 出口 `body`、`out`；输出 `output`，类型是被收集输出的数组。
+- 容器变量：`item`（`items` 的元素类型），`index`（number，从 0 起）。
+
+**循环 `loop`**
+
+| 字段 | 取值 | 默认 |
+| --- | --- | --- |
+| `max_iterations` | 1–100 | 10 |
+| `variables` | `[{name, type, initial}]`，0–10 个；`initial` 是 `ValueOrRef`，不填为 `null` | `[]` |
+| `break_condition` | 条件，可以为 `null`（一直跑到 `max_iterations`） | `null` |
+| `updates` | `[{variable, value}]`，0–10 个；`value` 是引用 | `[]` |
+
+- 出口 `body`、`out`；输出是各循环变量的最终值，加 `iterations`（number，跑了几轮）。
+- 容器变量：`index`（number，从 0 起）和各循环变量。
+- 循环变量的类型不能是 `file`、`array[file]`；名字不能是 `index`、`iterations`。
+- 每轮跑完，先按 `updates` 的顺序更新循环变量，再判断 `break_condition`，条件里的循环变量是更新后的值。
+
+**聚合 `aggregator`**
+
+- `groups: [{name, mode, refs}]`，1–10 组；默认一组 `{name: "output", mode: "first", refs: []}`。
+- `refs` 2–10 个，类型都要一样。`first` 的输出类型同 `refs`；`all` 的输出是它的数组，所以 `refs` 不能是数组类型。
+- 出口 `out`；输出是每组一个同名输出。
+
+**子流程 `subflow`**
+
+| 字段 | 取值 |
+| --- | --- |
+| `agent_id` | 目标智能体 |
+| `inputs` | `{输入名: ValueOrRef}`，最多 20 项 |
+| `output_fields` | `[{name, type}]`，最多 20 项 |
+
+- 输出就是 `output_fields`。和工具节点一样，输出写在配置里，快照自己说得清输出：画布选目标、点「刷新」时按 `GET /agents/{id}/io-schema` 填。
+  - 任务型目标：它结束节点的 `outputs`；
+  - 对话型目标：固定 `[{name: "text", type: "string"}]`，`inputs` 只有 `query`（string，必填）。
+- 出口 `out`，支持错误策略。
+
+**智能体当工具**：智能体节点的配置加 `agent_tools: [{agent_id, name, description}]`，最多 10 个。
+
+- `name` 是给模型的函数名，匹配 `^[a-z][a-z0-9_]{0,31}$`，不能含 `__`（工具的函数名都带 `__`，这样两边不会撞名）；同一节点里不能重复。
+- `description` 最长 500 字符，给模型看；为空时用目标智能体的说明，说明也为空时用名称。
+- 函数的参数：任务型目标按开始节点的 `inputs` 生成 JSON Schema，对话型是 `{query: string}`，必填。
+- 函数个数和绑定的工具合计算，不超过 64 个（`TOOL_FUNCTIONS_TOO_MANY`）。配了 `agent_tools`，模型要有 `tool_call` 能力。
+
+**规格的三个钩子**（`node_base.NodeSpec`；前端是 `dsl/nodeIo.ts` 里同名的纯函数 `derivedOutputs`、`containerVariables`、`bodyRefSites`，不经注册表），默认都是没有：
+
+| 钩子 | 做什么 | 谁用 |
+| --- | --- | --- |
+| `derived_outputs(config, type_of)` | 输出类型跟着引用走的节点，按 `type_of(ref)` 算出类型 | 结束、迭代、聚合 |
+| `container_variables(config, type_of)` | 容器给内部节点的变量 | 迭代、循环 |
+| `body_ref_sites(config)` | 每轮跑完时在容器里取值的引用，可以引用容器内的全部节点 | 迭代的 `output`；循环的 `break_condition`、`updates[].value` |
+
+- `outputs(config, kind)` 照旧只给名字和声明的类型：类型跟着引用走的记 `None`，执行计划和变量池按它写输出、跳过类型检查。
+- `ref_sites` 不含 `body_ref_sites` 里的引用。步骤的输入只取 `ref_sites` 和模板里的引用。
+
+**推导类型**（`dsl/scope.py`，前端 `dsl/scope.ts`）
+
+- `type_of(ref)` 按需求值，结果记下来复用；推不出来，或者引用之间绕成了环（图本身不合法），就是 `None`。
+- `element_of`：`array[x]` 得 `x`，其余得 `None`。
+- 迭代的 `output`：被收集的类型 T 是非数组的已知类型（string、number、boolean、object、file）时为 `array[T]`，否则为 `None`，校验报 `REF_TYPE_MISMATCH`（`/config/output`）。
+- 聚合：`first` 是第一个引用的类型 T，`all` 是 `array[T]`；T 是数组时为 `None`。
+- 结束节点改用 `derived_outputs`，行为不变。
+
+**作用域**（13.2 的落地，前后端一致）
+
+1. 容器内的节点：上游是容器内沿连线反向走得到的节点，加上容器在主图里的上游；容器自己的输出不在内（跑完才有）。另有一组容器变量，命名空间是容器 id，`source` 为 `container`，和节点组一起按 id 排序。
+2. 容器的 `body_ref_sites`：作用域是容器在主图里的上游、容器内的全部节点（选了失败分支的带上 `error_code`、`error_message`）和容器变量。
+3. 容器外的节点：容器内的节点永远不是它的上游，只能用容器的输出。
+4. `graph_variables` 也列出容器内节点的输出和容器变量。所以从容器外引用它们报 `REF_NOT_UPSTREAM`，不是 `REF_NOT_FOUND`。
+
+**错误策略**
+
+- `retry`：`max_retries` 1–3（默认 2），`interval_ms` 100–5000（默认 1000）。schema 只有上限，下限由校验查，不符报 `FIELD_INVALID`（`/error_policy/retry/<字段>`）：M2.1–M2.3 存下的草稿里可能有 0，加进 schema 会读不出来。
+- `on_error = default`：
+  - `default_output` 必填，可以是空对象（输出全为 null），缺了报 `FIELD_REQUIRED`（`/error_policy/default_output`）；
+  - 键要是这个节点的输出名，不能是 `error_code`、`error_message`；值是常量，类型要和输出一致，null 也行；不符的报 `FIELD_INVALID`（`/error_policy/default_output/<键>`）；
+  - 问题分类的 `class_id` 必填，而且要是某个类别的 id，按它走对应的出口。
+- 支持的节点不变（2.8）。容器节点没有错误策略，迭代按 `on_item_error`。
+
+### 28.2 结构校验（13.1 第 3–5 步）
+
+- 节点的 `parent_id` 要指向一个迭代或循环节点，否则报 `FIELD_INVALID`（`/parent_id`）。
+- 容器里放了开始、结束、回复、人工输入、迭代、循环，报 `CONTAINER_NODE_FORBIDDEN`：问题落在内部节点上，路径 `/parent_id`，参数 `node_type`。人工输入原来在 `validation/human_input.py` 里报 `FEATURE_UNAVAILABLE` 的那一处，改成这个。
+- 连线两端的 `parent_id` 不同，报 `CONTAINER_EDGE_CROSSING`（落在连线上）。唯一的例外是容器 X 的 `body` 连向 `parent_id = X` 的节点；`body` 连向别处也报这个。
+- 无环：照旧对全部连线跑 Kahn。跨边界的线已经被拒，各作用域自然各自无环。
+- 可达：
+  - 容器内的节点要从容器的 `body` 走得到，否则报 `NODE_UNREACHABLE`；
+  - 容器内的节点不要求走到回复或结束节点（一轮在没有出线的节点结束），不报 `PATH_NOT_TERMINATED`；
+  - 容器自己按普通节点算。
+- `body` 没连线按 `OUTLET_UNCONNECTED`（warning）报，和别的出口一样。
+- 迭代的 `items`、`output` 缺了报 `FIELD_REQUIRED`。循环的 `max_iterations` 有默认值，范围写在 schema 里。
+
+### 28.3 新的问题码和错误码
+
+问题码（`validation/report.py`，骨架加好，前端 `locales/agentIssues/` 同步）：
+
+| `code` | 级别 | 说明 |
+| --- | --- | --- |
+| `SUBFLOW_INPUT_MISSING` | error | 子流程缺少必填的输入：`{name}`；路径 `/config/inputs/<name>` |
+| `SUBFLOW_OUTPUTS_CHANGED` | error | 子流程的输出和目标当前版本对不上，路径 `/config/output_fields` |
+| `SUBFLOW_PAUSE_UNSUPPORTED` | error | 目标里有人工输入节点或要确认的工具。路径：子流程是 `/config/agent_id`，智能体工具是 `/config/agent_tools/<i>/agent_id` |
+| `CONTAINER_PAUSE_UNSUPPORTED` | error | 容器里的工具节点用的操作要确认（`/config/operation`），或者容器里的智能体节点绑了要确认的操作（`/config/tool_binding_ids`） |
+
+运行错误码（`runtime/enums.py`，骨架加好）：`PAUSE_UNSUPPORTED`，不可重试。容器里的节点、子运行要暂停时报它。发布时查不出来、运行时才要确认的（比如风险等级后来调高了）也落在这里。
+
+### 28.4 资源校验与快照（13.3、12.3）
+
+- 子流程节点和每个智能体工具都是一个**调用点**：
+  - 子流程是节点 id；
+  - 智能体工具是 `节点 id/目标智能体 id`。
+- 快照的 `subflows` 记「调用点 → 目标在发布时的当前版本 id」，`resources.agents` 记目标智能体 id。调试运行在开始时锁定目标当时的当前版本。
+- 逐项检查：
+  - 目标不存在、已删除，或者发布人看不到：`SUBFLOW_NOT_FOUND`；
+  - 没有当前版本：`SUBFLOW_NOT_PUBLISHED`；
+  - 发布人没有 `use`：`SUBFLOW_NOT_USABLE`；
+  - 目标就是自己：`CALL_CYCLE`。
+- 调用链：从目标的当前版本出发，沿各版本快照里的 `subflows` 往下展开，按智能体 id 判环（`CALL_CYCLE`）。
+  - 深度：自己是 0，每经过一个调用点加 1，超过 2 报 `CALL_DEPTH_EXCEEDED`；
+  - 每层一次批量查询，最多查三层；
+  - 问题落在本图的调用点上。
+- 输入：
+  - 目标的必填输入没给（键不在 `inputs` 里，或者是空常量）：`SUBFLOW_INPUT_MISSING`；
+  - 目标没有这个输入：`FIELD_INVALID`；
+  - 类型不符：引用报 `REF_TYPE_MISMATCH`，常量报 `FIELD_INVALID`。
+- 输出：`output_fields` 和目标当前版本的输出（名字、类型、顺序）不一致，报 `SUBFLOW_OUTPUTS_CHANGED`。
+- 能暂停的目标报 `SUBFLOW_PAUSE_UNSUPPORTED`：图里有人工输入节点，或者快照的 `bindings` 里有要确认的操作。
+- 容器内的工具节点、智能体节点用到要确认的操作（`check_bindings` 的 `requires_confirmation`），报 `CONTAINER_PAUSE_UNSUPPORTED`。
+- 运行时复查（13.4）：`resources.agents` 里的智能体不存在、已删除，发布人失去 `use`，或者 `subflows` 里的版本找不到，都报 `REPUBLISH_REQUIRED`。
+- 删除被引用的智能体：M2.4 不拦，也不提示，引用它的智能体运行时报 `REPUBLISH_REQUIRED`（第 12.6 节原来留到 M2.4 定，现在定为这样）。要列出「被哪些智能体引用」得另建一张引用表，留到以后。
+
+`app.agent.service` 加两项，runtime 经它取目标的输入输出：
+
+```python
+@dataclass(frozen=True, slots=True)
+class AgentIo:
+    agent_id: str
+    version_id: str
+    name: str
+    description: str
+    kind: AgentKind
+    inputs: tuple[FieldDecl, ...]     # 开始节点的 inputs；对话型是 query
+    outputs: tuple[OutputDecl, ...]   # 任务型是结束节点的输出（类型已推导）；对话型是 text
+
+async def describe_versions(session, version_ids: Sequence[str]) -> dict[str, AgentIo]: ...
+async def describe_current_io(session, agent_id: str) -> AgentIo | None: ...  # 没有当前版本为 None
+```
+
+`GET /agents/{id}/io-schema`：
+
+- 要 `use`，看不到的返回 404；
+- 返回 `AgentIoOut {agent_id, version_id, name, description, kind, inputs, outputs: [{name, type}]}`；
+- 没有当前版本 409 `AGENT_NOT_PUBLISHED`。
+
+### 28.5 引擎：容器、错误策略与子运行
+
+**执行计划**：`ExecutionPlan.bodies` 是「容器 id → 内部的执行计划」（`scope` 为容器 id），由 `compile_plan(graph)` 在编主图时一起编好。内部计划的起点是没有内部入线的节点，也就是 `body` 连向的节点。
+
+**容器的一轮**：执行器经 `ctx.run_body(round)` 跑一轮（`engine/context.py`）：
+
+```python
+@dataclass(frozen=True, slots=True)
+class BodyRound:
+    index: int                        # 迭代的第几项、循环的第几轮，从 0 起
+    values: Mapping[str, Any]         # 容器变量：迭代 {item, index}，循环 {index, 各循环变量}
+    collect: tuple[VarKey, ...] = ()  # 这一轮跑完时要取回的值：body_ref_sites 里的引用
+    total: int | None = None          # 迭代的总项数；循环为 None
+
+@dataclass(frozen=True, slots=True)
+class BodyResult:
+    status: Literal["succeeded", "failed"]
+    values: Mapping[VarKey, Any]      # collect 里各引用这一轮的值，没跑到的为 None
+    error: NodeError | None = None
+```
+
+- 每轮一个调度器跑内部计划。变量池是这一轮的一层：
+  - 读的时候先找这一轮写的内部节点输出和容器变量，再找主图的池；
+  - 内部节点的输出只写进这一层，这一轮结束就丢掉；
+  - 会话变量照旧写主图的池。
+- 内部节点的步骤带 `parent_step_id`（容器的步骤）和 `iteration_index`；`node.start`、`node.end` 也带这两项，另加 `iteration_total`（迭代的总项数，循环为 null）。
+- 执行次数、token、截止时间都按整次运行算：内部每轮的每个节点算一次，调度器之间共用一个计数。
+- 幂等键的节点路径：内部节点是 `容器 id/index/节点 id`；智能体节点从第 2 次尝试起再加 `@n`（27.1）。
+- 内部节点要暂停时按 `PAUSE_UNSUPPORTED` 失败，再按它的错误策略处理。
+- 迭代：
+  - 同时跑 `parallelism` 轮，结果按项的顺序收集；
+  - 超过 100 项报 `ITERATION_TOO_MANY_ITEMS`；`items` 取到 null 按空列表算，输出 `[]`；
+  - 某一轮失败时按 `on_item_error`：`terminate` 取消别的轮，节点失败，错误码不变，说明前加「第 n 项：」；`skip` 丢掉这一项；`null` 这一项记为 null。
+- 循环：
+  - 一轮失败，节点就失败（错误码不变，说明前加「第 n 轮：」）；
+  - 到了 `max_iterations` 照常结束。
+- 容器步骤的 `usage` 是各轮内部节点的合计，只用来显示。整次运行的用量按 `RunBudget` 算，不把步骤加总。
+- 单节点试跑：容器节点连同内部一起试；容器内的节点不能单独试，按试跑不存在的节点处理（建调试运行 400 `DEBUG_NODE_INVALID`，refs 接口 404 `AGENT_NODE_NOT_FOUND`，见 29.3）。从这里往下跑只能选主图上的节点。
+
+**错误策略**（`engine/policy.py`，主图和容器的一轮共用）：执行器失败以后按顺序处理。
+
+1. 运行级的错误不归节点处理，照旧让运行失败：`RUN_TIMEOUT`、`NODE_LIMIT_EXCEEDED`、`TOKEN_LIMIT_EXCEEDED`、`INTERRUPTED`，以及取消。
+2. 重试。同时满足下面四条才重试：错误码在 `RETRYABLE_NODE_ERRORS` 里；还没超过 `max_retries`；这一步没有暂停过；还没往回复节点交出过文本。
+   - 先等 `interval_ms`，等待期间照样响应取消和截止时间；
+   - 同一个步骤 `attempt` 加 1，再发一次 `node.start`；
+   - 工具、HTTP 请求节点的幂等键不变。
+3. 重试也失败以后：
+   - `terminate`：同现在，运行失败。
+   - `default`：
+     - 步骤记为 `failed`，错误照记，`output` 写默认值；
+     - `node.end` 的 status 是 `failed`，带 `error` 和 `output_preview`；
+     - 变量池写默认值，没给的输出为 null；
+     - 走 `out`，问题分类走 `class_id` 对应的出口；
+     - 正被回复节点流式转发时，默认的 `text` 接在已交出的文本后面。
+   - `fail_branch`：
+     - 输出 `error_code`、`error_message`，其余输出为 null，走 `error`；
+     - 步骤同样记 `failed`，`detail.error_handling` 记 `default` 或 `fail_branch`；
+     - 选了失败分支的节点本来就不是流式来源（14.6 只认只有 `out` 一个出口的节点）。
+   - 对调度来说，`default` 和 `fail_branch` 处理过的节点都算成功结束，带上所选的出口。
+
+**子运行**（子流程节点和智能体工具共用）：执行器调 `ctx.call_agent(call)`。
+
+```python
+@dataclass(frozen=True, slots=True)
+class AgentCall:
+    call_site: str                  # 28.4 的调用点，按它从 RunMeta.subflows 取锁定的版本
+    inputs: Mapping[str, Any]       # 任务型目标的输入；对话型是 {"query": …}
+
+@dataclass(frozen=True, slots=True)
+class AgentCallResult:
+    run_id: str                     # 子运行的 id
+    status: Literal["succeeded", "failed", "cancelled"]
+    kind: AgentKind
+    outputs: Mapping[str, Any]      # 任务型是结束节点的输出；对话型是 {"text": 回答}
+    usage: StepUsage
+    error: NodeError | None = None
+```
+
+- `RunMeta` 加 `subflows`（快照的同名字段）、`call_depth`（顶层为 0）、`parent_run_id`。
+- `RunServices`、`RunScope` 加 `children: ChildRuns`。协议在 `engine/context.py`，实现在 `engine/children.py`，用 `EngineDeps`。
+- 子运行：
+  - 新建一行 `run`：`parent_run_id` 是当前运行，`agent_version_id` 是锁定的版本，`kind` 取目标的；
+  - `debug`、`purpose`、发起人同父运行；没有会话，`conversation_id` 为 null，会话变量用默认值、不写回；
+  - 在当前进程里跑完，走 `launcher` 同一条路：认领、准备（含 13.4 复查）、执行、收尾，事件发到子运行自己的流；
+  - `call_depth` 加 1，超过 2 直接失败（发布校验已经挡住，这是兜底）；
+  - 不能暂停：执行器要暂停时按 `PAUSE_UNSUPPORTED` 失败；
+  - 截止时间取子运行自己的超时和父运行剩余时间中较早的一个；
+  - 父节点被取消时，子运行标为 `cancelled`。
+- 子运行的用量计入父步骤和父运行。父运行的 token 上限把它算上，超了按 `TOKEN_LIMIT_EXCEEDED` 失败。
+- 子流程节点：
+  - 按配置算 `inputs`，引用取到 null 时不传；
+  - 输出按 `output_fields` 从子运行的结果里取，没有的为 null；
+  - `detail.child_run_id` 记子运行；
+  - 子运行失败时，节点按 `SUBFLOW_FAILED` 失败，说明里带子运行的错误码和说明。
+- 智能体工具（`runtime/harness/`）：
+  - 函数按 `describe_versions` 给的输入生成参数；
+  - 调用的结果交回模型：任务型是输出的 JSON，对话型是回答的文本；失败时是「调用失败（错误码）：说明」；
+  - `tool.call`、`tool.result` 事件和 `detail.tool_calls` 的每一项：`binding_id`、`operation` 为 null，另带 `agent_id`；结果里带 `child_run_id`；
+  - 不请用户确认。
+
+### 28.6 分组
+
+按文件归属分组，各组只改自己的文件。
+
+| 组 | 内容 | 文件 |
+| --- | --- | --- |
+| 骨架（主控） | 四种节点的配置模型和规格、规格的三个钩子、`agent_tools` 字段、`CURRENT_MILESTONE`、新的问题码和错误码、`context.py` 的数据类和协议、`RunMeta` 的新字段、事件的新字段、`AgentIo` 和 io-schema 接口的 schema、`make gen-api` | 见左 |
+| R5a 图与校验 | 推导类型和作用域、结构校验里的容器、`body_ref_sites` 的引用校验、聚合和循环的配置校验、错误策略的校验、共用样例 | `agent/dsl/scope.py`，`agent/validation/` 里的 `structure.py`、`refs.py`、`values.py`、`human_input.py`、`common.py`，新文件 `validation/containers.py`、`validation/policy.py`，`docs/api/dsl-fixtures/` |
+| R5b 子流程（agent 侧） | 子流程、智能体工具的资源校验和调用链；`agent_tools` 的名字、说明等静态检查（从资源这一步调，保存草稿时也会报）；输入输出和能否暂停的检查；容器里要确认的操作；快照的 `subflows` 和 `resources.agents`；`describe_versions`、`describe_current_io` 和 io-schema 接口；运行时复查 | `agent/validation/` 里的 `resources.py`、`tools.py`、`tool_resources.py`、`tool_uses.py`，新文件 `validation/subflows.py`、`validation/call_chain.py`；`agent/service.py`、`agent/io_schema.py`（新）、`agent/api/agents.py` 的 io-schema 路由，agent 的发布与快照；`runtime/access.py` |
+| R5c 引擎 | 容器的一轮、错误策略、共用的执行计数、执行计划的 `bodies`、迭代、循环和聚合的执行器、单节点试跑里的容器 | `runtime/engine/` 里的 `body.py`（新）、`policy.py`（新）、`execution.py`、`scheduler.py`、`plan.py`、`node_context.py`、`steps.py`、`modes.py`，`runtime/nodes/{iteration,loop,aggregator}.py` |
+| R5d 子运行 | 子运行的创建和执行、子流程执行器、智能体工具；`RunMeta` 新字段的取值 | `runtime/engine/children.py`（新）、`launcher.py` 里装配 `children` 和子运行入口的部分、`engine/prepare.py` 的 `build_meta`（`subflows` 取自快照，`call_depth`、`parent_run_id` 取自子运行），`runtime/runs.py` 里新建子运行，`runtime/nodes/subflow.py`，`runtime/harness/` |
+| 前端各组 | 见 admin-agent-v1.md 第 19 节 | — |
+| 集成（主控） | `main.py`、`pyproject.toml`、架构文档、`make gen-api`、各组之间的接线 | — |
+
+- `execution.py` 已经 477 行，R5c 要把一步节点的执行（开步骤、调执行器、收尾、写池）抽成主图和一轮共用的部分，不能往里加。
+- 执行器单测的替身 `tests/helpers/runtime_fakes.py` 的 `FakeNodeContext` 已有 `run_body`（按 `body` 跑一轮，记在 `rounds`）和 `call_agent`（按 `agents` 给结果，记在 `agent_calls`），由骨架加。各组改共用替身时只加不改；`runs` 表已有 `parent_run_id` 列，不用迁移。
+- R5c 和 R5d 都要改 `engine/` 下的东西。约定 R5d 只碰表里列的文件；`node_context.py` 的 `call_agent` 由骨架接到 `RunScope.children`，R5d 不用改它。
+
+## 29 M2.4 实现时定下的细节
+
+### 29.1 推导类型、作用域与校验（`agent/dsl/{derived,scope,node_refs}.py`，`agent/validation/{structure,containers,refs,flow_values,policy,common}.py`）
+
+- **推导类型**（`derived.py` 的 `DerivedTypes`）：
+  - 只走规格的钩子，不按节点类型写分支；
+  - 按「节点的输出」和「容器变量」两种单位按需求值，记下来复用；正在推的单位又被问到时算推不出来。引用绕成环只出现在本来就不合法的图里，这时哪一个推成 None 和求值顺序有关；
+  - 选了失败分支的节点，`error_code`、`error_message` 推成 string；
+  - `resolved_outputs` 签名不变，改用推导出的类型，不含失败分支的这两个输出。
+- **作用域**（`scope.py` 的 `GraphScope`）：
+  - 对外新增 `body_variables`、`container_parents`、`GraphScope`；
+  - 遍历顺序固定为图里的顺序；引用校验整张图共用一个 `GraphScope`；
+  - `graph_variables` 也列出容器内节点的输出和容器变量，`runtime/views.py` 的变量面板跟着列出。
+- **`used_variables`**：
+  - 容器用到的变量 = 它自己的 `ref_sites`、模板和 `body_ref_sites`（按配置里的位置），再按图里的顺序接上容器内各节点指向容器外的引用；容器内节点的输出和容器变量去掉；
+  - 填了 `parent_id` 的节点抛 `KeyError`。按原始的 `parent_id` 判断，和 `runtime/debug.py` 一致。
+- **结构校验**：
+  - `parent_id` 不合法（不存在、不是容器、指向自己）时只报 `FIELD_INVALID`，这个节点按主图上的节点算，不连带报跨边界；
+  - 被禁止放进容器的节点（含嵌套的容器）报 `CONTAINER_NODE_FORBIDDEN`，在作用域里仍算在容器里；
+  - 可达按作用域分开查：容器本身走不到时，里面的节点只看从 `body` 走不走得到，不跟着报；
+  - 出口：容器内没有出线的节点不报 `OUTLET_UNCONNECTED`，有出线的照常查。比如内部条件分支有一个 case 没接、失败分支的 `error` 没接，给 warning。
+- **取值和引用**：
+  - 循环：
+    - 变量名用了 `index`、`iterations` 报 `HANDLE_RESERVED`，同别处的保留名；
+    - `updates` 引用了没声明的变量报 `FIELD_INVALID`；
+    - `break_condition: {"items": []}` 报 `FIELD_REQUIRED`，同条件分支；不设结束条件要写 null。
+  - 聚合：
+    - 引用 0 个报 `FIELD_REQUIRED`，1 个报 `FIELD_INVALID`，路径 `/config/groups/<i>/refs`；
+    - 类型和第一个引用比，推不出来的不比；
+    - 参数：类型不一致是 `{ref, expected, actual}`，`all` 收数组是 `{ref}`。
+  - 子流程的 `output_fields` 在取值校验里不查名字，照工具节点的做法，由资源校验和目标比对（29.2）。
+  - `default_output` 的键放进路径时按 RFC 6901 转义。
+  - 重试的下限从 `values.py` 挪进了 `policy.py`；条件的检查挪到 `common.condition_values`，条件分支和循环共用。
+- **里程碑门控**：`FEATURE_MILESTONES` 机制保留，到 M2.4 都已开放。
+- **共用样例**：
+  - `chat-feature-unavailable.json` 改名为 `chat-error-policy.json`；
+  - 新加十个容器、错误策略的样例；
+  - 样例多了一个可选键 `expected.body_variables`。
+
+### 29.2 子流程与智能体工具的校验、快照与复查（`agent/validation/{subflows,call_sites,call_chain,subflow_io,pausing,agent_targets}.py`、`agent/io_schema.py`、`runtime/access.py`）
+
+- **逐项检查**：每个调用点按下面的顺序查，前一项不过就不往下查。
+  1. 目标就是自己：`CALL_CYCLE`。
+  2. 不存在、已删除，或 id 不是合法的 UUID：`SUBFLOW_NOT_FOUND`。
+  3. 查使用权时：看不到报 `SUBFLOW_NOT_FOUND`，没有 `use` 报 `SUBFLOW_NOT_USABLE`。
+  4. 没有当前版本：`SUBFLOW_NOT_PUBLISHED`。
+
+  过了这几项的调用点再查能否暂停、调用链，子流程节点还要比对输入输出。问题按调用点的顺序报。
+- **保存草稿只查到「发没发布」**：不查使用权时（保存草稿）只报上面第 1、2、4 项。输入输出、能否暂停、调用链只在查使用权时查，也就是发布、调试运行、按发布标准检查草稿。
+  - 原因：保存草稿不查可见性，照样比对的话，知道一个看不到的智能体 id 的编辑者能从问题里推出它的输入名。
+  - 智能体工具自身的静态检查和 `CONTAINER_PAUSE_UNSUPPORTED` 不涉及目标的内容，保存草稿时照报。
+- **查询次数**：
+  - 目标一次，同一个检查器里只查一次，编快照的 `subflows` 用同一份结果；
+  - 使用权一次；
+  - 调用链第二层一次（取版本快照），第三层一次（取版本所属的智能体）；
+  - 图里没有调用点时一次都不查。
+- **输入**：
+  - 必填但有默认值的输入不算缺，同运行时；
+  - 「空常量」是 null 或空白字符串；
+  - 常量还按目标字段的 `options`、`max_length` 查，不符报 `FIELD_INVALID`。
+- **输出**：类型推不出来的输出不进 io-schema，也不参与 `SUBFLOW_OUTPUTS_CHANGED` 的比对，因为 `output_fields` 的类型必填。
+- **智能体工具**：
+  - 同一个智能体节点里 `agent_id` 重复时，后出现的报 `FIELD_INVALID`，因为调用点要唯一；
+  - 这些取值问题在资源这一步报，所以结构和引用校验都过了才会出现；
+  - 每个智能体工具在 64 个函数的上限里算一个。
+- **调用链**：
+  - 环优先于深度；
+  - 第二层的智能体已删除时不往下展开；
+  - 第三层还有调用就报深度超限，除非是环；
+  - 参数：`CALL_DEPTH_EXCEEDED` 是 `{agent_id, max: 2}`，`CALL_CYCLE` 是 `{agent_id}`。
+- **能否暂停只看目标这一层**：目标图里有人工输入节点，或目标快照的 `bindings` 里有要确认的操作。更深的层在目标发布时已经被同一条规则拦住。
+- **`CONTAINER_PAUSE_UNSUPPORTED`**：
+  - 按 `describe_bindings` 给的 `requires_confirmation` 判断；
+  - toolhub 已经报了问题的绑定、操作跳过；
+  - 一个节点只报一次，参数是 `{binding_id, operation}`。
+- **回滚**：按要回滚到的那个版本快照里锁定的 `subflows` 核对，不按目标现在的当前版本。版本快照不可变，回滚后调用的就是这些版本。锁定的版本找不到或不属于目标时，报 `SUBFLOW_NOT_FOUND {agent_id}`。
+- **发布人不在了**（principal 为空）：目标存在就报 `SUBFLOW_NOT_USABLE`，同模型、工具。
+- **快照**：`subflows` 只在图里有调用点时写；`resources.agents` 记目标智能体的 id。
+- **运行时复查**：
+  - 按 `resources.agents` 查存在和使用权，按 `subflows` 查一次各版本所属的智能体；
+  - 问题的参数：智能体是 `{agent_id}`，不带 node_id；版本是 `{version_id}`，node_id 取调用点里的节点部分；
+  - `runtime/access.py` 把它们都映射成 `REPUBLISH_REQUIRED`，说明里带智能体或版本的 id。
+- **`describe_versions`**：
+  - 不返回已删除智能体的版本；
+  - 结果的键是传进来的原文；
+  - 版本的图经 `dsl/snapshot.py` 的 `load_snapshot` 读，先升级再解析。
+
+### 29.3 容器的一轮与错误策略（`engine/step_runner.py`、`run_shared.py`、`body.py`、`policy.py`，`runtime/nodes/{iteration,loop,aggregator}.py`）
+
+- **拆分**：
+  - `execution.py` 只做组装；
+  - 跑一个步骤（重试循环、兜底、暂停的转换、流式的分接口）在 `step_runner.py` 的 `StepRunner` 里，主图和容器的一轮共用；
+  - `run_shared.py` 放 `StepPlace`、`UsageTally`、`RunShared`；
+  - `Scheduler` 的构造参数 `max_executions`、`executions` 换成共用的 `ExecutionCount`。
+- **执行计划**：
+  - `single_node_plan` 对容器保留内部节点和内部连线；
+  - `body_refs(node)` 是 `body_ref_sites` 里的引用，去重；
+  - `outer_refs(plan, node_id)` 是容器连同内部用到的、指向容器外的引用，单节点试跑按它填变量池。
+- **一轮**：
+  - 变量池是 `pool.py` 的 `RoundPool` 一层；
+  - 调度停在取消时抛 `RunCancelledError`，其余停下的情况都算这一轮失败；
+  - 一轮里出了运行级的错误，不管 `on_item_error` 怎么配，容器都失败，说明照样加「第 n 项：」「第 n 轮：」。
+- **并发（已知不足）**：每轮的调度器各自按 `max_parallel` 并发，并行迭代时同时在跑的节点总数可能超过 `max_parallel`。执行次数和截止时间是共用的。
+- **迭代**：
+  - `items` 不是数组报 `OUTPUT_INVALID`；
+  - `on_item_error = null` 会在输出数组里放 null；
+  - 被取消的那些轮里已经跑完的内部步骤，用量也算进容器步骤的 `usage`。
+- **循环**：`updates` 按顺序执行，后面的看得到前面刚更新的值。
+- **聚合**：`first` 取第一个不为 null 的值，全为 null 时为 null；`all` 是所有不为 null 的值组成的列表。
+- **错误策略**：
+  - 重试前失败的那几次不发 `node.end`；步骤的 `usage` 是各次尝试的合计；
+  - 重试的等待用 `asyncio.sleep`，被取消或到截止时间时步骤记 `cancelled`；
+  - 失败的那次写的文本还没交给回复节点时，换一个新的分接口，那段文本不推出去；已经交出过文本的不再重试；
+  - 暂停过的步骤不再重试：`HeldNode` 记下 `attempt`，恢复后步骤还是原来那次尝试；
+  - `error_code`、`error_message` 只在写变量池时声明，不加进 `PlannedNode.outputs`；
+  - 兜底本身失败（默认值写不进变量池，或问题分类默认的 `class_id` 不是出口）时，按 `terminate` 处理并记 warning。
+- **单节点试跑**：容器内的节点建调试运行时报 400 `DEBUG_NODE_INVALID`，同草稿里没有这个节点；refs 接口（单节点试跑的表单）对它们是 404 `AGENT_NODE_NOT_FOUND`。28.5 原来写的是两处都按 404，以这里为准。
+  - 单节点试跑的变量池按 `plan.outer_refs` 填，表单按 `node_refs.used_variables` 生成。前者去掉容器的整个命名空间和内部节点，后者去掉容器变量和内部节点的输出。在合法的图里两者相同：容器自己的输出不在内部节点的作用域里，容器的命名空间里能被引用的只有容器变量。
+- **没走到的容器**：只记容器一个 `skipped` 步骤，内部节点不记步骤。
+
+### 29.4 子运行与智能体工具（`engine/children.py`、`launcher.py`、`prepare.py`，`runtime/nodes/subflow.py`，`runtime/harness/agent_tools.py`）
+
+- **准备**：
+  - 开始和恢复时，`prepare` 在同一个会话里按快照 `subflows` 里的版本调一次 `describe_versions`，结果放进 `RunMeta.targets`，键是版本 id；
+  - `build_meta` 填 `subflows`、`call_depth`、`parent_run_id`：顶层运行深度为 0，子运行的这几项经 launcher 的 `Lineage` 传入；
+  - 调用深度不存库：子运行不能暂停，也就不会恢复。
+- **建行之前先查**：调用点、深度上限、目标是否还在、目标版本的快照、输入（`validate_start_inputs`，同正式运行，不通过时说明是「子运行的输入不符合要求：…」）。任何一项不过都按 `SUBFLOW_FAILED` 失败，不建行。
+- **子运行的行**：
+  - `parent_run_id`、锁定的版本、目标的 `kind`；`debug` 和发起人同父运行；`conversation_id`、`debug_session_id` 为 null；
+  - 建出来就是 running、带心跳，由 `claim_run` 认领，`launcher.start_child` 在当前进程里跑完；
+  - 调试运行的子运行另把快照存进 `state.snapshot`。
+- **执行**：
+  - 执行器的查找包了一层 `no_pause`，要暂停时按 `PAUSE_UNSUPPORTED` 失败，用量和详情保留；
+  - 超时取子运行自己的和父运行剩余时间中较早的一个；
+  - 子运行在单独的任务里跑。父节点被取消时子运行按取消结束，调用方等它收完尾，再把取消往上抛；
+  - 直接调接口取消子运行时，父节点按 `SUBFLOW_FAILED`「子运行已取消」失败。
+- **结果**：
+  - 任务型目标是结束节点的输出，对话型是 `{"text": 回答}`，都带 `usage`；
+  - 子流程节点用 `charge_tokens` 记子运行的用量，超了上限按 `TOKEN_LIMIT_EXCEEDED` 失败，详情照带；
+  - 子运行失败时，说明是「子运行失败（错误码）：说明」。
+- **智能体工具**：
+  - 节点开始时从 `RunMeta.targets` 生成函数；任务型的参数只把必填且没有默认值的输入放进 `required`，带 `enum`、`maxLength`，`additionalProperties: false`；
+  - 值为 null 的参数当作没给；参数不合法时交回 `TOOL_ARGUMENTS_INVALID`，不建子运行；
+  - 目标已删除（`targets` 里没有）时，调模型之前节点就按 `SUBFLOW_FAILED` 失败，和子流程节点一致，不悄悄去掉函数；
+  - 和工具操作重名时去掉智能体函数，这是兜底，校验已经挡住；
+  - 子运行的用量并进步骤的合计（`CallLog.absorb`），再计入整次运行。
+- **运行列表**：`list_debug_runs`、`count_active_debug_runs` 只算顶层运行（`parent_run_id IS NULL`），子运行不进列表，也不占并发名额。
+- **谁能看子运行**：`GET /runs/{id}` 照旧，要么是发起人，要么有目标智能体的日志权限。子运行的发起人同父运行，所以发起人能看。
+- **已知不足**：子运行的用量只有 token 和费用，没有按模型的明细，父运行的 `usage.models` 不含子运行用的模型。
+
+### 29.5 清理（`runtime/purge_repo.py`、`runtime/tasks.py`）
+
+- 子运行跟着父运行，不按自己的类型、时间、名额清理：
+  - 按时间清理调试运行、任务型运行时，只挑顶层运行；
+  - 每个智能体只留最近几次调试运行时，只给顶层的调试运行排名，子运行不占目标智能体的名额；
+  - 最后一步删父运行已经不在的子运行：一条语句删一批，跳过还在跑、暂停中的，步骤随外键级联删除。孙运行在下一次清理时成了孤儿再删，深度最多 2，不用递归。
+- 清理的查询从 `runtime/repo.py` 搬到了 `purge_repo.py`；清理任务的返回值多一个键 `orphans`。

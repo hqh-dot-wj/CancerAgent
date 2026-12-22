@@ -716,6 +716,7 @@ interface EventStream {
 | `agentIssues/` | `agentIssues` | 问题码 `agentIssues.<CODE>`，带 `params` 插值，全部取值见 agent-v1.md 第 4 节 | FA2a |
 | `agentRuns/` | `agentRuns` | 调试面板、运行和步骤的状态、确认卡片、人工输入、运行错误码 `agentRuns.errorCodes.<CODE>`（agent-v1.md 9.2，它们不是接口错误）；接口错误 `errors.RUN_NOT_FOUND`、`RUN_STEP_NOT_FOUND`、`RUN_NOT_PAUSED`、`PENDING_ITEM_NOT_FOUND`、`RUN_ALREADY_ENDED`、`RUN_INPUT_INVALID`、`HUMAN_INPUT_INVALID`、`BASE_RUN_INCOMPATIBLE`、`DEBUG_RUN_LIMIT` | FA3b |
 | `agentVersions/` | `agentVersions` | 版本表、发布弹窗、回滚、覆盖草稿、对比 | FA4 |
+| `agentContainers/` | `agentContainers` | 迭代、循环的面板字段和卡片，画布上每一轮的徽标（「第 n / 总数 轮」）；类型名、出口名在 `agentNodes` 里 | FX1（M2.4） |
 
 - 全局 `locales/zh-CN.yaml` 和 `en.yaml`（骨架）：`menus.agents` 改成「智能体」；core 的接口错误 `errors.ETAG_MISMATCH`、`errors.PRECONDITION_REQUIRED`。
 - 工具绑定的接口错误（如 `TOOL_BINDING_IN_USE`）归 toolhub 的文案目录，见 toolhub-v1.md。
@@ -1264,6 +1265,151 @@ M2.1 实现时补充或改动的地方，前面各节已就地改过的不再重
   - 停用、吊销、已删除的绑定没勾的不能勾，已勾的仍可取消（设计原写「勾选框不可用」，那样就没法把它从 `tool_binding_ids` 里去掉）；`tool_binding_ids` 重复的、列表里没有的各占一行，问题按下标对上；
   - 删除绑定成功后，从当前节点的 `tool_binding_ids` 里一并去掉；列表没拉成功时不显示「暂无工具」。
 - **HTTP 凭据**：类型和请求头名创建后显示但不可改；每次打开都重拉列表；编辑时目标源（按规范化后的写法比）改了，密钥字段出现并且必填，服务端仍返回 `CREDENTIAL_SECRET_REQUIRED` 时错误挂在密钥字段下；名称和目标源都没改时「保存」不可点。
+
+## 19 M2.4 开工前定下的契约
+
+后端的契约见 agent-v1.md 第 28 节，字段名照用。
+
+**节点与推导**
+
+- 四种节点的出口、输出写进 `dsl/nodeIo.ts`（骨架），规则同后端：
+  - 迭代、循环的出口是 `body`、`out`，聚合、子流程是 `out`；
+  - 迭代的输出 `output`、聚合各组的输出，类型跟着引用走，`nodeOutputs` 记 `null`；
+  - 循环的输出是各循环变量加 `iterations`；子流程的输出就是 `output_fields`；
+  - 子流程支持错误策略。
+- `nodeIo.ts` 另有三个纯函数，对应后端规格的三个钩子：
+  - `derivedOutputs(node, typeOf)`：结束、迭代、聚合按引用算出的输出类型；
+  - `containerVariables(node, typeOf)`：迭代的 `item`、`index`，循环的 `index` 和各循环变量；
+  - `bodyRefSites(node)`：迭代的 `output`，循环的 `break_condition`、`updates[].value`。
+- `dsl/scope.ts` 由 FX1 改：
+  - 推导类型按需求值、记下来复用；
+  - 容器内的节点多一组容器变量，上游并上容器在主图里的上游，但不含容器自己；
+  - 新加 `bodyVariables(graph, containerId)`，给迭代的「收集哪个输出」、循环的结束条件和「每轮后更新」列候选。
+  - 规则见 agent-v1.md 28.1「作用域」，样例见 `docs/api/dsl-fixtures/`（R5a 补）。
+- 节点库按 `allowInContainer` 过滤：开始、结束、回复、人工输入、迭代、循环不能放进容器（4.9）。
+
+**接口**
+
+- `api/agents.ts` 加 `getAgentIo(agentId)`：`GET /agents/{id}/io-schema`，返回 `AgentIoOut`，没有当前版本时 409 `AGENT_NOT_PUBLISHED`。
+- 子流程、智能体工具选目标用 `GET /agents?action=use&published=true`，已有的列表接口。
+- 子流程面板选目标、点「刷新」时按 io-schema 写 `inputs` 和 `output_fields`：
+  - 任务型目标按它的 `inputs` 逐个生成 `ValueOrRefInput`，必填的标出来；
+  - 对话型目标只有「用户问题」；
+  - 发布校验报 `SUBFLOW_OUTPUTS_CHANGED` 时，问题定位到 `/config/output_fields`，也就是「刷新」那一行。
+
+**运行状态**
+
+- `node.start`、`node.end` 多了 `parent_step_id`、`iteration_index`、`iteration_total`：
+  - 事件归并（`chat-ui` 的 `run/reducer.ts`）给容器内的节点记下最近一轮的序号和总数；
+  - 并行迭代时，有一轮还在跑就显示运行中，都结束了才按最后一轮的状态显示。agent-v1.md 25.5 记下的这条不足在这里补上。
+- 卡片显示「第 n / 总数 轮」，循环没有总数，只写「第 n 轮」，n 是 `iteration_index + 1`。
+- 步骤表（`RunStepsTable.vue`）：
+  - 容器内的步骤按 `parent_step_id` 缩进在容器的步骤下面，写「第 n 轮」；
+  - `attempt` 大于 1 的写「第 n 次」。
+- 错误策略处理过的节点，`node.end` 的 status 是 `failed`，但运行接着跑。卡片照样显示失败；步骤详情按 `detail.error_handling` 写「已按默认值继续」「已走失败分支」。
+- 智能体工具的调用：`tool.call` 的 `binding_id`、`operation` 为 null，带 `agent_id`；`tool.result` 带 `child_run_id`。`ToolCallState` 加 `agentId`、`childRunId`（骨架）。工具调用列表显示目标智能体的名称，点开跳到子运行的详情。
+- 子流程节点的步骤详情有 `detail.child_run_id`，同样能打开子运行的详情。子运行的步骤属于子运行，不并进父运行的步骤表。
+- 运行错误码多一个 `PAUSE_UNSUPPORTED`，文案进 `locales/agentRuns/`（骨架）。
+
+**文件归属**（替换 10.3 的第四批）
+
+| 代号 | 文件 | 产出 |
+| --- | --- | --- |
+| 骨架（主控） | `dsl/types.ts`（新类型）、`dsl/nodeIo.ts`、`nodes/registry.ts`（`CURRENT_MILESTONE`）、`api/agents.ts` 的 `getAgentIo`、`chat-ui` 的 `ToolCallState` 和 `toolCalls.ts` 里新加的两项、`locales/agentIssues/` 的新问题码、`locales/agentRuns/` 的新错误码 | 契约 |
+| FX1 容器 | `workflow/canvas/ContainerNode.vue`（新）以及画布里容器要改的地方（`mapping.ts`、`WorkflowCanvas.vue`、`palette.ts`、`insert.ts`、`layout.ts`、`AddNodeMenu.vue`）；`workflow/nodes/{iteration,loop}/`（新）；`dsl/scope.ts`、`dsl/structure.ts` 里容器的部分；`chat-ui` 的 `run/reducer.ts`、`run/types.ts` 里每轮的状态；`canvas/runBridge.ts`、`NodeRunBadge.vue`；`views/agents/debug/` 里的 `RunStepsTable.vue`、`canvasView.ts` | 容器、迭代和循环的面板、每轮的状态、步骤表的缩进和次数 |
+| FX2 其他 | `workflow/nodes/{aggregator,subflow}/`（新）；`workflow/controls/ErrorPolicyFields.vue`（新），接进 `canvas/Inspector.vue`；智能体工具：`workflow/nodes/agent/` 的面板、`views/agents/build/` 里新建 `AgentToolsSection.vue` 并接进 `SimpleForm.vue`；`views/agents/debug/` 里的 `ToolCallList.vue`、`StepDetail.vue`；`locales/agentNodes/` | 聚合、子流程、错误策略、智能体工具 |
+
+- 「走失败分支」改回别的选项时，连在 `error` 出口上的线由 `ErrorPolicyFields` 一并删掉：改配置和删线放在同一个 `GraphOp` 里，撤销时一起恢复。
+- 子流程和智能体工具共用目标的选择器和 io-schema 的缓存，都放在 `workflow/nodes/subflow/` 下，智能体工具从那里导入。
+
+## 20 M2.4 实现时定下的细节
+
+### 20.1 容器、迭代与循环（`workflow/canvas/ContainerNode.vue`、`dsl/{scope,derived,structure,connect}.ts`、`workflow/nodes/{iteration,loop}/`、`controls/variableScope.ts`）
+
+- **作用域**：
+  - 规则逐条照后端的 `GraphScope`；推导类型拆到 `dsl/derived.ts`，按（类型、节点）记下来复用，成环时为 null；
+  - 节点所在的容器：`parent_id` 要指向图里存在的迭代或循环，而且不是自己，否则按主图上的节点算；
+  - `bodyVariables` = 容器能看到的 + 容器内各节点的输出（选了失败分支的带 `error_code`、`error_message`）+ 容器变量，各组按节点 id 排序；
+  - 候选变量经 `controls/variableScope.ts` 注入：`VariableSelect`、`VariablePicker`、`ConditionEditor` 从 `useVariableScope()` 取，默认是节点自己的 `availableVariables`；容器面板里用 `<BodyScope>` 换成 `bodyVariables`。
+- **本地检查**：
+  - `structure.ts` 的 `placementIssue` 只报 `FIELD_INVALID`、`CONTAINER_NODE_FORBIDDEN`，同后端；
+  - 连线（`connect.ts`）：`body` 只能连向这个容器里的节点，别的出口要求两端在同一个作用域。作用域按 `containerParents` 算，同后端：`parent_id` 指向非容器的节点按主图算，两端有不在图里的不报。
+- **面板**：
+  - 迭代：`items` 只列数组；并行数 1–10；收集的输出只列容器内直属节点的、不是数组的输出。
+  - 循环：
+    - 最多几轮 1–100；
+    - 循环变量最多 10 个，`index`、`iterations` 和重名在本地标出；类型不含文件，改类型时初值清空；
+    - 结束条件可加可删，候选用 `bodyVariables`；
+    - 每轮后更新最多 10 条，取值的候选是容器内节点的输出和这个循环的容器变量，按循环变量的类型过滤；换了循环变量、类型不一样时清掉取值。
+- **画布**：
+  - 容器画成一块区域：
+    - 默认 480×224，标题栏 48px；
+    - 右下角拖动调整大小，最小 304×160，松手时写一次 `graph.layout`，撤销是一步；
+    - 宽高写在 layout 里，没写时用默认值。
+  - 出入口：入口在左边框，`out` 在右边框，`body` 在区域内的左上角。
+  - 内部节点：
+    - `parentId` 指向容器，不能拖出容器，layout 坐标相对容器；
+    - `parent_id` 指向非容器的节点，画在主图上。
+  - 往容器里加节点：
+    - 主图上的节点不能拖进容器，只能用容器里的「+」，或者选中容器后用节点库加；
+    - `body` 和容器内节点出口上的「+」，以及选中容器（或容器里的节点）时的节点库，只列能放进容器的类型；
+    - 新节点写 `parent_id`；放不进去的位置 `insertAfterOp` 返回 null，什么都不建。
+  - 自动整理时，内部节点在各自的容器里排；复制节点照抄 `parent_id`。
+- **每轮的状态**（`chat-ui` 的 `run/rounds.ts`）：
+  - `NodeRunState` 多一个可选的 `round`（`index`、`total`、`parentStepId`、还在跑的轮的步骤 id），主图上的节点没有这一项；
+  - 有一轮还在跑时，节点显示运行中，序号取最近开始的那一轮。都结束了以后，状态、耗时、错误、序号都取最后结束的那一轮；第 19 节说的「最后一轮」指的就是这一轮；
+  - 同一轮重试不重复计数；运行结束时还在跑的轮一并标为已停止；
+  - 徽标写「第 n / 总数 轮」，循环写「第 n 轮」；
+  - 按历史步骤画时规则相同，用 `ended_at` 判断哪一轮最后结束。步骤（`RunStepOut`）里没有 `iteration_total`，只写「第 n 轮」；要显示总数得在步骤里加这一项，留到以后。
+- **步骤表**：按 `parent_step_id` 缩进，以及「第 n 轮」「第 n 次」，M2.2 已经有了（`runFormat.ts` 的 `orderSteps`），这次没改。
+- **已知不足**：`chat-ui` 的工具调用按节点记，不分步骤，并行迭代里智能体或工具节点各轮的调用会混在一起。以后按 `step_id` 分开。
+
+### 20.2 错误策略（`workflow/controls/{ErrorPolicyFields.vue,ErrorDefaultRow.vue,errorPolicy.ts}`，`dsl/graph.ts`）
+
+- **新的 GraphOp `node.errorPolicy`**：`error_policy` 是节点的顶层字段，原有的操作改不了它。
+  - `path` 指 `error_policy` 里的路径，为空时整份替换，值为 null 就是去掉；
+  - 执行后调 `dropStaleOutletEdges`，所以「改策略」和「删 `error` 出口上的线」在同一个操作、同一条历史里，撤销时一起回来；
+  - `opField` 返回 `/error_policy/...`，字段合并和问题的灰显照常。
+- **在面板里的位置**：`Inspector.vue` 在节点面板后面放 `ErrorPolicyFields`，只对 `supportsErrorPolicy` 的节点出现。它自带 `ElForm`，只读时不发操作。简单表单不放错误策略。
+- **取值规则**：
+  - 终止运行又不重试时，`error_policy` 写 null；
+  - 打开重试时取后端的默认值（2 次、1000 毫秒）；次数、间隔用数字框的 min/max 表达，清空回默认值；
+  - 换到「输出默认值」时，`default_output` 沿用已有的，没有就是 `{}`；问题分类先填第一个类别；换走时去掉 `default_output`。
+- **默认值的编辑**：按 `nodeOutputs` 逐项给常量。
+  - 文本、数字、是否、文本列表用 `FieldDefaultInput`；
+  - 对象和别的数组写 JSON，失焦时校验，不合法或类型不对就地标出，不发操作；
+  - 问题分类的 `class_id` 从类别的下拉里选；
+  - 留空就删掉这个键，等于 null；文件类的输出不列。
+
+### 20.3 聚合、子流程与智能体工具（`workflow/nodes/{aggregator,subflow}/`，`workflow/nodes/agent/`，`views/agents/build/AgentToolsSection.vue`）
+
+- **聚合**：
+  - 1–10 组；组名用掩码，就地查重名；
+  - 引用一行一个 `VariableSelect`，清除即删，末尾留一个空的选择框用来追加，最多 10 个；
+  - 候选：第一个引用定类型，后面的只列同类型；「全部收集」不列数组和推不出类型的变量；类型对不上的已选项照样显示，标红。
+- **子流程**：
+  - 选目标：`listAgents({ action: 'use', published: true })` 远程搜，打开下拉时才发请求，不列正在编辑的智能体；选择框旁显示对话型、任务型；
+  - 选中后先取 `getAgentIo`，取回来再用一个操作写整份配置：`inputs` 清空，`output_fields` 按目标写；
+  - 输入：任务型逐个 `ValueOrRefInput`，必填的标星；对话型只有「用户问题」（`query`）；目标已经没有的旧输入只能删；
+  - 「刷新」重取 io-schema，按目标的当前版本重写输出，并去掉目标已经没有的输入；
+  - 缓存的 io 和 `output_fields` 对不上时，就地在 `/config/output_fields` 标 `SUBFLOW_OUTPUTS_CHANGED`；
+  - 取 io-schema 被拒时按状态码在 `/config/agent_id` 标：404 `SUBFLOW_NOT_FOUND`、403 `SUBFLOW_NOT_USABLE`、409 `SUBFLOW_NOT_PUBLISHED`；网络错误和 5xx 只弹提示，不改配置，也不缓存。
+- **共用件**：`nodes/subflow/agentIo.ts` 缓存 io-schema 和智能体的名字，`AgentTargetSelect.vue` 是子流程和智能体工具共用的目标选择器。
+- **智能体工具**：
+  - 画布的智能体面板和简单表单里，「工具」后面另起一组「智能体工具」，不依赖工具绑定的上下文，只读查看版本时也显示；
+  - 每项：目标（共用选择器）、函数名、说明。函数名 `maxlength` 32，掩码成小写、只留 a-z0-9_、字母开头、合并连续的 `__`；说明 `maxlength` 500，占位是目标的说明，没有说明时用名称；新加的一项函数名取 `agent_N`；
+  - 最多 10 个；本地不查重名，格式和重名靠后端的问题码，用 `IssueFormItem` 挂在 `/config/agent_tools/<i>/…` 上；
+  - 模型能力的判断改用 `agentModelCapability`：有工具或智能体工具就要 `tool_call`；
+  - 卡片上的「工具 N」把智能体工具也算进去。
+
+### 20.4 调试里的智能体工具、错误策略与子运行（`views/agents/debug/{ToolCallList,StepDetail,RunDetailDrawer,ChildRunLink}.vue`、`toolCalls.ts`）
+
+- **工具调用列表**：智能体工具的调用显示目标智能体的名字，旁边是函数名，可以点「子运行」。名字取自 io-schema 的缓存，要 `use` 权限；取不到时显示函数名，再不行显示 ID。
+- **步骤详情**：
+  - 错误旁边标「已按默认值继续」「已走失败分支」（`detail.error_handling`）；
+  - 子流程的步骤可以打开 `child_run_id`；
+  - 子流程的步骤，以及支持错误策略的节点失败时，也会取一次步骤详情。
+- **子运行**：用 `RunDetailDrawer` 在当前抽屉上再叠一层，不替换。标题是目标智能体的名字加开始时间；步骤留在子运行里，不并进父运行。在步骤表和画布的 `NodeRunTab` 里打开的方式一样。
 
 ## 附录 参考资料
 
