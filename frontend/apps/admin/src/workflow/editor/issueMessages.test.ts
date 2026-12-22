@@ -46,6 +46,7 @@ const ISSUE_CODES: Record<IssueCode, true> = {
   TOOL_REVOKED: true,
   TOOL_NOT_USABLE: true,
   TOOL_ARGUMENT_MISSING: true,
+  TOOL_OUTPUTS_CHANGED: true,
   TOOL_FUNCTIONS_TOO_MANY: true,
   HTTP_TARGET_NOT_ALLOWED: true,
   CREDENTIAL_NOT_FOUND: true,
@@ -75,6 +76,9 @@ describe('agentIssues messages', () => {
       ...GRAPH_ITEMS.map((item) => `agentIssues.graphItems.${item}`),
       ...FEATURES.map((feature) => `agentIssues.features.${feature}`),
       'agentIssues.detailed.REF_TYPE_MISMATCH',
+      'agentIssues.detailed.TOOL_OPERATION_NOT_FOUND',
+      'agentIssues.detailed.TOOL_OPERATION_PENDING_REVIEW',
+      'agentIssues.detailed.TOOL_OPERATION_REMOVED',
     ];
     const missing = keys.filter((key) => !i18n.global.te(key, locale));
     expect(missing).toEqual([]);

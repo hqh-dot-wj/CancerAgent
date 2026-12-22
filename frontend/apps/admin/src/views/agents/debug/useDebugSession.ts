@@ -14,7 +14,7 @@ import {
 } from './debugLaunch';
 import type { InputValues } from './inputForm';
 import { isTerminalStatus } from './runFormat';
-import { type RunStream, useRunStream } from './useRunStream';
+import { type PendingHost, type RunStream, useRunStream } from './useRunStream';
 
 export type { InputProblem, LaunchResult, RunRequest } from './debugLaunch';
 
@@ -31,8 +31,11 @@ export interface DebugTurn {
   readonly state: RunState;
 }
 
-/** 调试会话（不要解构，直接用 session.turns、session.running） */
-export interface DebugSession {
+/**
+ * 调试会话（不要解构，直接用 session.turns、session.running）。
+ * 待处理项的几个方法（PendingHost）作用在最后一次上：只有它可能停着等处理。
+ */
+export interface DebugSession extends PendingHost {
   /** 本会话的各次运行，旧的在前 */
   readonly turns: readonly DebugTurn[];
   /** 正在 flush、发起 */
@@ -58,7 +61,7 @@ export interface DebugSession {
   stop(): Promise<void>;
   /** 新会话：清空各轮，丢掉 debug_session_id，下一轮由服务端新建 */
   reset(): void;
-  /** 重新订阅最后一次的事件流 */
+  /** 重新订阅最后一次的事件流：从头重放，再按 GET /runs/{id} 去掉已经处理过的待处理项 */
   reconnect(): void;
   clearInputProblem(): void;
 }
@@ -213,6 +216,14 @@ export function useDebugSession(agentId: string, editor: DraftEditor): DebugSess
     launcher.forget();
   }
 
+  function reconnect(): void {
+    const active = turns.active.value;
+    if (active) {
+      stream.open(active.runId);
+      void stream.syncPending();
+    }
+  }
+
   return proxyRefs({
     turns: turns.turns,
     starting: launcher.starting,
@@ -227,9 +238,12 @@ export function useDebugSession(agentId: string, editor: DraftEditor): DebugSess
     retry,
     stop,
     reset,
-    reconnect: () => turns.active.value && stream.open(turns.active.value.runId),
+    reconnect,
     clearInputProblem: () => {
       launcher.inputProblem.value = null;
     },
+    replacePending: stream.replacePending,
+    dismissPending: stream.dismissPending,
+    syncPending: stream.syncPending,
   });
 }

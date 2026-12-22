@@ -1,18 +1,21 @@
 import type { SseEvent } from '../sse/stream';
+import { addPending, endPending, resumed } from './pending';
+import { endedNode, recordCall, recordResult, startedNode, stopCalls } from './toolCalls';
 import type {
   AnswerSegment,
   Citation,
   NodeRunState,
-  PendingItem,
   RunEventName,
   RunEventPayload,
   RunState,
-  RunStatus,
 } from './types';
+
+export { dismissPending, replacePending } from './pending';
 
 /**
  * 事件归并（admin-agent-v1.md 第 5.3 节）：纯函数，把一条事件并进运行状态。
  * 一次运行用一份 initialRunState()：不同运行的事件 id 可能相同，混用会被当成重复丢掉。
+ * 待处理项见 pending.ts，工具调用见 toolCalls.ts。
  */
 
 /** 事件名对应的 data，取自生成的 RunEvent 联合 */
@@ -22,11 +25,12 @@ type Handlers = {
 };
 
 const TERMINAL_EVENTS: ReadonlySet<string> = new Set<RunEventName>(['run.end', 'run.error']);
-const FINAL_STATUSES: ReadonlySet<RunStatus> = new Set<RunStatus>([
-  'succeeded',
-  'failed',
-  'cancelled',
-  'interrupted',
+/** 这几种以外的事件到了，说明停着的运行已经恢复（暂停时引擎不再发别的事件，见 pending.ts） */
+const HOLDING_EVENTS: ReadonlySet<RunEventName> = new Set<RunEventName>([
+  'tool.confirm_required',
+  'human_input.required',
+  'run.end',
+  'run.error',
 ]);
 
 export function initialRunState(): RunState {
@@ -39,17 +43,15 @@ export function initialRunState(): RunState {
     outputs: null,
     citations: [],
     pending: [],
+    seenItems: new Set<string>(),
+    handledItems: new Set<string>(),
+    serverItems: null,
     usage: null,
     elapsedMs: null,
     error: null,
     seenIds: new Set<string>(),
     lastEventId: null,
   };
-}
-
-/** 终态之后不再回到运行中、已暂停 */
-function isFinal(status: RunStatus): boolean {
-  return FINAL_STATUSES.has(status);
 }
 
 function withNode(state: RunState, nodeId: string, node: NodeRunState): RunState {
@@ -82,51 +84,32 @@ function mergeCitations(
   return added.length === 0 ? known : [...known, ...added];
 }
 
-/** 后端取消节点时不发 node.end：运行结束时还在 running 的节点改成 cancelled，已有结果的不动 */
+/**
+ * 后端取消节点时不发 node.end：运行结束时还在 running、paused 的节点改成 cancelled，
+ * 它们还没有结果的工具调用一起改；已有结果的节点不动
+ */
 function cancelRunning(nodes: RunState['nodes']): RunState['nodes'] {
   let next: Record<string, NodeRunState> | null = null;
   for (const [nodeId, node] of Object.entries(nodes)) {
-    if (node.status !== 'running') continue;
+    if (node.status !== 'running' && node.status !== 'paused') continue;
     next ??= { ...nodes };
-    next[nodeId] = { ...node, status: 'cancelled' };
+    next[nodeId] = { ...node, status: 'cancelled', toolCalls: stopCalls(node.toolCalls) };
   }
   return next ?? nodes;
 }
 
-/** 待处理项按 item_id 去重；有待处理项就是暂停。运行已经结束时没有可处理的 */
-function addPending(state: RunState, item: PendingItem): RunState {
-  if (isFinal(state.status)) return state;
-  const known = state.pending.some((pending) => pending.item_id === item.item_id);
-  return {
-    ...state,
-    pending: known ? state.pending : [...state.pending, item],
-    status: 'paused',
-  };
-}
-
 const HANDLERS: Handlers = {
+  // 还没开始时进入运行中；停着的运行由 resumed 决定（恢复时也可能再发一次）
   'run.start': (state, data) => ({
     ...state,
-    status: isFinal(state.status) ? state.status : 'running',
+    status: state.status === 'queued' ? 'running' : state.status,
     runId: data.run_id,
   }),
   'node.start': (state, data) =>
-    withNode(state, data.node_id, {
-      status: 'running',
-      stepId: data.step_id,
-      elapsedMs: null,
-      tokens: null,
-      error: null,
-    }),
+    withNode(state, data.node_id, startedNode(state.nodes[data.node_id], data)),
   // 跳过的节点只有 node.end
   'node.end': (state, data) =>
-    withNode(state, data.node_id, {
-      status: data.status,
-      stepId: data.step_id,
-      elapsedMs: data.elapsed_ms ?? null,
-      tokens: data.tokens ?? null,
-      error: data.error ?? null,
-    }),
+    withNode(state, data.node_id, endedNode(state.nodes[data.node_id], data)),
   'retrieval.done': (state, data) => ({
     ...state,
     citations: mergeCitations(state.citations, data.citations),
@@ -135,24 +118,22 @@ const HANDLERS: Handlers = {
     ...state,
     segments: appendDelta(state.segments, data.node_id, data.text),
   }),
-  // 工具调用记进节点在 M2.3；现在只记下事件 id
-  'tool.call': (state) => state,
-  'tool.result': (state) => state,
+  'tool.call': recordCall,
+  'tool.result': recordResult,
   'tool.confirm_required': addPending,
   'human_input.required': addPending,
   // 分段原样保留：收到过 delta 时按分段显示，没收到过（流已过期，只有合成的终止事件）时用 answer
   'run.end': (state, data) => ({
-    ...state,
+    ...endPending(state),
     status: data.status,
     nodes: cancelRunning(state.nodes),
     answer: data.answer ?? null,
     outputs: data.outputs ?? null,
     usage: data.usage ?? null,
     elapsedMs: data.elapsed_ms ?? null,
-    pending: [],
   }),
   'run.error': (state, data) => ({
-    ...state,
+    ...endPending(state),
     status: data.status,
     nodes: cancelRunning(state.nodes),
     error: {
@@ -161,7 +142,6 @@ const HANDLERS: Handlers = {
       retryable: data.retryable,
       nodeId: data.node_id ?? null,
     },
-    pending: [],
   }),
 };
 
@@ -178,7 +158,8 @@ function reduce(state: RunState, type: RunEventName, raw: string): RunState | nu
   const handler = HANDLERS[type] as (state: RunState, data: unknown) => RunState;
   try {
     const data: unknown = JSON.parse(raw);
-    return isRecord(data) ? handler(state, data) : null;
+    if (!isRecord(data)) return null;
+    return handler(HOLDING_EVENTS.has(type) ? state : resumed(state), data);
   } catch {
     return null;
   }

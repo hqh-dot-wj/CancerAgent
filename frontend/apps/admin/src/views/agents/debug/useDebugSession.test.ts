@@ -1,18 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, type EffectScope } from 'vue';
-import { cancelRun, createDebugRun } from '@/api/agentRuns';
+import { cancelRun, createDebugRun, getRun } from '@/api/agentRuns';
 import { bindAuthStatusHandlers } from '@/api/client';
 import { i18n } from '@/plugins/i18n';
 import { type FakeDraftEditor, fakeDraftEditor, sampleDraftMeta } from '@/testing/draftEditor';
 import type { Issue } from '@/workflow/dsl/types';
 import { lastStream, openedStreams, resetFakeStreams } from './testing/fakeRunStream';
-import { field, graphWith, problem } from './testing/fixtures';
+import { field, graphWith, problem, runOut } from './testing/fixtures';
+import { confirmationItem, pauseEvents } from './testing/pending';
 import { useDebugSession } from './useDebugSession';
 
 vi.mock('@/api/agentRuns', async (original) => ({
   ...(await original<typeof import('@/api/agentRuns')>()),
   createDebugRun: vi.fn(),
   cancelRun: vi.fn(),
+  getRun: vi.fn(),
 }));
 
 vi.mock('@agent-platform/chat-ui', async (original) =>
@@ -50,6 +52,7 @@ describe('debug session', () => {
     resetFakeStreams();
     vi.mocked(createDebugRun).mockResolvedValue({ run_id: 'r1', debug_session_id: 's1' });
     vi.mocked(cancelRun).mockResolvedValue(undefined);
+    vi.mocked(getRun).mockResolvedValue(runOut());
   });
 
   afterEach(() => {
@@ -305,5 +308,32 @@ describe('debug session', () => {
     expect(session.failure).toBe('');
     lastStream().fail(Response.json({ title: '请先登录', status: 401 }, { status: 401 }));
     await vi.waitFor(() => expect(onUnauthorized).toHaveBeenCalledTimes(1));
+  });
+
+  it('drops the pending items handled elsewhere after reconnecting', async () => {
+    const { session } = setup();
+    await session.start({ topic: '年假' });
+    const handled = confirmationItem('c1');
+    const left = confirmationItem('c2');
+    // 从头重放：开始，再停在两项上
+    const replay = (): void => {
+      lastStream().push('run.start', { run_id: 'r1', agent_id: 'a1', kind: 'task', debug: true });
+      for (const [type, data] of pauseEvents([handled, left])) {
+        lastStream().push(type, data);
+      }
+    };
+    replay();
+    expect(session.turns[0]?.state.pending.map((item) => item.item_id)).toEqual(['c1', 'c2']);
+
+    lastStream().fail(Response.json({ title: '断了', status: 503 }, { status: 503 }));
+    await vi.waitFor(() => expect(session.failure).not.toBe(''));
+    vi.mocked(getRun).mockResolvedValue(runOut({ status: 'paused', pending: [left] }));
+    session.reconnect();
+    replay();
+    await vi.waitFor(() =>
+      expect(session.turns[0]?.state.pending.map((item) => item.item_id)).toEqual(['c2']),
+    );
+    expect(getRun).toHaveBeenCalledWith('r1');
+    expect(session.turns[0]?.state.status).toBe('paused');
   });
 });

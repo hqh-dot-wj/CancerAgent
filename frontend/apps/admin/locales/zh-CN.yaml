@@ -18,6 +18,8 @@ menus:
   embeddingSpaces: 向量空间
   modelRoutes: 路由
   modelUsage: 用量
+  toolList: 工具
+  egressRules: 出网白名单
 common:
   language: 语言
   theme: 主题

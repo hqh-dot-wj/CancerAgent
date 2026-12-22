@@ -1,0 +1,68 @@
+# 工具绑定和 HTTP 凭据（FT1，M2.3）：智能体节点和简单表单里的「工具」、「添加工具」「管理凭据」弹窗。
+# 绑定、凭据接口的错误码文案归 locales/tools 的 errors（B4），这里不写。
+agentTools:
+  bindings:
+    add: 添加工具
+    edit: 编辑
+    remove: 删除
+    removeConfirm: 删除后无法恢复，用到它的节点要重新选择工具。
+    operations: '{count} 个操作'
+    confirmAll: 需确认
+    confirmSome: 部分需确认
+    empty: 暂无工具
+    missing: 已删除
+    status:
+      disabled: 已停用
+      revoked: 已吊销
+  dialog:
+    addTitle: 添加工具
+    editTitle: 编辑工具
+    tool: 工具
+    operations: 操作
+    alias: 别名
+    aliasInvalid: 不能以下划线结尾
+    requireConfirmation: 需要确认
+    credential: 凭据
+    token: 令牌
+    replaceCredential: 更换凭据
+    sideEffect: 有副作用
+    needsConfirm: 需确认
+    noTools: 暂无可用的工具
+    noOperations: 暂无可绑定的操作
+    save: 保存
+  # 操作不可用的原因（BindingOperationOut.unavailable_code），没有对应的用 unavailable
+  operationStatus:
+    TOOL_DISABLED: 已停用
+    TOOL_REVOKED: 已吊销
+    TOOL_OPERATION_PENDING_REVIEW: 待复核
+    TOOL_OPERATION_REMOVED: 已移除
+    CREDENTIAL_NOT_FOUND: 缺凭据
+    unavailable: 不可用
+  credentials:
+    manage: 管理凭据
+    add: 新建凭据
+    createTitle: 新建凭据
+    editTitle: 编辑凭据
+    rotateTitle: 更换密钥
+    name: 名称
+    kind: 类型
+    kinds:
+      bearer: Bearer 令牌
+      basic: 用户名和密码
+      header: 自定义请求头
+    headerName: 请求头名
+    origin: 目标源
+    originInvalid: 格式不对
+    hint: 提示
+    updatedAt: 更新时间
+    actions: 操作
+    token: 令牌
+    username: 用户名
+    password: 密码
+    value: 值
+    edit: 编辑
+    rotate: 更换密钥
+    remove: 删除
+    removeConfirm: 删除后无法恢复，用到它的 HTTP 请求节点要重新选择凭据。
+    empty: 暂无凭据
+    save: 保存

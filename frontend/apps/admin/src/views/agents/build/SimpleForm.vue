@@ -3,6 +3,8 @@ import { ElForm } from 'element-plus';
 import { computed, inject, ref, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { LimitBounds } from '@/api/agents';
+import { modelCapabilityFor } from '@/views/agents/bindings/bindingForm';
+import { useAgentTools } from '@/views/agents/bindings/useAgentTools';
 import { focusFieldIn } from '@/workflow/controls/fieldFocus';
 import HistoryTurnsField from '@/workflow/controls/HistoryTurnsField.vue';
 import ModelField from '@/workflow/controls/ModelField.vue';
@@ -16,6 +18,7 @@ import AdvancedSection from './AdvancedSection.vue';
 import KnowledgeSection from './KnowledgeSection.vue';
 import PromptSection from './PromptSection.vue';
 import { AGENT_NODE_ID, agentNodeOf, startNodeOf } from './simpleShape';
+import ToolsSection from './ToolsSection.vue';
 
 /**
  * 简单模式表单（admin-agent-v1.md 第 3.3 节）：只改简单形状里的字段，每次修改 emit 一个操作，
@@ -25,6 +28,7 @@ import { AGENT_NODE_ID, agentNodeOf, startNodeOf } from './simpleShape';
  * disabled 交给 ElForm，下面的控件（含模板编辑器）都跟着它，子组件不再各自传 disabled。
  * 各段按节点 id 改智能体节点（画布的智能体面板也用它们），这里给的是简单形状固定的 agent。
  * 回复、结束节点在简单形状里固定，不显示。对外的 props、emits、expose 是契约，不改。
+ * 「工具」一组（M2.3）要页面提供的绑定上下文（provideAgentTools），没有时不放；绑了工具时模型只列能调工具的。
  */
 defineOptions({ name: 'SimpleForm' });
 
@@ -44,6 +48,7 @@ const emit = defineEmits<{ apply: [op: GraphOp] }>();
 
 const { t } = useI18n();
 const editor = inject(DRAFT_EDITOR_KEY, null);
+const tools = useAgentTools();
 provideIssueSource({ issues: toRef(props, 'issues'), staleFields: editor?.staleFields });
 const unmatched = useUnmatchedIssues();
 const issueMessage = useIssueMessage();
@@ -88,6 +93,7 @@ defineExpose({ focusField });
           :node-id="AGENT_NODE_ID"
           :model="agentConfig.model"
           :fallbacks="agentConfig.fallback_models ?? []"
+          :capability="modelCapabilityFor(agentConfig.tool_binding_ids)"
           @apply="apply"
         />
       </section>
@@ -104,6 +110,10 @@ defineExpose({ focusField });
       <section class="simple-form__group">
         <h3 class="simple-form__title">{{ t('agentNodes.groups.knowledge') }}</h3>
         <KnowledgeSection :node-id="AGENT_NODE_ID" :config="agentConfig" @apply="apply" />
+      </section>
+      <section v-if="tools" class="simple-form__group">
+        <h3 class="simple-form__title">{{ t('agentNodes.groups.tools') }}</h3>
+        <ToolsSection :node-id="AGENT_NODE_ID" :config="agentConfig" @apply="apply" />
       </section>
       <section v-if="start" class="simple-form__group">
         <h3 class="simple-form__title">{{ t('agentNodes.groups.inputs') }}</h3>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ToolCallState } from '@agent-platform/chat-ui';
 import { vLoading } from 'element-plus';
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -27,6 +28,7 @@ const props = defineProps<{ nodeId: string }>();
 // 步骤每 0.5 秒批量写一次（agent-v1.md 14.5）：节点刚结束时接口里可能还是旧的，隔一会儿再拉，最多几次
 const SYNC_MS = 1000;
 const SYNC_TRIES = 5;
+const LIVE_STATUSES: ReadonlySet<string> = new Set(['running', 'paused']);
 
 const { t } = useI18n();
 const bridge = useRunBridge();
@@ -48,6 +50,17 @@ const steps = computed(() =>
     ? loaded.value.steps.filter((step) => step.node_id === props.nodeId)
     : [],
 );
+
+/**
+ * 节点还在跑或停着：最后一步的工具调用用事件流归并出的（步骤详情在节点结束或暂停时才写进去）
+ */
+function liveCallsOf(step: RunStepOut): readonly ToolCallState[] | null {
+  const current = entry.value;
+  if (!current?.toolCalls || !LIVE_STATUSES.has(current.status) || step !== steps.value.at(-1)) {
+    return null;
+  }
+  return current.toolCalls;
+}
 
 /** 接口里这个节点的最后一步和画布上的状态对得上；还在跑、沿用的不用对 */
 const synced = computed(() => {
@@ -112,7 +125,7 @@ function tokensOf(step: RunStepOut) {
         <RunReadouts :elapsed-ms="step.elapsed_ms" :usage="tokensOf(step)" />
         <span class="node-run-tab__time">{{ clockTime(step.started_at) }}</span>
       </div>
-      <StepDetail v-if="runId" :run-id="runId" :step="step" />
+      <StepDetail v-if="runId" :run-id="runId" :step="step" :live-tool-calls="liveCallsOf(step)" />
     </div>
     <EmptyState v-if="steps.length === 0 && !load.loading" :text="t('agentRuns.steps.empty')" />
   </div>

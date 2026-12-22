@@ -1,0 +1,243 @@
+# 工具中心的文案（B4，docs/design/toolhub-v1.md 第 12 节）：工具列表、注册、详情、出网白名单。
+# 顶层只放 tools 和 errors。errors 是 toolhub 接口的全部错误码（9.3），包括智能体页面里
+# 绑定、HTTP 凭据接口的（admin-agent-v1.md 第 17 节约定归这里）；en.yaml 的键一一对应。
+tools:
+  search: 名称
+  statusFilter: 状态
+  register: 注册
+  empty: 暂无工具
+  problemWithDetail: '{message}：{detail}'
+  state:
+    ok: 正常
+    disabled: 已停用
+    revoked: 已吊销
+    failed: 连接失败
+  status:
+    enabled: 已启用
+    disabled: 已停用
+    revoked: 已吊销
+  columns:
+    name: 名称
+    origin: 地址
+    status: 状态
+    operations: 操作数
+    pending: 待复核
+    lastSynced: 最近同步
+    actions: 操作
+  actions:
+    sync: 同步
+    enable: 启用
+    disable: 停用
+    delete: 删除
+  toast:
+    registered: 已注册
+    synced: 已同步：新增 {added}，变更 {changed}，移除 {removed}
+    syncedNoChange: 已同步，操作没有变化
+    enabled: 已启用
+    disabled: 已停用
+    deleted: 已删除
+    saved: 已保存
+    connectionReplaced: 已更换并同步
+    approved: 已通过
+  confirm:
+    disableTitle: 停用「{name}」
+    disableInUse: 停用后，用到它的 {n} 个智能体运行时会失败
+    disablePlain: 停用后，智能体不能再调用它
+    deleteTitle: 删除「{name}」
+    deleteWithBindings: 删除后不能恢复，它的 {n} 个绑定会一起删掉
+    deletePlain: 删除后不能恢复
+    deleteBlocked: '{n} 个智能体的线上版本还在用它，不能删除'
+  form:
+    title: 注册工具
+    name: 名称
+    description: 说明
+    serverUrl: 地址
+    serverUrlPlaceholder: https://…/mcp
+    auth: 认证
+    authKinds:
+      none: 无
+      bearer: Bearer
+      headers: 请求头
+    token: 令牌
+    credentialMode: 凭据范围
+    credentialModes:
+      shared: 所有智能体共用
+      per_binding: 每个智能体自带
+    timeout: 超时
+    seconds: 秒
+    connect: 连接
+    next: 下一步
+    back: 上一步
+    submit: 注册
+    unconfirmedHint: 调用这些操作前不再询问用户
+    urlInvalid: 地址不合法
+    tokenRequired: 请填写令牌
+    headerIssues:
+      required: 至少添加一个请求头
+      incomplete: 名称和值都要填写
+      duplicate: 请求头重名
+      tooMany: 最多 {max} 个请求头
+      tooLong: 请求头名最多 {max} 个字符
+      forbidden: 不能使用的请求头：{name}
+  preview:
+    server: 服务
+    protocol: 协议
+    enabled: 启用
+    name: 名称
+    title: 标题
+    sideEffect: 有副作用
+    empty: 暂无操作
+  hints:
+    suspicious: 描述可疑
+    truncated: 描述已截断
+    truncatedLength: 原文 {n} 个字符
+    readOnly: 只读
+    destructive: 破坏性
+    idempotent: 幂等
+    openWorld: 访问外部
+  warnings:
+    too_many_operations: 操作超过 {limit} 个，只取了前 {limit} 个
+    definition_skipped: 跳过了不合规的定义「{operation}」：{reason}
+    reasons:
+      invalid_name: 名称不合规
+      input_schema_not_object: 输入结构的根不是对象
+      schema_too_large: 结构超过 64 KiB
+      schema_too_deep: 结构嵌套过深
+      invalid_mcp_header: 请求头声明不合规
+  detail:
+    notFound: 工具不存在或无权访问
+    tabs:
+      operations: 操作
+      settings: 设置
+      grants: 授权
+      references: 引用
+    readings:
+      operations: 操作
+      pending: 待复核
+      lastSynced: 最近同步
+  operations:
+    columns:
+      name: 名称
+      title: 标题
+      status: 状态
+      sideEffect: 有副作用
+      enabled: 启用
+    state:
+      available: 可用
+      pending: 待复核
+      changed: 已变更
+      removed: 已移除
+      disabled: 已停用
+    empty: 暂无操作
+    noSideEffectTitle: 标为没有副作用
+    noSideEffectConfirm: 调用「{name}」前不再询问用户
+    sections:
+      title: 标题
+      description: 描述
+      input_schema: 输入结构
+      output_schema: 输出结构
+      annotations: 标注
+    changes: 变化
+    definition: 当前定义
+    firstSeen: 首次出现
+    lastSeen: 最近出现
+    approvedAt: 复核时间
+    approve: 通过
+    approveTitle: 通过「{name}」
+    descriptionUnchanged: 描述没有变化
+    skippedLines: '… {n} 行没变 …'
+  settings:
+    name: 名称
+    description: 说明
+    credentialMode: 凭据范围
+    timeout: 超时
+    maxConcurrency: 并发上限
+    rateLimit: 限流
+    perMinute: 次/分钟
+    save: 保存
+    toSharedTitle: 改成所有智能体共用
+    toSharedConfirm: 各智能体绑定时自带的凭据会被清掉
+    toPerBindingTitle: 改成每个智能体自带
+    toPerBindingInUse: 绑定了它的 {n} 个智能体补上凭据之前都不能调用
+    toPerBindingPlain: 之后绑定它时都要自带凭据
+  connection:
+    title: 连接
+    replace: 更换
+    replaceTitle: 更换连接
+    serverUrl: 地址
+    auth: 认证
+    server: 服务
+    protocol: 协议
+    lastSynced: 最近同步
+    lastCallError: 最近一次调用失败
+    save: 保存
+  references:
+    agent: 智能体
+    alias: 别名
+    current: 当前版本
+    inUse: v{version} 在用
+    inUsePlain: 在用
+    unused: 未用
+    empty: 暂无引用
+  egress:
+    create: 新建
+    edit: 编辑
+    delete: 删除
+    empty: 暂无规则
+    columns:
+      scheme: 协议
+      host: 主机
+      port: 端口
+      pathPrefix: 路径前缀
+      note: 备注
+      enabled: 启用
+      actions: 操作
+    form:
+      createTitle: 新建规则
+      editTitle: 编辑规则
+      scheme: 协议
+      host: 主机
+      hostPlaceholder: api.example.com、*.example.com
+      port: 端口
+      pathPrefix: 路径前缀
+      note: 备注
+      enabled: 启用
+      save: 保存
+      wildcardMatches: 匹配 {hosts}
+      wildcardMisses: 不匹配 {hosts}
+      wildcardTooWide: 通配符后面至少要有两级
+      wildcardPosition: 通配符只能写在最前面
+    deleteTitle: 删除规则
+    deleteConfirm: 用到这个地址的 HTTP 请求节点运行时会失败
+    toast:
+      created: 已新建
+      saved: 已保存
+      deleted: 已删除
+errors:
+  TOOL_NOT_FOUND: 工具不存在
+  TOOL_OPERATION_NOT_FOUND: 操作不存在
+  TOOL_BINDING_NOT_FOUND: 绑定不存在
+  HTTP_CREDENTIAL_NOT_FOUND: 凭据不存在
+  EGRESS_RULE_NOT_FOUND: 规则不存在
+  TOOL_NAME_DUPLICATE: 已有同名的工具
+  BINDING_ALIAS_DUPLICATE: 这个智能体里已有同样的别名
+  HTTP_CREDENTIAL_NAME_DUPLICATE: 这个智能体里已有同名的凭据
+  EGRESS_RULE_DUPLICATE: 已有相同的规则
+  TOOL_IN_USE: 智能体的线上版本还在用这个工具，不能删除
+  TOOL_BINDING_IN_USE: 智能体的线上版本还在用这个绑定
+  CREDENTIAL_IN_USE: 智能体的线上版本还在用这个凭据
+  OPERATION_CHANGED: 操作的定义又变了，请重新查看后再复核
+  TOOL_DISABLED: 工具已停用
+  TOOL_REVOKED: 工具已吊销
+  TOOL_BINDING_LIMIT: 绑定数已达上限
+  EGRESS_RULE_LIMIT: 规则数已达上限
+  TOOL_NOT_USABLE: 没有这个工具的使用权
+  TOOL_URL_NOT_ALLOWED: 服务地址不在允许范围内
+  TOOL_OPERATION_NOT_CALLABLE: 选了不能调用的操作
+  CREDENTIAL_MODE_MISMATCH: 凭据和工具的凭据范围不符
+  CREDENTIAL_KIND_MISMATCH: 凭据的写法和认证方式不符
+  CREDENTIAL_SECRET_REQUIRED: 改目标源时要重填密钥
+  HEADER_NOT_ALLOWED: 请求头名不合规
+  EGRESS_RULE_INVALID: 规则不合规
+  MCP_CONNECT_FAILED: 连不上 MCP 服务
+  TOOLHUB_UNINITIALIZED: 工具中心尚未完成初始化

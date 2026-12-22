@@ -1,0 +1,68 @@
+# Tool bindings and HTTP credentials (FT1, M2.3): "Tools" in the agent node and the simple form,
+# the "Add tool" and "Manage credentials" dialogs. Error codes of these APIs live in locales/tools (B4).
+agentTools:
+  bindings:
+    add: Add tool
+    edit: Edit
+    remove: Delete
+    removeConfirm: This cannot be undone. Nodes that use it need another tool.
+    operations: '{count} operations'
+    confirmAll: Needs confirmation
+    confirmSome: Partly needs confirmation
+    empty: No tools
+    missing: Deleted
+    status:
+      disabled: Disabled
+      revoked: Revoked
+  dialog:
+    addTitle: Add tool
+    editTitle: Edit tool
+    tool: Tool
+    operations: Operations
+    alias: Alias
+    aliasInvalid: Cannot end with an underscore
+    requireConfirmation: Require confirmation
+    credential: Credential
+    token: Token
+    replaceCredential: Replace credential
+    sideEffect: Side effects
+    needsConfirm: Needs confirmation
+    noTools: No usable tools
+    noOperations: No operations to bind
+    save: Save
+  # Why an operation is unavailable (BindingOperationOut.unavailable_code); unavailable is the fallback
+  operationStatus:
+    TOOL_DISABLED: Disabled
+    TOOL_REVOKED: Revoked
+    TOOL_OPERATION_PENDING_REVIEW: Pending review
+    TOOL_OPERATION_REMOVED: Removed
+    CREDENTIAL_NOT_FOUND: No credential
+    unavailable: Unavailable
+  credentials:
+    manage: Manage credentials
+    add: New credential
+    createTitle: New credential
+    editTitle: Edit credential
+    rotateTitle: Replace secret
+    name: Name
+    kind: Type
+    kinds:
+      bearer: Bearer token
+      basic: Username and password
+      header: Custom header
+    headerName: Header name
+    origin: Allowed origin
+    originInvalid: Invalid format
+    hint: Hint
+    updatedAt: Updated
+    actions: Actions
+    token: Token
+    username: Username
+    password: Password
+    value: Value
+    edit: Edit
+    rotate: Replace secret
+    remove: Delete
+    removeConfirm: This cannot be undone. HTTP request nodes that use it need another credential.
+    empty: No credentials
+    save: Save

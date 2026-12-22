@@ -1,6 +1,6 @@
 import { EMPTY_VALUE } from '@agent-platform/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cancelRun, createDebugRun } from '@/api/agentRuns';
+import { cancelRun, createDebugRun, submitHumanInput } from '@/api/agentRuns';
 import { i18n } from '@/plugins/i18n';
 import { findByText, flush, mount, typeInto, unmountAll } from '@/testing';
 import { fakeDraftEditor, provideFakeEditor } from '@/testing/draftEditor';
@@ -8,11 +8,13 @@ import type { FieldDecl } from '@/workflow/dsl/types';
 import DebugPanel from './DebugPanel.vue';
 import { lastStream, resetFakeStreams } from './testing/fakeRunStream';
 import { agentOf, field, graphWith, problem, SAMPLE_ELAPSED_MS } from './testing/fixtures';
+import { humanInputItem, pauseEvents } from './testing/pending';
 
 vi.mock('@/api/agentRuns', async (original) => ({
   ...(await original<typeof import('@/api/agentRuns')>()),
   createDebugRun: vi.fn(),
   cancelRun: vi.fn(),
+  submitHumanInput: vi.fn(),
 }));
 
 vi.mock('@agent-platform/chat-ui', async (original) =>
@@ -223,5 +225,29 @@ describe('task debug', () => {
     mountTask(FIELDS, true);
     await flush();
     expect(runButton()?.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('puts the pending items above the result and sends the form', async () => {
+    vi.mocked(submitHumanInput).mockResolvedValue({ pending: [] });
+    mountTask([]);
+    await flush();
+    runButton()?.click();
+    await flush();
+    lastStream().push('run.start', { run_id: 'r1', agent_id: 'a1', kind: 'task', debug: true });
+    for (const [type, data] of pauseEvents([humanInputItem('h1', { content: '请审核' })])) {
+      lastStream().push(type, data);
+    }
+    await vi.waitFor(() => expect(document.querySelector('.human-input-card')).not.toBeNull());
+    const card = document.querySelector('.human-input-card');
+    const result = document.querySelector('.task-result');
+    expect(card?.compareDocumentPosition(result as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    findByText('通过')?.click();
+    expect(submitHumanInput).toHaveBeenCalledWith('r1', {
+      item_id: 'h1',
+      action_id: 'approve',
+      values: {},
+    });
+    await vi.waitFor(() => expect(document.querySelector('.human-input-card')).toBeNull());
   });
 });

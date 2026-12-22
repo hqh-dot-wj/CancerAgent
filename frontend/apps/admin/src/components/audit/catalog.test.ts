@@ -38,8 +38,8 @@ describe('audit catalog', () => {
     setI18nLocale('zh-CN');
   });
 
-  it('lists the 108 audited actions, each under its own category', () => {
-    expect(ALL_ACTIONS).toHaveLength(108);
+  it('lists the 127 audited actions, each under its own category', () => {
+    expect(ALL_ACTIONS).toHaveLength(127);
     expect(new Set(ALL_ACTIONS).size).toBe(ALL_ACTIONS.length);
     for (const category of Object.keys(AUDIT_ACTIONS) as AuditCategory[]) {
       for (const action of AUDIT_ACTIONS[category]) {

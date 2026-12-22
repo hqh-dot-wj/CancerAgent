@@ -83,6 +83,8 @@ agentNodes:
     advanced: 高级
     runLimits: 整次运行
     output: 输出
+    tools: 工具
+    arguments: 参数
   fields:
     model: 模型
     temperature: 温度
@@ -108,6 +110,22 @@ agentNodes:
     searchQuery: 查询
     template: 模板
     answerText: 回复内容
+    tool: 工具
+    operation: 操作
+    toolTimeout: 超时（毫秒）
+    outputFields: 输出
+    title: 标题
+    content: 内容
+    formFields: 表单字段
+    actions: 按钮
+    waitMinutes: 等待时长（分钟）
+    method: 方法
+    url: 地址
+    queryParams: 查询参数
+    headers: 请求头
+    body: 请求体
+    auth: 认证
+    httpTimeout: 超时（毫秒）
   # 占位文字：留空时用什么
   values:
     default: 默认
@@ -152,3 +170,32 @@ agentNodes:
     reserved: 保留名
     boolTrue: 是
     boolFalse: 否
+  # 工具、人工输入、HTTP 请求节点的面板（FT1，M2.3）
+  tool:
+    refresh: 刷新输出
+    noBindings: 暂无工具
+    noOperations: 暂无操作
+    remove: 删除
+  humanInput:
+    addAction: 添加按钮
+    actionLabel: 按钮名称
+    actionStyle: 样式
+    removeAction: 删除
+    noActions: 暂无按钮
+    styles:
+      primary: 主要
+      default: 默认
+      danger: 危险
+  http:
+    bodyKinds:
+      none: 无
+      json: JSON
+      form: 表单
+      text: 文本
+    noAuth: 无
+    manageCredentials: 管理凭据
+    pairName: 名称
+    pairValue: 值
+    add: 添加
+    remove: 删除
+    urlFixed: 协议、主机和端口不能含变量

@@ -9,6 +9,7 @@ import { type DebugRunListItem, getRun, type RunOut } from '@/api/agentRuns';
 import { useLatestLoad } from '@/composables/useLatestLoad';
 import type { Graph } from '@/workflow/dsl/types';
 import ChatTurn from './ChatTurn.vue';
+import PendingList from './pending/PendingList.vue';
 import { useModeText } from './runText';
 import TaskResult from './TaskResult.vue';
 import { useRunStream } from './useRunStream';
@@ -17,6 +18,8 @@ import { useRunStream } from './useRunStream';
  * 历史里的一次运行（admin-agent-v1.md 第 5.8 节）：重新订阅它的事件流，显示那次的回答或输出；
  * 还在跑的接着流，流已过期时后端补一条合成的终止事件。对话型的问题从 GET /runs/{id} 的 inputs 取。
  * 事件流归并出的状态交给调试面板（state），画布据此和步骤一起画节点状态。
+ * 暂停的运行按 GET /runs/{id} 的 pending 画确认卡片、人工输入表单（第 5.7 节）：事件流从头重放，
+ * 已经处理过的项会再出现一遍，以接口为准去掉。
  */
 const props = defineProps<{
   item: DebugRunListItem;
@@ -41,18 +44,21 @@ const note = computed(() =>
   props.item.mode === 'full' ? '' : modeText(props.item.mode, props.item.node_id),
 );
 
-function subscribe(): void {
+// 流断了以后重新订阅：重放完以接口的 pending 为准
+function reconnect(): void {
   stream.open(props.item.id);
+  void stream.syncPending();
 }
 
 watch(
   () => props.item.id,
   (id) => {
-    subscribe();
+    stream.open(id);
     void load.run(
       (signal) => getRun(id, signal),
       (result) => {
         run.value = result;
+        stream.replacePending(result.pending);
       },
     );
   },
@@ -71,24 +77,38 @@ watch(
     <ElButton class="history-run__back" link :icon="ArrowLeft" @click="emit('back')">
       {{ t('agentRuns.history.back') }}
     </ElButton>
-    <template v-if="stream.state">
+    <template v-if="stream.state && kind === 'chat'">
       <ChatTurn
-        v-if="kind === 'chat'"
         :query="String(run?.inputs.query ?? '')"
         :note="note"
         :state="stream.state"
         :failure="stream.failure"
         :started-at="run?.started_at ?? null"
-        @reconnect="subscribe"
+        @reconnect="reconnect"
         @detail="emit('detail')"
       />
+      <PendingList
+        :key="item.id"
+        :run-id="item.id"
+        :state="stream.state"
+        :host="stream"
+        :graph="graph"
+      />
+    </template>
+    <template v-else-if="stream.state">
+      <PendingList
+        :key="item.id"
+        :run-id="item.id"
+        :state="stream.state"
+        :host="stream"
+        :graph="graph"
+      />
       <TaskResult
-        v-else
         :note="note"
         :state="stream.state"
         :failure="stream.failure"
         :started-at="run?.started_at ?? null"
-        @reconnect="subscribe"
+        @reconnect="reconnect"
         @detail="emit('detail')"
       />
     </template>

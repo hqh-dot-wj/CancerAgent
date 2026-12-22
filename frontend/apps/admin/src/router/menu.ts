@@ -1,5 +1,5 @@
 import { filterMenuRoutes, joinRoutePath } from '@agent-platform/auth';
-import { Collection, Cpu, Document, MagicStick, User } from '@element-plus/icons-vue';
+import { Collection, Cpu, Document, MagicStick, Tools, User } from '@element-plus/icons-vue';
 import { type Component, computed, type ComputedRef } from 'vue';
 import type { RouteLocationNormalizedLoaded, RouteRecordRaw } from 'vue-router';
 import { useSessionStore } from '@/stores/session';
@@ -18,6 +18,7 @@ const MENU_ICONS: Readonly<Record<string, Component>> = {
   knowledge: Collection,
   agents: MagicStick,
   models: Cpu,
+  tools: Tools,
   iam: User,
   audit: Document,
 };

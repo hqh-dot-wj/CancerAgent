@@ -1,4 +1,4 @@
-# 调试面板、运行与步骤的文案（FA3b；M2.2 起 FC3 加画布联动、单节点试跑、变量面板）。errorCodes 是运行错误码（agent-v1.md 9.2），不是接口错误。
+# 调试面板、运行与步骤的文案（FA3b；M2.2 起 FC3 加画布联动、单节点试跑、变量面板；M2.3 起 FT2 加待处理项、工具调用）。errorCodes 是运行错误码（agent-v1.md 9.2），不是接口错误。
 agentRuns:
   status:
     queued: 排队中
@@ -79,6 +79,28 @@ agentRuns:
     full: 完整内容
     truncated: 已截断
     empty: 暂无步骤
+  pending:
+    approve: 执行
+    reject: 拒绝
+    sideEffect: 有副作用
+    remaining: 剩余 {time}
+    days: '{d} 天 {h} 小时'
+    handled: 已处理
+    expired: 已超时
+  toolCalls:
+    title: 工具调用
+    http: 请求
+    arguments: 参数
+    result: 结果
+    status:
+      running: 运行中
+      pending: 待确认
+      succeeded: 成功
+      failed: 失败
+      rejected: 已拒绝
+      timeout: 已超时
+      cancelled: 已停止
+      skipped: 未执行
   errorCodes:
     NODE_TIMEOUT: 节点超时
     RUN_TIMEOUT: 运行超时

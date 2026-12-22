@@ -87,6 +87,7 @@ const CONFIRM: DataOf<'tool.confirm_required'> = {
     binding_id: 'bind_1',
     operation: 'create_order',
     title: '下单',
+    tool_name: '订单系统',
     arguments: { sku: 'A-100', count: 2 },
     side_effect: true,
   },
@@ -119,13 +120,21 @@ describe('applyRunEvent', () => {
       status: 'succeeded',
       runId: 'r1',
       nodes: {
-        branch: { status: 'skipped', stepId: 's0', elapsedMs: 0, tokens: null, error: null },
+        branch: {
+          status: 'skipped',
+          stepId: 's0',
+          elapsedMs: 0,
+          tokens: null,
+          error: null,
+          toolCalls: [],
+        },
         kr: {
           status: 'succeeded',
           stepId: 's1',
           elapsedMs: 30,
           tokens: { input: 0, output: 0 },
           error: null,
+          toolCalls: [],
         },
         llm: {
           status: 'succeeded',
@@ -133,6 +142,7 @@ describe('applyRunEvent', () => {
           elapsedMs: 1200,
           tokens: LLM_TOKENS,
           error: null,
+          toolCalls: [],
         },
       },
       segments: [
@@ -143,6 +153,9 @@ describe('applyRunEvent', () => {
       outputs: null,
       citations: [citation('p1'), citation('p2'), citation('p3')],
       pending: [],
+      seenItems: new Set(),
+      handledItems: new Set(),
+      serverItems: null,
       usage: USAGE,
       elapsedMs: 1500,
       error: null,
@@ -256,10 +269,11 @@ describe('applyRunEvent', () => {
       }),
       end,
     ]);
+    const node = { tokens: null, error: null, toolCalls: [] };
     expect(state.nodes).toEqual({
-      answer: { status: 'cancelled', stepId: 's1', elapsedMs: null, tokens: null, error: null },
-      llm: { status: 'failed', stepId: 's2', elapsedMs: 5, tokens: null, error },
-      branch: { status: 'skipped', stepId: 's3', elapsedMs: 0, tokens: null, error: null },
+      answer: { ...node, status: 'cancelled', stepId: 's1', elapsedMs: null },
+      llm: { ...node, status: 'failed', stepId: 's2', elapsedMs: 5, error },
+      branch: { ...node, status: 'skipped', stepId: 's3', elapsedMs: 0 },
     });
   });
 
@@ -282,6 +296,7 @@ describe('applyRunEvent', () => {
       elapsedMs: null,
       tokens: null,
       error: null,
+      toolCalls: [],
     });
   });
 

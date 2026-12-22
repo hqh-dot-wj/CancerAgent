@@ -6,6 +6,7 @@ import type { FieldDecl, Graph } from '@/workflow/dsl/types';
 import ChatTurn from './ChatTurn.vue';
 import InputFields from './InputFields.vue';
 import { collectInputs } from './inputForm';
+import PendingList from './pending/PendingList.vue';
 import { useModeText } from './runText';
 import type { DebugSession, DebugTurn } from './useDebugSession';
 import { useInputValues } from './useInputValues';
@@ -14,6 +15,7 @@ import { useInputValues } from './useInputValues';
  * 对话型调试（admin-agent-v1.md 第 5.4 节）：消息列表；开始节点有声明的输入时，输入框上方是默认收起的
  * 「输入」区，每轮都带上；输入框回车发送、Shift+回车换行，运行中「发送」变成「停止」。
  * 从画布发起的单节点试跑、从这里运行也列在消息里，问题的位置写方式（第 5.6 节）。
+ * 停下来等处理的确认卡片、人工输入表单接在最后一轮的回答后面（第 5.7 节）：只有它可能停着。
  */
 const props = defineProps<{
   session: DebugSession;
@@ -99,18 +101,25 @@ watch(
 <template>
   <div class="chat-debug">
     <div ref="listRef" class="chat-debug__messages">
-      <ChatTurn
-        v-for="(turn, index) in session.turns"
-        :key="turn.key"
-        :query="queryOf(turn)"
-        :note="noteOf(turn)"
-        :state="turn.state"
-        :can-retry="index === lastIndex && !session.running && !session.starting"
-        :failure="index === lastIndex ? session.failure : ''"
-        @retry="session.retry()"
-        @reconnect="session.reconnect()"
-        @detail="emit('detail', turn.runId)"
-      />
+      <template v-for="(turn, index) in session.turns" :key="turn.key">
+        <ChatTurn
+          :query="queryOf(turn)"
+          :note="noteOf(turn)"
+          :state="turn.state"
+          :can-retry="index === lastIndex && !session.running && !session.starting"
+          :failure="index === lastIndex ? session.failure : ''"
+          @retry="session.retry()"
+          @reconnect="session.reconnect()"
+          @detail="emit('detail', turn.runId)"
+        />
+        <PendingList
+          v-if="index === lastIndex"
+          :run-id="turn.runId"
+          :state="turn.state"
+          :host="session"
+          :graph="graph"
+        />
+      </template>
     </div>
     <ElCollapse v-if="fields.length > 0" v-model="openInputs" class="chat-debug__inputs">
       <ElCollapseItem :title="t('agentRuns.debug.inputs')" name="inputs">

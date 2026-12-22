@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 import type { FieldDecl, Graph } from '@/workflow/dsl/types';
 import InputFields from './InputFields.vue';
 import { collectInputs } from './inputForm';
+import PendingList from './pending/PendingList.vue';
 import { useModeText } from './runText';
 import TaskResult from './TaskResult.vue';
 import type { DebugSession } from './useDebugSession';
@@ -13,6 +14,7 @@ import { useInputValues } from './useInputValues';
 /**
  * 任务型调试（admin-agent-v1.md 第 5.4 节）：按开始节点的输入生成表单，「运行」，运行中变成「停止」；
  * 下面是最近一次运行的结果，从画布发起的（单节点试跑、从这里运行）在开头写方式。
+ * 停下来等处理的确认卡片、人工输入表单在结果区上方（第 5.7 节）。
  */
 const props = defineProps<{
   session: DebugSession;
@@ -64,6 +66,14 @@ function openDetail(): void {
         {{ t('agentRuns.debug.run') }}
       </ElButton>
     </div>
+    <PendingList
+      v-if="last"
+      :key="`pending-${last.key}`"
+      :run-id="last.runId"
+      :state="last.state"
+      :host="session"
+      :graph="graph"
+    />
     <TaskResult
       v-if="last"
       :key="last.key"

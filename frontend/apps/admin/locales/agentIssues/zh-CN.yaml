@@ -35,14 +35,15 @@ agentIssues:
   KB_NOT_FOUND: 知识库不存在：{kb_id}
   KB_NOT_USABLE: 没有这个知识库的使用权：{kb_id}
   TOOL_BINDING_NOT_FOUND: 工具绑定不存在
-  TOOL_OPERATION_NOT_FOUND: 工具操作不存在：{operation}
-  TOOL_OPERATION_PENDING_REVIEW: 工具操作等待管理员复核：{operation}
-  TOOL_OPERATION_REMOVED: 工具操作已从服务上消失：{operation}
+  TOOL_OPERATION_NOT_FOUND: 工具操作不存在
+  TOOL_OPERATION_PENDING_REVIEW: 工具操作等待管理员复核
+  TOOL_OPERATION_REMOVED: 工具操作已从服务上消失
   TOOL_DISABLED: 工具或操作已停用
   TOOL_REVOKED: 工具已吊销
   TOOL_NOT_USABLE: 没有这个工具的使用权
   TOOL_ARGUMENT_MISSING: 缺少必填参数：{argument}
-  TOOL_FUNCTIONS_TOO_MANY: 暴露给模型的函数超过 {max} 个
+  TOOL_OUTPUTS_CHANGED: 操作的输出结构变了，请重新选择操作或刷新输出
+  TOOL_FUNCTIONS_TOO_MANY: 暴露给模型的函数有 {count} 个，最多 {max} 个
   HTTP_TARGET_NOT_ALLOWED: 地址不在允许访问的范围内
   CREDENTIAL_NOT_FOUND: 凭据不存在
   CREDENTIAL_ORIGIN_MISMATCH: 凭据的目标地址和请求地址不一致
@@ -55,6 +56,9 @@ agentIssues:
   # 参数齐了时用的文案：条件、变量赋值里的 REF_TYPE_MISMATCH 另带 expected、actual
   detailed:
     REF_TYPE_MISMATCH: 引用的变量类型不符：{ref} 是{actual}，这里要{expected}
+    TOOL_OPERATION_NOT_FOUND: 工具操作不存在：{operation}
+    TOOL_OPERATION_PENDING_REVIEW: 工具操作等待管理员复核：{operation}
+    TOOL_OPERATION_REMOVED: 工具操作已从服务上消失：{operation}
   # GRAPH_TOO_LARGE 的 item
   graphItems:
     nodes: 节点数

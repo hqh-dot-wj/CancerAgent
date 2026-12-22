@@ -177,11 +177,15 @@ const TRANSLATED_PARAMS: Readonly<Record<string, (value: string) => string>> = {
 };
 
 /**
- * 同一个问题码在不同的位置带的参数不同：参数齐了时用 agentIssues.detailed.<CODE>。
- * REF_TYPE_MISMATCH 在模板里引用文件、context 时只有 ref，在条件、变量赋值里另有 expected、actual。
+ * 同一个问题码在不同的位置带的参数不同：参数齐了（不为 null、不是空串）时用 agentIssues.detailed.<CODE>。
+ * - REF_TYPE_MISMATCH 在模板里引用文件、context 时只有 ref，在条件、变量赋值里另有 expected、actual；
+ * - 工具操作类的问题报在智能体节点上时按绑定整体查，operation 是空串。
  */
 const DETAILED_PARAMS: Readonly<Record<string, readonly string[]>> = {
   REF_TYPE_MISMATCH: ['expected', 'actual'],
+  TOOL_OPERATION_NOT_FOUND: ['operation'],
+  TOOL_OPERATION_PENDING_REVIEW: ['operation'],
+  TOOL_OPERATION_REMOVED: ['operation'],
 };
 
 function paramText(name: string, value: ParamValue, i18n: Translator): string {
@@ -192,10 +196,15 @@ function paramText(name: string, value: ParamValue, i18n: Translator): string {
   return key && i18n.te(key) ? i18n.t(key, {}) : String(value);
 }
 
+/** 参数给了：不是 null、undefined，也不是空串 */
+function isGiven(value: ParamValue | undefined): boolean {
+  return value !== null && value !== undefined && value !== '';
+}
+
 function messageKey(issue: Issue, i18n: Translator): string {
   const needs = DETAILED_PARAMS[issue.code];
   const detailed = `agentIssues.detailed.${issue.code}`;
-  const complete = needs?.every((name) => (issue.params?.[name] ?? null) !== null);
+  const complete = needs?.every((name) => isGiven(issue.params?.[name]));
   return complete && i18n.te(detailed) ? detailed : `agentIssues.${issue.code}`;
 }
 

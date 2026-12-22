@@ -4,7 +4,9 @@ import VueI18nPlugin from '@intlify/unplugin-vue-i18n/vite';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig, type TestProjectInlineConfiguration } from 'vitest/config';
 
-const frontendDir = fileURLToPath(new URL('.', import.meta.url));
+const frontendDir = resolve(fileURLToPath(new URL('.', import.meta.url)));
+/** 应用测试按仓库里的接口契约查各字段的上限（docs/api/openapi.json?raw） */
+const contractDir = resolve(frontendDir, '..', 'docs', 'api');
 
 /**
  * 应用测试与 vite.config 的解析方式一致：根目录是应用目录（.env、vue 依赖从这里找），
@@ -24,6 +26,11 @@ function appProject(name: 'admin' | 'portal'): TestProjectInlineConfiguration {
     ],
     resolve: {
       alias: { '@': resolve(appDir, 'src') },
+    },
+    server: {
+      // 工作区外的 ?raw 要显式放行：模块缓存命中测试文件时，Vite 不会再把它导入的文件记为可读，
+      // 契约一重新生成就被拒（Denied ID）
+      fs: { allow: [frontendDir, contractDir] },
     },
     test: {
       name,

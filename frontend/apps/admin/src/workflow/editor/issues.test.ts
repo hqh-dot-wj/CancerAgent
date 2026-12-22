@@ -181,6 +181,19 @@ describe('useIssueMessage', () => {
     ]);
   });
 
+  it('leaves out an empty operation, as on an agent node checked by binding', () => {
+    const params = (operation: string) => ({ params: { binding_id: 'bind_1', operation } });
+    expect(
+      messages([
+        issueOf('TOOL_OPERATION_NOT_FOUND', 'agent', '/config/tool_binding_ids/0', params('')),
+        issueOf('TOOL_OPERATION_NOT_FOUND', 'tool', '/config/operation', params('search')),
+        issueOf('TOOL_FUNCTIONS_TOO_MANY', 'agent', '/config/tool_binding_ids', {
+          params: { max: 64, count: 70 },
+        }),
+      ]),
+    ).toEqual(['工具操作不存在', '工具操作不存在：search', '暴露给模型的函数有 70 个，最多 64 个']);
+  });
+
   it('falls back to the backend message for unknown codes', () => {
     const code = 'NEW_CODE' as Issue['code'];
     const unknown = issueOf('FIELD_INVALID', null, null, { code, message: '新的问题' });

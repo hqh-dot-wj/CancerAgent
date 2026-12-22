@@ -21,17 +21,43 @@ export type RunStatus =
 
 /**
  * 节点的状态。后端取消节点时不发 node.end（库里的步骤记为 cancelled）：
- * 收到 run.end 或 run.error 时，还在 running 的节点由归并改成 cancelled。
+ * 收到 run.end 或 run.error 时，还在 running、paused 的节点由归并改成 cancelled。
+ * 暂停的节点（node.end 的 status 为 paused）恢复时，引擎对同一个 step_id 再发一次 node.start。
  */
 export type NodeRunStatus = 'running' | 'succeeded' | 'failed' | 'skipped' | 'paused' | 'cancelled';
 
+/**
+ * 工具调用的状态（M2.3）：
+ * - running：tool.call 到了（引擎决定调用时就发，要确认的在暂停之前发），tool.result 还没到；
+ * - pending：节点暂停时还没有结果的调用，在等确认；
+ * - succeeded、failed、rejected、timeout 取自 tool.result（确认被拒、确认超时都是 rejected）；
+ * - 节点结束（不是暂停）或运行结束时还没有结果的：在跑的记 cancelled（已停止），
+ *   等确认的记 skipped（未执行：同一轮前面的调用让节点失败了，它不会再执行，也不会有 tool.result）。
+ */
+export type ToolCallStatus =
+  'running' | 'pending' | 'succeeded' | 'failed' | 'rejected' | 'timeout' | 'cancelled' | 'skipped';
+
+/** 节点里的一次工具调用：tool.call、tool.result 按 call_id 配对 */
+export interface ToolCallState {
+  readonly callId: string;
+  /** tool.result 比 tool.call 先到时还不知道 */
+  readonly bindingId: string | null;
+  readonly operation: string | null;
+  readonly argumentsPreview: unknown;
+  readonly status: ToolCallStatus;
+  readonly elapsedMs: number | null;
+  readonly resultPreview: unknown;
+}
+
 export interface NodeRunState {
   readonly status: NodeRunStatus;
-  /** 跳过的节点没有 node.start，只有 node.end */
+  /** 跳过的节点没有 node.start，只有 node.end；工具事件比 node.start 先到时为 null */
   readonly stepId: string | null;
   readonly elapsedMs: number | null;
   readonly tokens: { readonly input: number; readonly output: number } | null;
   readonly error: { readonly code: string; readonly message: string } | null;
+  /** 这一步里的工具调用，按第一次出现的顺序；恢复（同一个 step_id 的 node.start）时保留 */
+  readonly toolCalls: readonly ToolCallState[];
 }
 
 /** 一个回复节点的流式文本 */
@@ -61,8 +87,17 @@ export interface RunState {
   readonly outputs: Readonly<Record<string, unknown>> | null;
   /** 按 paragraph_id 去重 */
   readonly citations: readonly Citation[];
-  /** 按 item_id 去重 */
+  /** 按 item_id 去重；有它时运行是 paused，之后收到别的事件说明已经恢复，整批清掉 */
   readonly pending: readonly PendingItem[];
+  /** 事件流里到过的待处理项 */
+  readonly seenItems: ReadonlySet<string>;
+  /** 已知处理过的待处理项（自己提交的、接口说已经不在的）：重放到它们时不再加回来 */
+  readonly handledItems: ReadonlySet<string>;
+  /**
+   * 接口给的这一批（replacePending）：流里的这一批恢复之前，不在其中的待处理项都是处理过的；
+   * 流还没重放到这一批时，更早那几批的恢复不清掉它
+   */
+  readonly serverItems: ReadonlySet<string> | null;
   readonly usage: RunUsage | null;
   readonly elapsedMs: number | null;
   readonly error: RunError | null;

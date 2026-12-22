@@ -22,11 +22,22 @@ afterEach(() => {
 });
 
 describe('LimitsFields', () => {
-  it('shows the agent limits of this milestone, tool calls only once tools exist', () => {
-    mount(LimitsFields, { nodeId: 'agent', limits: { max_steps: 5, max_output_tokens: 1000 } });
+  it('shows the agent limits of this milestone, tool calls since M2.3', async () => {
+    const onApply = vi.fn();
+    mount(LimitsFields, {
+      nodeId: 'agent',
+      limits: { max_steps: 5, max_output_tokens: 1000 },
+      onApply,
+    });
     expect(input('最大步数')?.value).toBe('5');
     expect(input('最大输出 token')?.value).toBe('1000');
-    expect(input('最多工具调用')).toBeNull();
+    // 没写时显示后端的默认值
+    expect(input('最多工具调用')?.value).toBe('10');
+    change(input('最多工具调用'), '3');
+    await flush();
+    expect(ops(onApply)).toEqual([
+      { type: 'node.config', nodeId: 'agent', path: ['limits', 'max_tool_calls'], value: 3 },
+    ]);
   });
 
   it('writes each limit at limits/<name>, back to the default when cleared', async () => {

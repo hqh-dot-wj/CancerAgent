@@ -18,6 +18,14 @@ export const HANDLE_OUT = 'out';
 export const HANDLE_ELSE = 'else';
 /** 选了「走失败分支」时多出的出口；出口列表里不含它 */
 export const HANDLE_ERROR = 'error';
+/** 人工输入超时走的出口，排在各按钮之后 */
+export const HANDLE_TIMEOUT = 'timeout';
+/** 工具节点固定的两个输出；output_fields 里和它们重名的不算 */
+const TOOL_BASE_OUTPUTS: readonly NodeOutput[] = [
+  { name: 'text', type: 'string' },
+  { name: 'json', type: 'object' },
+];
+const TOOL_RESERVED: ReadonlySet<string> = new Set(TOOL_BASE_OUTPUTS.map((item) => item.name));
 
 /** 支持错误策略的节点（后端 supports_error_policy）：只有它们能选「走失败分支」 */
 export const ERROR_POLICY_TYPES: ReadonlySet<NodeType> = new Set<NodeType>([
@@ -26,6 +34,8 @@ export const ERROR_POLICY_TYPES: ReadonlySet<NodeType> = new Set<NodeType>([
   'knowledge_retrieval',
   'question_classifier',
   'parameter_extractor',
+  'tool',
+  'http_request',
 ]);
 
 type Outputs<T extends NodeType> = (config: NodeConfigOf<T>, kind: AgentKind) => NodeOutput[];
@@ -81,6 +91,24 @@ const OUTPUTS: { [T in NodeType]: Outputs<T> } = {
   variable_assigner: none,
   answer: none,
   end: endOutputs,
+  // output_fields 由画布按操作的输出结构算出（共用样例 tool-output-fields.json）
+  tool: (config) => [
+    ...TOOL_BASE_OUTPUTS,
+    ...(config.output_fields ?? [])
+      .filter((item) => item.name && !TOOL_RESERVED.has(item.name))
+      .map(({ name, type }) => ({ name, type })),
+  ],
+  // 每个字段一个同名输出（名字还空着的不算），再加 action：点的按钮 id，超时为 timeout
+  human_input: (config) => [
+    ...(config.fields ?? []).filter((item) => item.name).map(({ name, type }) => ({ name, type })),
+    { name: 'action', type: 'string' },
+  ],
+  http_request: () => [
+    { name: 'status_code', type: 'number' },
+    { name: 'headers', type: 'object' },
+    { name: 'body', type: 'string' },
+    { name: 'json', type: 'object' },
+  ],
 };
 
 const HANDLES: { [T in NodeType]: Handles<T> } = {
@@ -95,6 +123,9 @@ const HANDLES: { [T in NodeType]: Handles<T> } = {
   variable_assigner: outOnly,
   answer: outOnly,
   end: () => [],
+  tool: outOnly,
+  human_input: (config) => [...(config.actions ?? []).map((item) => item.id), HANDLE_TIMEOUT],
+  http_request: outOnly,
 };
 
 /** 某种节点在这份配置下的输出 */

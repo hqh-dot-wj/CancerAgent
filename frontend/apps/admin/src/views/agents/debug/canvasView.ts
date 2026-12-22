@@ -1,4 +1,4 @@
-import type { RunState } from '@agent-platform/chat-ui';
+import type { NodeRunState, RunState } from '@agent-platform/chat-ui';
 import type { DebugMode, DebugRunListItem, RunStepOut } from '@/api/agentRuns';
 import type { CanvasNodeRun, CanvasNodeStatus, CanvasRunView } from '@/workflow/canvas/runBridge';
 import type { Graph } from '@/workflow/dsl/types';
@@ -91,11 +91,17 @@ export function historySource(view: HistoryView): ViewSource {
   };
 }
 
+/** 一个节点的状态；只在有调用时带上：归并没改调用时数组不变，sameView 按引用比较 */
+function nodeEntry(node: NodeRunState): CanvasNodeRun {
+  const base = entry(node.status, node.elapsedMs, node.error?.code);
+  return node.toolCalls.length > 0 ? { ...base, toolCalls: node.toolCalls } : base;
+}
+
 /** 事件流归并出的节点状态；run.error 指出的节点标成失败（第 5.3 节：出错的节点标红） */
 export function nodesFromState(state: RunState): Map<string, CanvasNodeRun> {
   const nodes = new Map<string, CanvasNodeRun>();
   for (const [nodeId, node] of Object.entries(state.nodes)) {
-    nodes.set(nodeId, entry(node.status, node.elapsedMs, node.error?.code));
+    nodes.set(nodeId, nodeEntry(node));
   }
   const failedAt = state.error?.nodeId;
   const known = failedAt ? nodes.get(failedAt) : undefined;
@@ -208,7 +214,8 @@ function sameNode(a: CanvasNodeRun | undefined, b: CanvasNodeRun): boolean {
     a.status === b.status &&
     a.elapsedMs === b.elapsedMs &&
     a.errorCode === b.errorCode &&
-    a.sourceRunId === b.sourceRunId
+    a.sourceRunId === b.sourceRunId &&
+    a.toolCalls === b.toolCalls
   );
 }
 

@@ -15,6 +15,7 @@ export const AUDIT_CATEGORIES = [
   'authz',
   'audit',
   'model_hub',
+  'toolhub',
   'knowledge',
   'agent',
   'runtime',
@@ -84,6 +85,28 @@ export const AUDIT_ACTIONS: Readonly<Record<AuditCategory, readonly string[]>> =
     'model_hub.route.delete',
     'model_hub.route.test',
   ],
+  // 工具中心（docs/design/toolhub-v1.md 第 10 节）；绑定、HTTP 凭据记在智能体上，白名单规则记在规则上
+  toolhub: [
+    'toolhub.tool.register',
+    'toolhub.tool.update',
+    'toolhub.tool.connection.update',
+    'toolhub.tool.enable',
+    'toolhub.tool.disable',
+    'toolhub.tool.delete',
+    'toolhub.tool.sync',
+    'toolhub.operation.approve',
+    'toolhub.operation.update',
+    'toolhub.operation.call',
+    'toolhub.binding.create',
+    'toolhub.binding.update',
+    'toolhub.binding.delete',
+    'toolhub.http_credential.create',
+    'toolhub.http_credential.update',
+    'toolhub.http_credential.delete',
+    'toolhub.egress_rule.create',
+    'toolhub.egress_rule.update',
+    'toolhub.egress_rule.delete',
+  ],
   knowledge: [
     'knowledge.base.create',
     'knowledge.base.update',
@@ -139,7 +162,7 @@ export const AUDIT_ACTIONS: Readonly<Record<AuditCategory, readonly string[]>> =
   runtime: ['runtime.confirmation', 'runtime.human_input'],
 };
 
-/** 审计行 resource_type 的取值：账号类、可授权资源、模型中心的配置对象 */
+/** 审计行 resource_type 的取值：账号类、可授权资源、模型中心的配置对象、出网白名单规则 */
 export const AUDIT_RESOURCE_TYPES = [
   'user',
   'group',
@@ -153,6 +176,7 @@ export const AUDIT_RESOURCE_TYPES = [
   'provider_endpoint',
   'model_route',
   'embedding_space',
+  'egress_rule',
 ] as const;
 
 /** 动作所属的类别（第一段） */

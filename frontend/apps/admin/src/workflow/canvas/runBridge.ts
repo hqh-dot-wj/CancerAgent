@@ -4,7 +4,7 @@
  * - 画布读：节点状态、两个动作能不能点，点了调 testNode、runFrom。
  * 只读查看历史版本时没有桥（useRunBridge 返回 null）：画布不显示运行状态，也没有这两个动作。
  */
-import type { NodeRunStatus } from '@agent-platform/chat-ui';
+import type { NodeRunStatus, ToolCallState } from '@agent-platform/chat-ui';
 import {
   computed,
   type ComputedRef,
@@ -30,6 +30,8 @@ export interface CanvasNodeRun {
    * 步骤可能在更早的基准里，要顺着 base_run_id 往前找；其余节点不填
    */
   readonly sourceRunId?: string;
+  /** 事件流归并出的工具调用：只在当前会话的运行里有，节点还在跑或停着时「运行」页签用它 */
+  readonly toolCalls?: readonly ToolCallState[];
 }
 
 /** 画布显示的一次运行 */

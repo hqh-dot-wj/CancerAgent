@@ -40,6 +40,7 @@ audit:
     authz: 访问控制
     audit: 审计
     model_hub: 模型中心
+    toolhub: 工具中心
     knowledge: 知识库
     agent: 智能体
     runtime: 运行
@@ -124,6 +125,32 @@ audit:
         enable: 启用模型路由
         delete: 删除模型路由
         test: 测试模型路由
+    toolhub:
+      tool:
+        register: 注册工具
+        update: 修改工具设置
+        connection:
+          update: 更换工具连接
+        enable: 启用工具
+        disable: 停用工具
+        delete: 删除工具
+        sync: 同步工具
+      operation:
+        approve: 复核通过工具操作
+        update: 修改工具操作
+        call: 调用有副作用的工具操作
+      binding:
+        create: 绑定工具
+        update: 修改工具绑定
+        delete: 解除工具绑定
+      http_credential:
+        create: 新建 HTTP 凭据
+        update: 修改 HTTP 凭据
+        delete: 删除 HTTP 凭据
+      egress_rule:
+        create: 新建出网规则
+        update: 修改出网规则
+        delete: 删除出网规则
     knowledge:
       base:
         create: 新建知识库
@@ -199,5 +226,6 @@ audit:
     provider_endpoint: 供应商节点
     model_route: 模型路由
     embedding_space: 向量空间
+    egress_rule: 出网规则
 errors:
   INVALID_TIME_RANGE: 时间范围无效

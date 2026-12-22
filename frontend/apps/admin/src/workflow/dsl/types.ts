@@ -49,6 +49,9 @@ const NODE_TYPE_FLAGS: Record<NodeType, true> = {
   variable_assigner: true,
   answer: true,
   end: true,
+  tool: true,
+  human_input: true,
+  http_request: true,
 };
 /** 生成类型里的全部节点类型（按枚举顺序）；用 Record 写，生成的类型加了取值时这里编译不过 */
 export const NODE_TYPES = Object.keys(NODE_TYPE_FLAGS) as NodeType[];

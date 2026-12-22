@@ -141,6 +141,38 @@ describe('run detail drawer', () => {
     expect(cells(4)[2]).toBe(t('agentRuns.status.cancelled'));
   });
 
+  it('shows a call still waiting for confirmation as not run once the run has ended', async () => {
+    const paused = stepOut({ id: 'st9', status: 'paused', ended_at: null, elapsed_ms: null });
+    vi.mocked(getRun).mockResolvedValue(runOut({ status: 'cancelled', started_at: STARTED_AT }));
+    vi.mocked(listRunSteps).mockResolvedValue([paused]);
+    const waiting = {
+      call_id: 'c1',
+      function_name: 'crm__create_ticket',
+      binding_id: 'bind_1',
+      operation: 'create_ticket',
+      arguments: { title: '退货' },
+      status: 'pending',
+      elapsed_ms: null,
+      result_preview: null,
+      error: null,
+    };
+    vi.mocked(getRunStep).mockResolvedValue({
+      ...paused,
+      input: null,
+      output: null,
+      input_truncated: false,
+      output_truncated: false,
+      detail: { tool_calls: [waiting] },
+    } as RunStepDetailOut);
+    await openDrawer();
+
+    await toggle(0);
+    await vi.waitFor(() =>
+      expect(shownDetail().textContent).toContain(t('agentRuns.toolCalls.status.skipped')),
+    );
+    expect(shownDetail().textContent).not.toContain(t('agentRuns.toolCalls.status.pending'));
+  });
+
   it('expands a step into its previews and error, and loads the full content', async () => {
     const full: RunStepDetailOut = {
       ...stepOut(),

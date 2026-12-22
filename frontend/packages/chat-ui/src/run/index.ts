@@ -1,4 +1,10 @@
-export { applyRunEvent, initialRunState, isTerminalRunEvent } from './reducer';
+export {
+  applyRunEvent,
+  dismissPending,
+  initialRunState,
+  isTerminalRunEvent,
+  replacePending,
+} from './reducer';
 export type {
   AnswerSegment,
   Citation,
@@ -12,4 +18,6 @@ export type {
   RunState,
   RunStatus,
   RunUsage,
+  ToolCallState,
+  ToolCallStatus,
 } from './types';

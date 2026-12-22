@@ -140,6 +140,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/agents/{agent_id}/http-credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Credentials Endpoint
+         * @description 这个智能体的全部 HTTP 凭据，按名称排序。
+         */
+        get: operations["list_credentials_endpoint_api_admin_v1_agents__agent_id__http_credentials_get"];
+        put?: never;
+        /**
+         * Create Credential Endpoint
+         * @description secret 按 kind 分：{token}、{username, password} 或 {value}；header 要带 header_name。
+         */
+        post: operations["create_credential_endpoint_api_admin_v1_agents__agent_id__http_credentials_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agents/{agent_id}/http-credentials/{credential_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Credential Endpoint
+         * @description 当前线上版本还引用它时 409 CREDENTIAL_IN_USE（带 references）。
+         */
+        delete: operations["delete_credential_endpoint_api_admin_v1_agents__agent_id__http_credentials__credential_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Credential Endpoint
+         * @description 改名称、更换密钥、改目标源；kind 和 header_name 不能改。
+         */
+        patch: operations["update_credential_endpoint_api_admin_v1_agents__agent_id__http_credentials__credential_id__patch"];
+        trace?: never;
+    };
+    "/api/admin/v1/agents/{agent_id}/http-targets/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Http Target Endpoint
+         * @description 画布即时提示：按 8.5 查地址；给了凭据再查它属于这个智能体、源和地址一致。不解析域名。
+         */
+        post: operations["check_http_target_endpoint_api_admin_v1_agents__agent_id__http_targets_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/agents/{agent_id}/publish": {
         parameters: {
             query?: never;
@@ -178,6 +246,54 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agents/{agent_id}/tool-bindings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Bindings Endpoint
+         * @description 这个智能体的全部绑定（最多 20 个），每个带启用的操作和函数名，画布不用再逐个拉操作。
+         */
+        get: operations["list_bindings_endpoint_api_admin_v1_agents__agent_id__tool_bindings_get"];
+        put?: never;
+        /**
+         * Create Binding Endpoint
+         * @description 工具要启用、对工具要有 use；alias 不填时按工具名生成，函数名按 7.2 生成后不再变。
+         */
+        post: operations["create_binding_endpoint_api_admin_v1_agents__agent_id__tool_bindings_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agents/{agent_id}/tool-bindings/{binding_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Binding Endpoint
+         * @description 当前线上版本还引用它时 409；只有草稿引用的照删，草稿校验会报 TOOL_BINDING_NOT_FOUND。
+         */
+        delete: operations["delete_binding_endpoint_api_admin_v1_agents__agent_id__tool_bindings__binding_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Binding Endpoint
+         * @description 去掉线上版本的工具节点还在用的操作时 409 TOOL_BINDING_IN_USE（带 references）。
+         */
+        patch: operations["update_binding_endpoint_api_admin_v1_agents__agent_id__tool_bindings__binding_id__patch"];
         trace?: never;
     };
     "/api/admin/v1/agents/{agent_id}/versions": {
@@ -275,6 +391,51 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/egress-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Rules Endpoint
+         * @description 全部规则，不分页，最多 500 条；按主机、协议、端口、路径前缀排序。
+         */
+        get: operations["list_rules_endpoint_api_admin_v1_egress_rules_get"];
+        put?: never;
+        /**
+         * Create Rule Endpoint
+         * @description 主机按 punycode 小写存；port 不填时按协议取 443 或 80。
+         */
+        post: operations["create_rule_endpoint_api_admin_v1_egress_rules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/egress-rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Rule Endpoint
+         * @description 用到这个地址的 HTTP 请求节点运行时会失败；确认弹窗由前端给。
+         */
+        delete: operations["delete_rule_endpoint_api_admin_v1_egress_rules__rule_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Rule Endpoint */
+        patch: operations["update_rule_endpoint_api_admin_v1_egress_rules__rule_id__patch"];
         trace?: never;
     };
     "/api/admin/v1/iam/directory/search": {
@@ -2298,6 +2459,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/runs/{run_id}/confirmations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Confirmations Endpoint
+         * @description 发起人确认或拒绝工具调用；返回剩下的待处理项，为空表示运行已恢复。
+         */
+        post: operations["submit_confirmations_endpoint_api_admin_v1_runs__run_id__confirmations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/runs/{run_id}/events": {
         parameters: {
             query?: never;
@@ -2314,6 +2495,26 @@ export interface paths {
         get: operations["run_events_endpoint_api_admin_v1_runs__run_id__events_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/runs/{run_id}/human-inputs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Human Input Endpoint
+         * @description 发起人提交人工输入；返回剩下的待处理项，为空表示运行已恢复。
+         */
+        post: operations["submit_human_input_endpoint_api_admin_v1_runs__run_id__human_inputs_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2371,6 +2572,260 @@ export interface paths {
         get: operations["get_variables_endpoint_api_admin_v1_runs__run_id__variables_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tools Endpoint
+         * @description q 按名称包含匹配。action=use 只列自己能用的，每项是 ToolUsableItem；不带时 ToolListItem。
+         */
+        get: operations["list_tools_endpoint_api_admin_v1_tools_get"];
+        put?: never;
+        /**
+         * Create Tool Endpoint
+         * @description 重新取一次操作列表：哈希和请求里一致的按管理员的选择直接复核通过，其余记为待复核。
+         *     同一事务里写工具、操作、全员「使用」的默认授权和审计（3.3）。
+         */
+        post: operations["create_tool_endpoint_api_admin_v1_tools_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/test-connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Connection Endpoint
+         * @description 不落库，整体超时 15 秒；返回协议版本、服务信息和操作预览（3.3）。
+         */
+        post: operations["test_connection_endpoint_api_admin_v1_tools_test_connection_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tool Endpoint */
+        get: operations["get_tool_endpoint_api_admin_v1_tools__tool_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Tool Endpoint
+         * @description 线上版本都没引用它的任何绑定时连同绑定、授权行一起删；否则 409 TOOL_IN_USE。
+         */
+        delete: operations["delete_tool_endpoint_api_admin_v1_tools__tool_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Tool Endpoint
+         * @description 改成 shared 清掉各绑定自带的凭据；改成 per_binding 时已有的绑定补上凭据前不能调用。
+         */
+        patch: operations["update_tool_endpoint_api_admin_v1_tools__tool_id__patch"];
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Catalog Endpoint
+         * @description 全部操作，含待复核、已移除、已停用的，按服务返回的顺序；字段取自当前定义。
+         */
+        get: operations["list_catalog_endpoint_api_admin_v1_tools__tool_id__catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Connection Endpoint
+         * @description 换地址或凭据：保存前先连一次，成功后立刻同步。
+         */
+        put: operations["update_connection_endpoint_api_admin_v1_tools__tool_id__connection_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disable Tool Endpoint
+         * @description 不检查引用；响应带受影响的智能体数，线上用到它的运行会报 TOOL_UNAVAILABLE（第 11 节）。
+         */
+        post: operations["disable_tool_endpoint_api_admin_v1_tools__tool_id__disable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable Tool Endpoint
+         * @description 已启用的原样返回；已吊销的不能启用。
+         */
+        post: operations["enable_tool_endpoint_api_admin_v1_tools__tool_id__enable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Operations Endpoint
+         * @description 可调用的操作（2.7 的前两条），按服务返回的顺序；字段取自复核过的定义。
+         */
+        get: operations["list_operations_endpoint_api_admin_v1_tools__tool_id__operations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/operations/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Operation Endpoint
+         * @description 当前定义和已复核定义，复核时对比用。
+         */
+        get: operations["get_operation_endpoint_api_admin_v1_tools__tool_id__operations__name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Operation Endpoint
+         * @description 改副作用标记或启停，记审计；改了副作用以后 side_effect_source 变成 admin。
+         */
+        patch: operations["update_operation_endpoint_api_admin_v1_tools__tool_id__operations__name__patch"];
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/operations/{name}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Operation Endpoint
+         * @description definition_hash 必须等于当前的 current_hash；通过后已复核定义换成当前定义（3.5）。
+         */
+        post: operations["approve_operation_endpoint_api_admin_v1_tools__tool_id__operations__name__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tool References Endpoint
+         * @description 工具的每个绑定一行：智能体、别名、当前线上版本是否在用。
+         */
+        get: operations["list_tool_references_endpoint_api_admin_v1_tools__tool_id__references_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync Tool Endpoint
+         * @description 手动同步，返回新增、变更、移除的操作名（3.4）。
+         */
+        post: operations["sync_tool_endpoint_api_admin_v1_tools__tool_id__sync_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2797,7 +3252,7 @@ export interface components {
              */
             type: "answer";
         };
-        AnyNode: components["schemas"]["StartNode"] | components["schemas"]["AgentNode"] | components["schemas"]["LlmNode"] | components["schemas"]["KnowledgeRetrievalNode"] | components["schemas"]["IfElseNode"] | components["schemas"]["QuestionClassifierNode"] | components["schemas"]["ParameterExtractorNode"] | components["schemas"]["TemplateNode"] | components["schemas"]["VariableAssignerNode"] | components["schemas"]["AnswerNode"] | components["schemas"]["EndNode"];
+        AnyNode: components["schemas"]["StartNode"] | components["schemas"]["AgentNode"] | components["schemas"]["LlmNode"] | components["schemas"]["KnowledgeRetrievalNode"] | components["schemas"]["IfElseNode"] | components["schemas"]["QuestionClassifierNode"] | components["schemas"]["ParameterExtractorNode"] | components["schemas"]["TemplateNode"] | components["schemas"]["VariableAssignerNode"] | components["schemas"]["AnswerNode"] | components["schemas"]["EndNode"] | components["schemas"]["ToolNode"] | components["schemas"]["HumanInputNode"] | components["schemas"]["HttpRequestNode"];
         /**
          * AuditLogOut
          * @description 一条审计日志。actor_name、resource_name 是写入时的快照，之后改名或删除不影响。
@@ -2846,17 +3301,161 @@ export interface components {
          * @enum {string}
          */
         AuditOutcome: "success" | "failure" | "denied";
+        /** AuthHeaderIn */
+        AuthHeaderIn: {
+            /** Name */
+            name: string;
+            /**
+             * Value
+             * Format: password
+             */
+            value: string;
+        };
+        /**
+         * AuthKind
+         * @description MCP 服务的静态凭据（第 3.2 节）；OAuth 不做。
+         * @enum {string}
+         */
+        AuthKind: "none" | "bearer" | "headers";
         /**
          * AuthType
          * @description 上游鉴权模式（覆盖静态 Key、动态 OAuth2 换 Token、AWS SigV4 请求签名与 mTLS）。
          * @enum {string}
          */
         AuthType: "bearer" | "x_api_key" | "goog_api_key" | "azure_api_key" | "aws_sigv4" | "oauth2_client_credentials" | "baidu_aip" | "custom_headers" | "mtls" | "none";
+        /** BasicCredentialCreateIn */
+        BasicCredentialCreateIn: {
+            /** Allowed Origin */
+            allowed_origin: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "basic";
+            /** Name */
+            name: string;
+            secret: components["schemas"]["BasicSecretIn"];
+        };
+        /**
+         * BasicSecretIn
+         * @description 发送 Authorization: Basic base64(username:password)。
+         */
+        BasicSecretIn: {
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
+            /** Username */
+            username: string;
+        };
+        /**
+         * BearerAuthIn
+         * @description 发送 Authorization: Bearer <token>。
+         */
+        BearerAuthIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "bearer";
+            /**
+             * Token
+             * Format: password
+             */
+            token: string;
+        };
+        /** BearerCredentialCreateIn */
+        BearerCredentialCreateIn: {
+            /** Allowed Origin */
+            allowed_origin: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "bearer";
+            /** Name */
+            name: string;
+            secret: components["schemas"]["BearerSecretIn"];
+        };
+        /**
+         * BearerCredentialIn
+         * @description 工具的 auth_kind 是 bearer 时：绑定自己的令牌。
+         */
+        BearerCredentialIn: {
+            /**
+             * Token
+             * Format: password
+             */
+            token: string;
+        };
+        /**
+         * BearerSecretIn
+         * @description 发送 Authorization: Bearer <token>。
+         */
+        BearerSecretIn: {
+            /**
+             * Token
+             * Format: password
+             */
+            token: string;
+        };
+        /**
+         * BindingConfigOverrideIn
+         * @description MCP 工具只有 credential 一项；不带凭据时传 {} 或不传。
+         */
+        BindingConfigOverrideIn: {
+            /** Credential */
+            credential?: components["schemas"]["BearerCredentialIn"] | components["schemas"]["HeadersCredentialIn"] | null;
+        };
+        /** BindingCredentialOut */
+        BindingCredentialOut: {
+            /** Configured */
+            configured: boolean;
+            /** Hint */
+            hint: string | null;
+        };
         /** BindingIn */
         BindingIn: {
             /** Subject Id */
             subject_id: string;
             subject_type: components["schemas"]["BindingSubjectType"];
+        };
+        /**
+         * BindingOperationOut
+         * @description 绑定启用的一个操作。字段取自复核过的定义；available 为假时 unavailable_code 说明原因。
+         */
+        BindingOperationOut: {
+            /**
+             * Available
+             * @description 现在能不能调用，画布据此把不可用的标出来
+             */
+            available: boolean;
+            /** Function Name */
+            function_name: string;
+            /** Input Schema */
+            input_schema: {
+                [key: string]: unknown;
+            };
+            /** Operation */
+            operation: string;
+            /** Output Schema */
+            output_schema: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Requires Confirmation
+             * @description side_effect 或绑定的 require_confirmation
+             */
+            requires_confirmation: boolean;
+            /** Side Effect */
+            side_effect: boolean;
+            /** Timeout Ms */
+            timeout_ms: number;
+            /** Title */
+            title: string;
+            /** @description 不可用的原因：TOOL_DISABLED（工具或操作停用）、TOOL_REVOKED、TOOL_OPERATION_PENDING_REVIEW、TOOL_OPERATION_REMOVED、CREDENTIAL_NOT_FOUND */
+            unavailable_code?: components["schemas"]["ToolhubIssueCode"] | null;
         };
         /** BindingOut */
         BindingOut: {
@@ -2874,6 +3473,21 @@ export interface components {
          * @enum {string}
          */
         BindingSubjectType: "user" | "group";
+        /**
+         * BindingToolOut
+         * @description 绑定的工具。认证方式和请求头名给编辑弹窗按工具的写法更换凭据用。
+         */
+        BindingToolOut: {
+            /** Auth Header Names */
+            auth_header_names: string[];
+            auth_kind: components["schemas"]["AuthKind"];
+            credential_mode: components["schemas"]["CredentialMode"];
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            status: components["schemas"]["ToolStatus"];
+        };
         /**
          * CandidateOutcome
          * @description 命中测试候选的去向（knowledge-admin-v2.md 第 3.5 节）。
@@ -2916,6 +3530,39 @@ export interface components {
             retrieved_paragraph_ids: string[];
             /** Vector Recall At 5 */
             vector_recall_at_5: number;
+        };
+        /**
+         * CatalogOperationOut
+         * @description 工具详情「操作」页签的一行。title、description、schema 取自当前定义。
+         */
+        CatalogOperationOut: {
+            /** Description */
+            description: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Input Schema */
+            input_schema: {
+                [key: string]: unknown;
+            };
+            /** Operation */
+            operation: string;
+            /** Output Schema */
+            output_schema: {
+                [key: string]: unknown;
+            } | null;
+            review_status: components["schemas"]["ReviewStatus"];
+            /** Side Effect */
+            side_effect: boolean;
+            side_effect_source: components["schemas"]["SideEffectSource"];
+            /**
+             * Timeout Ms
+             * @description 工具的单次调用上限，节点面板的超时控件用
+             */
+            timeout_ms: number;
+            /** Title */
+            title: string;
+            /** Warnings */
+            warnings: components["schemas"]["ToolhubWarning"][];
         };
         /**
          * ChunkOut
@@ -3009,6 +3656,47 @@ export interface components {
             /** @description 一元运算符没有右边 */
             right?: components["schemas"]["ValueOrRef"] | null;
         };
+        /** ConfirmationDecisionIn */
+        ConfirmationDecisionIn: {
+            /** Approved */
+            approved: boolean;
+            /** Item Id */
+            item_id: string;
+        };
+        /**
+         * ConfirmationsIn
+         * @description 处理工具确认（M2.3）：可以一次处理几项，也可以逐项处理。
+         */
+        ConfirmationsIn: {
+            /** Decisions */
+            decisions: components["schemas"]["ConfirmationDecisionIn"][];
+        };
+        /**
+         * ConnectionTestIn
+         * @description 不落库，整体超时 15 秒（3.3）。
+         */
+        ConnectionTestIn: {
+            /** Auth */
+            auth: components["schemas"]["NoAuthIn"] | components["schemas"]["BearerAuthIn"] | components["schemas"]["HeadersAuthIn"];
+            /**
+             * Server Url
+             * Format: password
+             */
+            server_url: string;
+        };
+        /**
+         * ConnectionTestOut
+         * @description warnings 是工具级的提示（超过 200 个操作、定义不合规被跳过）。
+         */
+        ConnectionTestOut: {
+            /** Operations */
+            operations: components["schemas"]["OperationPreviewOut"][];
+            /** Protocol Version */
+            protocol_version: string;
+            server_info: components["schemas"]["ServerInfoOut"] | null;
+            /** Warnings */
+            warnings: components["schemas"]["ToolhubWarning"][];
+        };
         /** ConnectivityTestOut */
         ConnectivityTestOut: {
             category: components["schemas"]["ModelCategory"];
@@ -3069,6 +3757,12 @@ export interface components {
              */
             weight: number;
         };
+        /**
+         * CredentialMode
+         * @description shared：所有绑定共用工具级凭据；per_binding：每个绑定自带，工具级的只用于同步和连接测试。
+         * @enum {string}
+         */
+        CredentialMode: "shared" | "per_binding";
         /** CredentialOut */
         CredentialOut: {
             /** Consecutive Failures */
@@ -3475,6 +4169,60 @@ export interface components {
             has_more: boolean;
             /** Items */
             items: components["schemas"]["TermOut"][];
+            /**
+             * Next Cursor
+             * @description 下一页游标，无更多数据时为 null
+             */
+            next_cursor?: string | null;
+            /**
+             * Total
+             * @description 符合条件的总数，最多数到 10000
+             */
+            total?: number | null;
+            /**
+             * Total Capped
+             * @description 总数超过上限时为 true
+             * @default false
+             */
+            total_capped: boolean;
+        };
+        /** CursorPage[ToolListItem] */
+        CursorPage_ToolListItem_: {
+            /**
+             * Has More
+             * @description 是否还有更多记录
+             * @default false
+             */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["ToolListItem"][];
+            /**
+             * Next Cursor
+             * @description 下一页游标，无更多数据时为 null
+             */
+            next_cursor?: string | null;
+            /**
+             * Total
+             * @description 符合条件的总数，最多数到 10000
+             */
+            total?: number | null;
+            /**
+             * Total Capped
+             * @description 总数超过上限时为 true
+             * @default false
+             */
+            total_capped: boolean;
+        };
+        /** CursorPage[ToolUsableItem] */
+        CursorPage_ToolUsableItem_: {
+            /**
+             * Has More
+             * @description 是否还有更多记录
+             * @default false
+             */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["ToolUsableItem"][];
             /**
              * Next Cursor
              * @description 下一页游标，无更多数据时为 null
@@ -4004,6 +4752,86 @@ export interface components {
             /** Target */
             target: string;
         };
+        /** EgressRuleCreateIn */
+        EgressRuleCreateIn: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** Host */
+            host: string;
+            /** Note */
+            note?: string | null;
+            /**
+             * Path Prefix
+             * @default /
+             */
+            path_prefix: string;
+            /**
+             * Port
+             * @description 不填时按协议取 443 或 80
+             */
+            port?: number | null;
+            /** @default https */
+            scheme: components["schemas"]["EgressScheme"];
+        };
+        /**
+         * EgressRuleOut
+         * @description etag 是 PATCH 要带的 If-Match。
+         */
+        EgressRuleOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Etag */
+            etag: string;
+            /** Host */
+            host: string;
+            /** Id */
+            id: string;
+            /** Note */
+            note: string | null;
+            /** Path Prefix */
+            path_prefix: string;
+            /** Port */
+            port: number;
+            scheme: components["schemas"]["EgressScheme"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * EgressRuleUpdateIn
+         * @description 不传的字段不改。
+         */
+        EgressRuleUpdateIn: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Host */
+            host?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Path Prefix */
+            path_prefix?: string | null;
+            /** Port */
+            port?: number | null;
+            scheme?: components["schemas"]["EgressScheme"] | null;
+        };
+        /**
+         * EgressScheme
+         * @description http 只用于目标 IP 全部落在 TOOLHUB_PRIVATE_CIDRS 里的地址（第 5.2 节）。
+         * @enum {string}
+         */
+        EgressScheme: "https" | "http";
         /** EmbeddingSpaceCreateIn */
         EmbeddingSpaceCreateIn: {
             /** Dims */
@@ -4614,6 +5442,55 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HeaderCredentialCreateIn */
+        HeaderCredentialCreateIn: {
+            /** Allowed Origin */
+            allowed_origin: string;
+            /** Header Name */
+            header_name: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "header";
+            /** Name */
+            name: string;
+            secret: components["schemas"]["HeaderSecretIn"];
+        };
+        /**
+         * HeaderSecretIn
+         * @description 发送 <header_name>: <value>。
+         */
+        HeaderSecretIn: {
+            /**
+             * Value
+             * Format: password
+             */
+            value: string;
+        };
+        /**
+         * HeadersAuthIn
+         * @description 1–5 个请求头，原样发送；名字存在工具上，值加密。
+         */
+        HeadersAuthIn: {
+            /** Headers */
+            headers: components["schemas"]["AuthHeaderIn"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "headers";
+        };
+        /**
+         * HeadersCredentialIn
+         * @description 工具的 auth_kind 是 headers 时：请求头名要和工具的 auth_header_names 一一对应。
+         */
+        HeadersCredentialIn: {
+            /** Headers */
+            headers: {
+                [key: string]: string;
+            };
+        };
         /**
          * HealthResponse
          * @description 基础存活/健康检查响应。
@@ -4688,6 +5565,265 @@ export interface components {
          * @enum {string}
          */
         HostingType: "domestic_cloud" | "overseas_cloud" | "self_hosted";
+        HttpAuth: components["schemas"]["HttpAuthNone"] | components["schemas"]["HttpAuthCredential"];
+        /**
+         * HttpAuthCredential
+         * @description 用这个智能体在 toolhub 里存的 HTTP 凭据（hcred_…），凭据绑定了目标源。
+         */
+        HttpAuthCredential: {
+            /**
+             * Credential Id
+             * @default
+             */
+            credential_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "credential";
+        };
+        /** HttpAuthNone */
+        HttpAuthNone: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "none";
+        };
+        /**
+         * HttpBody
+         * @description 请求体。json、text 用 content；form 用 form。
+         */
+        HttpBody: {
+            /** @default  */
+            content: components["schemas"]["Template"];
+            /** Form */
+            form?: components["schemas"]["HttpPair"][];
+            /**
+             * Kind
+             * @default none
+             * @enum {string}
+             */
+            kind: "none" | "json" | "form" | "text";
+        };
+        /**
+         * HttpCredentialKind
+         * @description HTTP 请求节点的凭据：Authorization: Bearer、Authorization: Basic，或自定义请求头。
+         * @enum {string}
+         */
+        HttpCredentialKind: "bearer" | "basic" | "header";
+        /**
+         * HttpCredentialOut
+         * @description hint 是脱敏提示，如 Bearer sk-ab…xyz、user:ab…yz、X-Api-Key: ab…yz。
+         */
+        HttpCredentialOut: {
+            /** Allowed Origin */
+            allowed_origin: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Etag */
+            etag: string;
+            /** Header Name */
+            header_name: string | null;
+            /** Hint */
+            hint: string;
+            /** Id */
+            id: string;
+            kind: components["schemas"]["HttpCredentialKind"];
+            /** Name */
+            name: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * HttpCredentialUpdateIn
+         * @description 不传的字段不改。secret 是更换，写法要和凭据的 kind 一致。
+         */
+        HttpCredentialUpdateIn: {
+            /** Allowed Origin */
+            allowed_origin?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Secret */
+            secret?: components["schemas"]["BearerSecretIn"] | components["schemas"]["BasicSecretIn"] | components["schemas"]["HeaderSecretIn"] | null;
+        };
+        /**
+         * HttpPair
+         * @description 查询参数、请求头、表单里的一项。名字的格式由发布校验查，值是模板。
+         */
+        HttpPair: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** @default  */
+            value: components["schemas"]["Template"];
+        };
+        /**
+         * HttpRequestConfig
+         * @description HTTP 请求的配置。
+         */
+        HttpRequestConfig: {
+            auth?: components["schemas"]["HttpAuth"];
+            body?: components["schemas"]["HttpBody"];
+            /** Headers */
+            headers?: components["schemas"]["HttpPair"][];
+            /**
+             * Method
+             * @default GET
+             * @enum {string}
+             */
+            method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+            /** Query */
+            query?: components["schemas"]["HttpPair"][];
+            /**
+             * Timeout Ms
+             * @default 10000
+             */
+            timeout_ms: number;
+            /**
+             * @description 协议、主机、端口写死，占位符只在路径或查询串
+             * @default
+             */
+            url: components["schemas"]["Template"];
+        };
+        /**
+         * HttpRequestNode
+         * @description HTTP 请求节点。
+         */
+        HttpRequestNode: {
+            config?: components["schemas"]["HttpRequestConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "http_request";
+        };
+        /**
+         * HttpTargetCheckIn
+         * @description url 是 HTTP 请求节点的地址模板原样：只看第一个占位符之前写死的部分，不解析域名（8.5）。
+         */
+        HttpTargetCheckIn: {
+            /** Credential Id */
+            credential_id?: string | null;
+            /** Url */
+            url: string;
+        };
+        /**
+         * HttpTargetCheckOut
+         * @description allowed 为假时 code 是 HTTP_TARGET_NOT_ALLOWED、CREDENTIAL_ORIGIN_MISMATCH 或
+         *     CREDENTIAL_NOT_FOUND。
+         */
+        HttpTargetCheckOut: {
+            /** Allowed */
+            allowed: boolean;
+            code: components["schemas"]["ToolhubIssueCode"] | null;
+        };
+        /**
+         * HumanInputAction
+         * @description 一个按钮：id 就是出口名，不能是 timeout 这类保留名。
+         */
+        HumanInputAction: {
+            /** Id */
+            id: string;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /**
+             * Style
+             * @default default
+             * @enum {string}
+             */
+            style: "primary" | "default" | "danger";
+        };
+        /**
+         * HumanInputConfig
+         * @description 人工输入的配置。按钮至少一个，由发布校验查（FIELD_REQUIRED）。
+         */
+        HumanInputConfig: {
+            /** Actions */
+            actions?: components["schemas"]["HumanInputAction"][];
+            /**
+             * @description 表单上方显示的内容，比如待审的草稿
+             * @default
+             */
+            content: components["schemas"]["Template"];
+            /** Fields */
+            fields?: components["schemas"]["HumanInputField"][];
+            /**
+             * Timeout Minutes
+             * @default 30
+             */
+            timeout_minutes: number;
+            /**
+             * Title
+             * @description 表单标题
+             * @default
+             */
+            title: string;
+        };
+        /**
+         * HumanInputField
+         * @description 表单里的一个字段。和 FieldDecl 一样，只是 default 可以是引用（运行到这里时取值）。
+         */
+        HumanInputField: {
+            default?: components["schemas"]["ValueOrRef"] | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /**
+             * Max Length
+             * @description 只用于 string
+             */
+            max_length?: number | null;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Options
+             * @description 只用于 string
+             */
+            options?: string[];
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
+            /** @default string */
+            type: components["schemas"]["VarType"];
+        };
         /** HumanInputItem */
         HumanInputItem: {
             /**
@@ -4713,6 +5849,79 @@ export interface components {
             /** Step Id */
             step_id: string;
         };
+        /**
+         * HumanInputNode
+         * @description 人工输入节点。
+         */
+        HumanInputNode: {
+            config?: components["schemas"]["HumanInputConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "human_input";
+        };
+        /**
+         * HumanInputProblem
+         * @description 提交人工输入的 400 HUMAN_INPUT_INVALID。
+         */
+        HumanInputProblem: {
+            /**
+             * Code
+             * @description 平台内部机器可读错误码
+             */
+            code?: string | null;
+            /**
+             * Detail
+             * @description 具体错误说明
+             */
+            detail?: string | null;
+            /**
+             * Field
+             * @description 出错的表单字段名；落不到字段上的（按钮不在表单上、多出来的键）不带
+             */
+            field?: string | null;
+            /**
+             * Instance
+             * @description 出错请求路径
+             */
+            instance?: string | null;
+            /**
+             * Request Id
+             * @description 便于日志检索的链路请求 ID
+             */
+            request_id?: string | null;
+            /**
+             * Status
+             * @description HTTP 状态码
+             */
+            status: number;
+            /**
+             * Title
+             * @description 简短可读的错误标题
+             */
+            title: string;
+            /**
+             * Type
+             * @description 问题类型 URI
+             * @default about:blank
+             */
+            type: string;
+        };
         /** HumanInputRequiredEvent */
         HumanInputRequiredEvent: {
             data: components["schemas"]["HumanInputItem"];
@@ -4726,6 +5935,26 @@ export interface components {
              * @description Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传
              */
             id: string;
+        };
+        /**
+         * HumanInputSubmitIn
+         * @description 提交人工输入（M2.3）：values 按表单字段校验，不合法时 400 HUMAN_INPUT_INVALID。
+         */
+        HumanInputSubmitIn: {
+            /**
+             * Action Id
+             * @description 点的按钮 id
+             */
+            action_id: string;
+            /** Item Id */
+            item_id: string;
+            /**
+             * Values
+             * @description {字段名: 值}
+             */
+            values?: {
+                [key: string]: unknown;
+            };
         };
         /**
          * IfElseCase
@@ -4801,7 +6030,7 @@ export interface components {
          * IssueCode
          * @enum {string}
          */
-        IssueCode: "NODE_ID_DUPLICATE" | "EDGE_DUPLICATE" | "GRAPH_TOO_LARGE" | "START_MISSING" | "START_DUPLICATE" | "NODE_TYPE_UNAVAILABLE" | "FEATURE_UNAVAILABLE" | "KIND_NODE_MISMATCH" | "EDGE_DANGLING" | "HANDLE_UNKNOWN" | "NODE_UNREACHABLE" | "PATH_NOT_TERMINATED" | "CYCLE" | "CONTAINER_EDGE_CROSSING" | "CONTAINER_NODE_FORBIDDEN" | "OUTLET_UNCONNECTED" | "FIELD_REQUIRED" | "FIELD_INVALID" | "NAME_DUPLICATE" | "HANDLE_RESERVED" | "REF_NOT_FOUND" | "REF_NOT_UPSTREAM" | "REF_TYPE_MISMATCH" | "REF_UNTRUSTED" | "OP_TYPE_MISMATCH" | "MODEL_NOT_FOUND" | "MODEL_DISABLED" | "MODEL_CAPABILITY_MISSING" | "MODEL_NOT_USABLE" | "KB_NOT_FOUND" | "KB_NOT_USABLE" | "TOOL_BINDING_NOT_FOUND" | "TOOL_OPERATION_NOT_FOUND" | "TOOL_OPERATION_PENDING_REVIEW" | "TOOL_OPERATION_REMOVED" | "TOOL_DISABLED" | "TOOL_REVOKED" | "TOOL_NOT_USABLE" | "TOOL_ARGUMENT_MISSING" | "TOOL_FUNCTIONS_TOO_MANY" | "HTTP_TARGET_NOT_ALLOWED" | "CREDENTIAL_NOT_FOUND" | "CREDENTIAL_ORIGIN_MISMATCH" | "SECRET_IN_DSL" | "SUBFLOW_NOT_FOUND" | "SUBFLOW_NOT_PUBLISHED" | "SUBFLOW_NOT_USABLE" | "CALL_CYCLE" | "CALL_DEPTH_EXCEEDED";
+        IssueCode: "NODE_ID_DUPLICATE" | "EDGE_DUPLICATE" | "GRAPH_TOO_LARGE" | "START_MISSING" | "START_DUPLICATE" | "NODE_TYPE_UNAVAILABLE" | "FEATURE_UNAVAILABLE" | "KIND_NODE_MISMATCH" | "EDGE_DANGLING" | "HANDLE_UNKNOWN" | "NODE_UNREACHABLE" | "PATH_NOT_TERMINATED" | "CYCLE" | "CONTAINER_EDGE_CROSSING" | "CONTAINER_NODE_FORBIDDEN" | "OUTLET_UNCONNECTED" | "FIELD_REQUIRED" | "FIELD_INVALID" | "NAME_DUPLICATE" | "HANDLE_RESERVED" | "REF_NOT_FOUND" | "REF_NOT_UPSTREAM" | "REF_TYPE_MISMATCH" | "REF_UNTRUSTED" | "OP_TYPE_MISMATCH" | "MODEL_NOT_FOUND" | "MODEL_DISABLED" | "MODEL_CAPABILITY_MISSING" | "MODEL_NOT_USABLE" | "KB_NOT_FOUND" | "KB_NOT_USABLE" | "TOOL_BINDING_NOT_FOUND" | "TOOL_OPERATION_NOT_FOUND" | "TOOL_OPERATION_PENDING_REVIEW" | "TOOL_OPERATION_REMOVED" | "TOOL_DISABLED" | "TOOL_REVOKED" | "TOOL_NOT_USABLE" | "TOOL_ARGUMENT_MISSING" | "TOOL_FUNCTIONS_TOO_MANY" | "TOOL_OUTPUTS_CHANGED" | "HTTP_TARGET_NOT_ALLOWED" | "CREDENTIAL_NOT_FOUND" | "CREDENTIAL_ORIGIN_MISMATCH" | "SECRET_IN_DSL" | "SUBFLOW_NOT_FOUND" | "SUBFLOW_NOT_PUBLISHED" | "SUBFLOW_NOT_USABLE" | "CALL_CYCLE" | "CALL_DEPTH_EXCEEDED";
         /**
          * IssueEdge
          * @description 连线类问题指向的连线；字段同 DSL 的 Edge。
@@ -5657,6 +6886,14 @@ export interface components {
             /** Vision Upgrade Model Id */
             vision_upgrade_model_id?: string | null;
         };
+        /** NoAuthIn */
+        NoAuthIn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "none";
+        };
         /**
          * NoHitAllowModel
          * @description 没检索到内容时照常调模型。
@@ -5802,10 +7039,145 @@ export interface components {
         };
         /**
          * NodeType
-         * @description 节点类型（第 3 节）。M2.3、M2.4 的节点由对应的组加进来。
+         * @description 节点类型（第 3 节）。M2.4 的节点由对应的组加进来。
          * @enum {string}
          */
-        NodeType: "start" | "agent" | "llm" | "knowledge_retrieval" | "if_else" | "question_classifier" | "parameter_extractor" | "template" | "variable_assigner" | "answer" | "end";
+        NodeType: "start" | "agent" | "llm" | "knowledge_retrieval" | "if_else" | "question_classifier" | "parameter_extractor" | "template" | "variable_assigner" | "answer" | "end" | "tool" | "human_input" | "http_request";
+        /**
+         * OperationAnnotationsOut
+         * @description MCP 的 ToolAnnotations，字段名转成下划线写法。都是不可信的提示（3.6）。
+         */
+        OperationAnnotationsOut: {
+            /** Destructive Hint */
+            destructive_hint?: boolean | null;
+            /** Idempotent Hint */
+            idempotent_hint?: boolean | null;
+            /** Open World Hint */
+            open_world_hint?: boolean | null;
+            /** Read Only Hint */
+            read_only_hint?: boolean | null;
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * OperationApproveIn
+         * @description definition_hash 不等于当前的 current_hash 时 409 OPERATION_CHANGED（3.5）。
+         */
+        OperationApproveIn: {
+            /** Definition Hash */
+            definition_hash: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Side Effect */
+            side_effect: boolean;
+        };
+        /**
+         * OperationChoiceIn
+         * @description 管理员在连接测试结果上对一个操作的选择。哈希和注册时重新取到的一致才直接复核通过。
+         */
+        OperationChoiceIn: {
+            /** Definition Hash */
+            definition_hash: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Name */
+            name: string;
+            /** Side Effect */
+            side_effect: boolean;
+        };
+        /**
+         * OperationDefinitionOut
+         * @description 一份操作定义，字段名从 MCP 的写法转成下划线写法；描述是原文，复核时对比用。
+         */
+        OperationDefinitionOut: {
+            annotations: components["schemas"]["OperationAnnotationsOut"] | null;
+            /** Description */
+            description: string | null;
+            /** Input Schema */
+            input_schema: {
+                [key: string]: unknown;
+            };
+            /** Output Schema */
+            output_schema: {
+                [key: string]: unknown;
+            } | null;
+            /** Title */
+            title: string | null;
+        };
+        /**
+         * OperationDetailOut
+         * @description 复核抽屉：当前定义和已复核定义。复核时把 current_hash 作为 definition_hash 提交。
+         */
+        OperationDetailOut: {
+            /** Approved At */
+            approved_at: string | null;
+            /** Approved By */
+            approved_by: string | null;
+            approved_definition: components["schemas"]["OperationDefinitionOut"] | null;
+            /** Approved Hash */
+            approved_hash: string | null;
+            current_definition: components["schemas"]["OperationDefinitionOut"];
+            /** Current Hash */
+            current_hash: string;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * First Seen At
+             * Format: date-time
+             */
+            first_seen_at: string;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+            /** Operation */
+            operation: string;
+            review_status: components["schemas"]["ReviewStatus"];
+            /** Side Effect */
+            side_effect: boolean;
+            side_effect_source: components["schemas"]["SideEffectSource"];
+            /** Warnings */
+            warnings: components["schemas"]["ToolhubWarning"][];
+        };
+        OperationName: string;
+        /**
+         * OperationPreviewOut
+         * @description 连接测试列出的一个操作；side_effect 是按 annotations 给的初始值（3.6）。
+         */
+        OperationPreviewOut: {
+            annotations: components["schemas"]["OperationAnnotationsOut"] | null;
+            /** Definition Hash */
+            definition_hash: string;
+            /** Description */
+            description: string | null;
+            /** Input Schema */
+            input_schema: {
+                [key: string]: unknown;
+            };
+            /** Name */
+            name: string;
+            /** Output Schema */
+            output_schema: {
+                [key: string]: unknown;
+            } | null;
+            /** Side Effect */
+            side_effect: boolean;
+            /** Title */
+            title: string | null;
+            /** Warnings */
+            warnings: components["schemas"]["ToolhubWarning"][];
+        };
+        /**
+         * OperationUpdateIn
+         * @description 改副作用或启停。改了 side_effect 以后 side_effect_source 变成 admin（3.6）。
+         */
+        OperationUpdateIn: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Side Effect */
+            side_effect?: boolean | null;
+        };
         /** ParagraphCreateIn */
         ParagraphCreateIn: {
             /** Content */
@@ -5988,6 +7360,14 @@ export interface components {
              */
             style: "primary" | "default" | "danger";
         };
+        /**
+         * PendingOut
+         * @description 处理后还剩下的待处理项；为空表示都处理完了，运行已恢复。
+         */
+        PendingOut: {
+            /** Pending */
+            pending: (components["schemas"]["ToolConfirmationItem"] | components["schemas"]["HumanInputItem"])[];
+        };
         /** PendingTool */
         PendingTool: {
             /**
@@ -6005,6 +7385,12 @@ export interface components {
             side_effect: boolean;
             /** Title */
             title: string;
+            /**
+             * Tool Name
+             * @description 工具的显示名，卡片上显示「工具名 / 操作名」
+             * @default
+             */
+            tool_name: string;
         };
         /**
          * PermissionOut
@@ -6537,6 +7923,12 @@ export interface components {
              */
             max_retries: number;
         };
+        /**
+         * ReviewStatus
+         * @description 操作的复核状态（第 3.4 节的比对表）。只有 approved 的能调用。
+         * @enum {string}
+         */
+        ReviewStatus: "approved" | "pending" | "changed" | "removed";
         /** RoleBrief */
         RoleBrief: {
             /** Id */
@@ -6985,6 +8377,18 @@ export interface components {
             sys: components["schemas"]["RunVariableOut"][];
         };
         /**
+         * ServerInfoOut
+         * @description 服务自报的信息，只用于显示。
+         */
+        ServerInfoOut: {
+            /** Name */
+            name?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Version */
+            version?: string | null;
+        };
+        /**
          * SessionOut
          * @description current：是否就是发起本次请求的会话。
          */
@@ -7008,6 +8412,12 @@ export interface components {
             /** User Agent */
             user_agent: string | null;
         };
+        /**
+         * SideEffectSource
+         * @description 副作用标记的来源：annotation 是同步时按 readOnlyHint 给的初始值，admin 是管理员改过。
+         * @enum {string}
+         */
+        SideEffectSource: "annotation" | "admin";
         /**
          * StageTimingOut
          * @description 本次构建里一个阶段的时间（knowledge-admin-v2.md 第 2.2 节）；runs 是被认领的次数。
@@ -7105,6 +8515,11 @@ export interface components {
          * @enum {string}
          */
         SubjectType: "user" | "group" | "everyone";
+        /**
+         * SyncStatus
+         * @enum {string}
+         */
+        SyncStatus: "ok" | "failed";
         /** SynthesizedCaseOut */
         SynthesizedCaseOut: {
             /** Document Id */
@@ -7222,6 +8637,82 @@ export interface components {
              */
             output: number;
         };
+        /**
+         * ToolAuthOut
+         * @description 凭据只给脱敏提示，如 Bearer sk-ab…xyz、X-Api-Key: ab…yz；none 时 hint 为空。
+         */
+        ToolAuthOut: {
+            /** Header Names */
+            header_names: string[];
+            /** Hint */
+            hint: string | null;
+            kind: components["schemas"]["AuthKind"];
+        };
+        /**
+         * ToolBindingCreateIn
+         * @description alias 不填时按工具名生成（7.2）；enabled_operations 每项都要可调用（2.7 的前两条）。
+         */
+        ToolBindingCreateIn: {
+            /** Alias */
+            alias?: string | null;
+            config_override?: components["schemas"]["BindingConfigOverrideIn"];
+            /** Enabled Operations */
+            enabled_operations: string[];
+            /** Rate Limit Per Minute */
+            rate_limit_per_minute?: number | null;
+            /**
+             * Require Confirmation
+             * @default false
+             */
+            require_confirmation: boolean;
+            /** Tool Id */
+            tool_id: string;
+        };
+        /**
+         * ToolBindingOut
+         * @description etag 是 PATCH 要带的 If-Match（列表里每一项各有自己的）。
+         */
+        ToolBindingOut: {
+            /** Alias */
+            alias: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            credential: components["schemas"]["BindingCredentialOut"];
+            /** Etag */
+            etag: string;
+            /** Id */
+            id: string;
+            /** Operations */
+            operations: components["schemas"]["BindingOperationOut"][];
+            /** Rate Limit Per Minute */
+            rate_limit_per_minute: number | null;
+            /** Require Confirmation */
+            require_confirmation: boolean;
+            tool: components["schemas"]["BindingToolOut"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * ToolBindingUpdateIn
+         * @description 不传的字段不改。去掉线上版本的工具节点还在用的操作时 409 TOOL_BINDING_IN_USE（7.1）。
+         *
+         *     config_override.credential 是更换凭据，不能读取；require_confirmation 改了马上影响后续调用。
+         */
+        ToolBindingUpdateIn: {
+            config_override?: components["schemas"]["BindingConfigOverrideIn"] | null;
+            /** Enabled Operations */
+            enabled_operations?: string[] | null;
+            /** Rate Limit Per Minute */
+            rate_limit_per_minute?: number | null;
+            /** Require Confirmation */
+            require_confirmation?: boolean | null;
+        };
         /** ToolCallData */
         ToolCallData: {
             /** Arguments Preview */
@@ -7248,6 +8739,40 @@ export interface components {
              * @description Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传
              */
             id: string;
+        };
+        /**
+         * ToolConfig
+         * @description 工具节点的配置。参数名是操作输入结构的顶层属性名，必填和类型由发布校验按 input_schema 查。
+         */
+        ToolConfig: {
+            /**
+             * Arguments
+             * @description {参数名: 常量或引用}
+             */
+            arguments?: {
+                [key: string]: components["schemas"]["ValueOrRef"];
+            };
+            /**
+             * Binding Id
+             * @description 这个智能体上的一个工具绑定（bind_…）
+             * @default
+             */
+            binding_id: string;
+            /**
+             * @description 绑定里启用的一项操作
+             * @default
+             */
+            operation: components["schemas"]["OperationName"];
+            /**
+             * Output Fields
+             * @description 选操作时按已复核的 output_schema 算出；规则见 docs/api/dsl-fixtures 的样例
+             */
+            output_fields?: components["schemas"]["ToolOutputField"][];
+            /**
+             * Timeout Ms
+             * @description 不填用工具的上限，填了不能超过它
+             */
+            timeout_ms?: number | null;
         };
         /** ToolConfirmRequiredEvent */
         ToolConfirmRequiredEvent: {
@@ -7288,6 +8813,303 @@ export interface components {
             step_id: string;
             tool: components["schemas"]["PendingTool"];
         };
+        /**
+         * ToolConnectionIn
+         * @description 换地址或凭据，都是只写；至少给一项。保存前先连一次，成功后立刻同步。
+         */
+        ToolConnectionIn: {
+            /** Auth */
+            auth?: (components["schemas"]["NoAuthIn"] | components["schemas"]["BearerAuthIn"] | components["schemas"]["HeadersAuthIn"]) | null;
+            /** Server Url */
+            server_url?: string | null;
+        };
+        /** ToolCreateIn */
+        ToolCreateIn: {
+            /** Auth */
+            auth: components["schemas"]["NoAuthIn"] | components["schemas"]["BearerAuthIn"] | components["schemas"]["HeadersAuthIn"];
+            /** @default shared */
+            credential_mode: components["schemas"]["CredentialMode"];
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name: string;
+            /** Operations */
+            operations?: components["schemas"]["OperationChoiceIn"][];
+            /**
+             * Server Url
+             * Format: password
+             */
+            server_url: string;
+            /**
+             * Timeout Ms
+             * @default 30000
+             */
+            timeout_ms: number;
+        };
+        /**
+         * ToolDisabledOut
+         * @description 停用的响应：另带会受影响的智能体数（当前版本用到它的任一绑定）。
+         */
+        ToolDisabledOut: {
+            /** Affected Agent Count */
+            affected_agent_count: number;
+            auth: components["schemas"]["ToolAuthOut"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            credential_mode: components["schemas"]["CredentialMode"];
+            /** Description */
+            description: string | null;
+            /** Etag */
+            etag: string;
+            /** Id */
+            id: string;
+            /** Last Call Error */
+            last_call_error: string | null;
+            /** Last Call Error At */
+            last_call_error_at: string | null;
+            /** Last Sync Error */
+            last_sync_error: string | null;
+            /** Last Synced At */
+            last_synced_at: string | null;
+            /** Max Concurrency */
+            max_concurrency: number;
+            /** My Actions */
+            my_actions: string[];
+            /** Name */
+            name: string;
+            /** Next Sync At */
+            next_sync_at: string | null;
+            /**
+             * Operation Count
+             * @description 可调用的操作数
+             */
+            operation_count: number;
+            /**
+             * Pending Review Count
+             * @description 启用着的、待复核或已变更的操作数
+             */
+            pending_review_count: number;
+            /** Protocol Version */
+            protocol_version: string | null;
+            /** Rate Limit Per Minute */
+            rate_limit_per_minute: number;
+            server_info: components["schemas"]["ServerInfoOut"] | null;
+            /** Server Origin */
+            server_origin: string | null;
+            /** Server Url Hint */
+            server_url_hint: string | null;
+            source: components["schemas"]["ToolSource"];
+            status: components["schemas"]["ToolStatus"];
+            sync_status: components["schemas"]["SyncStatus"];
+            /** Sync Warnings */
+            sync_warnings: components["schemas"]["ToolhubWarning"][];
+            /** Timeout Ms */
+            timeout_ms: number;
+            type: components["schemas"]["ToolType"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * ToolListItem
+         * @description GET /tools（不带 action=use）的一项，要 tool.read。
+         */
+        ToolListItem: {
+            /** Auth Header Names */
+            auth_header_names: string[];
+            auth_kind: components["schemas"]["AuthKind"];
+            credential_mode: components["schemas"]["CredentialMode"];
+            /** Id */
+            id: string;
+            /** Last Synced At */
+            last_synced_at: string | null;
+            /** My Actions */
+            my_actions: string[];
+            /** Name */
+            name: string;
+            /**
+             * Operation Count
+             * @description 可调用的操作数
+             */
+            operation_count: number;
+            /**
+             * Pending Review Count
+             * @description 启用着的、待复核或已变更的操作数
+             */
+            pending_review_count: number;
+            /** Server Origin */
+            server_origin: string | null;
+            status: components["schemas"]["ToolStatus"];
+            sync_status: components["schemas"]["SyncStatus"];
+            type: components["schemas"]["ToolType"];
+        };
+        /**
+         * ToolNode
+         * @description 工具节点。
+         */
+        ToolNode: {
+            config?: components["schemas"]["ToolConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "tool";
+        };
+        /**
+         * ToolOperationOut
+         * @description 可调用的操作。title 依次取 title、annotations.title、name；description 去掉了零宽和
+         *     双向控制字符；output_schema 的根不是对象时包了一层 {"value": …}（4.4）。
+         */
+        ToolOperationOut: {
+            /** Description */
+            description: string;
+            /** Input Schema */
+            input_schema: {
+                [key: string]: unknown;
+            };
+            /** Operation */
+            operation: string;
+            /** Output Schema */
+            output_schema: {
+                [key: string]: unknown;
+            } | null;
+            /** Side Effect */
+            side_effect: boolean;
+            /**
+             * Timeout Ms
+             * @description 工具的单次调用上限，节点面板的超时控件用
+             */
+            timeout_ms: number;
+            /** Title */
+            title: string;
+        };
+        /**
+         * ToolOut
+         * @description 工具详情。地址只有源和脱敏后的样子，凭据只有提示；etag 和响应头的 ETag 相同。
+         */
+        ToolOut: {
+            auth: components["schemas"]["ToolAuthOut"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            credential_mode: components["schemas"]["CredentialMode"];
+            /** Description */
+            description: string | null;
+            /** Etag */
+            etag: string;
+            /** Id */
+            id: string;
+            /** Last Call Error */
+            last_call_error: string | null;
+            /** Last Call Error At */
+            last_call_error_at: string | null;
+            /** Last Sync Error */
+            last_sync_error: string | null;
+            /** Last Synced At */
+            last_synced_at: string | null;
+            /** Max Concurrency */
+            max_concurrency: number;
+            /** My Actions */
+            my_actions: string[];
+            /** Name */
+            name: string;
+            /** Next Sync At */
+            next_sync_at: string | null;
+            /**
+             * Operation Count
+             * @description 可调用的操作数
+             */
+            operation_count: number;
+            /**
+             * Pending Review Count
+             * @description 启用着的、待复核或已变更的操作数
+             */
+            pending_review_count: number;
+            /** Protocol Version */
+            protocol_version: string | null;
+            /** Rate Limit Per Minute */
+            rate_limit_per_minute: number;
+            server_info: components["schemas"]["ServerInfoOut"] | null;
+            /** Server Origin */
+            server_origin: string | null;
+            /** Server Url Hint */
+            server_url_hint: string | null;
+            source: components["schemas"]["ToolSource"];
+            status: components["schemas"]["ToolStatus"];
+            sync_status: components["schemas"]["SyncStatus"];
+            /** Sync Warnings */
+            sync_warnings: components["schemas"]["ToolhubWarning"][];
+            /** Timeout Ms */
+            timeout_ms: number;
+            type: components["schemas"]["ToolType"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * ToolOutputField
+         * @description 操作输出结构的一个顶层字段。name 是节点的输出名，key 是结构化内容里的原名。
+         */
+        ToolOutputField: {
+            key: components["schemas"]["OperationName"];
+            /** Name */
+            name: string;
+            type: components["schemas"]["VarType"];
+        };
+        /**
+         * ToolReferenceOut
+         * @description 工具详情「引用」页签的一行：用到这个工具的一个绑定。
+         */
+        ToolReferenceOut: {
+            /** Agent Id */
+            agent_id: string;
+            /**
+             * Agent Name
+             * @description 智能体名称；引用源给不出时为空
+             */
+            agent_name: string | null;
+            /** Alias */
+            alias: string;
+            /** Binding Id */
+            binding_id: string;
+            /**
+             * In Use
+             * @description 当前线上版本是否引用这个绑定
+             */
+            in_use: boolean;
+            /**
+             * Version
+             * @description 引用它的线上版本号；没被引用时为空
+             */
+            version: number | null;
+        };
         /** ToolResultData */
         ToolResultData: {
             /** Call Id */
@@ -7320,6 +9142,177 @@ export interface components {
              * @description Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传
              */
             id: string;
+        };
+        /**
+         * ToolSource
+         * @description manual 是后台注册；M4 加 store（仓库安装）。
+         * @enum {string}
+         */
+        ToolSource: "manual";
+        /**
+         * ToolStatus
+         * @description revoked 只由 M4 的吊销同步写入，后台不能设。
+         * @enum {string}
+         */
+        ToolStatus: "enabled" | "disabled" | "revoked";
+        /**
+         * ToolSyncOut
+         * @description 手动同步的结果：新增、定义变了、从服务上消失的操作名。
+         */
+        ToolSyncOut: {
+            /** Added */
+            added: string[];
+            /** Changed */
+            changed: string[];
+            /** Removed */
+            removed: string[];
+        };
+        /**
+         * ToolType
+         * @description M3 加 function（函数包），M4 加 skill（技能包）。
+         * @enum {string}
+         */
+        ToolType: "mcp";
+        /**
+         * ToolUpdateIn
+         * @description 不传的字段不改；description 传 null 清空，其余字段不能传 null。
+         *
+         *     改 credential_mode：改成 shared 清掉各绑定自带的凭据；改成 per_binding 时，已有的绑定
+         *     补上凭据之前都不能调用（9.2）。
+         */
+        ToolUpdateIn: {
+            credential_mode?: components["schemas"]["CredentialMode"] | null;
+            /** Description */
+            description?: string | null;
+            /** Max Concurrency */
+            max_concurrency?: number | null;
+            /** Name */
+            name?: string | null;
+            /** Rate Limit Per Minute */
+            rate_limit_per_minute?: number | null;
+            /** Timeout Ms */
+            timeout_ms?: number | null;
+        };
+        /**
+         * ToolUsableItem
+         * @description GET /tools?action=use 的一项：画布和绑定弹窗用，不含服务地址和凭据提示。
+         *
+         *     credential_mode、auth_kind、auth_header_names 是绑定弹窗按认证方式收集自带凭据要用的
+         *     （per_binding 时，admin-agent-v1.md 4.4）。
+         */
+        ToolUsableItem: {
+            /** Auth Header Names */
+            auth_header_names: string[];
+            auth_kind: components["schemas"]["AuthKind"];
+            credential_mode: components["schemas"]["CredentialMode"];
+            /** Id */
+            id: string;
+            /** My Actions */
+            my_actions: string[];
+            /** Name */
+            name: string;
+            /**
+             * Operation Count
+             * @description 可调用的操作数
+             */
+            operation_count: number;
+            status: components["schemas"]["ToolStatus"];
+            type: components["schemas"]["ToolType"];
+        };
+        /**
+         * ToolhubInUseProblem
+         * @description 删除被线上版本引用的工具、绑定、HTTP 凭据，或从绑定里去掉在用的操作时的 409。
+         */
+        ToolhubInUseProblem: {
+            /**
+             * Code
+             * @description 平台内部机器可读错误码
+             */
+            code?: string | null;
+            /**
+             * Detail
+             * @description 具体错误说明
+             */
+            detail?: string | null;
+            /**
+             * Instance
+             * @description 出错请求路径
+             */
+            instance?: string | null;
+            /**
+             * References
+             * @description 只有 TOOL_IN_USE、TOOL_BINDING_IN_USE、CREDENTIAL_IN_USE 带
+             */
+            references?: components["schemas"]["ToolhubReferenceOut"][] | null;
+            /**
+             * Request Id
+             * @description 便于日志检索的链路请求 ID
+             */
+            request_id?: string | null;
+            /**
+             * Status
+             * @description HTTP 状态码
+             */
+            status: number;
+            /**
+             * Title
+             * @description 简短可读的错误标题
+             */
+            title: string;
+            /**
+             * Type
+             * @description 问题类型 URI
+             * @default about:blank
+             */
+            type: string;
+        };
+        /**
+         * ToolhubIssueCode
+         * @description check_bindings、check_http_target 的问题码（第 8.3、8.5 节，agent-v1.md 第 4 节）。
+         *
+         *     绑定列表里不可用的操作也用它说明原因（BindingOperationOut.unavailable_code）。
+         * @enum {string}
+         */
+        ToolhubIssueCode: "TOOL_BINDING_NOT_FOUND" | "TOOL_REVOKED" | "TOOL_DISABLED" | "TOOL_NOT_USABLE" | "CREDENTIAL_NOT_FOUND" | "TOOL_OPERATION_NOT_FOUND" | "TOOL_OPERATION_REMOVED" | "TOOL_OPERATION_PENDING_REVIEW" | "HTTP_TARGET_NOT_ALLOWED" | "CREDENTIAL_ORIGIN_MISMATCH";
+        /**
+         * ToolhubReferenceOut
+         * @description 被当前线上版本引用的一处（7.3 的 ToolhubReference，可直接 model_validate 数据类）。
+         */
+        ToolhubReferenceOut: {
+            /** Agent Id */
+            agent_id: string;
+            /** Agent Name */
+            agent_name: string;
+            /** Agent Version Id */
+            agent_version_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "binding" | "http_credential";
+            /**
+             * Operations
+             * @description 工具节点用到的操作；null 表示智能体节点整体使用
+             */
+            operations?: string[] | null;
+            /**
+             * Target Id
+             * @description binding_id 或 credential_id
+             */
+            target_id: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * ToolhubWarning
+         * @description 同步、连接测试的提示；params 的键见 WarningCode 的说明。
+         */
+        ToolhubWarning: {
+            code: components["schemas"]["WarningCode"];
+            /** Params */
+            params?: {
+                [key: string]: string | number;
+            };
         };
         /**
          * TraceBudgetOut
@@ -7990,6 +9983,21 @@ export interface components {
              */
             variable?: string | null;
         };
+        /**
+         * WarningCode
+         * @description 同步、连接测试时的提示（第 3.4、3.7 节）。不阻止复核，复核界面上标出来。
+         *
+         *     每项存成 {code, params}：工具级的在 installed_tool.sync_warnings，操作级的在
+         *     tool_operation.warnings。params 的键：
+         *     - suspicious_text（操作级）：kind 命中的特征，field 出现在哪（title、description、
+         *       参数的描述），snippet 命中的片段；
+         *     - description_truncated（操作级）：length 原来的字符数；
+         *     - too_many_operations（工具级）：limit 上限；
+         *     - definition_skipped（工具级）：operation 操作名（名字不合规时截断显示），
+         *       reason 取 DefinitionSkipReason。
+         * @enum {string}
+         */
+        WarningCode: "suspicious_text" | "description_truncated" | "too_many_operations" | "definition_skipped";
         /** WebImportIn */
         WebImportIn: {
             /** Expires At */
@@ -8401,6 +10409,260 @@ export interface operations {
             };
         };
     };
+    list_credentials_endpoint_api_admin_v1_agents__agent_id__http_credentials_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HttpCredentialOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_credential_endpoint_api_admin_v1_agents__agent_id__http_credentials_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 同一个人、同样的请求体只建一次，重复请求回放第一次的结果 */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BearerCredentialCreateIn"] | components["schemas"]["BasicCredentialCreateIn"] | components["schemas"]["HeaderCredentialCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HttpCredentialOut"];
+                };
+            };
+            /** @description HEADER_NOT_ALLOWED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description HTTP_CREDENTIAL_NAME_DUPLICATE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_credential_endpoint_api_admin_v1_agents__agent_id__http_credentials__credential_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description HTTP_CREDENTIAL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description CREDENTIAL_IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolhubInUseProblem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_credential_endpoint_api_admin_v1_agents__agent_id__http_credentials__credential_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 上次拿到的 etag；不带 428，和当前的不一致 412 */
+                "If-Match"?: string | null;
+            };
+            path: {
+                agent_id: string;
+                credential_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HttpCredentialUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HttpCredentialOut"];
+                };
+            };
+            /** @description CREDENTIAL_KIND_MISMATCH */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description HTTP_CREDENTIAL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description HTTP_CREDENTIAL_NAME_DUPLICATE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description ETAG_MISMATCH */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description PRECONDITION_REQUIRED */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    check_http_target_endpoint_api_admin_v1_agents__agent_id__http_targets_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HttpTargetCheckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HttpTargetCheckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     publish_endpoint_api_admin_v1_agents__agent_id__publish_post: {
         parameters: {
             query?: never;
@@ -8487,6 +10749,243 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_bindings_endpoint_api_admin_v1_agents__agent_id__tool_bindings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolBindingOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_binding_endpoint_api_admin_v1_agents__agent_id__tool_bindings_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 同一个人、同样的请求体只建一次，重复请求回放第一次的结果 */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolBindingCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolBindingOut"];
+                };
+            };
+            /** @description TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_NOT_USABLE */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description BINDING_ALIAS_DUPLICATE、TOOL_DISABLED、TOOL_BINDING_LIMIT */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_binding_endpoint_api_admin_v1_agents__agent_id__tool_bindings__binding_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+                binding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description TOOL_BINDING_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_BINDING_IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolhubInUseProblem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_binding_endpoint_api_admin_v1_agents__agent_id__tool_bindings__binding_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 上次拿到的 etag；不带 428，和当前的不一致 412 */
+                "If-Match"?: string | null;
+            };
+            path: {
+                agent_id: string;
+                binding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolBindingUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolBindingOut"];
+                };
+            };
+            /** @description TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_BINDING_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_BINDING_IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolhubInUseProblem"];
+                };
+            };
+            /** @description ETAG_MISMATCH */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description PRECONDITION_REQUIRED */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
         };
@@ -8671,6 +11170,201 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_rules_endpoint_api_admin_v1_egress_rules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EgressRuleOut"][];
+                };
+            };
+        };
+    };
+    create_rule_endpoint_api_admin_v1_egress_rules_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 同一个人、同样的请求体只建一次，重复请求回放第一次的结果 */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EgressRuleCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EgressRuleOut"];
+                };
+            };
+            /** @description EGRESS_RULE_INVALID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description EGRESS_RULE_DUPLICATE、EGRESS_RULE_LIMIT */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_rule_endpoint_api_admin_v1_egress_rules__rule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description EGRESS_RULE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_rule_endpoint_api_admin_v1_egress_rules__rule_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 上次拿到的 etag；不带 428，和当前的不一致 412 */
+                "If-Match"?: string | null;
+            };
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EgressRuleUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EgressRuleOut"];
+                };
+            };
+            /** @description EGRESS_RULE_INVALID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description EGRESS_RULE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description EGRESS_RULE_DUPLICATE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description ETAG_MISMATCH */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description PRECONDITION_REQUIRED */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
         };
@@ -13396,6 +16090,41 @@ export interface operations {
             };
         };
     };
+    submit_confirmations_endpoint_api_admin_v1_runs__run_id__confirmations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmationsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     run_events_endpoint_api_admin_v1_runs__run_id__events_get: {
         parameters: {
             query?: {
@@ -13419,6 +16148,50 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": components["schemas"]["RunEvent"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_human_input_endpoint_api_admin_v1_runs__run_id__human_inputs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HumanInputSubmitIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingOut"];
+                };
+            };
+            /** @description 按钮不在表单上，或填写的值不符合表单字段 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumanInputProblem"];
                 };
             };
             /** @description Validation Error */
@@ -13522,6 +16295,807 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tools_endpoint_api_admin_v1_tools_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                status?: components["schemas"]["ToolStatus"] | null;
+                type?: components["schemas"]["ToolType"] | null;
+                cursor?: string | null;
+                limit?: number;
+                action?: "use" | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPage_ToolListItem_"] | components["schemas"]["CursorPage_ToolUsableItem_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_tool_endpoint_api_admin_v1_tools_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 同一个人、同样的请求体只建一次，重复请求回放第一次的结果 */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolOut"];
+                };
+            };
+            /** @description TOOL_URL_NOT_ALLOWED、HEADER_NOT_ALLOWED、CREDENTIAL_MODE_MISMATCH */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_NAME_DUPLICATE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description MCP_CONNECT_FAILED */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    test_connection_endpoint_api_admin_v1_tools_test_connection_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionTestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionTestOut"];
+                };
+            };
+            /** @description TOOL_URL_NOT_ALLOWED、HEADER_NOT_ALLOWED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description MCP_CONNECT_FAILED */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_tool_endpoint_api_admin_v1_tools__tool_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolOut"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_tool_endpoint_api_admin_v1_tools__tool_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolhubInUseProblem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_tool_endpoint_api_admin_v1_tools__tool_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 上次拿到的 etag；不带 428，和当前的不一致 412 */
+                "If-Match"?: string | null;
+            };
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolOut"];
+                };
+            };
+            /** @description CREDENTIAL_MODE_MISMATCH */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_NAME_DUPLICATE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description ETAG_MISMATCH */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description PRECONDITION_REQUIRED */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_catalog_endpoint_api_admin_v1_tools__tool_id__catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogOperationOut"][];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_connection_endpoint_api_admin_v1_tools__tool_id__connection_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 上次拿到的 etag；不带 428，和当前的不一致 412 */
+                "If-Match"?: string | null;
+            };
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolConnectionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolOut"];
+                };
+            };
+            /** @description TOOL_URL_NOT_ALLOWED、HEADER_NOT_ALLOWED、CREDENTIAL_MODE_MISMATCH */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description ETAG_MISMATCH */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description PRECONDITION_REQUIRED */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description MCP_CONNECT_FAILED */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    disable_tool_endpoint_api_admin_v1_tools__tool_id__disable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolDisabledOut"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enable_tool_endpoint_api_admin_v1_tools__tool_id__enable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolOut"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_REVOKED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_operations_endpoint_api_admin_v1_tools__tool_id__operations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolOperationOut"][];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_operation_endpoint_api_admin_v1_tools__tool_id__operations__name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationDetailOut"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND、TOOL_OPERATION_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_operation_endpoint_api_admin_v1_tools__tool_id__operations__name__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogOperationOut"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND、TOOL_OPERATION_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_operation_endpoint_api_admin_v1_tools__tool_id__operations__name__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationApproveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogOperationOut"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND、TOOL_OPERATION_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description OPERATION_CHANGED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tool_references_endpoint_api_admin_v1_tools__tool_id__references_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolReferenceOut"][];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_tool_endpoint_api_admin_v1_tools__tool_id__sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolSyncOut"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description MCP_CONNECT_FAILED */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
         };

@@ -9,6 +9,7 @@ import type { Graph } from '@/workflow/dsl/types';
 import RunReadouts from './RunReadouts.vue';
 import RunStatusTag from './RunStatusTag.vue';
 import RunStepsTable from './RunStepsTable.vue';
+import { isTerminalStatus } from './runFormat';
 import { useRunText } from './runText';
 
 /**
@@ -64,7 +65,12 @@ watch(
         <RunReadouts :elapsed-ms="shown.run.elapsed_ms" :usage="shown.run.usage" />
         <p v-if="errorText" class="run-detail__error">{{ errorText }}</p>
       </template>
-      <RunStepsTable :run-id="runId" :steps="shown?.steps ?? []" :graph="graph" />
+      <RunStepsTable
+        :run-id="runId"
+        :steps="shown?.steps ?? []"
+        :graph="graph"
+        :run-ended="isTerminalStatus(shown?.run.status)"
+      />
     </div>
   </ElDrawer>
 </template>

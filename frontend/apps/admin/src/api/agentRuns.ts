@@ -43,6 +43,10 @@ export type RunVariableOut = Schemas['RunVariableOut'];
 /** 调试运行的 400：GRAPH_INVALID 带 issues，RUN_INPUT_INVALID 带 field */
 export type DebugRunProblem = Schemas['DebugRunProblem'];
 
+export type ConfirmationDecisionIn = Schemas['ConfirmationDecisionIn'];
+export type HumanInputSubmitIn = Schemas['HumanInputSubmitIn'];
+export type PendingOut = Schemas['PendingOut'];
+
 export const RUNS_PATH = '/admin/v1/runs';
 
 /** 运行下的路径：runPath(id, '/steps') → /admin/v1/runs/{id}/steps */
@@ -114,4 +118,35 @@ export function getRunStep(
 /** 变量池的预览：sys、conv 和各节点（开始节点的键是 start）；值超长时截断，truncated 为真 */
 export function getRunVariables(runId: string, signal?: AbortSignal): Promise<RunVariablesOut> {
   return api.request<RunVariablesOut>(runPath(runId, '/variables'), { signal });
+}
+
+// ---------------------------------------------------------------- 待处理项（M2.3）
+
+/**
+ * 只有发起人能处理；返回剩下的待处理项，为空表示都处理完了、运行已经恢复。
+ * 409 RUN_NOT_PAUSED、PENDING_ITEM_NOT_FOUND：已超时或在别处处理过。
+ */
+export function submitConfirmations(
+  runId: string,
+  decisions: ConfirmationDecisionIn[],
+): Promise<PendingOut> {
+  return api.request<PendingOut>(runPath(runId, '/confirmations'), {
+    method: 'POST',
+    body: { decisions },
+  });
+}
+
+/**
+ * 同上；values 不符合表单时 400 HUMAN_INPUT_INVALID。走 requestWithMeta：
+ * 错误落在某个字段上时扩展成员带 field，用 problemExtensions(error).field 取。
+ */
+export async function submitHumanInput(
+  runId: string,
+  body: HumanInputSubmitIn,
+): Promise<PendingOut> {
+  const { data } = await requestWithMeta<PendingOut>(runPath(runId, '/human-inputs'), {
+    method: 'POST',
+    body,
+  });
+  return data;
 }

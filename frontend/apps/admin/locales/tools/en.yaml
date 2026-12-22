@@ -1,0 +1,243 @@
+# Tool hub (B4, docs/design/toolhub-v1.md section 12): tool list, registration, detail, egress allowlist.
+# Top-level keys: tools and errors only. errors covers every toolhub API error code (9.3), including
+# the binding and HTTP credential APIs used by the agent pages. Keys mirror zh-CN.yaml one to one.
+tools:
+  search: Name
+  statusFilter: Status
+  register: Register
+  empty: No tools
+  problemWithDetail: '{message}: {detail}'
+  state:
+    ok: Normal
+    disabled: Disabled
+    revoked: Revoked
+    failed: Connection failed
+  status:
+    enabled: Enabled
+    disabled: Disabled
+    revoked: Revoked
+  columns:
+    name: Name
+    origin: Address
+    status: Status
+    operations: Operations
+    pending: To review
+    lastSynced: Last synced
+    actions: Actions
+  actions:
+    sync: Sync
+    enable: Enable
+    disable: Disable
+    delete: Delete
+  toast:
+    registered: Registered
+    synced: 'Synced: {added} added, {changed} changed, {removed} removed'
+    syncedNoChange: Synced, no operation changed
+    enabled: Enabled
+    disabled: Disabled
+    deleted: Deleted
+    saved: Saved
+    connectionReplaced: Connection replaced and synced
+    approved: Approved
+  confirm:
+    disableTitle: Disable "{name}"
+    disableInUse: Runs of the {n} agents that use it will fail
+    disablePlain: Agents will no longer be able to call it
+    deleteTitle: Delete "{name}"
+    deleteWithBindings: This cannot be undone. Its {n} bindings will be deleted as well
+    deletePlain: This cannot be undone
+    deleteBlocked: The live versions of {n} agents still use it, so it cannot be deleted
+  form:
+    title: Register tool
+    name: Name
+    description: Description
+    serverUrl: Address
+    serverUrlPlaceholder: https://…/mcp
+    auth: Authentication
+    authKinds:
+      none: None
+      bearer: Bearer
+      headers: Headers
+    token: Token
+    credentialMode: Credential scope
+    credentialModes:
+      shared: Shared by all agents
+      per_binding: Per agent
+    timeout: Timeout
+    seconds: s
+    connect: Connect
+    next: Next
+    back: Back
+    submit: Register
+    unconfirmedHint: Users will not be asked before these operations are called
+    urlInvalid: Invalid address
+    tokenRequired: Enter a token
+    headerIssues:
+      required: Add at least one header
+      incomplete: Fill in both name and value
+      duplicate: Duplicate header name
+      tooMany: At most {max} headers
+      tooLong: Header names can have at most {max} characters
+      forbidden: 'Header not allowed: {name}'
+  preview:
+    server: Server
+    protocol: Protocol
+    enabled: Enabled
+    name: Name
+    title: Title
+    sideEffect: Side effects
+    empty: No operations
+  hints:
+    suspicious: Suspicious description
+    truncated: Description truncated
+    truncatedLength: '{n} characters originally'
+    readOnly: Read-only
+    destructive: Destructive
+    idempotent: Idempotent
+    openWorld: External access
+  warnings:
+    too_many_operations: More than {limit} operations, only the first {limit} were taken
+    definition_skipped: 'Skipped invalid definition "{operation}": {reason}'
+    reasons:
+      invalid_name: invalid name
+      input_schema_not_object: input schema root is not an object
+      schema_too_large: schema larger than 64 KiB
+      schema_too_deep: schema nested too deeply
+      invalid_mcp_header: invalid header declaration
+  detail:
+    notFound: The tool does not exist or you do not have access
+    tabs:
+      operations: Operations
+      settings: Settings
+      grants: Access
+      references: References
+    readings:
+      operations: Operations
+      pending: To review
+      lastSynced: Last synced
+  operations:
+    columns:
+      name: Name
+      title: Title
+      status: Status
+      sideEffect: Side effects
+      enabled: Enabled
+    state:
+      available: Available
+      pending: To review
+      changed: Changed
+      removed: Removed
+      disabled: Disabled
+    empty: No operations
+    noSideEffectTitle: Mark as having no side effects
+    noSideEffectConfirm: Users will not be asked before "{name}" is called
+    sections:
+      title: Title
+      description: Description
+      input_schema: Input schema
+      output_schema: Output schema
+      annotations: Annotations
+    changes: Changes
+    definition: Current definition
+    firstSeen: First seen
+    lastSeen: Last seen
+    approvedAt: Reviewed at
+    approve: Approve
+    approveTitle: Approve "{name}"
+    descriptionUnchanged: Description unchanged
+    skippedLines: '… {n} unchanged lines …'
+  settings:
+    name: Name
+    description: Description
+    credentialMode: Credential scope
+    timeout: Timeout
+    maxConcurrency: Max concurrency
+    rateLimit: Rate limit
+    perMinute: /min
+    save: Save
+    toSharedTitle: Share across all agents
+    toSharedConfirm: Credentials that agents brought with their bindings will be cleared
+    toPerBindingTitle: Require per-agent credentials
+    toPerBindingInUse: The {n} agents bound to it cannot call it until they add credentials
+    toPerBindingPlain: New bindings will have to bring their own credentials
+  connection:
+    title: Connection
+    replace: Replace
+    replaceTitle: Replace connection
+    serverUrl: Address
+    auth: Authentication
+    server: Server
+    protocol: Protocol
+    lastSynced: Last synced
+    lastCallError: Last failed call
+    save: Save
+  references:
+    agent: Agent
+    alias: Alias
+    current: Live version
+    inUse: v{version} in use
+    inUsePlain: In use
+    unused: Not used
+    empty: No references
+  egress:
+    create: New
+    edit: Edit
+    delete: Delete
+    empty: No rules
+    columns:
+      scheme: Scheme
+      host: Host
+      port: Port
+      pathPrefix: Path prefix
+      note: Note
+      enabled: Enabled
+      actions: Actions
+    form:
+      createTitle: New rule
+      editTitle: Edit rule
+      scheme: Scheme
+      host: Host
+      hostPlaceholder: api.example.com, *.example.com
+      port: Port
+      pathPrefix: Path prefix
+      note: Note
+      enabled: Enabled
+      save: Save
+      wildcardMatches: Matches {hosts}
+      wildcardMisses: Does not match {hosts}
+      wildcardTooWide: A wildcard needs at least two labels after it
+      wildcardPosition: The wildcard can only come first
+    deleteTitle: Delete rule
+    deleteConfirm: HTTP request nodes that call this address will fail at run time
+    toast:
+      created: Created
+      saved: Saved
+      deleted: Deleted
+errors:
+  TOOL_NOT_FOUND: Tool not found
+  TOOL_OPERATION_NOT_FOUND: Operation not found
+  TOOL_BINDING_NOT_FOUND: Binding not found
+  HTTP_CREDENTIAL_NOT_FOUND: Credential not found
+  EGRESS_RULE_NOT_FOUND: Rule not found
+  TOOL_NAME_DUPLICATE: A tool with this name already exists
+  BINDING_ALIAS_DUPLICATE: This agent already has a binding with this alias
+  HTTP_CREDENTIAL_NAME_DUPLICATE: This agent already has a credential with this name
+  EGRESS_RULE_DUPLICATE: The same rule already exists
+  TOOL_IN_USE: Live agent versions still use this tool, so it cannot be deleted
+  TOOL_BINDING_IN_USE: Live agent versions still use this binding
+  CREDENTIAL_IN_USE: Live agent versions still use this credential
+  OPERATION_CHANGED: The operation definition changed again. Review it once more
+  TOOL_DISABLED: The tool is disabled
+  TOOL_REVOKED: The tool has been revoked
+  TOOL_BINDING_LIMIT: Binding limit reached
+  EGRESS_RULE_LIMIT: Rule limit reached
+  TOOL_NOT_USABLE: No permission to use this tool
+  TOOL_URL_NOT_ALLOWED: The server address is not allowed
+  TOOL_OPERATION_NOT_CALLABLE: Some selected operations cannot be called
+  CREDENTIAL_MODE_MISMATCH: The credential does not match the tool's credential scope
+  CREDENTIAL_KIND_MISMATCH: The credential does not match the authentication type
+  CREDENTIAL_SECRET_REQUIRED: Enter the secret again to change the target origin
+  HEADER_NOT_ALLOWED: Header name not allowed
+  EGRESS_RULE_INVALID: Invalid rule
+  MCP_CONNECT_FAILED: Could not connect to the MCP server
+  TOOLHUB_UNINITIALIZED: The tool hub is not initialized yet

@@ -81,6 +81,8 @@ agentNodes:
     advanced: Advanced
     runLimits: Whole run
     output: Output
+    tools: Tools
+    arguments: Arguments
   fields:
     model: Model
     temperature: Temperature
@@ -106,6 +108,22 @@ agentNodes:
     searchQuery: Query
     template: Template
     answerText: Reply
+    tool: Tool
+    operation: Operation
+    toolTimeout: Timeout (ms)
+    outputFields: Outputs
+    title: Title
+    content: Content
+    formFields: Form fields
+    actions: Buttons
+    waitMinutes: Wait time (minutes)
+    method: Method
+    url: URL
+    queryParams: Query parameters
+    headers: Headers
+    body: Body
+    auth: Authentication
+    httpTimeout: Timeout (ms)
   values:
     default: Default
     sameAsQuery: Same as user message
@@ -147,3 +165,32 @@ agentNodes:
     reserved: Reserved
     boolTrue: 'Yes'
     boolFalse: 'No'
+  # Panels of the tool, human input and HTTP request nodes (FT1, M2.3)
+  tool:
+    refresh: Refresh outputs
+    noBindings: No tools
+    noOperations: No operations
+    remove: Delete
+  humanInput:
+    addAction: Add button
+    actionLabel: Button label
+    actionStyle: Style
+    removeAction: Delete
+    noActions: No buttons
+    styles:
+      primary: Primary
+      default: Default
+      danger: Danger
+  http:
+    bodyKinds:
+      none: None
+      json: JSON
+      form: Form
+      text: Text
+    noAuth: None
+    manageCredentials: Manage credentials
+    pairName: Name
+    pairValue: Value
+    add: Add
+    remove: Delete
+    urlFixed: Scheme, host and port cannot contain variables

@@ -1,0 +1,155 @@
+import type { ToolCallState } from '@agent-platform/chat-ui';
+import type { StatusTone } from '@/components/common/types';
+
+/**
+ * 步骤里的工具调用（admin-agent-v1.md 第 17 节，结构见 agent-v1.md 第 26 节「步骤详情里的工具调用」）：
+ * 智能体节点是 detail.tool_calls（按调用的先后），工具节点是 detail.tool_call（一项），
+ * HTTP 请求节点是 detail.http（请求真正发出去了才有）。detail 是后端写的 JSON，逐个字段按类型取，
+ * 对不上的当作没有。还在跑的节点用事件流归并出的 toolCalls（chat-ui 的 NodeRunState）。
+ * 步骤已经结束、运行已经结束时还在等确认（pending）的调用不会再执行，显示成「未执行」（skipped）。
+ */
+
+export interface ToolCallError {
+  readonly code: string;
+  readonly message: string;
+}
+
+export interface ToolCallView {
+  readonly callId: string;
+  /** 智能体节点里模型调的函数名；工具节点、事件流里的为 null */
+  readonly functionName: string | null;
+  readonly operation: string | null;
+  /** running、pending、succeeded、failed、rejected、timeout、cancelled、skipped；没有时为空串 */
+  readonly status: string;
+  readonly elapsedMs: number | null;
+  readonly arguments: unknown;
+  readonly result: unknown;
+  readonly error: ToolCallError | null;
+}
+
+export interface HttpCallView {
+  readonly method: string;
+  /** 去掉查询参数和片段的地址（url_hint） */
+  readonly url: string;
+  readonly statusCode: number | null;
+  readonly elapsedMs: number | null;
+}
+
+export const TOOL_CALL_TONE: Readonly<Record<string, StatusTone>> = {
+  running: 'primary',
+  pending: 'warning',
+  succeeded: 'success',
+  failed: 'danger',
+  rejected: 'warning',
+  timeout: 'danger',
+  cancelled: 'info',
+  skipped: 'info',
+};
+
+// 没有真正执行过的调用：耗时没有意义（确认被拒、超时的 elapsed_ms 是 0）
+const NOT_RUN: ReadonlySet<string> = new Set(['pending', 'rejected', 'skipped']);
+
+/** 显示耗时：执行过、有耗时的调用 */
+export function showsElapsed(call: ToolCallView): boolean {
+  return call.elapsedMs !== null && !NOT_RUN.has(call.status);
+}
+
+// HTTP 状态码按百位分：2xx 成功，4xx、5xx 失败
+const HTTP_CLASS = 100;
+const HTTP_OK_CLASS = 2;
+const HTTP_ERROR_CLASS = 4;
+
+type Json = Readonly<Record<string, unknown>>;
+
+function recordOf(value: unknown): Json | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Json)
+    : null;
+}
+
+function textOf(value: unknown): string | null {
+  return typeof value === 'string' && value !== '' ? value : null;
+}
+
+function numberOf(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function errorOf(value: unknown): ToolCallError | null {
+  const error = recordOf(value);
+  const code = textOf(error?.code);
+  if (!error || !code) {
+    return null;
+  }
+  return { code, message: typeof error.message === 'string' ? error.message : '' };
+}
+
+/** 步骤或运行已经结束：还在等确认的不会再执行 */
+function statusOf(value: unknown, settled: boolean): string {
+  const status = textOf(value) ?? '';
+  return settled && status === 'pending' ? 'skipped' : status;
+}
+
+function callOf(value: unknown, index: number, settled: boolean): ToolCallView[] {
+  const call = recordOf(value);
+  if (!call) {
+    return [];
+  }
+  return [
+    {
+      callId: textOf(call.call_id) ?? String(index),
+      functionName: textOf(call.function_name),
+      operation: textOf(call.operation),
+      status: statusOf(call.status, settled),
+      elapsedMs: numberOf(call.elapsed_ms),
+      arguments: call.arguments ?? null,
+      result: call.result_preview ?? null,
+      error: errorOf(call.error),
+    },
+  ];
+}
+
+/**
+ * 步骤详情里的工具调用：智能体节点的几次（按发出 tool.call 的先后，没有调用时没有这个键）
+ * 加上工具节点的一次（一个步骤只会有其中一种）。settled：步骤已经结束（不在跑、没有停着）或运行已经结束
+ */
+export function toolCallsOf(detail: Json | null | undefined, settled: boolean): ToolCallView[] {
+  const many: unknown[] = Array.isArray(detail?.tool_calls) ? detail.tool_calls : [];
+  const one = recordOf(detail?.tool_call);
+  return [...many, ...(one ? [one] : [])].flatMap((call, index) => callOf(call, index, settled));
+}
+
+export function httpCallOf(detail: Json | null | undefined): HttpCallView | null {
+  const http = recordOf(detail?.http);
+  if (!http) {
+    return null;
+  }
+  return {
+    method: textOf(http.method) ?? '',
+    url: textOf(http.url) ?? '',
+    statusCode: numberOf(http.status_code),
+    elapsedMs: numberOf(http.elapsed_ms),
+  };
+}
+
+/** 事件流归并出的调用：没有函数名和错误（tool.result 不带） */
+export function liveCallViews(calls: readonly ToolCallState[]): ToolCallView[] {
+  return calls.map((call) => ({
+    callId: call.callId,
+    functionName: null,
+    operation: call.operation,
+    status: call.status,
+    elapsedMs: call.elapsedMs,
+    arguments: call.argumentsPreview,
+    result: call.resultPreview,
+    error: null,
+  }));
+}
+
+export function httpTone(statusCode: number | null): StatusTone {
+  const kind = statusCode === null ? 0 : Math.floor(statusCode / HTTP_CLASS);
+  if (kind === HTTP_OK_CLASS) {
+    return 'success';
+  }
+  return kind >= HTTP_ERROR_CLASS ? 'danger' : 'info';
+}

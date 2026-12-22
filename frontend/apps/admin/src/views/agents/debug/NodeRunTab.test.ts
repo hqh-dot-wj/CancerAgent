@@ -10,6 +10,8 @@ import { withRunBridge } from './testing/runBridgeHost';
 vi.mock('@/api/agentRuns', async (original) => ({
   ...(await original<typeof import('@/api/agentRuns')>()),
   listRunSteps: vi.fn(),
+  // 智能体、工具步骤一展开就取一次详情（工具调用只在 detail 里），这里不发真实请求
+  getRunStep: vi.fn().mockReturnValue(new Promise(() => {})),
 }));
 
 const t = i18n.global.t;
@@ -88,6 +90,25 @@ describe('node run tab', () => {
     );
     expect(second?.textContent).toContain('退货怎么办理？');
     expect(second?.textContent).toContain('七天内可以退货');
+  });
+
+  it('shows the tool calls from the stream while the node is still running', async () => {
+    vi.mocked(listRunSteps).mockResolvedValue([
+      stepOut({ id: 's1', status: 'running', ended_at: null, elapsed_ms: null }),
+    ]);
+    const bridge = setup();
+    const call = {
+      callId: 'c1',
+      bindingId: 'bind_1',
+      operation: 'search_orders',
+      argumentsPreview: { keyword: '台灯' },
+      status: 'running' as const,
+      elapsedMs: null,
+      resultPreview: null,
+    };
+    show(bridge, { status: 'running', elapsedMs: null, errorCode: null, toolCalls: [call] });
+    await vi.waitFor(() => expect(steps()).toHaveLength(1));
+    await vi.waitFor(() => expect(steps()[0]?.textContent).toContain('search_orders'));
   });
 
   it('takes a reused node from the base run when the view does not say where', async () => {

@@ -1,4 +1,4 @@
-import { problemIssues } from '@agent-platform/api-client';
+import { problemExtensions, problemIssues } from '@agent-platform/api-client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   cancelRun,
@@ -8,6 +8,8 @@ import {
   listDebugRuns,
   listRunSteps,
   runEventsUrl,
+  submitConfirmations,
+  submitHumanInput,
 } from './agentRuns';
 
 const ISSUE = { code: 'FIELD_REQUIRED', level: 'error', message: '没有选模型', node_id: 'agent' };
@@ -38,6 +40,31 @@ function callOf(fetchMock: ReturnType<typeof stubFetch>, index = 0) {
 describe('agent runs api', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('submits decisions and form values, keeping the field of HUMAN_INPUT_INVALID', async () => {
+    const invalid = { title: '填写的内容不符合表单', status: 400, code: 'HUMAN_INPUT_INVALID' };
+    const fetchMock = stubFetch(
+      json(200, { pending: [] }),
+      json(200, { pending: [] }),
+      json(400, { ...invalid, field: 'reason' }),
+    );
+    const decisions = [{ item_id: 'c1', approved: false }];
+    await expect(submitConfirmations('r1', decisions)).resolves.toEqual({ pending: [] });
+    expect(callOf(fetchMock)).toEqual({
+      url: '/api/admin/v1/runs/r1/confirmations',
+      method: 'POST',
+      body: { decisions },
+    });
+    const form = { item_id: 'h1', action_id: 'approve', values: { reason: '同意' } };
+    await expect(submitHumanInput('r1', form)).resolves.toEqual({ pending: [] });
+    expect(callOf(fetchMock, 1)).toEqual({
+      url: '/api/admin/v1/runs/r1/human-inputs',
+      method: 'POST',
+      body: form,
+    });
+    const error = await submitHumanInput('r1', form).catch((e: unknown) => e);
+    expect(problemExtensions(error).field).toBe('reason');
   });
 
   it('starts a debug run and keeps the issues of GRAPH_INVALID', async () => {

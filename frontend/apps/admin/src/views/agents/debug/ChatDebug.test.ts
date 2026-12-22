@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cancelRun, createDebugRun, getRun, listDebugRuns, listRunSteps } from '@/api/agentRuns';
+import {
+  cancelRun,
+  createDebugRun,
+  getRun,
+  listDebugRuns,
+  listRunSteps,
+  submitConfirmations,
+} from '@/api/agentRuns';
 import { i18n } from '@/plugins/i18n';
 import { findByText, flush, mount, typeInto, unmountAll } from '@/testing';
 import { fakeDraftEditor, provideFakeEditor } from '@/testing/draftEditor';
@@ -18,6 +25,7 @@ import {
   SAMPLE_OUTPUT_TOKENS,
   stepOut,
 } from './testing/fixtures';
+import { confirmationItem, pauseEvents } from './testing/pending';
 
 vi.mock('@/api/agentRuns', async (original) => ({
   ...(await original<typeof import('@/api/agentRuns')>()),
@@ -26,6 +34,7 @@ vi.mock('@/api/agentRuns', async (original) => ({
   getRun: vi.fn(),
   listRunSteps: vi.fn(),
   listDebugRuns: vi.fn(),
+  submitConfirmations: vi.fn(),
 }));
 
 vi.mock('@agent-platform/chat-ui', async (original) =>
@@ -330,5 +339,26 @@ describe('chat debug', () => {
     mountChat(fakeDraftEditor(), ['view']);
     await flush();
     expect(document.querySelector('.debug-panel')).toBeNull();
+  });
+
+  it('lists the pending items after the answer of the last turn and handles them there', async () => {
+    vi.mocked(submitConfirmations).mockResolvedValue({ pending: [] });
+    mountChat();
+    await flush();
+    await ask('帮我下单');
+    lastStream().push('run.start', { run_id: 'r1', agent_id: 'a1', kind: 'chat', debug: true });
+    for (const [type, data] of pauseEvents([confirmationItem('c1')])) {
+      lastStream().push(type, data);
+    }
+    await vi.waitFor(() => expect(document.querySelector('.confirmation-card')).not.toBeNull());
+    const turn = document.querySelector('.chat-debug__messages .chat-turn');
+    const card = document.querySelector('.chat-debug__messages .confirmation-card');
+    expect(turn?.compareDocumentPosition(card as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    findByText(t('agentRuns.pending.approve'))?.click();
+    expect(submitConfirmations).toHaveBeenCalledWith('r1', [{ item_id: 'c1', approved: true }]);
+    await vi.waitFor(() => expect(document.querySelector('.confirmation-card')).toBeNull());
+    // 停着、恢复以后都还在运行中
+    expect(findByText(t('agentRuns.debug.stop'))).toBeDefined();
   });
 });

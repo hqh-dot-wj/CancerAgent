@@ -18,6 +18,8 @@ menus:
   embeddingSpaces: Embedding spaces
   modelRoutes: Routes
   modelUsage: Usage
+  toolList: Tools
+  egressRules: Egress allowlist
 common:
   language: Language
   theme: Theme

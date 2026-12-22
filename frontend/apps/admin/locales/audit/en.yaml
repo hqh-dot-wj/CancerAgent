@@ -40,6 +40,7 @@ audit:
     authz: Access control
     audit: Audit
     model_hub: Model Hub
+    toolhub: Tool Hub
     knowledge: Knowledge
     agent: Agents
     runtime: Runs
@@ -124,6 +125,32 @@ audit:
         enable: Enable model route
         delete: Delete model route
         test: Test model route
+    toolhub:
+      tool:
+        register: Register tool
+        update: Update tool settings
+        connection:
+          update: Replace tool connection
+        enable: Enable tool
+        disable: Disable tool
+        delete: Delete tool
+        sync: Sync tool
+      operation:
+        approve: Approve tool operation
+        update: Update tool operation
+        call: Call tool operation with side effects
+      binding:
+        create: Bind tool
+        update: Update tool binding
+        delete: Remove tool binding
+      http_credential:
+        create: Create HTTP credential
+        update: Update HTTP credential
+        delete: Delete HTTP credential
+      egress_rule:
+        create: Create egress rule
+        update: Update egress rule
+        delete: Delete egress rule
     knowledge:
       base:
         create: Create knowledge base
@@ -199,5 +226,6 @@ audit:
     provider_endpoint: Provider endpoint
     model_route: Model route
     embedding_space: Embedding space
+    egress_rule: Egress rule
 errors:
   INVALID_TIME_RANGE: Invalid time range

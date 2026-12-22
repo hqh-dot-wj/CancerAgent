@@ -111,6 +111,7 @@ describe('admin routes', () => {
     ).toEqual({
       '/knowledge/:kbId': '/knowledge',
       '/agents/:agentId': '/agents',
+      '/tools/:toolId': '/tools/list',
     });
   });
 

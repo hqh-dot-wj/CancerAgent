@@ -32,14 +32,15 @@ agentIssues:
   KB_NOT_FOUND: 'Knowledge base not found: {kb_id}'
   KB_NOT_USABLE: 'No permission to use this knowledge base: {kb_id}'
   TOOL_BINDING_NOT_FOUND: Tool binding not found
-  TOOL_OPERATION_NOT_FOUND: 'Tool operation not found: {operation}'
-  TOOL_OPERATION_PENDING_REVIEW: 'Tool operation awaiting admin review: {operation}'
-  TOOL_OPERATION_REMOVED: 'Tool operation no longer exists on the service: {operation}'
+  TOOL_OPERATION_NOT_FOUND: Tool operation not found
+  TOOL_OPERATION_PENDING_REVIEW: Tool operation awaiting admin review
+  TOOL_OPERATION_REMOVED: Tool operation no longer exists on the service
   TOOL_DISABLED: The tool or operation is disabled
   TOOL_REVOKED: The tool has been revoked
   TOOL_NOT_USABLE: No permission to use this tool
   TOOL_ARGUMENT_MISSING: 'Required argument missing: {argument}'
-  TOOL_FUNCTIONS_TOO_MANY: More than {max} functions exposed to the model
+  TOOL_OUTPUTS_CHANGED: The operation's output schema changed. Pick the operation again or refresh its outputs
+  TOOL_FUNCTIONS_TOO_MANY: '{count} functions exposed to the model, at most {max} allowed'
   HTTP_TARGET_NOT_ALLOWED: The address is outside the allowed range
   CREDENTIAL_NOT_FOUND: Credential not found
   CREDENTIAL_ORIGIN_MISMATCH: The credential's target does not match the request address
@@ -51,6 +52,9 @@ agentIssues:
   CALL_DEPTH_EXCEEDED: Subflows are nested too deeply
   detailed:
     REF_TYPE_MISMATCH: 'The referenced variable has the wrong type: {ref} is {actual}, {expected} is required here'
+    TOOL_OPERATION_NOT_FOUND: 'Tool operation not found: {operation}'
+    TOOL_OPERATION_PENDING_REVIEW: 'Tool operation awaiting admin review: {operation}'
+    TOOL_OPERATION_REMOVED: 'Tool operation no longer exists on the service: {operation}'
   graphItems:
     nodes: Node count
     edges: Edge count

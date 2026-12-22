@@ -132,6 +132,44 @@ describe('canvas view', () => {
     });
   });
 
+  it('carries the tool calls of a node, compared by reference', () => {
+    const started = stateOf(
+      ['run.start', { run_id: 'r1', agent_id: 'a1', kind: 'chat', debug: true }],
+      ['node.start', { node_id: 'a', node_type: 'agent', step_id: 's1' }],
+    );
+    const calling = stateOf(
+      ['run.start', { run_id: 'r1', agent_id: 'a1', kind: 'chat', debug: true }],
+      ['node.start', { node_id: 'a', node_type: 'agent', step_id: 's1' }],
+      [
+        'tool.call',
+        {
+          node_id: 'a',
+          call_id: 'c1',
+          binding_id: 'b1',
+          operation: 'search',
+          arguments_preview: {},
+        },
+      ],
+    );
+    // 没有调用的节点不带这一项
+    expect(nodesFromState(started).get('a')).toEqual({
+      status: 'running',
+      elapsedMs: null,
+      errorCode: null,
+    });
+    const calls = nodesFromState(calling).get('a')?.toolCalls ?? [];
+    expect(calls.map((call) => [call.callId, call.operation, call.status])).toEqual([
+      ['c1', 'search', 'running'],
+    ]);
+    const view = (state: RunState) => ({
+      runId: 'r1',
+      baseRunId: null,
+      nodes: nodesFromState(state),
+    });
+    expect(sameView(view(started), view(calling))).toBe(false);
+    expect(sameView(view(calling), view(calling))).toBe(true);
+  });
+
   it('takes the last step of each node from the step list', () => {
     const nodes = nodesFromSteps([
       stepOut({

@@ -1,45 +1,74 @@
 <script setup lang="ts">
+import type { ToolCallState } from '@agent-platform/chat-ui';
 import { ElButton } from 'element-plus';
-import { computed, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { getRunStep, type RunStepDetailOut, type RunStepOut } from '@/api/agentRuns';
 import { showProblem } from '@/api/problem';
 import StatusTag from '@/components/common/StatusTag.vue';
-import { useLatestLoad } from '@/composables/useLatestLoad';
+import { type LatestLoad, useLatestLoad } from '@/composables/useLatestLoad';
 import { formatValue, hasValue } from './runFormat';
 import { useRunText } from './runText';
+import ToolCallList from './ToolCallList.vue';
+import { httpCallOf, httpTone, liveCallViews, toolCallsOf } from './toolCalls';
 
 /**
  * 步骤展开后（admin-agent-v1.md 第 5.5 节）：输入、输出的预览（格式化的 JSON）和错误；
  * 「完整内容」按 GET /runs/{id}/steps/{step_id} 取完整值，超过 64 KiB 截断的标「已截断」。
+ * 智能体、工具、HTTP 请求节点另列工具调用、请求（第 17 节）：它们只在步骤详情的 detail 里，
+ * 展开时就取一次，取不到不提示；还在跑的节点由调用方传事件流归并出的 liveToolCalls，不取。
  */
-const props = defineProps<{
-  runId: string;
-  step: RunStepOut;
-}>();
+const props = withDefaults(
+  defineProps<{
+    runId: string;
+    step: RunStepOut;
+    /** 还在跑的节点：事件流归并出的工具调用（chat-ui 的 NodeRunState.toolCalls） */
+    liveToolCalls?: readonly ToolCallState[] | null;
+    /** 运行已经结束：步骤还停着（等确认）时，等确认的调用也按未执行显示 */
+    runEnded?: boolean;
+  }>(),
+  { liveToolCalls: null, runEnded: false },
+);
+
+// detail 里有工具调用、请求的节点
+const DETAIL_TYPES: ReadonlySet<string> = new Set(['agent', 'tool', 'http_request']);
+// 步骤还没结束：等确认的调用还可能执行
+const ACTIVE_STEP: ReadonlySet<string> = new Set(['running', 'paused']);
 
 const { t } = useI18n();
 const text = useRunText();
-const full = shallowRef<RunStepDetailOut | null>(null);
+const detail = shallowRef<RunStepDetailOut | null>(null);
+// 点过「完整内容」：输入、输出换成 detail 里的完整值
+const expanded = ref(false);
 const load = useLatestLoad({ onError: showProblem });
+const quiet = useLatestLoad();
+const full = computed(() => (expanded.value ? detail.value : null));
 
 const blocks = computed(() => {
-  const detail = full.value;
+  const shown = full.value;
   return [
     {
       key: 'input',
       label: t('agentRuns.steps.input'),
-      value: detail ? detail.input : props.step.input_preview,
-      truncated: detail?.input_truncated === true,
+      value: shown ? shown.input : props.step.input_preview,
+      truncated: shown?.input_truncated === true,
     },
     {
       key: 'output',
       label: t('agentRuns.steps.output'),
-      value: detail ? detail.output : props.step.output_preview,
-      truncated: detail?.output_truncated === true,
+      value: shown ? shown.output : props.step.output_preview,
+      truncated: shown?.output_truncated === true,
     },
   ].filter((block) => hasValue(block.value));
 });
+
+const settled = computed(() => props.runEnded || !ACTIVE_STEP.has(props.step.status));
+const toolCalls = computed(() =>
+  props.liveToolCalls
+    ? liveCallViews(props.liveToolCalls)
+    : toolCallsOf(detail.value?.detail, settled.value),
+);
+const http = computed(() => httpCallOf(detail.value?.detail));
 
 // 错误码的文案后面接上后端的 message（模型、工具给的原因）
 const errorText = computed(() => {
@@ -53,13 +82,34 @@ const errorText = computed(() => {
     : codeText;
 });
 
-function showFull(): void {
-  void load.run(
+function fetchDetail(loader: LatestLoad): void {
+  void loader.run(
     (signal) => getRunStep(props.runId, props.step.id, signal),
-    (detail) => {
-      full.value = detail;
+    (result) => {
+      detail.value = result;
     },
   );
+}
+
+// 换了步骤、步骤的状态变了（跑完了）时重取；点过「完整内容」的接着显示完整值
+watch(
+  () => [props.runId, props.step.id, props.step.status, props.liveToolCalls === null] as const,
+  () => {
+    detail.value = null;
+    if (expanded.value) {
+      fetchDetail(load);
+    } else if (props.liveToolCalls === null && DETAIL_TYPES.has(props.step.node_type)) {
+      fetchDetail(quiet);
+    }
+  },
+  { immediate: true },
+);
+
+function showFull(): void {
+  expanded.value = true;
+  if (!detail.value) {
+    fetchDetail(load);
+  }
 }
 </script>
 
@@ -78,6 +128,24 @@ function showFull(): void {
         <dd class="step-detail__value">
           <pre class="step-detail__pre">{{ formatValue(block.value) }}</pre>
         </dd>
+      </div>
+      <div v-if="http" class="step-detail__block">
+        <dt class="step-detail__label">{{ t('agentRuns.toolCalls.http') }}</dt>
+        <dd class="step-detail__value step-detail__http">
+          <code class="step-detail__url">{{ `${http.method} ${http.url}`.trim() }}</code>
+          <StatusTag
+            v-if="http.statusCode !== null"
+            :tone="httpTone(http.statusCode)"
+            :label="String(http.statusCode)"
+          />
+          <span v-if="http.elapsedMs !== null" class="step-detail__elapsed">
+            {{ text.duration(http.elapsedMs) }}
+          </span>
+        </dd>
+      </div>
+      <div v-if="toolCalls.length > 0" class="step-detail__block">
+        <dt class="step-detail__label">{{ t('agentRuns.toolCalls.title') }}</dt>
+        <dd class="step-detail__value"><ToolCallList :calls="toolCalls" /></dd>
       </div>
       <div v-if="errorText" class="step-detail__block">
         <dt class="step-detail__label">{{ t('agentRuns.steps.error') }}</dt>
@@ -139,6 +207,25 @@ function showFull(): void {
     white-space: pre-wrap;
     background: var(--ap-bg-page);
     border-radius: 4px;
+  }
+
+  &__http {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    align-items: center;
+  }
+
+  &__url {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    color: var(--ap-text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  &__elapsed {
+    font-size: 12px;
+    color: var(--ap-text-secondary);
   }
 
   &__error {

@@ -21,12 +21,17 @@ export const ROUTE_NAMES = {
   embeddingSpaces: 'EmbeddingSpaces',
   modelRoutes: 'ModelRoutes',
   modelUsage: 'ModelUsage',
+  toolList: 'ToolList',
+  toolDetail: 'ToolDetail',
+  egressRules: 'EgressRules',
 } as const;
 
 /** 知识库列表的完整路径：详情页用它高亮菜单，也用来返回列表 */
 export const KNOWLEDGE_LIST_PATH = '/knowledge';
 /** 智能体列表的完整路径：详情页用它高亮菜单 */
 export const AGENT_LIST_PATH = '/agents';
+/** 工具列表的完整路径：工具详情用它高亮菜单，也用来返回列表 */
+export const TOOL_LIST_PATH = '/tools/list';
 
 /**
  * 左侧菜单 = AdminLayout 的子路由。新增页面时配 meta.perm（进入需要的权限码）与 meta.i18nKey（菜单名），
@@ -83,6 +88,26 @@ export const menuRoutes: RouteRecordRaw[] = [
         name: ROUTE_NAMES.modelUsage,
         component: () => import('@/views/models/usage/UsageView.vue'),
         meta: { perm: 'model.read', i18nKey: 'menus.modelUsage' },
+      },
+    ],
+  },
+  {
+    path: 'tools',
+    redirect: '/',
+    meta: { i18nKey: 'menus.tools', icon: 'tools' },
+    children: [
+      {
+        path: 'list',
+        name: ROUTE_NAMES.toolList,
+        component: () => import('@/views/tools/ToolListView.vue'),
+        meta: { perm: 'tool.read', i18nKey: 'menus.toolList' },
+      },
+      {
+        // 修改要 tool.manage，页内按权限显示按钮
+        path: 'egress',
+        name: ROUTE_NAMES.egressRules,
+        component: () => import('@/views/tools/EgressRulesView.vue'),
+        meta: { perm: 'tool.read', i18nKey: 'menus.egressRules' },
       },
     ],
   },
@@ -164,6 +189,18 @@ export const routes: RouteRecordRaw[] = [
         name: ROUTE_NAMES.knowledgeDetail,
         component: () => import('@/views/knowledge/KnowledgeDetailView.vue'),
         meta: { hidden: true, activeMenu: KNOWLEDGE_LIST_PATH, i18nKey: 'menus.knowledge' },
+      },
+      {
+        // 工具详情不进菜单，高亮工具列表（toolhub-v1.md 12.1）
+        path: 'tools/:toolId',
+        name: ROUTE_NAMES.toolDetail,
+        component: () => import('@/views/tools/ToolDetailView.vue'),
+        meta: {
+          perm: 'tool.read',
+          hidden: true,
+          activeMenu: TOOL_LIST_PATH,
+          i18nKey: 'menus.toolList',
+        },
       },
       {
         // 同上，无权时接口 404；编排页签要占满内容区，主区的内边距和滚动交给页面自己管

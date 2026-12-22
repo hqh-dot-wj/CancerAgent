@@ -21,6 +21,8 @@ const props = defineProps<{
   steps: readonly RunStepOut[];
   /** 当前草稿：节点名取它的 title */
   graph: Graph | null;
+  /** 运行已经结束：还停着的步骤里等确认的调用按未执行显示 */
+  runEnded?: boolean;
 }>();
 
 const INDENT_PX = 20;
@@ -56,7 +58,7 @@ function tokens(row: Partial<StepRow>): string {
     <ElTableColumn type="expand">
       <template #default="{ row }">
         <div class="run-steps__detail">
-          <StepDetail :run-id="runId" :step="row" />
+          <StepDetail :run-id="runId" :step="row" :run-ended="runEnded" />
         </div>
       </template>
     </ElTableColumn>

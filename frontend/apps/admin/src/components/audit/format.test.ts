@@ -162,6 +162,7 @@ describe('actions dropdown', () => {
       'authz',
       'audit',
       'model_hub',
+      'toolhub',
       'knowledge',
       'agent',
       'runtime',

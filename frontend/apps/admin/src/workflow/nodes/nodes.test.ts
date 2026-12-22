@@ -22,6 +22,9 @@ const EXPECTED: Record<NodeType, { milestone: Milestone; kinds: readonly AgentKi
   variable_assigner: { milestone: 'M2.2', kinds: ['chat'] },
   answer: { milestone: 'M2.1', kinds: ['chat'] },
   end: { milestone: 'M2.1', kinds: ['task'] },
+  tool: { milestone: 'M2.3', kinds: BOTH },
+  human_input: { milestone: 'M2.3', kinds: BOTH },
+  http_request: { milestone: 'M2.3', kinds: BOTH },
 };
 
 /** 以后的版本建的节点（admin-agent-v1.md 第 11.4 节）：前端不登记，显示「暂不支持的节点」 */

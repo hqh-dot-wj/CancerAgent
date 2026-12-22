@@ -1,4 +1,4 @@
-# Debug panel, runs and steps (FA3b; from M2.2 FC3 adds the canvas link, single-node tests and variables). errorCodes are run error codes (agent-v1.md 9.2), not API errors.
+# Debug panel, runs and steps (FA3b; from M2.2 FC3 adds the canvas link, single-node tests and variables; from M2.3 FT2 adds pending items and tool calls). errorCodes are run error codes (agent-v1.md 9.2), not API errors.
 agentRuns:
   status:
     queued: Queued
@@ -79,6 +79,28 @@ agentRuns:
     full: Full content
     truncated: Truncated
     empty: No steps
+  pending:
+    approve: Run
+    reject: Reject
+    sideEffect: Side effects
+    remaining: '{time} left'
+    days: '{d} d {h} h'
+    handled: Handled
+    expired: Timed out
+  toolCalls:
+    title: Tool calls
+    http: Request
+    arguments: Arguments
+    result: Result
+    status:
+      running: Running
+      pending: Awaiting confirmation
+      succeeded: Succeeded
+      failed: Failed
+      rejected: Rejected
+      timeout: Timed out
+      cancelled: Stopped
+      skipped: Not run
   errorCodes:
     NODE_TIMEOUT: The node timed out
     RUN_TIMEOUT: The run timed out
