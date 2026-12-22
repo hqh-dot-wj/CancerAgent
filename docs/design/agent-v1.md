@@ -735,7 +735,7 @@ class ToolhubService(Protocol):
 | `DELETE /agents/{id}` | `delete` | 软删除 |
 | `GET /agents/{id}/draft` | `view` | `{graph, revision, shape, issues, has_unpublished_changes, limit_bounds}`，响应头带 `ETag`。`limit_bounds` 按智能体的类型，给出图上 `limits` 每一项的 `{default, max}` |
 | `PUT /agents/{id}/draft` | `edit` | 请求头 `If-Match`，请求体 `{graph}`；响应同上 |
-| `GET /agents/{id}/draft/nodes/{node_id}/refs` | `edit` | 这个节点用到的引用：`[{ref, type, source}]`，`source` 取 `sys`、`conv`、`start`、`node`、`container`。单节点试跑的表单按它生成，`sys` 不用手填（M2.2） |
+| `GET /agents/{id}/draft/nodes/{node_id}/refs` | `edit` | 这个节点用到的引用：`{revision, refs: [{ref, type, source}]}`，`source` 取 `sys`、`conv`、`start`、`node`、`container`。单节点试跑的表单按它生成，`sys` 不用手填（M2.2，第 17 节） |
 | `GET /agents/{id}/draft/issues` | `edit` | 查询参数 `scope=publish`：按发布的标准检查当前草稿，包括使用权，不改数据，返回 `{revision, issues}`。发布弹窗打开时调 |
 | `POST /agents/{id}/publish` | `publish` | 请求头 `If-Match`（草稿的），请求体 `{note}`；成功返回新版本，有 `error` 级问题返回 400 |
 | `GET /agents/{id}/versions` | `view` | 版本列表，新的在前 |
@@ -756,7 +756,7 @@ class ToolhubService(Protocol):
 | `GET /runs/{run_id}/events` | 同上 | SSE，见 6.2 |
 | `GET /runs/{run_id}/steps` | 同上 | 全部步骤，按开始时间排序。每项 `{id, node_id, node_type, status, attempt, parent_step_id, iteration_index, started_at, ended_at, elapsed_ms, tokens: {input, output}, input_preview, output_preview, error: {code, message}}` |
 | `GET /runs/{run_id}/steps/{step_id}` | 同上 | 一个步骤的完整 `input`、`output`（各不超过 64 KiB） |
-| `GET /runs/{run_id}/variables` | 同上 | 变量池：`{sys, conv, nodes: {节点 id: {输出名: 值}}}`，值是预览（M2.2） |
+| `GET /runs/{run_id}/variables` | 同上 | 变量池：`{sys, conv, nodes: {节点 id: [变量]}}`，每项 `{name, type, value, truncated}`，值是预览（M2.2，第 17 节） |
 | `POST /runs/{run_id}/cancel` | 发起人，或对智能体有 `logs` | 返回 202 |
 | `POST /runs/{run_id}/confirmations` | 发起人 | `{decisions: [{item_id, approved}]}`，返回剩下的 `pending`（M2.3） |
 | `POST /runs/{run_id}/human-inputs` | 发起人 | `{item_id, action_id, values}`，返回剩下的 `pending`（M2.3） |
@@ -822,7 +822,9 @@ HTTP 请求节点的凭据按智能体保存：`GET`、`POST /agents/{id}/http-c
 | 428 | `PRECONDITION_REQUIRED` | 缺 `If-Match`（core 已有） |
 | 400 | `GRAPH_INVALID` | 有 `error` 级问题时发布、调试 |
 | 400 | `DSL_VERSION_UNSUPPORTED`、`AGENT_KIND_MISMATCH` | 草稿的 `dsl_version` 不认识；图的 `kind` 和智能体不一致 |
-| 400 | `RUN_INPUT_INVALID`、`HUMAN_INPUT_INVALID`、`BASE_RUN_INCOMPATIBLE` | 输入不符合声明 |
+| 400 | `RUN_INPUT_INVALID`、`HUMAN_INPUT_INVALID`、`BASE_RUN_INCOMPATIBLE` | 输入不符合声明；`RUN_INPUT_INVALID` 带扩展成员 `field` |
+| 400 | `DEBUG_NODE_INVALID` | 单节点试跑、从这里往下跑的 `node_id` 缺了、不在草稿里，或单节点试跑选了开始节点 |
+| 404 | `AGENT_NODE_NOT_FOUND` | 取节点引用时节点不在草稿里 |
 | 429 | `DEBUG_RUN_LIMIT` | 同时跑的调试运行太多 |
 
 ### 9.2 运行错误
@@ -1400,20 +1402,36 @@ class NodeOutcome:
 调试会话：
 
 - 第一轮不带 `debug_session_id`，由服务端生成。
-- 历史取同一会话里此前成功的运行，最多 20 轮。
-- 会话变量取同一会话里最近一次成功运行结束时的值。
+- 历史取同一会话里此前成功的完整运行（`mode = full`），最多 20 轮。
+- 会话变量取同一会话里最近一次成功的完整运行结束时的值。
+- 单节点试跑、从这里往下跑不算会话的一轮：不进后面的历史，也不改后面读到的会话变量。
 
 单节点试跑（M2.2）：
 
-- 执行计划里只有这一个节点。
-- 变量池用 `node_inputs` 初始化，按引用的类型校验。
-- 结果照常写 `run_step`。
+- `node_id` 必填，要在当前草稿里，不能是开始节点；否则 400 `DEBUG_NODE_INVALID`。`inputs` 不用传，传了也不用。
+- 表单按 `GET /agents/{id}/draft/nodes/{node_id}/refs` 生成：返回 `{revision, refs: [{ref, type, source}]}`，`ref` 写成「命名空间.名字」（`start.query`、`kb_1.result`），按配置里第一次出现的顺序，同一个变量只列一次。节点不在草稿里时 404 `AGENT_NODE_NOT_FOUND`。
+- 执行计划里只有这一个节点。变量池：
+  - `sys` 照常由服务端算；
+  - 会话变量照常取会话里的值（同完整运行）；`node_inputs` 里填了的，盖过会话里的值；
+  - 其余按 `node_inputs` 填：键必须是这个节点用到的变量（`sys.*` 不能填），值按引用的类型校验（同 `value_matches`），没填的是 null。
+- 键不在引用里、或值的类型不对时返回 400 `RUN_INPUT_INVALID`，扩展成员 `field` 是出错的键。
+- 结果照常写 `run_step`、发事件。节点选中的出口不再往下走；`run.end` 的 `answer`、`outputs` 只在试跑的是回复、结束节点时有。
 
 从这里往下跑（M2.2）：
 
-- 复制 `base_run_id` 的变量池，只保留不在选中节点下游的那些节点的输出。
-- 这些节点视为已完成：不重跑，也不新写步骤行。`GET /runs/{id}` 会返回 `base_run_id`，画布据此把它们显示为沿用。
-- 从选中的节点开始调度。
+- `node_id`、`base_run_id` 必填，`node_id` 不在当前草稿里时 400 `DEBUG_NODE_INVALID`。新运行归入基准运行的调试会话，`inputs`、`debug_session_id` 不用传。
+- 基准运行要满足下面几条，否则 400 `BASE_RUN_INCOMPATIBLE`（`detail` 写哪一条不满足）：
+  - 同一个智能体、同一个人的调试运行，已结束（成功、失败、已停止），存下了变量池；
+  - 记 S 为选中节点和它的全部下游，其余节点记为 R。R 里的每个节点在当前草稿里都还在，类型和输出声明都和基准运行的快照一致；
+  - R 里的每个节点在基准运行里都有结果（成功或跳过），成功的记着选中的出口。
+- 变量池：复制基准运行存下的变量池，删掉 S 里各节点的输出；`sys` 重新算。会话变量沿用基准运行结束时的值，S 里的变量赋值会在这个基础上再执行一次。
+- 调度：R 里的节点直接记为已完成（出口状态按基准运行），不重跑，也不新写步骤行；S 里的节点照常调度，选中的节点直接就绪。
+- `GET /runs/{id}` 返回 `base_run_id`，画布据此到基准运行的步骤里取 R 的结果，显示为「沿用」。这套「按存下的状态接着调度」M2.3 的暂停恢复也用。
+
+变量池（`GET /runs/{run_id}/variables`，M2.2）：
+
+- 运行结束（成功、失败、已停止）和暂停时把变量池存进 `run.state.pool`；进程被杀、被标为中断的运行没有。还没存下时各组为空。
+- 返回 `{sys, conv, nodes}`：每项 `{name, type, value, truncated}`，`nodes` 的键是节点 id（开始节点是 `start`）。`type` 按这次运行的快照推导；值是预览，规则同步骤的 `*_preview`，截断时 `truncated` 为真。
 
 ## 18 IAM、模型授权与引用
 
@@ -1671,7 +1689,7 @@ M2.1 实现时补充或改动的地方。和前面各节冲突时以这里和代
 
 - 调试运行都建成 queued。
 - 两个新错误码：
-  - `mode` 不是 full：400 `DEBUG_MODE_UNSUPPORTED`；
+  - `mode` 不是 full：400 `DEBUG_MODE_UNSUPPORTED`（M2.2 起三种方式都支持，这个码去掉了）；
   - `app.state.runtime` 没装配：503 `RUNTIME_UNINITIALIZED`。
 - `debug_session_id` 不是合法 UUID，或这个会话里有别人、别的智能体的运行时：另起一个会话，响应里返回实际用的 id，防止借别人的会话 id 读到别人的历史。
 - 输入：
@@ -1730,8 +1748,37 @@ M2.1 实现时补充或改动的地方。和前面各节冲突时以这里和代
 - 运行：
   - SSE 的阻塞读和其他用途共用一个 Redis 连接池（50），事件流多了会挤占，M5 前给 SSE 单开池；
   - 复查不通过的问题不带 `node_id`（M2.3 的工具规则要用）；复查时知识库逐个查，知识库解析器没有批量接口；
-  - `RUN_INPUT_INVALID` 不带出错的字段名，前端按文字匹配字段；
   - `sys.today`、`sys.now` 写死 Asia/Shanghai；
   - `compile_debug_snapshot` 直接读 `get_settings()` 取平台默认上限。
 - 模型使用权：评测作业只在提交时查，worker 执行时不复查；知识库页面的模型下拉仍是完整列表（要 `model.read`），没有使用权的也能选上，保存时才报 403。
 - M2.3、M2.4 要补：恢复运行后没有事件清掉待处理项；取消时暂停中的节点也应标为已停止；容器并行迭代时节点状态按最后一条事件为准，可能一轮结束、另一轮还在跑却显示结束。
+
+### 25.6 M2.2 实现时定下的细节
+
+- 节点用到的变量（`GET …/draft/nodes/{node_id}/refs`，`app/agent/dsl/node_refs.py`）：
+  - 收集引用位置和模板里的引用，按它们在节点 JSON 里的先后排：字段按声明顺序，数组按下标，同一段模板按出现顺序；
+  - `type`、`source` 取这个节点能引用的变量；引用了用不了的（不存在、不在上游）照样列出，`type` 取图里的声明，推不出为 null，`source` 按命名空间：`sys`、`conv`、`start`，其余是 `node`。
+- 运行结束时 `run.state` 除了 `pool` 还存 `graph`：`{done: {节点 id: [选中的出口]}, skipped: [节点 id]}`，连线状态由它推出。成功、失败、已停止都存；还没开始调度就失败的只有空的 `pool`，没有 `graph`。M2.1 结束的运行没有 `graph`，不能当基准。
+- 按存下的进度接着调度（`engine/progress.py` 的 `Resume`，M2.3 的暂停恢复也用）：
+  - 有结论的节点照原样记下，`ready` 里的直接就绪，其余待定的节点照常判定；
+  - 已有结论的回复节点开始前就记为结束，后面的回复节点不等它；`answer` 只有这次产生的文字。
+- 单节点试跑：
+  - `run.inputs` 为 `{}`；`node_inputs` 校验后存进 `state.node_inputs`，null 等于没填，不存；
+  - 键是 refs 返回的 `ref`；`sys.*` 不能填；会话变量可以填，填了的盖过会话里的值；单值、总量的上限同变量池；
+  - 执行计划标为局部（`ExecutionPlan.partial`）：任务型不报 `END_NOT_REACHED`；
+  - 缺 `node_id`、不在草稿里、是开始节点：400 `DEBUG_NODE_INVALID`。
+- 从这里往下跑：
+  - 建运行时就算好起点，存进 `state.resume`：`{pool, graph, ready, history_before}`。`pool` 去掉 `sys`、S 的输出和草稿里已经删掉的节点，`graph` 只留 R 的结论；
+  - R 按当前草稿算：主图里不在选中节点下游的节点。除第 17 节的几条外，还要求 R 里完成的节点选中的出口在草稿里还在；
+  - 基准可以是从这里往下跑的运行，它沿用的结论也记在它的 `graph` 里；画布找 R 的步骤时，链式的要顺着 `base_run_id` 往前找。单节点试跑的运行不能当基准；
+  - 会话变量取基准运行 `pool` 里的值，按当前的声明再校一遍：类型不对的用默认值，删掉的不带；
+  - 对话历史截到基准运行那一轮之前；基准本身是从这里往下跑的，沿用它的截止时间；
+  - 选中的节点直接就绪，R 里的分支没走向它也一样；选中开始节点时整张图按抄来的 `inputs` 重跑；
+  - 缺 `node_id`、不在草稿里：`DEBUG_NODE_INVALID`。缺 `base_run_id`、不是合法 UUID、别人的、别的智能体的，都报「基准运行不存在，或不是你在这个智能体上的调试运行」，不暴露别人的运行存不存在。
+- 调试会话的历史和会话变量只取成功的完整运行（`debug_mode = full`），单节点试跑、从这里往下跑都不算。
+- `RUN_INPUT_INVALID` 带扩展成员 `field`：完整运行是开始节点的字段名（对话型是 `query`、`files`），单节点试跑是 `node_inputs` 的键。25.5 里「不带出错的字段名」这条已解决；25.3 的 `DEBUG_MODE_UNSUPPORTED` 去掉了。
+- 变量池接口：
+  - 类型按这次运行的快照推导：`sys`、会话变量的声明、各节点的输出声明；快照里没有的为 null，排在最后。正式运行取它的版本，取不到时只认得 `sys`；
+  - 顺序同变量选择器：按声明的顺序，节点按 id；
+  - 字符串超过 `PREVIEW_MAX_CHARS` 个字符、对象和数组换成截断的 JSON 文本时，`truncated` 为真。
+- `graph_hash`：会话变量按名字排序再算，先后不计入哈希（名字相同的再按内容排，草稿里也稳定）。已存的哈希不迁移：哈希只在建智能体、保存草稿、发布时算，比较的是存下的值；M2.1 只有自定义形状能有会话变量，只能经接口建，没有存量数据。就算有，最多是这类智能体下次保存草稿以后、再发布之前，页头多显示一次「有未发布的修改」。

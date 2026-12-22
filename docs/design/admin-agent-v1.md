@@ -75,7 +75,7 @@
 ```
 
 - 读数一行写类型、当前版本和发布时间；没发布过时写「未发布」（info）。草稿和当前版本不一致时，末尾加 warning 标签「有未发布的修改」。
-- 节点配置面板宽 360px，调试面板宽 400px，都在编排区右侧。窗口宽度小于 1440px 时两者只开一个，打开一个就收起另一个。
+- 节点配置面板宽 400px（M2.2 实现时从 360px 放宽，见第 16 节），调试面板宽 400px，都在编排区右侧。窗口宽度小于 1440px 时两者只开一个，打开一个就收起另一个。
 - 编排区最小宽度 1280px；更窄时整页横向滚动，不做移动端。
 
 ### 1.4 权限
@@ -821,11 +821,13 @@ frontend/apps/admin/src/
 
 | 代号 | 文件 | 产出 |
 | --- | --- | --- |
-| 骨架（主控） | `package.json`（`@xyflow/vue`、`@dagrejs/dagre`）、`testing/vueflow.ts`、`build/BuildToolbar.vue` 的模式切换 | 依赖、测试替身 |
-| FC1 画布内核 | `workflow/canvas/`（除 `ContainerNode.vue`）、`locales/agentCanvas/` | 画布、映射、连线检查、节点外框、节点库、配置面板容器、流程设置、整理布局、快捷键、问题定位 |
-| FC2 节点 | `workflow/nodes/` 里 M2.2 的七种（`llm`、`knowledge_retrieval`、`if_else`、`question_classifier`、`parameter_extractor`、`template`、`variable_assigner`）、`workflow/controls/ConditionEditor.vue`、`ValueOrRefInput.vue`、`locales/agentNodes/` | 卡片和面板 |
-| FC3 调试联动 | `views/agents/debug/VariablesPanel.vue`、`SingleNodeDialog.vue`，`debug/` 里和画布状态相关的改动、`locales/agentRuns/` | 画布上的节点状态、节点「运行」页签、变量面板、单节点试跑、从这里运行 |
-| FC4 版本 | `versions/VersionDiff.vue`、`graphDiff.ts`、`VersionViewer.vue` 改用只读画布、`locales/agentVersions/` | 只读画布、对比 |
+| 骨架（主控） | `package.json`（`@xyflow/vue`、`@dagrejs/dagre`）、`api/agents.ts` 与 `api/agentRuns.ts` 的新接口、`nodes/spec.ts` 的卡片和面板 props、`nodes/index.ts`（按目录自动登记）、`registry.ts`（`CURRENT_MILESTONE`）、`nodes/nodes.test.ts`、`canvas/runBridge.ts`；占位：`canvas/WorkflowCanvas.vue`、`debug/NodeRunTab.vue` | 依赖、接口封装、契约（第 15 节） |
+| B1 后端 | agent-v1.md 第 17 节的单节点试跑、从这里往下跑、节点引用、变量池 | 两个接口、两种调试方式 |
+| FC1 画布内核 | `workflow/canvas/`（除 `runBridge.ts`、`ContainerNode.vue`）、`testing/vueflow.ts`、`build/BuildTab.vue`、`build/BuildToolbar.vue`、`workflow/dsl/`（除 `types.ts`）、`workflow/editor/`、`locales/agentCanvas/`、`locales/agentEditor/` | 画布、映射、连线检查、节点外框、节点库、配置面板容器、流程设置、整理布局、快捷键、撤销重做、问题定位、表单和画布的切换 |
+| FC2a 内容节点 | `workflow/nodes/` 里的 `start`、`agent`、`answer`、`end`、`llm`、`knowledge_retrieval`、`template`，`workflow/controls/`（除下一行的两个），`views/agents/build/` 里除 `BuildTab`、`BuildToolbar` 以外的文件，`locales/agentNodes/` | 七种节点的卡片和面板 |
+| FC2b 逻辑节点 | `workflow/nodes/` 里的 `if_else`、`question_classifier`、`parameter_extractor`、`variable_assigner`，`workflow/controls/ConditionEditor.vue`、`ValueOrRefInput.vue`，`locales/agentLogic/`（新建） | 四种节点的卡片和面板、条件编辑器、取值输入 |
+| FC3 调试联动 | `views/agents/debug/`（除 `pending/`）、`locales/agentRuns/` | 画布上的节点状态、节点「运行」页签、变量面板、单节点试跑、从这里运行 |
+| FC4 版本 | `views/agents/versions/`、`locales/agentVersions/` | 只读画布、对比 |
 
 验收：
 
@@ -1044,6 +1046,119 @@ M2.1 实现时补充或改动的地方，前面各节已就地改过的不再重
 - 智能体详情页的包约 490 kB（gzip 约 167 kB），主要是 CodeMirror 和 markdown-it，模板编辑器可以按需加载。
 - 知识库页面的模型下拉还是完整列表，改成按使用权列出（同 `provideTargetCatalog`）。
 - 后端的已知不足见 agent-v1.md 第 25.5 节。
+
+## 15 M2.2 开工前定下的契约
+
+**节点**
+
+- `nodes/index.ts` 用 `import.meta.glob('./*/index.ts', { eager: true })` 登记全部节点目录：加一种节点只加目录。登记的先后按目录名，节点库的分组和顺序由节点库自己定。
+- 卡片正文的 props 是 `NodeCardProps<T>`：`{ node, kind }`；正文只放摘要，没配的项不显示。
+- 出口：外框只在出口恰好是一个 `out` 时自己画；多出口的节点（条件分支、问题分类，M2.3 起还有人工输入）由卡片正文按 `spec.outlets(config)` 的顺序每个出口放一个 `canvas/OutletRow.vue`（props `{ outletId }`，默认插槽是行里的文字），出口和「+」在行的右侧，行和出口天然对齐。卡片的单元测试把 `OutletRow` 换成替身。
+- 面板正文的 props 是 `NodePanelProps<T>`：`{ graph, node, disabled }`，emits `{ apply: [op] }`。面板不直接调编辑器：修改一律 emit，画布交给编辑器；`disabled` 时不 emit。字段的问题用 `useFieldIssue(node.id, path)`。
+- 简单表单的各段（`build/` 下的 `*Section.vue`）按 `nodeId` 改节点，智能体节点的面板复用它们。
+- `nodes/nodes.test.ts` 按类型逐个断言登记项（里程碑、能用的类型、错误策略），卡片、面板的测试放在各节点目录里。
+
+**画布**
+
+- `WorkflowCanvas` 的 props：`graph`、`readonly`、`issues`、`limitBounds`；emits `apply`；插槽 `run({ nodeId })` 是配置面板「运行」页签的内容。只读查看历史版本只传 `graph` 和 `readonly`。
+- 编排页签（`BuildTab`）用 `createRunBridge({ onAction })` 建一个桥并 provide（`canvas/runBridge.ts`）：
+  - 调试面板挂载时 `register()` 登记「试跑」「从这里运行」的实现和能不能点，`setView()` 写画布上显示的运行；
+  - 画布从 `useRunBridge()` 读节点状态（`CanvasRunView`：`runId`、`baseRunId`、按节点的 `{status, elapsedMs, errorCode}`，`status` 多一个 `reused`），右键菜单和面板头的两个动作调 `testNode()`、`runFrom()`；
+  - `onAction` 由编排页签给：调试面板收起时先展开；
+  - 没有桥（只读查看）时，画布不显示运行状态，也没有这两个动作。
+- 「运行」页签的内容是 `debug/NodeRunTab.vue`（props `{ nodeId }`），运行从桥里取，节点是 `reused` 时取 `baseRunId` 那次的步骤。编排页签把它放进画布的 `run` 插槽，画布只在桥的 `view` 里有这个节点时显示这个页签。
+- 调试面板在有 `edit` 时一直挂载（收起用 `v-show`），桥上的登记不会因为收起而丢掉。
+
+**接口**
+
+- `getNodeRefs(agentId, nodeId)` → `{revision, refs: [{ref, type, source}]}`；`getRunVariables(runId)` → `{sys, conv, nodes}`，每项 `{name, type, value, truncated}`（agent-v1.md 第 17 节）。
+- 调试运行的 400 是 `DebugRunProblem`：`RUN_INPUT_INVALID` 带 `field`（开始节点的字段名，单节点试跑时是 `node_inputs` 的键），表单把错误显示在这个字段下。新增的错误码：`DEBUG_NODE_INVALID`、`AGENT_NODE_NOT_FOUND`。
+- 单节点试跑弹窗先填的值，取当前调试会话里最近一次已结束的运行的变量池；`truncated` 为真的值不填。
+
+## 16 实现时定下的细节（M2.2）
+
+**节点的卡片与面板**
+
+- 面板的根是 `<ElForm :key="node.id" label-position="top" :disabled>`，配置面板容器不再包 `ElForm`；控件没有自己的 `disabled`，跟随所在的表单。节点缺 `config` 时，按各节点目录 `defaults.ts` 里的默认配置显示。
+- 卡片取节点名：画布调 `provideCardGraph(() => graph)`（`controls/cardGraph.ts`），卡片调 `useCardGraph()`；没有画布时退回草稿编辑器的图。
+- 知识库名：`controls/kbNames.ts` 全应用一份缓存。同一轮里各卡片要的 id 合并去重后逐个并行 GET（没有按 id 批量取的接口）；被拒的记为空、不再查，网络失败不缓存。取不到名字时显示 ID。
+- 问题定位到折叠起来的字段：`focusFieldIn(root, nodeId, path)` 给字段外层的每个折叠面板派发 `field-expand`，折叠面板自己展开，下一个 tick 再滚动、聚焦；返回 false 时问题留在面板顶部。
+- 智能体面板分组：模型、提示词（系统提示词、用户消息、资料）、知识库、对话（只有对话型）、高级（智能体自己的上限）。它复用简单表单的 `PromptSection`、`KnowledgeSection`、`AdvancedSection`，这几段改成按 `nodeId` 改节点。
+- 「资料」只列上游知识检索节点的 `result`，比第 4.4 节写的「只列 array[object]」严：后端对 `citations` 等其他 array[object] 报 `REF_TYPE_MISMATCH`。`VariablePicker` 为此加了可选的 `accept` 筛选。
+- 大模型：输出格式切到 JSON 时，字段先用之前声明过的，切回文本再切回来字段还在；这一项的问题路径是 `/config/response_format`。模型下拉不按 JSON 能力过滤（`ModelTargetSelect` 只收一种能力），能力不符时由校验把问题报在模型字段下。
+- 结束：每行是输出名（掩码同字段名，重名就地标出）和取值；只剩一行时不能删；新加的行叫 `output_N`，取值为空。
+- 条件分支、问题分类的新 id 是 `case_N`、`class_N`。N 取已有 id 和这个节点出线的 `source_handle` 里同前缀的最大序号加 1，删掉的号不再用（`nodes/if_else/outletIds.ts`）。
+- 删掉一个条件或类别时，从它的出口连出的线在同一个操作里一并删掉，可撤销。
+- `ConditionEditor`：增删行改 `items`；换左边或运算符时整行替换，运算符还适用就保留，否则换成这个类型的第一个，右边的类型变了就清空；改右边只改 `right`；「且 / 或」改 `logic`，有两行以上才出现。
+- `ValueOrRefInput`：常量只支持文本、数字、布尔、文本列表，其他类型只能选变量；清空常量时为 null。
+- 变量赋值：换到非数组变量时「追加」改成「设为」；值的类型变了就清空；选「清空」时去掉值。
+- 数量下限靠禁用删除按钮：条件至少 1 个，条件行至少 1 行，类别至少 2 个，赋值至少 1 行，参数至少 1 个（`FieldDeclEditor` 的 `min`）。
+- 条件摘要写「节点名 / 变量名」，过长时省略，悬停看全文。
+
+**画布**
+
+- `WorkflowCanvas` 在第 15 节的 props、emits、插槽之外，还 expose 了 `focusField`、`arrange`、`toggleSettings`、`closePanel`、`settingsOpen`、`panelOpen`。
+- 画布可选注入草稿编辑器（`DRAFT_EDITOR_KEY`），撤销重做的快捷键和 staleFields 靠它；没有编辑器时（如版本的查看弹窗）快捷键不起作用。测试另有两个注入点：`NODE_REGISTRY_KEY`、`CANVAS_INTERACTION_KEY`。
+- Vue Flow 的接法：
+  - 受控模式：选中状态和拖动中的位置都在本地，拖动结束才发一次 `nodes.move`；
+  - 节点按 `#node-<type>` 插槽渲染：`nodeTypes` 要求组件的 props 覆盖 `NodeProps`，`NodeFrame` 满足不了；
+  - `isValidConnection` 对已有的线也会跑一遍，带 id 的线一律放行；
+  - 关掉 `deleteKeyCode`，Delete、Backspace 由画布自己处理，只在画布区内生效，焦点在配置面板里时不删；
+  - 保留 Vue Flow 的署名：官方只允许 Pro 订阅隐藏。
+- NodeSpec 没有尺寸字段：排版和新节点的落点用 Vue Flow 量到的尺寸，量不到时按 240×80 算。
+- 布局：
+  - 配置面板宽 400px：面板里的条件编辑器、字段声明在 360px 下排不开；
+  - 窗口窄于 1440px 时，配置面板和调试面板只开一个，开一个就收起另一个；环境里没有 `matchMedia` 时按宽屏算；
+  - 编排页签最小宽 1280px，更窄时整页横向滚动；画布模式下主区不滚动。
+- 表单和画布的切换：
+  - 去画布立即切；回表单前先 `flush()`，存不上就留在画布（本地的图可能已经不是简单形状）；
+  - 切换不持久化，重新进入时是表单；
+  - 表单表达不了的图（`shape = custom`）直接显示画布，M2.1 的「自定义形状」提示去掉了。
+- 工具栏：撤销、重做是图标按钮，悬停显示「撤销 Ctrl+Z」；只读画布只有「流程设置」。
+- 节点操作：
+  - 「复制」不给全图唯一的节点（开始、结束这类）和容器；
+  - 开始节点不能删，没有「试跑」，但有「从这里运行」；
+  - 从「+」、节点库或复制新建的节点，自动选中并打开面板；
+  - 试跑后自动切到「运行」页签，只在新的运行视图里恰好只有这一个节点时才切，完整运行和历史运行都不切。
+- 会话变量：不提供文件类型；重名就地标红；换类型时，默认值不合新类型就清掉。
+- 删掉条件、类别时一并删线（见上）的做法：在 `dsl/graph.ts` 应用节点配置的同一步，删掉失效出口的出线，一次操作、一条历史。节点选了「走失败分支」时，`error` 出口的线保留；没登记的类型不处理。
+- 撤销历史的合并只靠 1 秒的停顿断开；失焦时结束合并要草稿编辑器加接口，没做。
+- 容器（M2.4）做好后，在 `WorkflowCanvas.vue` 的 `#node-<type>` 插槽里接上 `ContainerNode`；现在所有类型都画成 `NodeFrame`。
+
+**调试联动**
+
+- 变量面板是调试面板顶栏的第三个切换，在「新会话」和「历史」之间，显示会话里最近一次运行的变量池；运行结束、暂停时拉一次。
+- 「运行」页签竖着逐条列步骤（配置面板窄，不用表格）。步骤是批量写的，接口比画布落后时每秒重拉，最多 5 次。
+- 沿用的节点：这次没跑、不在选中节点下游（按当前草稿算）、在基准链上成功或跳过的节点。连着「从这里往下跑」时顺着 `base_run_id` 往前找，最近一个有它步骤的运行说了算（同一运行里取最后一步），最多往前 10 层；近的一层还没拉到时先不画更早的，免得画出来又被换掉。`CanvasNodeRun.sourceRunId` 是步骤所在的运行，「运行」页签按它取步骤。
+- 「从这里运行」的基准是当前会话最近一次已结束的运行，不算单节点试跑和已中断的运行（后端不接受）。试跑弹窗先填的值取最近一次已结束的运行（单节点试跑也算），截断、为空、类型对不上的不填。
+- 画布发起的运行也列在会话里：对话型在问题的位置写方式（单节点「X」、从「X」开始），任务型写在结果开头；重试按原方式重发。
+- `BASE_RUN_INCOMPATIBLE`：确认框写错误码文案和 `detail`，附「完整运行」，用会话里最近一次完整运行的输入。
+- 试跑弹窗：文本、数字空着不发（后端当 null），开关总是发；`GRAPH_INVALID`、`DEBUG_NODE_INVALID`、`AGENT_NODE_NOT_FOUND` 提示后关闭弹窗；`RUN_INPUT_INVALID` 的 `field` 不在表单里时写在按钮旁边。开始节点上没有「试跑」。
+
+**版本**
+
+- 对比的旧一侧是历史版本，新一侧是编辑器里的草稿：含没保存的修改，不先 `flush()`；取不到时调 `getDraft`。弹窗标题「草稿相对 v3 的改动」。
+- 比较规则：
+  - 缺项和 null 算同一个值；
+  - 一侧是对象或数组、另一侧不是时，这一处整个算一项；
+  - 不比 `dsl_version`、`kind`；
+  - 会话变量按名字对齐，先后不比（后端的 `graph_hash` 也按名字排序）；
+  - 运行上限的路径从整张图算起（`/limits/timeout_seconds`），和问题的 `path` 一致；
+  - 重复的连线只算一条。
+- 显示：
+  - 节点组在前（新增、修改的按新图先后，删除的放最后），之后是连线、会话变量、运行上限；
+  - 节点组头部是「新增 / 删除 / 修改」标签（绿、红、橙）、节点名和灰色的节点 id；
+  - 连线写成「源 → 目标」，出口不是 `out` 时写成「源（出口名）→ 目标」；
+  - 字符串原样显示（空串写 `""`），没有值写「—」，其余按格式化的 JSON；两侧写出来一样时（如 `"1"` 和 `1`）都按 JSON 写；超过 200 个字符折叠。
+- 行操作的顺序：查看、对比、回滚、覆盖草稿。查看弹窗每次打开都回到「表单」，自定义形状直接是画布；从查看弹窗点「对比」，对比弹窗盖在上面。
+
+**已知不足，留到以后**
+
+- 模板编辑器里的变量选择浮层还是常驻的（`persistent`），`VariableSelect` 已经改成用时才挂载。
+- 智能体节点的面板复用 `views/agents/build/` 下的几段，`workflow/` 反过来依赖了 `views/`。
+- 模型下拉只能按一种能力过滤，要「满足其一」时还做不到（见上「大模型」一条）。
+- 单节点试跑、从这里往下跑还不支持容器里的节点（M2.4）。
+- 画布的样式、署名位置、面板宽度只在 jsdom 里测过，拖动、框选、缩放没有自动化测试，要在浏览器里人工过一遍。
 
 ## 附录 参考资料
 
