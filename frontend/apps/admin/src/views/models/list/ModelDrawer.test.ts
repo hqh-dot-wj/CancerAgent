@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fetchGrants, type GrantListOut } from '@/api/grants';
 import {
   listEmbeddingSpaces,
   listModels,
@@ -29,8 +30,32 @@ vi.mock('@/api/modelHubUsage', async (original) => ({
   getUsageGroups: vi.fn(),
 }));
 
+vi.mock('@/api/grants', async (original) => ({
+  ...(await original<typeof import('@/api/grants')>()),
+  fetchGrants: vi.fn(),
+}));
+
 const MANAGER = { permissions: ['model.read', 'model.manage'] };
 const READER = { permissions: ['model.read'] };
+
+/** 持 model.manage 的人看到的默认授权：全员「使用」，能改能删 */
+const GRANTS: GrantListOut = {
+  resource: { resource_type: 'model', resource_id: 'm1', name: '通义千问 Plus' },
+  owner: null,
+  my_actions: ['use', 'grant'],
+  grantable_levels: [2],
+  can_grant_everyone: true,
+  items: [
+    {
+      subject: { subject_type: 'everyone', subject_id: '*', name: '全员', detail: null },
+      level: 2,
+      granted_by: null,
+      granted_at: '2026-12-01T08:00:00Z',
+      editable: true,
+      removable: true,
+    },
+  ],
+};
 
 const chat = model('m1', {
   display_name: '通义千问 Plus',
@@ -71,6 +96,12 @@ function valueOf(box: HTMLElement, key: string): string {
   return box.querySelector(`.model-drawer__${key}`)?.textContent?.trim() ?? '';
 }
 
+function titlesOf(box: HTMLElement): string[] {
+  return [...box.querySelectorAll('.model-drawer__title')].map(
+    (title) => title.textContent?.trim() ?? '',
+  );
+}
+
 function labelsOf(box: HTMLElement, group: string): string[] {
   return [...box.querySelectorAll(`.model-drawer__${group} .el-descriptions__label`)].map(
     (label) => label.textContent?.trim() ?? '',
@@ -95,6 +126,7 @@ describe('ModelDrawer', () => {
     vi.mocked(testModel).mockReset();
     vi.mocked(listModelReferences).mockReset().mockResolvedValue({ items: [] });
     vi.mocked(getUsageGroups).mockReset().mockResolvedValue({ group_by: 'model', items: [] });
+    vi.mocked(fetchGrants).mockReset().mockResolvedValue(GRANTS);
   });
 
   afterEach(unmountAll);
@@ -127,7 +159,9 @@ describe('ModelDrawer', () => {
     expect(valueOf(box, 'visionUpgrade')).toBe('gone');
     expect(JSON.parse(valueOf(box, 'defaultParams'))).toEqual({ temperature: 0.3 });
     expect(JSON.parse(valueOf(box, 'apiOptions'))).toEqual({ endpoint_path: '/v1/responses' });
-    expect(box.querySelector('input, textarea')).toBeNull();
+    // 只有授权面板里有输入框（改级别的下拉）
+    const inputs = [...box.querySelectorAll('input, textarea')];
+    expect(inputs.filter((input) => !input.closest('.model-drawer__grants'))).toEqual([]);
   });
 
   it('lists the prices by category and leaves out the upgrades of non-chat models', async () => {
@@ -166,5 +200,39 @@ describe('ModelDrawer', () => {
     await flush();
     expect(testModel).toHaveBeenCalledWith('m1');
     expect(document.querySelector('.model-drawer')).toBeNull();
+  });
+
+  it('lists the grants of the model after its references and reloads them for another model', async () => {
+    const { root } = mount(ModelsView, {}, MANAGER);
+    await flush();
+    const box = await openRow(root, 0);
+
+    await vi.waitFor(() =>
+      expect(box.querySelector('.model-drawer__grants')?.textContent).toContain('全员'),
+    );
+    expect(titlesOf(box)).toEqual(['引用', '授权']);
+    expect(fetchGrants).toHaveBeenCalledWith(
+      { resourceType: 'model', resourceId: 'm1' },
+      expect.any(AbortSignal),
+    );
+
+    await openRow(root, 2);
+    await vi.waitFor(() =>
+      expect(fetchGrants).toHaveBeenLastCalledWith(
+        { resourceType: 'model', resourceId: 'm3' },
+        expect.any(AbortSignal),
+      ),
+    );
+    expect(drawer().querySelector('h2')?.textContent).toBe('PaddleOCR-VL');
+  });
+
+  it('leaves the grants out without model.manage', async () => {
+    const { root } = mount(ModelsView, {}, READER);
+    await flush();
+    const box = await openRow(root, 0);
+
+    expect(box.querySelector('.model-drawer__grants')).toBeNull();
+    expect(titlesOf(box)).toEqual([]);
+    expect(fetchGrants).not.toHaveBeenCalled();
   });
 });

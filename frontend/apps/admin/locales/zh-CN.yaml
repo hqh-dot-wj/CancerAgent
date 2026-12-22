@@ -6,7 +6,7 @@ menus:
   models: 模型中心
   knowledge: 知识库
   tools: 工具中心
-  agents: 智能体管理
+  agents: 智能体
   iam: 用户与权限
   users: 用户
   groups: 部门
@@ -68,6 +68,9 @@ errors:
   PASSWORD_CHANGE_REQUIRED: 请先修改初始密码
   CSRF_REJECTED: 页面已过期，请刷新
   INVALID_CURSOR: 列表已变化，请刷新
+  ETAG_MISMATCH: 内容已被他人修改，请刷新
+  PRECONDITION_REQUIRED: 缺少版本信息，请刷新
+  IDEMPOTENCY_KEY_CONFLICT: 上一次提交可能已经成功，请刷新确认
   VALIDATION_ERROR: 输入有误
   SUPER_ADMIN_ONLY: 只有超级管理员可以执行此操作
   RESOURCE_NOT_FOUND: 资源不存在

@@ -1,0 +1,21 @@
+# 草稿编辑器的文案（FA2a）：冲突对话框、问题列表、离开确认。
+# 保存状态、工具栏在 agentCanvas，节点类型名在 agentNodes（FA2b）；en.yaml 的键一一对应。
+agentEditor:
+  issues:
+    wholeGraph: 整个流程
+    empty: 暂无问题
+    levels:
+      error: 错误
+      warning: 警告
+  conflict:
+    title: 草稿已被修改
+    savedBy: '{name} 于 {time} 保存了草稿'
+    savedAt: 草稿已于 {time} 在别处保存
+    savedElsewhere: 草稿已在别处保存
+    loadLatest: 载入最新
+    overwrite: 仍然保存
+    overwriteRisk: 对方的修改会被覆盖
+  leave:
+    title: 有未保存的修改
+    message: 离开后这些修改会丢失
+    confirm: 仍然离开

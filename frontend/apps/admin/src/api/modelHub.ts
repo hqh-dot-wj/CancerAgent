@@ -26,6 +26,9 @@ export type EmbeddingSpaceCreateIn = Schemas['EmbeddingSpaceCreateIn'];
 /** 路由：用 @别名 引用，主模型失败时按顺序换备用模型 */
 export type ModelRouteOut = Schemas['ModelRouteOut'];
 export type ModelRouteCreateIn = Schemas['ModelRouteCreateIn'];
+/** 使用权列表（action=use）的一项：不含供应商、凭据、单价、限流和调用参数 */
+export type UsableModelOut = Schemas['UsableModelOut'];
+export type UsableRouteOut = Schemas['UsableRouteOut'];
 export type ResourceStatus = Schemas['ResourceStatus'];
 export type AuthType = Schemas['AuthType'];
 export type HostingType = Schemas['HostingType'];
@@ -120,6 +123,18 @@ export function createEmbeddingSpace(body: EmbeddingSpaceCreateIn): Promise<Embe
 
 export function listRoutes(signal?: AbortSignal): Promise<ModelRouteOut[]> {
   return api.request<ModelRouteOut[]>(hubPath('/routes'), { signal });
+}
+
+/**
+ * 当前登录人有「使用」授权的模型、路由：只要登录，持有 model.manage 的人看到全部。
+ * 停用的也列出（带 status），由调用方过滤。
+ */
+export function listUsableModels(signal?: AbortSignal): Promise<UsableModelOut[]> {
+  return api.request<UsableModelOut[]>(hubPath('/models'), { query: { action: 'use' }, signal });
+}
+
+export function listUsableRoutes(signal?: AbortSignal): Promise<UsableRouteOut[]> {
+  return api.request<UsableRouteOut[]>(hubPath('/routes'), { query: { action: 'use' }, signal });
 }
 
 export function createRoute(body: ModelRouteCreateIn): Promise<ModelRouteOut> {

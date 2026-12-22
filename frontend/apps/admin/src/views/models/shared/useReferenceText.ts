@@ -6,9 +6,10 @@ import type { ReferenceKind, ReferenceOut } from '@/api/modelHub';
  * 同一个引用方引用了多处（如一个知识库的 OCR 与图片理解都选了它）只算一个。
  */
 
-/** 列表与计数都按这个顺序：知识库最常见，排最前 */
+/** 列表与计数都按这个顺序：知识库最常见，排最前，智能体其次 */
 export const REFERENCE_KINDS: readonly ReferenceKind[] = [
   'knowledge_base',
+  'agent',
   'route',
   'embedding_space',
   'model',

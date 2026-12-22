@@ -163,6 +163,8 @@ describe('actions dropdown', () => {
       'audit',
       'model_hub',
       'knowledge',
+      'agent',
+      'runtime',
     ]);
     const auth = actionGroups('auth', '', zh);
     expect(auth).toHaveLength(1);

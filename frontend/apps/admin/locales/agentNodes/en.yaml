@@ -1,0 +1,128 @@
+# Node type names, hover hints, outlet names, variable types, operators, and field names of the simple form and node panels.
+agentNodes:
+  types:
+    start: Start
+    agent: Agent
+    llm: LLM
+    knowledge_retrieval: Knowledge retrieval
+    if_else: If / else
+    question_classifier: Question classifier
+    parameter_extractor: Parameter extractor
+    template: Template
+    variable_assigner: Variable assigner
+    answer: Answer
+    end: End
+    tool: Tool
+    human_input: Human input
+    http_request: HTTP request
+    iteration: Iteration
+    loop: Loop
+    aggregator: Aggregator
+    subflow: Subflow
+  hints:
+    start: Where a run begins; the user's question and the input fields come in here
+    agent: Answers with a model, can use knowledge bases and tools over several steps
+    llm: Calls a model once and returns text or JSON
+    knowledge_retrieval: Retrieves relevant paragraphs from knowledge bases
+    if_else: Takes a branch by conditions
+    question_classifier: Lets a model pick a class for the question and branches by it
+    parameter_extractor: Lets a model extract structured parameters from text
+    template: Joins variables into a piece of text
+    variable_assigner: Updates conversation variables kept across turns
+    answer: Replies to the user; there can be several
+    end: The output of the task
+    tool: Calls one operation of a tool
+    human_input: Pauses the run until someone fills in or picks an option
+    http_request: Sends an HTTP request to an external address
+    iteration: Runs the nodes inside once for each item of a list
+    loop: Runs the nodes inside repeatedly until the end condition holds
+    aggregator: Merges results from several branches into one variable
+    subflow: Calls another published agent
+  outlets:
+    out: Next
+    else: Else
+    timeout: Timeout
+    body: Body
+    error: Error
+  varTypes:
+    string: Text
+    number: Number
+    boolean: Boolean
+    object: Object
+    file: File
+    array_string: Text list
+    array_number: Number list
+    array_boolean: Boolean list
+    array_object: Object list
+    array_file: File list
+  operators:
+    eq: equals
+    ne: does not equal
+    contains: contains
+    not_contains: does not contain
+    starts_with: starts with
+    ends_with: ends with
+    in: is one of
+    not_in: is not one of
+    empty: is empty
+    not_empty: is not empty
+    gt: greater than
+    ge: greater than or equal to
+    lt: less than
+    le: less than or equal to
+    is_true: is true
+    is_false: is false
+  groups:
+    model: Model
+    prompt: Prompts
+    knowledge: Knowledge
+    inputs: Input fields
+    conversation: Conversation
+    advanced: Advanced
+    runLimits: Whole run
+  fields:
+    model: Model
+    temperature: Temperature
+    topP: Top P
+    reasoningEffort: Reasoning effort
+    fallbackModels: Fallback models
+    systemPrompt: System prompt
+    query: User message
+    knowledgeBases: Knowledge bases
+    noHitPolicy: When nothing is retrieved
+    noHitText: Fixed reply
+    retrievalOptions: Retrieval parameters
+    knowledgeQuery: Retrieval query
+    historyTurns: Recent turns to include
+    maxSteps: Max steps
+    maxToolCalls: Max tool calls
+    maxOutputTokens: Max output tokens
+    maxNodeExecutions: Max node executions
+    timeoutSeconds: Time limit (seconds)
+    maxRunTokens: Max tokens
+  values:
+    default: Default
+    sameAsQuery: Same as user message
+    unlimited: Unlimited
+  reasoning:
+    low: Low
+    medium: Medium
+    high: High
+  noHit:
+    fixed_reply: Fixed reply
+    allow_model: Let the model answer
+  fieldDecl:
+    name: Name
+    label: Display name
+    type: Type
+    required: Required
+    default: Default
+    options: Options
+    maxLength: Max length
+    add: Add
+    remove: Delete
+    empty: No fields
+    duplicate: Duplicate
+    reserved: Reserved
+    boolTrue: 'Yes'
+    boolFalse: 'No'

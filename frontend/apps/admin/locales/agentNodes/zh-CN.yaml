@@ -1,0 +1,131 @@
+# 节点类型名、悬停说明、出口名、变量类型名、运算符，以及简单表单和配置面板的字段名（FA2b；M2.2 起各组接着加）。
+# 类型名、悬停说明覆盖 docs/design/admin-agent-v1.md 第 4.3 节的全部节点；生成的 NodeType 里的每一种都必须有。
+agentNodes:
+  types:
+    start: 开始
+    agent: 智能体
+    llm: 大模型
+    knowledge_retrieval: 知识检索
+    if_else: 条件分支
+    question_classifier: 问题分类
+    parameter_extractor: 参数提取
+    template: 模板
+    variable_assigner: 变量赋值
+    answer: 回复
+    end: 结束
+    tool: 工具
+    human_input: 人工输入
+    http_request: HTTP 请求
+    iteration: 迭代
+    loop: 循环
+    aggregator: 聚合
+    subflow: 子流程
+  hints:
+    start: 运行的入口，用户的问题和输入字段从这里进来
+    agent: 用模型回答，可以带知识库和工具，自己决定多步调用
+    llm: 调一次模型，按提示词生成文本或 JSON
+    knowledge_retrieval: 从知识库里检索相关段落
+    if_else: 按条件走不同的分支
+    question_classifier: 让模型判断问题属于哪一类，按类别走分支
+    parameter_extractor: 让模型从文本里提取结构化的参数
+    template: 把变量拼成一段文本
+    variable_assigner: 改写会话变量，跨轮保留
+    answer: 把内容回复给用户，可以有多个
+    end: 任务的输出
+    tool: 调用工具的一个操作
+    human_input: 暂停运行，等人填写或选择后再继续
+    http_request: 向外部地址发 HTTP 请求
+    iteration: 对列表里的每一项执行一遍里面的节点
+    loop: 重复执行里面的节点，直到满足结束条件
+    aggregator: 把几条分支的结果合成一个变量
+    subflow: 调用另一个已发布的智能体
+  outlets:
+    out: 下一步
+    else: 否则
+    timeout: 超时
+    body: 循环体
+    error: 失败
+  # 键里的 array[string] 写成 array_string（controls/labels.ts 的 varTypeLabelKey）
+  varTypes:
+    string: 文本
+    number: 数字
+    boolean: 布尔
+    object: 对象
+    file: 文件
+    array_string: 文本列表
+    array_number: 数字列表
+    array_boolean: 布尔列表
+    array_object: 对象列表
+    array_file: 文件列表
+  operators:
+    eq: 等于
+    ne: 不等于
+    contains: 包含
+    not_contains: 不包含
+    starts_with: 开头是
+    ends_with: 结尾是
+    in: 属于
+    not_in: 不属于
+    empty: 为空
+    not_empty: 不为空
+    gt: 大于
+    ge: 大于等于
+    lt: 小于
+    le: 小于等于
+    is_true: 为真
+    is_false: 为假
+  groups:
+    model: 模型
+    prompt: 提示词
+    knowledge: 知识库
+    inputs: 输入字段
+    conversation: 对话
+    advanced: 高级
+    runLimits: 整次运行
+  fields:
+    model: 模型
+    temperature: 温度
+    topP: Top P
+    reasoningEffort: 推理强度
+    fallbackModels: 备用模型
+    systemPrompt: 系统提示词
+    query: 用户消息
+    knowledgeBases: 知识库
+    noHitPolicy: 没检索到时
+    noHitText: 固定回复
+    retrievalOptions: 检索参数
+    knowledgeQuery: 检索查询
+    historyTurns: 带上最近几轮
+    maxSteps: 最大步数
+    maxToolCalls: 最多工具调用
+    maxOutputTokens: 最大输出 token
+    maxNodeExecutions: 最多执行节点次数
+    timeoutSeconds: 最长时间（秒）
+    maxRunTokens: 最多 token
+  # 占位文字：留空时用什么
+  values:
+    default: 默认
+    sameAsQuery: 同用户消息
+    unlimited: 不限
+  reasoning:
+    low: 低
+    medium: 中
+    high: 高
+  noHit:
+    fixed_reply: 固定回复
+    allow_model: 模型直接回答
+  fieldDecl:
+    name: 名字
+    label: 显示名
+    type: 类型
+    required: 必填
+    default: 默认值
+    options: 可选值
+    maxLength: 最大长度
+    add: 添加
+    remove: 删除
+    empty: 暂无字段
+    duplicate: 重名
+    reserved: 保留名
+    boolTrue: 是
+    boolFalse: 否

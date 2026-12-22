@@ -1,0 +1,47 @@
+# Agent list, creation, detail frame (header, readings, tabs, delete) and settings messages (FA1).
+# Only agents and errors at the top level; keys must match zh-CN.yaml. See docs/design/admin-agent-v1.md
+# section 8.
+agents:
+  create: New agent
+  search: Name
+  empty: No agents
+  notFound: The agent does not exist or you have no access
+  kinds:
+    chat: Chat
+    task: Task
+  # Next to the type in the creation dialog: a wrong choice cannot be undone
+  kindLocked: Cannot be changed after creation
+  fields:
+    name: Name
+    description: Description
+    kind: Type
+    version: Version
+    owner: Owner
+    updatedAt: Updated
+  version: v{n}
+  unpublished: Not published
+  # Version column of the list: the draft differs from the current version
+  changed: Changed
+  readings:
+    currentVersion: Current version
+    publishedAt: Published
+    unpublishedChanges: Unpublished changes
+  tabs:
+    build: Build
+    versions: Versions
+    grants: Access
+    settings: Settings
+  publish: Publish
+  delete: Delete
+  deleteConfirm: Once deleted it can no longer be used in the portal, and its draft and versions are deleted with it. This cannot be undone.
+  deleted: Deleted
+  settings:
+    save: Save
+    saved: Saved
+errors:
+  AGENT_NOT_FOUND: The agent does not exist
+  AGENT_VERSION_NOT_FOUND: The version does not exist
+  AGENT_KIND_MISMATCH: The graph type does not match the agent type
+  DSL_VERSION_UNSUPPORTED: This graph version is not supported
+  AGENT_NOT_PUBLISHED: The agent has not been published yet
+  GRAPH_INVALID: The graph has problems that need fixing first

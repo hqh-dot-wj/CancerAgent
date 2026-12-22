@@ -4,6 +4,219 @@
  */
 
 export interface paths {
+    "/api/admin/v1/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Agents Endpoint
+         * @description q 按名称包含匹配；action=use 只列自己能用的；published=true 只列有当前版本的。
+         */
+        get: operations["list_agents_endpoint_api_admin_v1_agents_get"];
+        put?: never;
+        /**
+         * Create Agent Endpoint
+         * @description 新建人是所有者，草稿是第 2.9 节的默认草稿；支持 Idempotency-Key。
+         *
+         *     请求头从 request 里读、不声明成参数：声明了会改动导出的接口契约。
+         */
+        post: operations["create_agent_endpoint_api_admin_v1_agents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agents/{agent_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Agent Endpoint
+         * @description 基本信息，有任一动作就给；草稿、版本要 view。
+         */
+        get: operations["get_agent_endpoint_api_admin_v1_agents__agent_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Agent Endpoint
+         * @description 软删除：之后所有接口返回 404，版本和运行保留到清理任务删掉为止。
+         */
+        delete: operations["delete_agent_endpoint_api_admin_v1_agents__agent_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Agent Endpoint */
+        patch: operations["update_agent_endpoint_api_admin_v1_agents__agent_id__patch"];
+        trace?: never;
+    };
+    "/api/admin/v1/agents/{agent_id}/debug-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Debug Runs Endpoint
+         * @description 自己的调试运行，新的在前。
+         */
+        get: operations["list_debug_runs_endpoint_api_admin_v1_agents__agent_id__debug_runs_get"];
+        put?: never;
+        /**
+         * Create Debug Run Endpoint
+         * @description draft_revision 不是最新的返回 412；同时跑的超过上限返回 429 DEBUG_RUN_LIMIT。
+         */
+        post: operations["create_debug_run_endpoint_api_admin_v1_agents__agent_id__debug_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agents/{agent_id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Draft Endpoint */
+        get: operations["get_draft_endpoint_api_admin_v1_agents__agent_id__draft_get"];
+        /**
+         * Put Draft Endpoint
+         * @description 节点 id 重复、超过数量上限时返回 400 GRAPH_INVALID；其余问题随响应返回，不阻止保存。
+         */
+        put: operations["put_draft_endpoint_api_admin_v1_agents__agent_id__draft_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agents/{agent_id}/draft/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Draft Issues Endpoint
+         * @description scope=publish 按发布的标准检查当前草稿，包括使用权；不改数据。发布弹窗打开时调。
+         */
+        get: operations["get_draft_issues_endpoint_api_admin_v1_agents__agent_id__draft_issues_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agents/{agent_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish Endpoint
+         * @description If-Match 是草稿的；有 error 级问题返回 400 GRAPH_INVALID，带 issues。
+         */
+        post: operations["publish_endpoint_api_admin_v1_agents__agent_id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agents/{agent_id}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rollback Endpoint
+         * @description 只切换当前版本，不动草稿；目标版本的资源检查不通过时返回 400 GRAPH_INVALID。
+         */
+        post: operations["rollback_endpoint_api_admin_v1_agents__agent_id__rollback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agents/{agent_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Versions Endpoint
+         * @description 新的在前。
+         */
+        get: operations["list_versions_endpoint_api_admin_v1_agents__agent_id__versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agents/{agent_id}/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Version Endpoint */
+        get: operations["get_version_endpoint_api_admin_v1_agents__agent_id__versions__version_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agents/{agent_id}/versions/{version_id}/restore-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Draft Endpoint
+         * @description 用这个版本覆盖草稿，revision 加 1；响应头带新的 ETag。
+         */
+        post: operations["restore_draft_endpoint_api_admin_v1_agents__agent_id__versions__version_id__restore_draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/audit/logs": {
         parameters: {
             query?: never;
@@ -488,13 +701,17 @@ export interface paths {
         };
         /**
          * List Knowledge Bases Endpoint
-         * @description q 按名称包含匹配。持有 manage_any 的人也列得出来，但 my_actions 里没有 view。
+         * @description q 按名称包含匹配；action=use 只列自己能用的（智能体选知识库用）。
+         *
+         *     不带 action 时持有 manage_any 的人也列得出来，但 my_actions 里没有 view。
          */
         get: operations["list_knowledge_bases_endpoint_api_admin_v1_knowledge_bases_get"];
         put?: never;
         /**
          * Create Knowledge Base Endpoint
          * @description 新建人是所有者；向量空间不存在时 400 EMBEDDING_SPACE_NOT_FOUND。
+         *
+         *     向量空间的模型和选的 OCR、重排等模型要有「使用」，否则 403 PERMISSION_DENIED。
          */
         post: operations["create_knowledge_base_endpoint_api_admin_v1_knowledge_bases_post"];
         delete?: never;
@@ -530,7 +747,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Knowledge Base Endpoint */
+        /**
+         * Get Knowledge Base Endpoint
+         * @description 和列表里的一项相同，有任一动作就给；文档、段落要 view。
+         */
         get: operations["get_knowledge_base_endpoint_api_admin_v1_knowledge_bases__kb_id__get"];
         put?: never;
         post?: never;
@@ -544,6 +764,8 @@ export interface paths {
         /**
          * Update Knowledge Base Endpoint
          * @description 改了分块策略、图片设置都不会自动重建，要重建时调 reindex。
+         *
+         *     改了 OCR、重排等模型时，新选的要有「使用」，否则 403 PERMISSION_DENIED。
          */
         patch: operations["update_knowledge_base_endpoint_api_admin_v1_knowledge_bases__kb_id__patch"];
         trace?: never;
@@ -1141,6 +1363,8 @@ export interface paths {
         /**
          * Start Space Migration
          * @description 发起换模型：新旧两个空间都写，后台回填旧分块的向量。
+         *
+         *     目标空间的模型要有「使用」，否则 403 PERMISSION_DENIED，什么都不写。
          */
         post: operations["start_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations_post"];
         delete?: never;
@@ -1385,6 +1609,8 @@ export interface paths {
         /**
          * List Models Endpoint
          * @description 查询已注册的模型列表，支持按模型类别过滤。
+         *
+         *     action=use 只要求登录，只列自己能用的，每项是 UsableModelOut（不含供应商和凭据）。
          */
         get: operations["list_models_endpoint_api_admin_v1_model_hub_models_get"];
         put?: never;
@@ -1826,6 +2052,8 @@ export interface paths {
         /**
          * List Routes Endpoint
          * @description 查询全部逻辑模型路由别名组。
+         *
+         *     action=use 只要求登录，只列自己能用的，每项是 UsableRouteOut（类别、能力取主模型的）。
          */
         get: operations["list_routes_endpoint_api_admin_v1_model_hub_routes_get"];
         put?: never;
@@ -2013,6 +2241,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Run Endpoint */
+        get: operations["get_run_endpoint_api_admin_v1_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/runs/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Run Endpoint
+         * @description 发起人，或对智能体有 logs。
+         */
+        post: operations["cancel_run_endpoint_api_admin_v1_runs__run_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/runs/{run_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Run Events Endpoint
+         * @description 每 15 秒一行 `: ping`；收到 run.end 或 run.error 后关闭。
+         *
+         *     流过期时按库里的结果合成终态事件。
+         */
+        get: operations["run_events_endpoint_api_admin_v1_runs__run_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/runs/{run_id}/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Steps Endpoint
+         * @description 全部步骤，按开始时间排序。
+         */
+        get: operations["list_steps_endpoint_api_admin_v1_runs__run_id__steps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/runs/{run_id}/steps/{step_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Step Endpoint */
+        get: operations["get_step_endpoint_api_admin_v1_runs__run_id__steps__step_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/v1/login": {
         parameters: {
             query?: never;
@@ -2153,6 +2477,287 @@ export interface components {
          * @enum {string}
          */
         ActorType: "user" | "anonymous" | "system";
+        /**
+         * AgentConfig
+         * @description 智能体节点的配置。工具绑定从 M2.3 起才能填。
+         */
+        AgentConfig: {
+            /** @description 上游知识检索的 result，放进资料区 */
+            context?: components["schemas"]["Ref"] | null;
+            /** Fallback Models */
+            fallback_models?: string[];
+            /**
+             * Harness
+             * @default agent-loop/1
+             * @constant
+             */
+            harness: "agent-loop/1";
+            /**
+             * History Turns
+             * @description 只有对话型能大于 0
+             * @default 0
+             */
+            history_turns: number;
+            knowledge?: components["schemas"]["AgentKnowledge"] | null;
+            limits?: components["schemas"]["AgentLimits"];
+            model?: components["schemas"]["ModelSelection"];
+            /**
+             * @description 这一轮的用户消息
+             * @default
+             */
+            query: components["schemas"]["Template"];
+            /**
+             * @description 只能引用 sys.*
+             * @default
+             */
+            system_prompt: components["schemas"]["Template"];
+            /** Tool Binding Ids */
+            tool_binding_ids?: string[];
+        };
+        /**
+         * AgentCreateIn
+         * @description 按类型生成简单模式的默认草稿（第 2.9 节）。
+         */
+        AgentCreateIn: {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            kind: components["schemas"]["AgentKind"];
+            /** Name */
+            name: string;
+        };
+        /**
+         * AgentKind
+         * @description 创建时选定，之后不能改。
+         * @enum {string}
+         */
+        AgentKind: "chat" | "task";
+        /**
+         * AgentKnowledge
+         * @description 自带检索。query 为空串时，用节点的 query 渲染出的文本检索。
+         */
+        AgentKnowledge: {
+            /** Kb Ids */
+            kb_ids?: string[];
+            no_hit_policy?: components["schemas"]["NoHitPolicy"];
+            options?: components["schemas"]["RetrievalOptions"];
+            /** @default  */
+            query: components["schemas"]["Template"];
+        };
+        /**
+         * AgentLimits
+         * @description 每次执行的上限。max_output_tokens 实际不超过所选模型自己的上限。
+         */
+        AgentLimits: {
+            /**
+             * Max Output Tokens
+             * @default 2000
+             */
+            max_output_tokens: number;
+            /**
+             * Max Steps
+             * @default 8
+             */
+            max_steps: number;
+            /**
+             * Max Tool Calls
+             * @default 10
+             */
+            max_tool_calls: number;
+        };
+        /**
+         * AgentListItem
+         * @description my_actions：当前登录人在这个智能体上能做的动作，排好序。
+         */
+        AgentListItem: {
+            current_version: components["schemas"]["AgentVersionBrief"] | null;
+            /** Description */
+            description: string;
+            /** Has Unpublished Changes */
+            has_unpublished_changes: boolean;
+            /** Id */
+            id: string;
+            kind: components["schemas"]["AgentKind"];
+            /** My Actions */
+            my_actions: string[];
+            /** Name */
+            name: string;
+            /** Owner Id */
+            owner_id: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * AgentNode
+         * @description 智能体节点。
+         */
+        AgentNode: {
+            config?: components["schemas"]["AgentConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "agent";
+        };
+        /** AgentOut */
+        AgentOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            current_version: components["schemas"]["AgentVersionBrief"] | null;
+            /** Description */
+            description: string;
+            /** Draft Revision */
+            draft_revision: number;
+            /**
+             * Draft Updated At
+             * Format: date-time
+             */
+            draft_updated_at: string;
+            /** @description 最后编辑人；账号已删除时为 null */
+            draft_updated_by: components["schemas"]["UserBrief"] | null;
+            /** Has Unpublished Changes */
+            has_unpublished_changes: boolean;
+            /** Id */
+            id: string;
+            kind: components["schemas"]["AgentKind"];
+            /** My Actions */
+            my_actions: string[];
+            /** Name */
+            name: string;
+            /** Owner Id */
+            owner_id: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * AgentUpdateIn
+         * @description 只改名称和说明；类型不能改。
+         */
+        AgentUpdateIn: {
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name?: string | null;
+        };
+        /** AgentVersionBrief */
+        AgentVersionBrief: {
+            /** Id */
+            id: string;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * AgentVersionDetailOut
+         * @description 只读查看和对比用：graph 已经过 dsl/migrate.py 升级。
+         */
+        AgentVersionDetailOut: {
+            graph: components["schemas"]["Graph"];
+            /** Graph Hash */
+            graph_hash: string;
+            /** Id */
+            id: string;
+            /** Is Current */
+            is_current: boolean;
+            /** Note */
+            note: string;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            published_by: components["schemas"]["UserBrief"] | null;
+            /**
+             * Shape
+             * @enum {string}
+             */
+            shape: "simple" | "custom";
+            /** Version */
+            version: number;
+        };
+        /** AgentVersionOut */
+        AgentVersionOut: {
+            /** Graph Hash */
+            graph_hash: string;
+            /** Id */
+            id: string;
+            /** Is Current */
+            is_current: boolean;
+            /** Note */
+            note: string;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            published_by: components["schemas"]["UserBrief"] | null;
+            /** Version */
+            version: number;
+        };
+        /**
+         * AnswerConfig
+         * @description 回复节点的配置。
+         */
+        AnswerConfig: {
+            /** @default  */
+            text: components["schemas"]["Template"];
+        };
+        /**
+         * AnswerNode
+         * @description 回复节点。
+         */
+        AnswerNode: {
+            config?: components["schemas"]["AnswerConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "answer";
+        };
+        AnyNode: components["schemas"]["StartNode"] | components["schemas"]["AgentNode"] | components["schemas"]["LlmNode"] | components["schemas"]["KnowledgeRetrievalNode"] | components["schemas"]["IfElseNode"] | components["schemas"]["QuestionClassifierNode"] | components["schemas"]["ParameterExtractorNode"] | components["schemas"]["TemplateNode"] | components["schemas"]["VariableAssignerNode"] | components["schemas"]["AnswerNode"] | components["schemas"]["EndNode"];
         /**
          * AuditLogOut
          * @description 一条审计日志。actor_name、resource_name 是写入时的快照，之后改名或删除不影响。
@@ -2313,6 +2918,57 @@ export interface components {
              */
             paragraph_max_chars: number;
         };
+        /**
+         * Citation
+         * @description 引用的一段资料：智能体节点的 citations、retrieval.done 都是它。
+         */
+        Citation: {
+            /** Document Id */
+            document_id: string;
+            /** Document Name */
+            document_name: string;
+            /** Kb Id */
+            kb_id: string;
+            /** Page End */
+            page_end?: number | null;
+            /** Page Start */
+            page_start?: number | null;
+            /** Paragraph Id */
+            paragraph_id: string;
+            /** Score */
+            score?: number | null;
+            /** Title Path */
+            title_path?: string[];
+        };
+        /**
+         * CompareOp
+         * @enum {string}
+         */
+        CompareOp: "eq" | "ne" | "gt" | "ge" | "lt" | "le" | "contains" | "not_contains" | "starts_with" | "ends_with" | "in" | "not_in" | "empty" | "not_empty" | "is_true" | "is_false";
+        /**
+         * Condition
+         * @description 一组比较，用 and 或 or 连接，不支持嵌套分组。
+         */
+        Condition: {
+            /** Items */
+            items?: components["schemas"]["ConditionItem"][];
+            /**
+             * Logic
+             * @default and
+             * @enum {string}
+             */
+            logic: "and" | "or";
+        };
+        /**
+         * ConditionItem
+         * @description 一条比较。正在编辑的行可能还没选左边或运算符，发布校验报 FIELD_REQUIRED。
+         */
+        ConditionItem: {
+            left?: components["schemas"]["Ref"] | null;
+            op?: components["schemas"]["CompareOp"] | null;
+            /** @description 一元运算符没有右边 */
+            right?: components["schemas"]["ValueOrRef"] | null;
+        };
         /** ConnectivityTestOut */
         ConnectivityTestOut: {
             category: components["schemas"]["ModelCategory"];
@@ -2328,6 +2984,27 @@ export interface components {
             model_id: string;
             /** Ok */
             ok: boolean;
+        };
+        /**
+         * ConstValue
+         * @description 常量。
+         */
+        ConstValue: {
+            value: components["schemas"]["JsonValue"];
+        };
+        /**
+         * ConversationVariable
+         * @description 会话变量：只有对话型能声明，跨轮保留。default 不填时初值为 null。
+         */
+        ConversationVariable: {
+            default?: components["schemas"]["ConstValue"] | null;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** @default string */
+            type: components["schemas"]["VarType"];
         };
         /** CredentialCreateIn */
         CredentialCreateIn: {
@@ -2397,6 +3074,60 @@ export interface components {
             /** Weight */
             weight?: number | null;
         };
+        /** CursorPage[AgentListItem] */
+        CursorPage_AgentListItem_: {
+            /**
+             * Has More
+             * @description 是否还有更多记录
+             * @default false
+             */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["AgentListItem"][];
+            /**
+             * Next Cursor
+             * @description 下一页游标，无更多数据时为 null
+             */
+            next_cursor?: string | null;
+            /**
+             * Total
+             * @description 符合条件的总数，最多数到 10000
+             */
+            total?: number | null;
+            /**
+             * Total Capped
+             * @description 总数超过上限时为 true
+             * @default false
+             */
+            total_capped: boolean;
+        };
+        /** CursorPage[AgentVersionOut] */
+        CursorPage_AgentVersionOut_: {
+            /**
+             * Has More
+             * @description 是否还有更多记录
+             * @default false
+             */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["AgentVersionOut"][];
+            /**
+             * Next Cursor
+             * @description 下一页游标，无更多数据时为 null
+             */
+            next_cursor?: string | null;
+            /**
+             * Total
+             * @description 符合条件的总数，最多数到 10000
+             */
+            total?: number | null;
+            /**
+             * Total Capped
+             * @description 总数超过上限时为 true
+             * @default false
+             */
+            total_capped: boolean;
+        };
         /** CursorPage[AuditLogOut] */
         CursorPage_AuditLogOut_: {
             /**
@@ -2434,6 +3165,33 @@ export interface components {
             has_more: boolean;
             /** Items */
             items: components["schemas"]["ChunkOut"][];
+            /**
+             * Next Cursor
+             * @description 下一页游标，无更多数据时为 null
+             */
+            next_cursor?: string | null;
+            /**
+             * Total
+             * @description 符合条件的总数，最多数到 10000
+             */
+            total?: number | null;
+            /**
+             * Total Capped
+             * @description 总数超过上限时为 true
+             * @default false
+             */
+            total_capped: boolean;
+        };
+        /** CursorPage[DebugRunListItem] */
+        CursorPage_DebugRunListItem_: {
+            /**
+             * Has More
+             * @description 是否还有更多记录
+             * @default false
+             */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["DebugRunListItem"][];
             /**
              * Next Cursor
              * @description 下一页游标，无更多数据时为 null
@@ -2755,6 +3513,99 @@ export interface components {
          */
         DataResidency: "internal" | "domestic" | "overseas";
         /**
+         * DebugMode
+         * @enum {string}
+         */
+        DebugMode: "full" | "single_node" | "from_node";
+        /**
+         * DebugRunCreateIn
+         * @description inputs 只在 mode = full 时必填，按开始节点的声明校验；single_node、from_node 在 M2.2。
+         */
+        DebugRunCreateIn: {
+            /** Base Run Id */
+            base_run_id?: string | null;
+            /**
+             * Debug Session Id
+             * @description 第一轮不填，由服务端生成
+             */
+            debug_session_id?: string | null;
+            /**
+             * Draft Revision
+             * @description 必须等于当前草稿的 revision，不等返回 412
+             */
+            draft_revision: number;
+            /** Inputs */
+            inputs?: {
+                [key: string]: unknown;
+            } | null;
+            /** @default full */
+            mode: components["schemas"]["DebugMode"];
+            /** Node Id */
+            node_id?: string | null;
+            /**
+             * Node Inputs
+             * @description single_node 时手填的上游变量：{「节点 id.输出名」: 值}
+             */
+            node_inputs?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** DebugRunCreatedOut */
+        DebugRunCreatedOut: {
+            /** Debug Session Id */
+            debug_session_id: string;
+            /** Run Id */
+            run_id: string;
+        };
+        /** DebugRunListItem */
+        DebugRunListItem: {
+            /** Base Run Id */
+            base_run_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Debug Session Id */
+            debug_session_id: string;
+            /**
+             * Elapsed Ms
+             * @description 还没结束时为 null
+             */
+            elapsed_ms: number | null;
+            /** Id */
+            id: string;
+            mode: components["schemas"]["DebugMode"];
+            /** Node Id */
+            node_id: string | null;
+            status: components["schemas"]["RunStatus"];
+            usage: components["schemas"]["RunUsageOut"];
+        };
+        /** DeltaData */
+        DeltaData: {
+            /**
+             * Node Id
+             * @description 回复节点的 id
+             */
+            node_id: string;
+            /** Text */
+            text: string;
+        };
+        /** DeltaEvent */
+        DeltaEvent: {
+            data: components["schemas"]["DeltaData"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "delta";
+            /**
+             * Id
+             * @description Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传
+             */
+            id: string;
+        };
+        /**
          * DialectKind
          * @description OpenAI 兼容协议下的细微厂商/推理引擎方言。
          * @enum {string}
@@ -3014,6 +3865,53 @@ export interface components {
             /** Url */
             url: string;
         };
+        /** DraftIssuesOut */
+        DraftIssuesOut: {
+            /** Issues */
+            issues: components["schemas"]["Issue"][];
+            /** Revision */
+            revision: number;
+        };
+        /**
+         * DraftOut
+         * @description 响应头带 ETag（由 revision 生成），保存和发布都要带 If-Match。
+         */
+        DraftOut: {
+            graph: components["schemas"]["Graph"];
+            /** Has Unpublished Changes */
+            has_unpublished_changes: boolean;
+            /** Issues */
+            issues: components["schemas"]["Issue"][];
+            /** @description 按智能体类型给出图上 limits 每一项的默认值和上限 */
+            limit_bounds: components["schemas"]["LimitBounds"];
+            /** Revision */
+            revision: number;
+            /**
+             * Shape
+             * @description 后端判断的形状：simple 时前端可以用表单
+             * @enum {string}
+             */
+            shape: "simple" | "custom";
+        };
+        /** DraftPutIn */
+        DraftPutIn: {
+            graph: components["schemas"]["Graph"];
+        };
+        /**
+         * Edge
+         * @description 连线。没有 id；同一组 (source, source_handle, target) 只能出现一次。
+         */
+        Edge: {
+            /** Source */
+            source: string;
+            /**
+             * Source Handle
+             * @default out
+             */
+            source_handle: string;
+            /** Target */
+            target: string;
+        };
         /** EmbeddingSpaceCreateIn */
         EmbeddingSpaceCreateIn: {
             /** Dims */
@@ -3055,6 +3953,52 @@ export interface components {
             name: string;
             /** Vector Type */
             vector_type: string;
+        };
+        /**
+         * EndConfig
+         * @description 结束节点的配置。被当作工具或子流程调用时，输出的 JSON Schema 由它生成。
+         */
+        EndConfig: {
+            /** Outputs */
+            outputs?: components["schemas"]["EndOutput"][];
+        };
+        /**
+         * EndNode
+         * @description 结束节点。
+         */
+        EndNode: {
+            config?: components["schemas"]["EndConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "end";
+        };
+        /**
+         * EndOutput
+         * @description 一项输出：value 只能是引用，输出的类型就是引用的类型。
+         */
+        EndOutput: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            value?: components["schemas"]["Ref"] | null;
         };
         /** EndpointCreateIn */
         EndpointCreateIn: {
@@ -3105,6 +4049,26 @@ export interface components {
             name?: string | null;
             /** Weight */
             weight?: number | null;
+        };
+        /**
+         * ErrorPolicy
+         * @description 重试也失败以后怎么办。M2.1 只接受 terminate 且不带 retry，其余在 M2.4 放开。
+         */
+        ErrorPolicy: {
+            /**
+             * Default Output
+             * @description on_error = default 时用：键是这个节点的输出名，值是常量
+             */
+            default_output?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /**
+             * On Error
+             * @default terminate
+             * @enum {string}
+             */
+            on_error: "terminate" | "default" | "fail_branch";
+            retry?: components["schemas"]["RetryPolicy"] | null;
         };
         /** EvalCaseIn */
         EvalCaseIn: {
@@ -3274,6 +4238,13 @@ export interface components {
             /** Candidates */
             candidates: components["schemas"]["SynthesizedCaseOut"][];
         };
+        /** EventError */
+        EventError: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
         /**
          * ExpectedParagraphOut
          * @description 期望段落的展示信息（knowledge-admin-v2.md 第 3.6 节）：用例列表显示内容，不显示 id。
@@ -3311,6 +4282,45 @@ export interface components {
             question: string;
             /** Similar Questions */
             similar_questions?: string[];
+        };
+        /**
+         * FieldDecl
+         * @description 字段声明（第 3.1 节）。能用哪些类型由用到它的地方限定，发布校验检查。
+         */
+        FieldDecl: {
+            default?: components["schemas"]["ConstValue"] | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /**
+             * Max Length
+             * @description 只用于 string
+             */
+            max_length?: number | null;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Options
+             * @description 只用于 string
+             */
+            options?: string[];
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
+            /** @default string */
+            type: components["schemas"]["VarType"];
         };
         /**
          * FigureMode
@@ -3369,6 +4379,96 @@ export interface components {
             /** Resource Id */
             resource_id: string;
             resource_type: components["schemas"]["ResourceType"];
+        };
+        /**
+         * Graph
+         * @description 智能体的图（DSL v1）。
+         */
+        Graph: {
+            /** Conversation Variables */
+            conversation_variables?: components["schemas"]["ConversationVariable"][];
+            /**
+             * Dsl Version
+             * @description 不认识的版本由服务返回 400
+             */
+            dsl_version: number;
+            /** Edges */
+            edges?: components["schemas"]["Edge"][];
+            kind: components["schemas"]["AgentKind"];
+            /**
+             * Layout
+             * @description 键是节点 id；和执行无关，比较版本时忽略
+             */
+            layout?: {
+                [key: string]: components["schemas"]["NodePosition"];
+            };
+            limits?: components["schemas"]["GraphLimits"];
+            /** Nodes */
+            nodes?: components["schemas"]["AnyNode"][];
+        };
+        /**
+         * GraphInvalidProblem
+         * @description 保存草稿、发布、回滚、调试运行的 400：problem+json，GRAPH_INVALID 时带扩展成员 issues。
+         *
+         *     DSL_VERSION_UNSUPPORTED、AGENT_KIND_MISMATCH 等其他 400 只有标准成员。
+         */
+        GraphInvalidProblem: {
+            /**
+             * Code
+             * @description 平台内部机器可读错误码
+             */
+            code?: string | null;
+            /**
+             * Detail
+             * @description 具体错误说明
+             */
+            detail?: string | null;
+            /**
+             * Instance
+             * @description 出错请求路径
+             */
+            instance?: string | null;
+            /**
+             * Issues
+             * @description 只有 GRAPH_INVALID 带
+             */
+            issues?: components["schemas"]["Issue"][] | null;
+            /**
+             * Request Id
+             * @description 便于日志检索的链路请求 ID
+             */
+            request_id?: string | null;
+            /**
+             * Status
+             * @description HTTP 状态码
+             */
+            status: number;
+            /**
+             * Title
+             * @description 简短可读的错误标题
+             */
+            title: string;
+            /**
+             * Type
+             * @description 问题类型 URI
+             * @default about:blank
+             */
+            type: string;
+        };
+        /**
+         * GraphLimits
+         * @description 整次运行的上限，不填的项用平台默认值；可调范围见草稿接口的 limit_bounds。
+         */
+        GraphLimits: {
+            /** Max Node Executions */
+            max_node_executions?: number | null;
+            /** Max Run Tokens */
+            max_run_tokens?: number | null;
+            /**
+             * Timeout Seconds
+             * @description 不含暂停等待的时间
+             */
+            timeout_seconds?: number | null;
         };
         /** GroupBrief */
         GroupBrief: {
@@ -3496,11 +4596,156 @@ export interface components {
          * @enum {string}
          */
         HostingType: "domestic_cloud" | "overseas_cloud" | "self_hosted";
+        /** HumanInputItem */
+        HumanInputItem: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Deadline At
+             * Format: date-time
+             */
+            deadline_at: string;
+            form: components["schemas"]["PendingForm"];
+            /** Item Id */
+            item_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "human_input";
+            /** Node Id */
+            node_id: string;
+            /** Step Id */
+            step_id: string;
+        };
+        /** HumanInputRequiredEvent */
+        HumanInputRequiredEvent: {
+            data: components["schemas"]["HumanInputItem"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "human_input.required";
+            /**
+             * Id
+             * @description Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传
+             */
+            id: string;
+        };
+        /**
+         * IfElseCase
+         * @description 一个分支：条件成立时走出口 id。id 不能用保留的出口名。
+         */
+        IfElseCase: {
+            condition?: components["schemas"]["Condition"];
+            /** Id */
+            id: string;
+        };
+        /**
+         * IfElseConfig
+         * @description 按顺序判断各个分支，第一个成立的走对应出口，都不成立走 else。
+         */
+        IfElseConfig: {
+            /** Cases */
+            cases?: components["schemas"]["IfElseCase"][];
+        };
+        /**
+         * IfElseNode
+         * @description 条件分支节点。
+         */
+        IfElseNode: {
+            config?: components["schemas"]["IfElseConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "if_else";
+        };
         /** InitialPasswordOut */
         InitialPasswordOut: {
             /** Initial Password */
             initial_password: string;
         };
+        /** Issue */
+        Issue: {
+            code: components["schemas"]["IssueCode"];
+            edge?: components["schemas"]["IssueEdge"] | null;
+            level: components["schemas"]["IssueLevel"];
+            /** Message */
+            message: string;
+            /**
+             * Node Id
+             * @description 整张图的问题为 null
+             */
+            node_id?: string | null;
+            /** Params */
+            params?: {
+                [key: string]: string | number | boolean | null;
+            };
+            /**
+             * Path
+             * @description 节点内的 JSON Pointer，如 /config/prompt
+             */
+            path?: string | null;
+        };
+        /**
+         * IssueCode
+         * @enum {string}
+         */
+        IssueCode: "NODE_ID_DUPLICATE" | "EDGE_DUPLICATE" | "GRAPH_TOO_LARGE" | "START_MISSING" | "START_DUPLICATE" | "NODE_TYPE_UNAVAILABLE" | "FEATURE_UNAVAILABLE" | "KIND_NODE_MISMATCH" | "EDGE_DANGLING" | "HANDLE_UNKNOWN" | "NODE_UNREACHABLE" | "PATH_NOT_TERMINATED" | "CYCLE" | "CONTAINER_EDGE_CROSSING" | "CONTAINER_NODE_FORBIDDEN" | "OUTLET_UNCONNECTED" | "FIELD_REQUIRED" | "FIELD_INVALID" | "NAME_DUPLICATE" | "HANDLE_RESERVED" | "REF_NOT_FOUND" | "REF_NOT_UPSTREAM" | "REF_TYPE_MISMATCH" | "REF_UNTRUSTED" | "OP_TYPE_MISMATCH" | "MODEL_NOT_FOUND" | "MODEL_DISABLED" | "MODEL_CAPABILITY_MISSING" | "MODEL_NOT_USABLE" | "KB_NOT_FOUND" | "KB_NOT_USABLE" | "TOOL_BINDING_NOT_FOUND" | "TOOL_OPERATION_NOT_FOUND" | "TOOL_OPERATION_PENDING_REVIEW" | "TOOL_OPERATION_REMOVED" | "TOOL_DISABLED" | "TOOL_REVOKED" | "TOOL_NOT_USABLE" | "TOOL_ARGUMENT_MISSING" | "TOOL_FUNCTIONS_TOO_MANY" | "HTTP_TARGET_NOT_ALLOWED" | "CREDENTIAL_NOT_FOUND" | "CREDENTIAL_ORIGIN_MISMATCH" | "SECRET_IN_DSL" | "SUBFLOW_NOT_FOUND" | "SUBFLOW_NOT_PUBLISHED" | "SUBFLOW_NOT_USABLE" | "CALL_CYCLE" | "CALL_DEPTH_EXCEEDED";
+        /**
+         * IssueEdge
+         * @description 连线类问题指向的连线；字段同 DSL 的 Edge。
+         */
+        IssueEdge: {
+            /** Source */
+            source: string;
+            /** Source Handle */
+            source_handle: string;
+            /** Target */
+            target: string;
+        };
+        /**
+         * IssueLevel
+         * @enum {string}
+         */
+        IssueLevel: "error" | "warning";
+        /**
+         * IssueScope
+         * @enum {string}
+         */
+        IssueScope: "draft" | "publish";
+        /**
+         * JsonResponseFormat
+         * @description 按字段声明输出 JSON，每个字段再出一个同名输出。要求模型支持结构化输出。
+         */
+        JsonResponseFormat: {
+            /** Fields */
+            fields?: components["schemas"]["FieldDecl"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "json";
+        };
+        JsonValue: unknown;
         /**
          * KbLastEvalOut
          * @description knowledge_base.last_eval 的摘要（knowledge-admin-v2.md 第 3.1 节）：页头、列表的读数。
@@ -3776,11 +5021,126 @@ export interface components {
             retrieval_defaults?: components["schemas"]["RetrievalDefaults"] | null;
         };
         /**
+         * KnowledgeRetrievalConfig
+         * @description 知识检索的配置。没检索到时 result 是空数组，节点仍算成功。
+         */
+        KnowledgeRetrievalConfig: {
+            /** Kb Ids */
+            kb_ids?: string[];
+            options?: components["schemas"]["RetrievalOptions"];
+            /** @default  */
+            query: components["schemas"]["Template"];
+        };
+        /**
+         * KnowledgeRetrievalNode
+         * @description 知识检索节点。
+         */
+        KnowledgeRetrievalNode: {
+            config?: components["schemas"]["KnowledgeRetrievalConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "knowledge_retrieval";
+        };
+        /**
          * Level
          * @description 资源授权级别，数值越大权限越高。
          * @enum {integer}
          */
         Level: 1 | 2 | 3 | 4 | 5;
+        /**
+         * LimitBound
+         * @description 图上 limits 的一项：平台默认值，以及最多能调到多少。
+         */
+        LimitBound: {
+            /** Default */
+            default: number;
+            /** Max */
+            max: number;
+        };
+        /**
+         * LimitBounds
+         * @description 图上 limits 每一项的可调范围，按智能体的类型取平台配置。
+         */
+        LimitBounds: {
+            max_node_executions: components["schemas"]["LimitBound"];
+            max_run_tokens: components["schemas"]["LimitBound"];
+            timeout_seconds: components["schemas"]["LimitBound"];
+        };
+        /**
+         * LlmConfig
+         * @description 大模型节点的配置。
+         */
+        LlmConfig: {
+            /** @description 上游知识检索的 result，放进资料区 */
+            context?: components["schemas"]["Ref"] | null;
+            /** Fallback Models */
+            fallback_models?: string[];
+            /**
+             * History Turns
+             * @description 只有对话型能大于 0
+             * @default 0
+             */
+            history_turns: number;
+            /**
+             * Max Output Tokens
+             * @default 2000
+             */
+            max_output_tokens: number;
+            model?: components["schemas"]["ModelSelection"];
+            /**
+             * @description 用户消息
+             * @default
+             */
+            prompt: components["schemas"]["Template"];
+            response_format?: components["schemas"]["ResponseFormat"];
+            /**
+             * @description 只能引用 sys.*
+             * @default
+             */
+            system_prompt: components["schemas"]["Template"];
+        };
+        /**
+         * LlmNode
+         * @description 大模型节点。
+         */
+        LlmNode: {
+            config?: components["schemas"]["LlmConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "llm";
+        };
         /** LoginIn */
         LoginIn: {
             /** Password */
@@ -4092,6 +5452,18 @@ export interface components {
             /** Vision Upgrade Model Id */
             vision_upgrade_model_id?: string | null;
         };
+        /**
+         * ModelParams
+         * @description 模型参数，都可省略，省略时用模型自己的默认值。
+         */
+        ModelParams: {
+            /** Reasoning Effort */
+            reasoning_effort?: ("low" | "medium" | "high") | null;
+            /** Temperature */
+            temperature?: number | null;
+            /** Top P */
+            top_p?: number | null;
+        };
         /** ModelRouteCreateIn */
         ModelRouteCreateIn: {
             /** Alias */
@@ -4127,6 +5499,15 @@ export interface components {
             status: components["schemas"]["ResourceStatus"];
             /** Updated At */
             updated_at: string | null;
+        };
+        /**
+         * ModelSelection
+         * @description 模型选择：模型 ID 或路由别名，没选时为 null，发布时必填。
+         */
+        ModelSelection: {
+            /** Model Or Route */
+            model_or_route?: string | null;
+            params?: components["schemas"]["ModelParams"];
         };
         /** ModelTemplateOut */
         ModelTemplateOut: {
@@ -4184,6 +5565,124 @@ export interface components {
             /** Vision Upgrade Model Id */
             vision_upgrade_model_id?: string | null;
         };
+        /**
+         * NoHitAllowModel
+         * @description 没检索到内容时照常调模型。
+         */
+        NoHitAllowModel: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "allow_model";
+        };
+        /**
+         * NoHitFixedReply
+         * @description 没检索到内容时直接回复这段文字，不调模型。
+         */
+        NoHitFixedReply: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "fixed_reply";
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+        };
+        NoHitPolicy: components["schemas"]["NoHitFixedReply"] | components["schemas"]["NoHitAllowModel"];
+        /**
+         * NodeEndData
+         * @description 跳过的节点只发 node.end，不发 node.start。
+         */
+        NodeEndData: {
+            /**
+             * Elapsed Ms
+             * @default 0
+             */
+            elapsed_ms: number;
+            error?: components["schemas"]["EventError"] | null;
+            /** Iteration Index */
+            iteration_index?: number | null;
+            /** Node Id */
+            node_id: string;
+            /** Output Preview */
+            output_preview?: unknown;
+            /** Parent Step Id */
+            parent_step_id?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "succeeded" | "failed" | "skipped" | "paused";
+            /** Step Id */
+            step_id: string;
+            tokens?: components["schemas"]["TokenCount"];
+        };
+        /** NodeEndEvent */
+        NodeEndEvent: {
+            data: components["schemas"]["NodeEndData"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "node.end";
+            /**
+             * Id
+             * @description Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传
+             */
+            id: string;
+        };
+        /**
+         * NodePosition
+         * @description 节点在画布上的位置。容器节点另有宽高，容器内节点的坐标相对容器。
+         */
+        NodePosition: {
+            /** Height */
+            height?: number | null;
+            /** Width */
+            width?: number | null;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** NodeStartData */
+        NodeStartData: {
+            /** Attempt */
+            attempt: number;
+            /** Iteration Index */
+            iteration_index?: number | null;
+            /** Node Id */
+            node_id: string;
+            node_type: components["schemas"]["NodeType"];
+            /** Parent Step Id */
+            parent_step_id?: string | null;
+            /** Step Id */
+            step_id: string;
+        };
+        /** NodeStartEvent */
+        NodeStartEvent: {
+            data: components["schemas"]["NodeStartData"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "node.start";
+            /**
+             * Id
+             * @description Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传
+             */
+            id: string;
+        };
+        /**
+         * NodeType
+         * @description 节点类型（第 3 节）。M2.3、M2.4 的节点由对应的组加进来。
+         * @enum {string}
+         */
+        NodeType: "start" | "agent" | "llm" | "knowledge_retrieval" | "if_else" | "question_classifier" | "parameter_extractor" | "template" | "variable_assigner" | "answer" | "end";
         /** ParagraphCreateIn */
         ParagraphCreateIn: {
             /** Content */
@@ -4278,6 +5777,48 @@ export interface components {
             title_path?: string[] | null;
         };
         /**
+         * ParameterExtractorConfig
+         * @description 参数提取的配置。
+         */
+        ParameterExtractorConfig: {
+            /**
+             * @description 补充说明，只能引用 sys.*
+             * @default
+             */
+            instruction: components["schemas"]["Template"];
+            model?: components["schemas"]["ModelSelection"];
+            /** Parameters */
+            parameters?: components["schemas"]["FieldDecl"][];
+            /** @default  */
+            query: components["schemas"]["Template"];
+        };
+        /**
+         * ParameterExtractorNode
+         * @description 参数提取节点。
+         */
+        ParameterExtractorNode: {
+            config?: components["schemas"]["ParameterExtractorConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "parameter_extractor";
+        };
+        /**
          * ParseMode
          * @description auto：PDF 逐页判断、扫描页走 OCR；local：从不调 OCR；ocr：PDF 和图片整份走 OCR。
          * @enum {string}
@@ -4296,6 +5837,51 @@ export interface components {
             max_length: number;
             /** Min Length */
             min_length: number;
+        };
+        /** PendingForm */
+        PendingForm: {
+            /** Actions */
+            actions: components["schemas"]["PendingFormAction"][];
+            /**
+             * Content
+             * @description 渲染后的 content
+             */
+            content: string;
+            /** Fields */
+            fields?: components["schemas"]["FieldDecl"][];
+            /** Title */
+            title: string;
+        };
+        /** PendingFormAction */
+        PendingFormAction: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Style
+             * @default default
+             * @enum {string}
+             */
+            style: "primary" | "default" | "danger";
+        };
+        /** PendingTool */
+        PendingTool: {
+            /**
+             * Arguments
+             * @description 原样显示，不截断
+             */
+            arguments: {
+                [key: string]: unknown;
+            };
+            /** Binding Id */
+            binding_id: string;
+            /** Operation */
+            operation: string;
+            /** Side Effect */
+            side_effect: boolean;
+            /** Title */
+            title: string;
         };
         /**
          * PermissionOut
@@ -4514,6 +6100,83 @@ export interface components {
             rerank_url?: string | null;
         };
         /**
+         * PublishIn
+         * @description 请求头带草稿的 If-Match。
+         */
+        PublishIn: {
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /**
+         * QuestionClass
+         * @description 一个类别：id 就是出口名。名称和说明是搭建者写的常量，放进系统消息。
+         */
+        QuestionClass: {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Id */
+            id: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+        };
+        /**
+         * QuestionClassifierConfig
+         * @description 问题分类的配置。模型的输出不在类别里时节点失败（CLASSIFIER_NO_MATCH）。
+         */
+        QuestionClassifierConfig: {
+            /** Classes */
+            classes?: components["schemas"]["QuestionClass"][];
+            /**
+             * History Turns
+             * @description 只有对话型能大于 0
+             * @default 0
+             */
+            history_turns: number;
+            /**
+             * @description 补充说明，只能引用 sys.*
+             * @default
+             */
+            instruction: components["schemas"]["Template"];
+            model?: components["schemas"]["ModelSelection"];
+            /** @default  */
+            query: components["schemas"]["Template"];
+        };
+        /**
+         * QuestionClassifierNode
+         * @description 问题分类节点。
+         */
+        QuestionClassifierNode: {
+            config?: components["schemas"]["QuestionClassifierConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "question_classifier";
+        };
+        /**
          * ReadinessResponse
          * @description 全依赖深度就绪检查响应。
          */
@@ -4530,11 +6193,22 @@ export interface components {
             status: string;
         };
         /**
+         * Ref
+         * @description 引用一个变量：[命名空间或节点 id, 名字]，固定两段，不支持属性访问。
+         */
+        Ref: {
+            /** Ref */
+            ref: [
+                string,
+                string
+            ];
+        };
+        /**
          * ReferenceKind
-         * @description 引用方的类别：前三项是模型中心内部，后三项来自知识库与配置。
+         * @description 引用方的类别：前三项是模型中心内部，其余来自知识库、配置和智能体。
          * @enum {string}
          */
-        ReferenceKind: "route" | "embedding_space" | "model" | "knowledge_base" | "space_migration" | "config";
+        ReferenceKind: "route" | "embedding_space" | "model" | "knowledge_base" | "space_migration" | "config" | "agent";
         /**
          * ReferenceOut
          * @description 一处引用；kind 的前三项（route、embedding_space、model）是模型中心内部的。
@@ -4582,6 +6256,7 @@ export interface components {
          * @enum {string}
          */
         ResourceType: "knowledge_base" | "agent" | "tool" | "model";
+        ResponseFormat: components["schemas"]["TextResponseFormat"] | components["schemas"]["JsonResponseFormat"];
         /**
          * RetrievalDefaults
          * @description 知识库级默认值。
@@ -4636,6 +6311,27 @@ export interface components {
              * @default 1
              */
             vector_weight: number;
+        };
+        /** RetrievalDoneData */
+        RetrievalDoneData: {
+            /** Citations */
+            citations: components["schemas"]["Citation"][];
+            /** Node Id */
+            node_id: string;
+        };
+        /** RetrievalDoneEvent */
+        RetrievalDoneEvent: {
+            data: components["schemas"]["RetrievalDoneData"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "retrieval.done";
+            /**
+             * Id
+             * @description Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传
+             */
+            id: string;
         };
         /**
          * RetrievalOptions
@@ -4701,6 +6397,22 @@ export interface components {
             routes: components["schemas"]["TraceRouteOut"][];
             /** Total Ms */
             total_ms: number;
+        };
+        /**
+         * RetryPolicy
+         * @description 重试，只对可重试的错误生效（第 9.2 节）。
+         */
+        RetryPolicy: {
+            /**
+             * Interval Ms
+             * @default 1000
+             */
+            interval_ms: number;
+            /**
+             * Max Retries
+             * @default 2
+             */
+            max_retries: number;
         };
         /** RoleBrief */
         RoleBrief: {
@@ -4769,6 +6481,11 @@ export interface components {
             /** Permissions */
             permissions?: string[] | null;
         };
+        /** RollbackIn */
+        RollbackIn: {
+            /** Version Id */
+            version_id: string;
+        };
         /**
          * RouteTestOut
          * @description 路由测试走完整规划（允许备用）：served_model_id 是实际落到的模型。
@@ -4803,6 +6520,312 @@ export interface components {
             max_data_residency?: components["schemas"]["DataResidency"] | null;
             /** Primary Model Id */
             primary_model_id?: string | null;
+        };
+        /** RunEndData */
+        RunEndData: {
+            /**
+             * Answer
+             * @description 对话型：各回复节点的全文按顺序拼接
+             */
+            answer?: string | null;
+            /**
+             * Elapsed Ms
+             * @default 0
+             */
+            elapsed_ms: number;
+            /**
+             * Outputs
+             * @description 任务型：结束节点的输出
+             */
+            outputs?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "succeeded" | "cancelled";
+            usage?: components["schemas"]["RunUsage"];
+        };
+        /** RunEndEvent */
+        RunEndEvent: {
+            data: components["schemas"]["RunEndData"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "run.end";
+            /**
+             * Id
+             * @description Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传
+             */
+            id: string;
+        };
+        /**
+         * RunErrorCode
+         * @description 写在 run.error_code、run_step.error_code 和 run.error 事件里。
+         * @enum {string}
+         */
+        RunErrorCode: "NODE_TIMEOUT" | "RUN_TIMEOUT" | "NODE_LIMIT_EXCEEDED" | "TOKEN_LIMIT_EXCEEDED" | "STEP_LIMIT_EXCEEDED" | "MODEL_UNAVAILABLE" | "MODEL_ERROR" | "OUTPUT_INVALID" | "CLASSIFIER_NO_MATCH" | "RETRIEVAL_FAILED" | "TOOL_FAILED" | "TOOL_TIMEOUT" | "TOOL_REJECTED" | "HTTP_FAILED" | "HTTP_TARGET_NOT_ALLOWED" | "REPUBLISH_REQUIRED" | "TOOL_UNAVAILABLE" | "TOOL_ARGUMENTS_INVALID" | "SUBFLOW_FAILED" | "ITERATION_TOO_MANY_ITEMS" | "END_NOT_REACHED" | "INTERRUPTED" | "INTERNAL_ERROR";
+        /** RunErrorData */
+        RunErrorData: {
+            code: components["schemas"]["RunErrorCode"];
+            /** Message */
+            message: string;
+            /** Node Id */
+            node_id?: string | null;
+            /** Retryable */
+            retryable: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "failed" | "interrupted";
+        };
+        /** RunErrorEvent */
+        RunErrorEvent: {
+            data: components["schemas"]["RunErrorData"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "run.error";
+            /**
+             * Id
+             * @description Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传
+             */
+            id: string;
+        };
+        /** RunErrorOut */
+        RunErrorOut: {
+            code: components["schemas"]["RunErrorCode"];
+            /** Message */
+            message: string;
+            /** Node Id */
+            node_id?: string | null;
+        };
+        /**
+         * RunEvent
+         * @description SSE 的一条事件：id、event、data 三行。只用于在 OpenAPI 里声明事件流的结构。
+         */
+        RunEvent: components["schemas"]["RunStartEvent"] | components["schemas"]["NodeStartEvent"] | components["schemas"]["NodeEndEvent"] | components["schemas"]["RetrievalDoneEvent"] | components["schemas"]["DeltaEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ToolConfirmRequiredEvent"] | components["schemas"]["HumanInputRequiredEvent"] | components["schemas"]["ToolResultEvent"] | components["schemas"]["RunEndEvent"] | components["schemas"]["RunErrorEvent"];
+        /**
+         * RunOut
+         * @description pending 原样来自 run.state：页面刷新后不用重放事件就能把待处理卡片画回来（M2.3）。
+         */
+        RunOut: {
+            /** Agent Id */
+            agent_id: string;
+            /**
+             * Agent Version Id
+             * @description 调试运行为 null
+             */
+            agent_version_id: string | null;
+            /** Answer */
+            answer: string | null;
+            /** Base Run Id */
+            base_run_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Debug */
+            debug: boolean;
+            /** Debug Session Id */
+            debug_session_id: string | null;
+            /** Elapsed Ms */
+            elapsed_ms: number | null;
+            /** Ended At */
+            ended_at: string | null;
+            error: components["schemas"]["RunErrorOut"] | null;
+            /** Id */
+            id: string;
+            /** Inputs */
+            inputs: {
+                [key: string]: unknown;
+            };
+            kind: components["schemas"]["AgentKind"];
+            /** @description 只有调试运行有 */
+            mode: components["schemas"]["DebugMode"] | null;
+            /** Node Id */
+            node_id: string | null;
+            /** Outputs */
+            outputs: {
+                [key: string]: unknown;
+            } | null;
+            /** Pending */
+            pending: (components["schemas"]["ToolConfirmationItem"] | components["schemas"]["HumanInputItem"])[];
+            /** Started At */
+            started_at: string | null;
+            status: components["schemas"]["RunStatus"];
+            usage: components["schemas"]["RunUsageOut"];
+        };
+        /** RunStartData */
+        RunStartData: {
+            /** Agent Id */
+            agent_id: string;
+            /**
+             * Agent Version Id
+             * @description 调试运行为 null
+             */
+            agent_version_id: string | null;
+            /** Debug */
+            debug: boolean;
+            kind: components["schemas"]["AgentKind"];
+            /** Run Id */
+            run_id: string;
+        };
+        /** RunStartEvent */
+        RunStartEvent: {
+            data: components["schemas"]["RunStartData"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "run.start";
+            /**
+             * Id
+             * @description Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传
+             */
+            id: string;
+        };
+        /**
+         * RunStatus
+         * @enum {string}
+         */
+        RunStatus: "queued" | "running" | "paused" | "succeeded" | "failed" | "cancelled" | "interrupted";
+        /**
+         * RunStepDetailOut
+         * @description input、output 各不超过 64 KiB，超出截断并标 truncated。
+         */
+        RunStepDetailOut: {
+            /** Attempt */
+            attempt: number;
+            /** Detail */
+            detail?: {
+                [key: string]: unknown;
+            } | null;
+            /** Elapsed Ms */
+            elapsed_ms: number | null;
+            /** Ended At */
+            ended_at: string | null;
+            error?: components["schemas"]["StepErrorOut"] | null;
+            /** Id */
+            id: string;
+            /** Input */
+            input?: unknown;
+            /** Input Preview */
+            input_preview?: unknown;
+            /**
+             * Input Truncated
+             * @default false
+             */
+            input_truncated: boolean;
+            /** Iteration Index */
+            iteration_index: number | null;
+            /** Node Id */
+            node_id: string;
+            node_type: components["schemas"]["NodeType"];
+            /** Output */
+            output?: unknown;
+            /** Output Preview */
+            output_preview?: unknown;
+            /**
+             * Output Truncated
+             * @default false
+             */
+            output_truncated: boolean;
+            /** Parent Step Id */
+            parent_step_id: string | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            status: components["schemas"]["StepStatus"];
+            tokens: components["schemas"]["StepTokensOut"];
+        };
+        /**
+         * RunStepOut
+         * @description *_preview 是截断后的值；完整的 input、output 从步骤详情取。
+         */
+        RunStepOut: {
+            /** Attempt */
+            attempt: number;
+            /** Elapsed Ms */
+            elapsed_ms: number | null;
+            /** Ended At */
+            ended_at: string | null;
+            error?: components["schemas"]["StepErrorOut"] | null;
+            /** Id */
+            id: string;
+            /** Input Preview */
+            input_preview?: unknown;
+            /** Iteration Index */
+            iteration_index: number | null;
+            /** Node Id */
+            node_id: string;
+            node_type: components["schemas"]["NodeType"];
+            /** Output Preview */
+            output_preview?: unknown;
+            /** Parent Step Id */
+            parent_step_id: string | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            status: components["schemas"]["StepStatus"];
+            tokens: components["schemas"]["StepTokensOut"];
+        };
+        /** RunUsage */
+        RunUsage: {
+            /**
+             * Cost Cny
+             * @default 0
+             */
+            cost_cny: number;
+            /**
+             * Input Tokens
+             * @default 0
+             */
+            input_tokens: number;
+            /**
+             * Output Tokens
+             * @default 0
+             */
+            output_tokens: number;
+        };
+        /** RunUsageOut */
+        RunUsageOut: {
+            /**
+             * Active Ms
+             * @default 0
+             */
+            active_ms: number;
+            /**
+             * Cost Cny
+             * @default 0
+             */
+            cost_cny: number;
+            /**
+             * Input Tokens
+             * @default 0
+             */
+            input_tokens: number;
+            /**
+             * Node Executions
+             * @default 0
+             */
+            node_executions: number;
+            /**
+             * Output Tokens
+             * @default 0
+             */
+            output_tokens: number;
         };
         /**
          * SessionOut
@@ -4846,6 +6869,68 @@ export interface components {
             started_at?: string | null;
         };
         /**
+         * StartConfig
+         * @description 开始节点的配置。
+         */
+        StartConfig: {
+            /** Inputs */
+            inputs?: components["schemas"]["FieldDecl"][];
+        };
+        /**
+         * StartNode
+         * @description 开始节点：id 固定为 start，整张图恰好一个。
+         */
+        StartNode: {
+            config?: components["schemas"]["StartConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /**
+             * Id
+             * @constant
+             */
+            id: "start";
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "start";
+        };
+        /** StepErrorOut */
+        StepErrorOut: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /**
+         * StepStatus
+         * @enum {string}
+         */
+        StepStatus: "running" | "succeeded" | "failed" | "skipped" | "paused" | "cancelled";
+        /** StepTokensOut */
+        StepTokensOut: {
+            /**
+             * Input
+             * @default 0
+             */
+            input: number;
+            /**
+             * Output
+             * @default 0
+             */
+            output: number;
+        };
+        /**
          * SubjectOut
          * @description 授权主体的展示信息：detail 对用户是用户名，对部门是上级路径（如「研发中心 / 平台部」）。
          */
@@ -4885,6 +6970,41 @@ export interface components {
             /** Tag */
             tag: string;
         };
+        Template: string;
+        /**
+         * TemplateConfig
+         * @description 模板节点的配置。
+         */
+        TemplateConfig: {
+            /** @default  */
+            template: components["schemas"]["Template"];
+        };
+        /**
+         * TemplateNode
+         * @description 模板节点。
+         */
+        TemplateNode: {
+            config?: components["schemas"]["TemplateConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "template";
+        };
         /**
          * TermOut
          * @description term 与 synonyms 都是规范化后的值（NFKC、casefold、空白合一），分词和查询都按它匹配。
@@ -4920,6 +7040,129 @@ export interface components {
             };
             /** Terms */
             terms: string[];
+        };
+        /**
+         * TextResponseFormat
+         * @description 输出纯文本。
+         */
+        TextResponseFormat: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "text";
+        };
+        /** TokenCount */
+        TokenCount: {
+            /**
+             * Input
+             * @default 0
+             */
+            input: number;
+            /**
+             * Output
+             * @default 0
+             */
+            output: number;
+        };
+        /** ToolCallData */
+        ToolCallData: {
+            /** Arguments Preview */
+            arguments_preview?: unknown;
+            /** Binding Id */
+            binding_id: string;
+            /** Call Id */
+            call_id: string;
+            /** Node Id */
+            node_id: string;
+            /** Operation */
+            operation: string;
+        };
+        /** ToolCallEvent */
+        ToolCallEvent: {
+            data: components["schemas"]["ToolCallData"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "tool.call";
+            /**
+             * Id
+             * @description Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传
+             */
+            id: string;
+        };
+        /** ToolConfirmRequiredEvent */
+        ToolConfirmRequiredEvent: {
+            data: components["schemas"]["ToolConfirmationItem"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "tool.confirm_required";
+            /**
+             * Id
+             * @description Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传
+             */
+            id: string;
+        };
+        /** ToolConfirmationItem */
+        ToolConfirmationItem: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Deadline At
+             * Format: date-time
+             */
+            deadline_at: string;
+            /** Item Id */
+            item_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "tool_confirmation";
+            /** Node Id */
+            node_id: string;
+            /** Step Id */
+            step_id: string;
+            tool: components["schemas"]["PendingTool"];
+        };
+        /** ToolResultData */
+        ToolResultData: {
+            /** Call Id */
+            call_id: string;
+            /**
+             * Elapsed Ms
+             * @default 0
+             */
+            elapsed_ms: number;
+            /** Node Id */
+            node_id: string;
+            /** Result Preview */
+            result_preview?: unknown;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "succeeded" | "failed" | "rejected" | "timeout";
+        };
+        /** ToolResultEvent */
+        ToolResultEvent: {
+            data: components["schemas"]["ToolResultData"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event: "tool.result";
+            /**
+             * Id
+             * @description Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传
+             */
+            id: string;
         };
         /**
          * TraceBudgetOut
@@ -5121,6 +7364,48 @@ export interface components {
             url: string;
         };
         /**
+         * UsableModelOut
+         * @description vision_upgrade_model_id 留着：判断能不能看图要算上视觉升级模型，和完整列表同一口径。
+         */
+        UsableModelOut: {
+            /** Capabilities */
+            capabilities: components["schemas"]["ModelCapability"][];
+            category: components["schemas"]["ModelCategory"];
+            /** Display Name */
+            display_name: string;
+            /** Id */
+            id: string;
+            /** Max Context Tokens */
+            max_context_tokens: number;
+            /** Max Output Tokens */
+            max_output_tokens: number;
+            /** Model Name */
+            model_name: string;
+            status: components["schemas"]["ResourceStatus"];
+            tier: components["schemas"]["ModelTier"];
+            /** Vision Upgrade Model Id */
+            vision_upgrade_model_id: string | null;
+        };
+        /**
+         * UsableRouteOut
+         * @description category、capabilities 取主模型的，和发布校验（describe_targets）同一口径：
+         *     主模型对当前登录人不可见时也能按能力筛选。路由或主模型停用时 status 为 disabled。
+         */
+        UsableRouteOut: {
+            /** Alias */
+            alias: string;
+            /** Capabilities */
+            capabilities: components["schemas"]["ModelCapability"][];
+            category: components["schemas"]["ModelCategory"];
+            /** Description */
+            description: string | null;
+            /** Id */
+            id: string;
+            /** Primary Model Id */
+            primary_model_id: string;
+            status: components["schemas"]["ResourceStatus"];
+        };
+        /**
          * UsageGranularity
          * @description 趋势分桶粒度。
          * @enum {string}
@@ -5180,7 +7465,7 @@ export interface components {
          *     同一用途下再按 category 区分查询向量、重排、改写；没标注的流水 purpose 为空。
          * @enum {string}
          */
-        UsagePurpose: "ingest_embed" | "ocr" | "figure_describe" | "question_generate" | "space_backfill" | "hit_test" | "eval_run" | "eval_synthesize" | "retrieval" | "chat" | "connectivity_test";
+        UsagePurpose: "ingest_embed" | "ocr" | "figure_describe" | "question_generate" | "space_backfill" | "hit_test" | "eval_run" | "eval_synthesize" | "retrieval" | "chat" | "connectivity_test" | "agent_task" | "agent_debug";
         /** UsageRecordOut */
         UsageRecordOut: {
             /**
@@ -5489,6 +7774,65 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        ValueOrRef: components["schemas"]["ConstValue"] | components["schemas"]["Ref"];
+        /**
+         * VarType
+         * @description 变量类型（第 2.4 节）。类型检查按完全相等，只有模板例外。
+         * @enum {string}
+         */
+        VarType: "string" | "number" | "boolean" | "object" | "file" | "array[string]" | "array[number]" | "array[boolean]" | "array[object]" | "array[file]";
+        /**
+         * VariableAssignerConfig
+         * @description 变量赋值的配置。先写进暂存区，本轮运行成功结束时才写回会话。
+         */
+        VariableAssignerConfig: {
+            /** Items */
+            items?: components["schemas"]["VariableAssignment"][];
+        };
+        /**
+         * VariableAssignerNode
+         * @description 变量赋值节点。
+         */
+        VariableAssignerNode: {
+            config?: components["schemas"]["VariableAssignerConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "variable_assigner";
+        };
+        /**
+         * VariableAssignment
+         * @description 一项赋值。append 只用于数组；clear 时不填 value。
+         */
+        VariableAssignment: {
+            /**
+             * Op
+             * @default set
+             * @enum {string}
+             */
+            op: "set" | "append" | "clear";
+            value?: components["schemas"]["ValueOrRef"] | null;
+            /**
+             * Variable
+             * @description 会话变量名
+             */
+            variable?: string | null;
+        };
         /** WebImportIn */
         WebImportIn: {
             /** Expires At */
@@ -5515,6 +7859,549 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_agents_endpoint_api_admin_v1_agents_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                kind?: components["schemas"]["AgentKind"] | null;
+                action?: "use" | null;
+                published?: boolean | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPage_AgentListItem_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_agent_endpoint_api_admin_v1_agents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_agent_endpoint_api_admin_v1_agents__agent_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_agent_endpoint_api_admin_v1_agents__agent_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_agent_endpoint_api_admin_v1_agents__agent_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_debug_runs_endpoint_api_admin_v1_agents__agent_id__debug_runs_get: {
+        parameters: {
+            query?: {
+                debug_session_id?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPage_DebugRunListItem_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_debug_run_endpoint_api_admin_v1_agents__agent_id__debug_runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DebugRunCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DebugRunCreatedOut"];
+                };
+            };
+            /** @description 图有 error 级的问题 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphInvalidProblem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_draft_endpoint_api_admin_v1_agents__agent_id__draft_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_draft_endpoint_api_admin_v1_agents__agent_id__draft_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftPutIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftOut"];
+                };
+            };
+            /** @description 图有 error 级的问题 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphInvalidProblem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_draft_issues_endpoint_api_admin_v1_agents__agent_id__draft_issues_get: {
+        parameters: {
+            query?: {
+                scope?: components["schemas"]["IssueScope"];
+            };
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftIssuesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_endpoint_api_admin_v1_agents__agent_id__publish_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentVersionOut"];
+                };
+            };
+            /** @description 图有 error 级的问题 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphInvalidProblem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rollback_endpoint_api_admin_v1_agents__agent_id__rollback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RollbackIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentOut"];
+                };
+            };
+            /** @description 图有 error 级的问题 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphInvalidProblem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_versions_endpoint_api_admin_v1_agents__agent_id__versions_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPage_AgentVersionOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_version_endpoint_api_admin_v1_agents__agent_id__versions__version_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentVersionDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_draft_endpoint_api_admin_v1_agents__agent_id__versions__version_id__restore_draft_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                agent_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_audit_logs_endpoint_api_admin_v1_audit_logs_get: {
         parameters: {
             query?: {
@@ -6671,6 +9558,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string | null;
+                action?: "use" | null;
                 cursor?: string | null;
                 limit?: number;
             };
@@ -8829,6 +11717,7 @@ export interface operations {
         parameters: {
             query?: {
                 category?: components["schemas"]["ModelCategory"] | null;
+                action?: "use" | null;
             };
             header?: never;
             path?: never;
@@ -8842,7 +11731,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ModelOut"][];
+                    "application/json": components["schemas"]["ModelOut"][] | components["schemas"]["UsableModelOut"][];
                 };
             };
             /** @description Validation Error */
@@ -9803,7 +12692,9 @@ export interface operations {
     };
     list_routes_endpoint_api_admin_v1_model_hub_routes_get: {
         parameters: {
-            query?: never;
+            query?: {
+                action?: "use" | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -9816,7 +12707,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ModelRouteOut"][];
+                    "application/json": components["schemas"]["ModelRouteOut"][] | components["schemas"]["UsableRouteOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -10234,6 +13134,165 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UsageTrendOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_endpoint_api_admin_v1_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_run_endpoint_api_admin_v1_runs__run_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_events_endpoint_api_admin_v1_runs__run_id__events_get: {
+        parameters: {
+            query?: {
+                /** @description 给不能设请求头的客户端用 */
+                last_event_id?: string | null;
+            };
+            header?: {
+                "Last-Event-ID"?: string | null;
+            };
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 事件流，每条含 id、event、data */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["RunEvent"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_steps_endpoint_api_admin_v1_runs__run_id__steps_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunStepOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_step_endpoint_api_admin_v1_runs__run_id__steps__step_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                step_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunStepDetailOut"];
                 };
             };
             /** @description Validation Error */

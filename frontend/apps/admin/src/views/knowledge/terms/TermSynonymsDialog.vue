@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n';
 import { type TermOut, updateTermSynonyms } from '@/api/knowledge';
 import { problemMessage } from '@/api/problem';
 import { MAX_TERM_CHARS } from '../limits';
-import TagListInput from '../TagListInput.vue';
+import TagListInput from '@/components/common/TagListInput.vue';
 import { TERM_SYNONYMS_MAX } from './terms';
 
 const TERM_INVALID = 'TERM_INVALID';

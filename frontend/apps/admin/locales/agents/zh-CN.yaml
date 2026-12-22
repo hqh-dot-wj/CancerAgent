@@ -1,0 +1,46 @@
+# 智能体列表、新建、详情框架（页头、读数、页签、删除）、设置的文案（FA1）。
+# 顶层只放 agents 和 errors；en.yaml 键要一一对应。见 docs/design/admin-agent-v1.md 第 8 节。
+agents:
+  create: 新建智能体
+  search: 名称
+  empty: 暂无智能体
+  notFound: 智能体不存在或无权访问
+  kinds:
+    chat: 对话型
+    task: 任务型
+  # 新建弹窗里类型旁边的就近提示：选错了改不回来
+  kindLocked: 创建后不能修改
+  fields:
+    name: 名称
+    description: 描述
+    kind: 类型
+    version: 版本
+    owner: 所有者
+    updatedAt: 更新时间
+  version: v{n}
+  unpublished: 未发布
+  # 列表的版本列：草稿和当前版本不一致
+  changed: 有修改
+  readings:
+    currentVersion: 当前版本
+    publishedAt: 发布于
+    unpublishedChanges: 有未发布的修改
+  tabs:
+    build: 编排
+    versions: 版本
+    grants: 授权
+    settings: 设置
+  publish: 发布
+  delete: 删除
+  deleteConfirm: 删除后前台不能再使用，草稿和版本一起删除，不能恢复。
+  deleted: 已删除
+  settings:
+    save: 保存
+    saved: 已保存
+errors:
+  AGENT_NOT_FOUND: 智能体不存在
+  AGENT_VERSION_NOT_FOUND: 版本不存在
+  AGENT_KIND_MISMATCH: 图的类型和智能体的类型不一致
+  DSL_VERSION_UNSUPPORTED: 不支持这个版本的图
+  AGENT_NOT_PUBLISHED: 智能体还没有发布过
+  GRAPH_INVALID: 图里有问题，需要先修改

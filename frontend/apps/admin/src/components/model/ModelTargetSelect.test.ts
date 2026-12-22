@@ -1,18 +1,43 @@
+import { ElForm } from 'element-plus';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { defineComponent, h } from 'vue';
 import type { ModelOut, ModelRouteOut } from '@/api/modelHub';
 import { flush, mount, unmountAll } from '@/testing';
 import ModelTargetSelect from './ModelTargetSelect.vue';
+import { provideTargetCatalog } from './useTargetCatalog';
 
 const listModels = vi.fn();
 const listRoutes = vi.fn();
 const listEmbeddingSpaces = vi.fn();
+const listUsableModels = vi.fn();
+const listUsableRoutes = vi.fn();
 
 vi.mock('@/api/modelHub', async (original) => ({
   ...(await original<typeof import('@/api/modelHub')>()),
   listModels: (...args: unknown[]) => listModels(...args),
   listRoutes: (...args: unknown[]) => listRoutes(...args),
   listEmbeddingSpaces: (...args: unknown[]) => listEmbeddingSpaces(...args),
+  listUsableModels: (...args: unknown[]) => listUsableModels(...args),
+  listUsableRoutes: (...args: unknown[]) => listUsableRoutes(...args),
 }));
+
+/**
+ * 页面里的两种写法：
+ * - usable：智能体编辑器提供使用权目录，下拉从这里取；
+ * - formDisabled：只读表单只在 ElForm 上设禁用，下拉自己不传 disabled。
+ */
+const Host = defineComponent({
+  props: { usable: Boolean, formDisabled: Boolean },
+  setup(props) {
+    if (props.usable) {
+      provideTargetCatalog();
+    }
+    return () => {
+      const select = h(ModelTargetSelect, { modelValue: null, category: 'rerank' });
+      return props.formDisabled ? h(ElForm, { disabled: true }, () => select) : select;
+    };
+  },
+});
 
 function model(
   id: string,
@@ -149,6 +174,23 @@ describe('ModelTargetSelect', () => {
     await flush();
     expect(listModels).not.toHaveBeenCalled();
     expect(shownValue()).toBe('@rerank');
+  });
+
+  it('lists usable targets under a target catalog without model.read', async () => {
+    listUsableModels.mockResolvedValue([model('u1', 'rerank'), model('u2', 'rerank', 'disabled')]);
+    listUsableRoutes.mockResolvedValue([route('@usable', 'rerank')]);
+    mount(Host, { usable: true });
+    await flush();
+    await open();
+    expect(listModels).not.toHaveBeenCalled();
+    expect(optionTexts()).toEqual(['@usable', '名u1 · m-u1']);
+  });
+
+  it('follows the disabled state of the surrounding form', async () => {
+    mount(Host, { formDisabled: true });
+    await flush();
+    const wrapper = document.querySelector('.el-select__wrapper');
+    expect(wrapper?.classList.contains('is-disabled')).toBe(true);
   });
 
   it('selects a model by id and a route by alias', async () => {

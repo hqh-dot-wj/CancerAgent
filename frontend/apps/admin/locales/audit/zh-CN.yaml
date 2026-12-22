@@ -41,6 +41,8 @@ audit:
     audit: 审计
     model_hub: 模型中心
     knowledge: 知识库
+    agent: 智能体
+    runtime: 运行
   actions:
     auth:
       login: 登录
@@ -173,6 +175,17 @@ audit:
         retire: 退役旧向量空间
         cancel: 取消换向量模型
         retry: 重试换向量模型
+    agent:
+      create: 新建智能体
+      update: 修改智能体
+      delete: 删除智能体
+      publish: 发布智能体
+      rollback: 回滚智能体
+      draft:
+        restore: 用历史版本覆盖草稿
+    runtime:
+      confirmation: 确认工具调用
+      human_input: 提交人工输入
   resourceTypes:
     user: 用户
     group: 部门

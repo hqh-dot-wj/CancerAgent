@@ -11,6 +11,7 @@ import {
   type ComponentInternalInstance,
   createApp,
   h,
+  type InjectionKey,
   isVNode,
   nextTick,
   reactive,
@@ -60,6 +61,8 @@ export interface Mounted<P> {
 export interface MountOptions {
   /** 组件里用到 useRouter / useRoute 时传入，如用 createMemoryHistory 建的路由 */
   router?: Router;
+  /** 应用级 provide，如 [provideFakeEditor(editor)]（testing/draftEditor.ts） */
+  provide?: readonly (readonly [InjectionKey<unknown> | string, unknown])[];
 }
 
 const mountedApps: { app: App; root: HTMLElement }[] = [];
@@ -82,6 +85,9 @@ export function mount<P extends object>(
   app.use(createAuthPlugin(() => session));
   if (options.router) {
     app.use(options.router);
+  }
+  for (const [key, value] of options.provide ?? []) {
+    app.provide(key, value);
   }
   app.mount(root);
   mountedApps.push({ app, root });

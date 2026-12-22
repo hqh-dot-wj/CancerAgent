@@ -31,6 +31,8 @@ const PURPOSE_FLAGS: Record<UsagePurpose, true> = {
   retrieval: true,
   chat: true,
   connectivity_test: true,
+  agent_task: true,
+  agent_debug: true,
 };
 /** 用途的全部取值（按枚举顺序）；用 Record 写，生成的类型加了取值时这里编译不过 */
 export const USAGE_PURPOSES = Object.keys(PURPOSE_FLAGS) as UsagePurpose[];

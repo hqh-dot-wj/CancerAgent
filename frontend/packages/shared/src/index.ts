@@ -24,6 +24,8 @@ export interface AppRouteMeta {
   hidden?: boolean;
   /** 不进菜单的页面（如详情页）高亮哪个菜单项：填那个菜单页的完整路径 */
   activeMenu?: string;
+  /** 页面占满内容区、自己管高度和滚动（如智能体编排）：布局去掉主区的内边距和滚动 */
+  fullHeight?: boolean;
   keepAlive?: boolean;
   rank?: number;
 }

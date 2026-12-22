@@ -1,0 +1,102 @@
+# Debug panel, runs and steps (FA3b). errorCodes are run error codes (agent-v1.md 9.2), not API errors.
+agentRuns:
+  status:
+    queued: Queued
+    running: Running
+    paused: Paused
+    succeeded: Succeeded
+    failed: Failed
+    skipped: Skipped
+    cancelled: Stopped
+    interrupted: Interrupted
+  debug:
+    newSession: New session
+    history: History
+    query: Message
+    send: Send
+    run: Run
+    stop: Stop
+    retry: Retry
+    reconnect: Reconnect
+    inputs: Inputs
+    detail: Details
+    notSaved: The draft was not saved, so the run was not started
+    streamLost: Connection lost
+  citations:
+    toggle: Citations {n}
+    page: Page {n}
+    pages: Pages {start}–{end}
+    score: Score {n}
+    pathSeparator: ' / '
+  readouts:
+    elapsed: Time {value}
+    inputTokens: Input {n} tokens
+    outputTokens: Output {n} tokens
+    cost: Cost {n} CNY
+  duration:
+    ms: '{n} ms'
+    seconds: '{n} s'
+    minutes: '{m} min {s} s'
+  history:
+    empty: No runs yet
+    back: Back
+    time: Time
+    mode: Mode
+    status: Status
+    elapsed: Time
+    modes:
+      full: Full
+      single_node: Single node "{name}"
+      from_node: From "{name}"
+  steps:
+    node: Node
+    status: Status
+    elapsed: Time
+    tokens: Tokens
+    tokenPair: '{input} / {output}'
+    startedAt: Started
+    iteration: Round {n}
+    attempt: Attempt {n}
+    input: Input
+    output: Output
+    error: Error
+    errorWithMessage: '{text}: {message}'
+    full: Full content
+    truncated: Truncated
+    empty: No steps
+  errorCodes:
+    NODE_TIMEOUT: The node timed out
+    RUN_TIMEOUT: The run timed out
+    NODE_LIMIT_EXCEEDED: Too many node executions
+    TOKEN_LIMIT_EXCEEDED: Token usage exceeded the limit
+    STEP_LIMIT_EXCEEDED: The agent used too many steps or tool calls
+    MODEL_UNAVAILABLE: The model is unavailable
+    MODEL_ERROR: The model returned an error
+    OUTPUT_INVALID: The model output is not in the required format
+    CLASSIFIER_NO_MATCH: The classification is not one of the classes
+    RETRIEVAL_FAILED: Knowledge retrieval failed
+    TOOL_FAILED: The tool returned an error
+    TOOL_TIMEOUT: The tool timed out
+    TOOL_REJECTED: The tool call was rejected
+    HTTP_FAILED: The HTTP request failed
+    HTTP_TARGET_NOT_ALLOWED: The address is not allowed
+    REPUBLISH_REQUIRED: A referenced resource was removed or is no longer usable
+    TOOL_UNAVAILABLE: The tool is unavailable
+    TOOL_ARGUMENTS_INVALID: The tool arguments are invalid
+    SUBFLOW_FAILED: The subflow failed
+    ITERATION_TOO_MANY_ITEMS: The list to iterate is too long
+    END_NOT_REACHED: The end node was not reached
+    INTERRUPTED: The run was interrupted
+    INTERNAL_ERROR: The run failed
+errors:
+  RUN_NOT_FOUND: The run does not exist or you cannot view it
+  RUN_STEP_NOT_FOUND: The step does not exist
+  RUN_NOT_PAUSED: The run is not waiting for input
+  PENDING_ITEM_NOT_FOUND: The pending item does not exist or was handled
+  RUN_ALREADY_ENDED: The run has already ended
+  RUN_INPUT_INVALID: The inputs do not match the start node
+  HUMAN_INPUT_INVALID: The form values are invalid
+  BASE_RUN_INCOMPATIBLE: The results of that run cannot be reused; run the full flow
+  DEBUG_RUN_LIMIT: Too many debug runs at once; wait for earlier ones to finish
+  DEBUG_MODE_UNSUPPORTED: This debug mode is not supported yet
+  RUNTIME_UNINITIALIZED: The runtime is not ready yet

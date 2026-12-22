@@ -5,7 +5,7 @@ import { computed, ref } from 'vue';
 /**
  * 条目输入：已有的条目显示成可删的标签，输入框回车或失焦时加一条。
  * 单条长度由 maxlength 限定，条数到 max 时输入框收起；按 NFKC、不分大小写、空白合一去重。
- * 文档标签、同义词、相似问法、标题路径共用。
+ * 文档标签、同义词、相似问法、标题路径、调试面板的字符串数组输入共用。
  */
 defineOptions({ name: 'TagListInput' });
 

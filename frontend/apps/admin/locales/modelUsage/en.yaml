@@ -63,6 +63,8 @@ modelUsage:
     retrieval: Retrieval
     chat: Chat
     connectivity_test: Connectivity test
+    agent_task: Agent task
+    agent_debug: Agent debugging
   status:
     ok: Succeeded
     error: Failed

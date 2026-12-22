@@ -14,6 +14,7 @@ models:
     rotate: 换 Key
     check: 检查
     references: 引用
+    grants: 授权
     save: 保存
   toast:
     enabled: 已启用
@@ -51,6 +52,7 @@ models:
       model: 模型
       space_migration: 换模型
       config: 配置
+      agent: 智能体
     unit:
       knowledge_base: 个知识库
       route: 条路由
@@ -58,10 +60,13 @@ models:
       model: 个模型
       space_migration: 个迁移
       config: 项配置
+      agent: 个智能体
       credential: 把凭据
       endpoint: 个节点
     field:
       space_id: 向量空间
+      draft: 草稿
+      current_version: 当前版本
       pending_space_id: 迁移中的新空间
       previous_space_id: 旧空间
       ocr_model_or_route: OCR
@@ -78,6 +83,9 @@ models:
       KNOWLEDGE_OCR_DEFAULT_ROUTE: 默认 OCR 路由
       KNOWLEDGE_RERANK_DEFAULT_ROUTE: 默认重排路由
       KNOWLEDGE_FIGURE_DEFAULT_ROUTE: 默认图片理解路由
+  # 模型、路由的授权（IAM 资源 model，docs/design/agent-v1.md 第 18.3 节）
+  grants:
+    title: 授权
   category:
     llm: 对话
     embedding: 向量

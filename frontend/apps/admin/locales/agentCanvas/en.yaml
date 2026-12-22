@@ -1,0 +1,19 @@
+# Build tab: toolbar, save status, variable picker, template editor.
+agentCanvas:
+  toolbar:
+    issues: Issues {n}
+    debug: Debug
+  save:
+    saving: Saving
+    saved: Saved
+    failed: Save failed
+  customShape: This flow can only be edited on the canvas
+  picker:
+    search: Variable name
+    empty: No variables available
+    groups:
+      sys: System
+      conv: Conversation
+      container: Current item
+  template:
+    insert: Insert variable

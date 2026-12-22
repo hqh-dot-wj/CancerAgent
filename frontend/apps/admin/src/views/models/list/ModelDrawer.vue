@@ -10,6 +10,7 @@ import {
   type ModelOut,
   type ProviderOut,
 } from '@/api/modelHub';
+import ResourceGrantPanel from '@/components/grant/ResourceGrantPanel.vue';
 import { useModelCatalog } from '@/components/model';
 import ReferenceSection from '../shared/ReferenceSection.vue';
 import ResourceStatusTag from '../shared/ResourceStatusTag.vue';
@@ -22,8 +23,10 @@ import { usePriceLabels } from './usePriceLabels';
 defineOptions({ name: 'ModelDrawer' });
 
 /**
- * 模型详情（只读）：近 7 天读数与本页最近一次测试结果；基本信息、单价（按类别列出用到的几项）、
- * 限制、高级（协议覆盖、升级模型、默认参数、接口选项）；有 model.manage 时列出引用。
+ * 模型详情（字段只读）：近 7 天读数与本页最近一次测试结果；基本信息、单价（按类别列出用到的几项）、
+ * 限制、高级（协议覆盖、升级模型、默认参数、接口选项）；有 model.manage 时列出引用和授权。
+ * 授权按 IAM 资源 model、模型 id 管理（agent-v1.md 第 18.2、18.3 节），换模型时面板换 key 重建。
+ * 宽 840px：授权表各列合计 756px，加上内边距和滚动条才不出横向滚动。
  */
 const props = defineProps<{
   model: ModelOut;
@@ -168,7 +171,7 @@ const groups = computed(() => [
 </script>
 
 <template>
-  <ElDrawer v-model="visible" class="model-drawer" size="640px" append-to-body>
+  <ElDrawer v-model="visible" class="model-drawer" size="840px" append-to-body>
     <template #header="{ titleId }">
       <div class="model-drawer__head">
         <h2 :id="titleId" class="model-drawer__name">{{ model.display_name }}</h2>
@@ -218,6 +221,10 @@ const groups = computed(() => [
         :key="model.id"
         :loader="(signal) => listModelReferences(model.id, signal)"
       />
+    </section>
+    <section v-if="canManage" class="model-drawer__group model-drawer__grants">
+      <h3 class="model-drawer__title">{{ t('models.grants.title') }}</h3>
+      <ResourceGrantPanel :key="model.id" resource-type="model" :resource-id="model.id" />
     </section>
   </ElDrawer>
 </template>

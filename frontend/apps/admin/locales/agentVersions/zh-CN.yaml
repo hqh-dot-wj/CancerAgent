@@ -1,0 +1,34 @@
+# 智能体详情页的发布弹窗、「版本」页签和历史版本查看（views/agents/versions/）的文案（FA4）。
+# 顶层只放 agentVersions；接口错误码用 errors.*（在 locales/agents/），问题码用 agentIssues.*。
+# en.yaml 键要一一对应。
+agentVersions:
+  empty: 暂无版本
+  version: v{version}
+  current: 当前
+  fields:
+    version: 版本
+    note: 说明
+    publishedBy: 发布人
+    publishedAt: 发布时间
+    actions: 操作
+  actions:
+    view: 查看
+    rollback: 回滚
+    restore: 覆盖草稿
+  confirm:
+    rollback: 线上立即改用 v{version}，草稿不变
+    restore: 当前草稿会被 v{version} 替换，未发布的修改会丢失
+  toast:
+    published: 已发布 v{version}
+    rolledBack: 已回滚到 v{version}
+    restored: 已用 v{version} 覆盖草稿
+  publish:
+    title: 发布
+    submit: 发布
+    note: 说明
+    hint: 发布后线上立即使用新版本
+    unsaved: 草稿未保存，不能发布
+  rejected:
+    title: 不能回滚到 v{version}
+  viewer:
+    customShape: 自定义流程暂不能查看

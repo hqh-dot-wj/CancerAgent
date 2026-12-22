@@ -14,6 +14,8 @@ export const ROUTE_NAMES = {
   audit: 'Audit',
   knowledgeList: 'KnowledgeList',
   knowledgeDetail: 'KnowledgeDetail',
+  agentList: 'AgentList',
+  agentDetail: 'AgentDetail',
   modelProviders: 'ModelProviders',
   modelList: 'ModelList',
   embeddingSpaces: 'EmbeddingSpaces',
@@ -23,6 +25,8 @@ export const ROUTE_NAMES = {
 
 /** 知识库列表的完整路径：详情页用它高亮菜单，也用来返回列表 */
 export const KNOWLEDGE_LIST_PATH = '/knowledge';
+/** 智能体列表的完整路径：详情页用它高亮菜单 */
+export const AGENT_LIST_PATH = '/agents';
 
 /**
  * 左侧菜单 = AdminLayout 的子路由。新增页面时配 meta.perm（进入需要的权限码）与 meta.i18nKey（菜单名），
@@ -35,6 +39,13 @@ export const menuRoutes: RouteRecordRaw[] = [
     name: ROUTE_NAMES.knowledgeList,
     component: () => import('@/views/knowledge/KnowledgeListView.vue'),
     meta: { i18nKey: 'menus.knowledge', icon: 'knowledge' },
+  },
+  {
+    // 只要求登录：能看到哪些智能体由后端按授权过滤，没有授权的人看到空列表
+    path: 'agents',
+    name: ROUTE_NAMES.agentList,
+    component: () => import('@/views/agents/AgentListView.vue'),
+    meta: { i18nKey: 'menus.agents', icon: 'agents' },
   },
   {
     path: 'models',
@@ -153,6 +164,18 @@ export const routes: RouteRecordRaw[] = [
         name: ROUTE_NAMES.knowledgeDetail,
         component: () => import('@/views/knowledge/KnowledgeDetailView.vue'),
         meta: { hidden: true, activeMenu: KNOWLEDGE_LIST_PATH, i18nKey: 'menus.knowledge' },
+      },
+      {
+        // 同上，无权时接口 404；编排页签要占满内容区，主区的内边距和滚动交给页面自己管
+        path: 'agents/:agentId',
+        name: ROUTE_NAMES.agentDetail,
+        component: () => import('@/views/agents/AgentDetailView.vue'),
+        meta: {
+          hidden: true,
+          activeMenu: AGENT_LIST_PATH,
+          i18nKey: 'menus.agents',
+          fullHeight: true,
+        },
       },
     ],
   },

@@ -16,6 +16,8 @@ export const AUDIT_CATEGORIES = [
   'audit',
   'model_hub',
   'knowledge',
+  'agent',
+  'runtime',
 ] as const;
 
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
@@ -125,6 +127,16 @@ export const AUDIT_ACTIONS: Readonly<Record<AuditCategory, readonly string[]>> =
     'knowledge.space_migration.cancel',
     'knowledge.space_migration.retry',
   ],
+  agent: [
+    'agent.create',
+    'agent.update',
+    'agent.delete',
+    'agent.publish',
+    'agent.rollback',
+    'agent.draft.restore',
+  ],
+  // 用户在运行中途确认工具调用、提交人工输入（M2.3 起才有）
+  runtime: ['runtime.confirmation', 'runtime.human_input'],
 };
 
 /** 审计行 resource_type 的取值：账号类、可授权资源、模型中心的配置对象 */

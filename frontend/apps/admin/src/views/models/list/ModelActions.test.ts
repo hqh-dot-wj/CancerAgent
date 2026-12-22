@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fetchGrants, type GrantListOut } from '@/api/grants';
 import {
   deleteModel,
   listEmbeddingSpaces,
@@ -45,11 +46,26 @@ vi.mock('@/api/modelHubUsage', async (original) => ({
   getUsageGroups: vi.fn(),
 }));
 
+// 有 model.manage 时详情抽屉里有授权面板，断言见 ModelDrawer.test.ts
+vi.mock('@/api/grants', async (original) => ({
+  ...(await original<typeof import('@/api/grants')>()),
+  fetchGrants: vi.fn(),
+}));
+
 const MANAGER = { permissions: ['model.read', 'model.manage'] };
 const READER = { permissions: ['model.read'] };
 const DAY_MS = 86_400_000;
 const WEEK_DAYS = 7;
 const TOLERANCE_MS = 60_000;
+
+const NO_GRANTS: GrantListOut = {
+  resource: { resource_type: 'model', resource_id: 'm1' },
+  owner: null,
+  my_actions: ['use', 'grant'],
+  grantable_levels: [2],
+  can_grant_everyone: true,
+  items: [],
+};
 
 const chat = model('m1', { display_name: '千问 Plus' });
 const ocr = model('m2', { display_name: 'PaddleOCR', category: 'ocr_doc', status: 'disabled' });
@@ -99,6 +115,7 @@ describe('ModelsView row actions', () => {
         group_by: 'model',
         items: [usageRow('m1', 12, 0.123456), usageRow('m2', 3, 0), usageRow(null, 1, 1)],
       });
+    vi.mocked(fetchGrants).mockReset().mockResolvedValue(NO_GRANTS);
   });
 
   afterEach(unmountAll);

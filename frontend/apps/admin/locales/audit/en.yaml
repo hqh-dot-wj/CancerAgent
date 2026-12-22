@@ -41,6 +41,8 @@ audit:
     audit: Audit
     model_hub: Model Hub
     knowledge: Knowledge
+    agent: Agents
+    runtime: Runs
   actions:
     auth:
       login: Sign in
@@ -173,6 +175,17 @@ audit:
         retire: Retire old embedding space
         cancel: Cancel embedding migration
         retry: Retry embedding migration
+    agent:
+      create: Create agent
+      update: Update agent
+      delete: Delete agent
+      publish: Publish agent
+      rollback: Roll back agent
+      draft:
+        restore: Restore draft from version
+    runtime:
+      confirmation: Confirm tool call
+      human_input: Submit human input
   resourceTypes:
     user: User
     group: Department

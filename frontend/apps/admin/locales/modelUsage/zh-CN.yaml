@@ -63,6 +63,8 @@ modelUsage:
     retrieval: 检索
     chat: 对话
     connectivity_test: 连通测试
+    agent_task: 智能体任务
+    agent_debug: 智能体调试
   status:
     ok: 成功
     error: 失败

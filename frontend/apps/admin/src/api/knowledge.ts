@@ -58,7 +58,7 @@ export async function listKnowledgeBases(
   return toCursorPage(page);
 }
 
-/** 没有 view（也没有 manage_any）时后端返回 404 */
+/** 有任一动作就给（只有 knowledge.manage_any 也可以，my_actions 里没有 view）；一个也没有时 404 */
 export function getKnowledgeBase(kbId: string, signal?: AbortSignal): Promise<KnowledgeBaseOut> {
   return api.request<KnowledgeBaseOut>(kbPath(kbId), { signal });
 }

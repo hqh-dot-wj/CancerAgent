@@ -68,6 +68,9 @@ errors:
   PASSWORD_CHANGE_REQUIRED: Change your initial password first
   CSRF_REJECTED: This page is out of date. Refresh it
   INVALID_CURSOR: The list has changed. Refresh it
+  ETAG_MISMATCH: Someone else has changed this. Refresh it
+  PRECONDITION_REQUIRED: Version information is missing. Refresh the page
+  IDEMPOTENCY_KEY_CONFLICT: The previous submission may have gone through. Refresh to check
   VALIDATION_ERROR: Invalid input
   SUPER_ADMIN_ONLY: Only a super admin can do this
   RESOURCE_NOT_FOUND: Resource not found

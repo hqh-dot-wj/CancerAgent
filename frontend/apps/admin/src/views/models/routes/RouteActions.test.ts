@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fetchGrants, type GrantListOut } from '@/api/grants';
 import {
   deleteRoute,
   listEmbeddingSpaces,
@@ -16,6 +17,7 @@ import {
   confirmOk,
   confirmReferences,
   dialog,
+  drawer,
   inputNamed,
   messageTexts,
   model,
@@ -40,6 +42,11 @@ vi.mock('@/api/modelHub', async (original) => ({
   testRoute: vi.fn(),
 }));
 
+vi.mock('@/api/grants', async (original) => ({
+  ...(await original<typeof import('@/api/grants')>()),
+  fetchGrants: vi.fn(),
+}));
+
 const MANAGER = { permissions: ['model.read', 'model.manage'] };
 const READER = { permissions: ['model.read'] };
 const LATENCY = 512.4;
@@ -62,6 +69,25 @@ const ocrRoute = route('@ocr', {
 });
 const off = route('@off', { status: 'disabled', primary_model_id: 'o1', category: 'ocr_doc' });
 
+/** 新建路由时的默认授权：全员「使用」 */
+const GRANTS: GrantListOut = {
+  resource: { resource_type: 'model', resource_id: 'mrt_@ocr', name: '@ocr' },
+  owner: null,
+  my_actions: ['use', 'grant'],
+  grantable_levels: [2],
+  can_grant_everyone: true,
+  items: [
+    {
+      subject: { subject_type: 'everyone', subject_id: '*', name: '全员', detail: null },
+      level: 2,
+      granted_by: null,
+      granted_at: '2026-12-01T08:00:00Z',
+      editable: true,
+      removable: true,
+    },
+  ],
+};
+
 function rows(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>('.el-table__body tr')];
 }
@@ -82,6 +108,7 @@ describe('RoutesView row actions', () => {
     vi.mocked(deleteRoute).mockReset().mockResolvedValue(undefined);
     vi.mocked(listRouteReferences).mockReset().mockResolvedValue({ items: [] });
     vi.mocked(testRoute).mockReset();
+    vi.mocked(fetchGrants).mockReset().mockResolvedValue(GRANTS);
   });
 
   afterEach(unmountAll);
@@ -220,5 +247,34 @@ describe('RoutesView row actions', () => {
     confirmOk(box)?.click();
     await flush();
     expect(deleteRoute).toHaveBeenCalledWith('mrt_@off');
+  });
+
+  it('opens the grants of the clicked route by its id, only with model.manage', async () => {
+    const reader = mount(RoutesView, {}, READER);
+    await flush();
+    expect(rowButton(rows(reader.root)[0], '授权')).toBeUndefined();
+    unmountAll();
+
+    const { root } = mount(RoutesView, {}, MANAGER);
+    await flush();
+    rowButton(rows(root)[0], '授权')?.click();
+
+    await vi.waitFor(() => expect(drawer()?.textContent).toContain('全员'));
+    expect(drawer().querySelector('h2')?.textContent).toBe('@ocr');
+    expect(fetchGrants).toHaveBeenCalledWith(
+      { resourceType: 'model', resourceId: 'mrt_@ocr' },
+      expect.any(AbortSignal),
+    );
+
+    drawer().querySelector<HTMLButtonElement>('.el-drawer__close-btn')?.click();
+    await flush();
+    rowButton(rows(root)[1], '授权')?.click();
+    await vi.waitFor(() =>
+      expect(fetchGrants).toHaveBeenLastCalledWith(
+        { resourceType: 'model', resourceId: 'mrt_@off' },
+        expect.any(AbortSignal),
+      ),
+    );
+    expect(drawer().querySelector('h2')?.textContent).toBe('@off');
   });
 });

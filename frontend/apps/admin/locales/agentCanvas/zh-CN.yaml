@@ -1,0 +1,19 @@
+# 编排页签的工具栏、保存状态、变量选择器、模板编辑器（FA2b；M2.2 起 FC1 接着加画布、节点库的部分）。
+agentCanvas:
+  toolbar:
+    issues: 问题 {n}
+    debug: 调试
+  save:
+    saving: 保存中
+    saved: 已保存
+    failed: 保存失败
+  customShape: 这个流程只能在画布里编辑
+  picker:
+    search: 变量名
+    empty: 暂无可用变量
+    groups:
+      sys: 系统
+      conv: 会话
+      container: 当前项
+  template:
+    insert: 插入变量

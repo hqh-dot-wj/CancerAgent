@@ -13,6 +13,7 @@ models:
     rotate: Replace key
     check: Check
     references: References
+    grants: Access
     save: Save
   toast:
     enabled: Enabled
@@ -50,6 +51,7 @@ models:
       model: Model
       space_migration: Model switch
       config: Config
+      agent: Agent
     unit:
       knowledge_base: knowledge base | knowledge bases
       route: route | routes
@@ -57,10 +59,13 @@ models:
       model: model | models
       space_migration: migration | migrations
       config: setting | settings
+      agent: agent | agents
       credential: credential | credentials
       endpoint: node | nodes
     field:
       space_id: Embedding space
+      draft: Draft
+      current_version: Current version
       pending_space_id: New space in migration
       previous_space_id: Previous space
       ocr_model_or_route: OCR
@@ -77,6 +82,9 @@ models:
       KNOWLEDGE_OCR_DEFAULT_ROUTE: Default OCR route
       KNOWLEDGE_RERANK_DEFAULT_ROUTE: Default rerank route
       KNOWLEDGE_FIGURE_DEFAULT_ROUTE: Default figure route
+  # Access to models and routes (IAM resource model, docs/design/agent-v1.md section 18.3)
+  grants:
+    title: Access
   category:
     llm: Chat
     embedding: Embedding

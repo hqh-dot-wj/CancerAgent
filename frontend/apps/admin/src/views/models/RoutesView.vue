@@ -10,6 +10,7 @@ import PageHeader from '@/components/common/PageHeader.vue';
 import { provideModelCatalog } from '@/components/model';
 import RouteCreateDialog from './routes/RouteCreateDialog.vue';
 import RouteEditDialog from './routes/RouteEditDialog.vue';
+import RouteGrantDrawer from './routes/RouteGrantDrawer.vue';
 import { useRouteActions } from './routes/useRouteActions';
 import ActionConfirmDialog from './shared/ActionConfirmDialog.vue';
 import HubTable from './shared/HubTable.vue';
@@ -19,7 +20,7 @@ import { useDialogTarget } from './shared/useDialogTarget';
 /**
  * 路由页（要 model.read）：用 @别名 引用，主模型失败时按顺序换备用模型，预算吃紧时降到经济模型。
  * 列表与模型名都取自模型目录，改完刷新目录，知识库里的「模型或路由」下拉也跟着更新。
- * 有 model.manage 时出现行操作：测试、编辑、停用 / 启用、删除。
+ * 有 model.manage 时出现行操作：测试、编辑、授权（按路由 id，不是 @别名）、停用 / 启用、删除。
  */
 defineOptions({ name: 'ModelRoutesView' });
 
@@ -30,6 +31,7 @@ const { has } = useCan();
 const catalog = provideModelCatalog();
 const creating = ref(false);
 const edit = useDialogTarget<ModelRouteOut>();
+const granting = useDialogTarget<ModelRouteOut>();
 const actions = useRouteActions({
   reload: () => catalog.reload(),
   modelLabel: (modelId) => catalog.targetLabel(modelId),
@@ -123,7 +125,7 @@ function onChanged(): void {
       <ElTableColumn
         v-if="canManage"
         :label="t('models.routes.columns.actions')"
-        width="200"
+        width="250"
         fixed="right"
       >
         <template #default="{ row }">
@@ -138,6 +140,9 @@ function onChanged(): void {
             </ElButton>
             <ElButton link type="primary" @click="edit.show(row)">
               {{ t('models.actions.edit') }}
+            </ElButton>
+            <ElButton link type="primary" @click="granting.show(row)">
+              {{ t('models.actions.grants') }}
             </ElButton>
             <ElButton
               link
@@ -170,6 +175,7 @@ function onChanged(): void {
         :models="catalog.models"
         @saved="onChanged"
       />
+      <RouteGrantDrawer v-if="granting.target" v-model="granting.open" :route="granting.target" />
       <ActionConfirmDialog v-model="confirm" />
     </template>
   </div>

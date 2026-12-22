@@ -10,7 +10,7 @@ import {
   FILENAME_MAX_LENGTH,
   URL_MAX_LENGTH,
 } from '../limits';
-import TagListInput from '../TagListInput.vue';
+import TagListInput from '@/components/common/TagListInput.vue';
 
 defineOptions({ name: 'WebImportDialog' });
 

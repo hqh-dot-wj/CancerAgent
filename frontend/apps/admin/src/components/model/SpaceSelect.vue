@@ -15,6 +15,7 @@ const props = withDefaults(
     exclude?: readonly number[];
     placeholder?: string;
     ariaLabel?: string;
+    /** 为 false 时不往下传：Element Plus 显式的 false 会盖过外层 ElForm 的禁用（useFormDisabled 用 ??） */
     disabled?: boolean;
   }>(),
   { exclude: () => [], placeholder: undefined, ariaLabel: undefined, disabled: false },
@@ -51,7 +52,7 @@ function update(value: unknown): void {
     :model-value="model ?? undefined"
     :placeholder="placeholder"
     :aria-label="ariaLabel ?? placeholder"
-    :disabled="disabled"
+    :disabled="disabled || undefined"
     :loading="catalog.loading"
     filterable
     @update:model-value="update"

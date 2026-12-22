@@ -1,1 +1,9 @@
+/*
+ * 层序要写在 @import 之前，先声明的顺序为准（docs/design/admin-agent-v1.md 第 4.1 节）：
+ * - xyflow：画布的 @xyflow/vue/style.css 包在这个层里，排在 base 之后、components 之前，
+ *   Tailwind 的重置盖不掉它，工具类能盖过它；
+ * - 不在层里的样式（Element Plus、组件的 scoped 样式、CodeMirror 运行时插入的样式）高于所有层：
+ *   改 CodeMirror 的外观用 EditorView.theme，或写选择器更具体的 scoped 样式，工具类盖不过它。
+ */
+@layer theme, base, xyflow, components, utilities;
 @import 'tailwindcss';

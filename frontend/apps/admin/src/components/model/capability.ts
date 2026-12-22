@@ -8,8 +8,15 @@ import type { ModelCapability, ModelOut, ModelRouteOut } from '@/api/modelHub';
 
 const VISION: ModelCapability = 'vision';
 
+/** 判断能力用到的字段：完整列表的 ModelOut 和使用权列表的 UsableModelOut 都有 */
+export type CapabilityModel = Pick<
+  ModelOut,
+  'id' | 'category' | 'status' | 'capabilities' | 'vision_upgrade_model_id'
+>;
+export type CapabilityRoute = Pick<ModelRouteOut, 'category' | 'primary_model_id'>;
+
 function enabledWith(
-  model: ModelOut | undefined,
+  model: CapabilityModel | undefined,
   capability: ModelCapability,
   category: ModelOut['category'],
 ): boolean {
@@ -21,9 +28,9 @@ function enabledWith(
 }
 
 export function modelSupports(
-  model: ModelOut,
+  model: CapabilityModel,
   capability: ModelCapability,
-  models: readonly ModelOut[],
+  models: readonly CapabilityModel[],
 ): boolean {
   if (enabledWith(model, capability, model.category)) {
     return true;
@@ -37,9 +44,9 @@ export function modelSupports(
 }
 
 export function routeSupports(
-  route: ModelRouteOut,
+  route: CapabilityRoute,
   capability: ModelCapability,
-  models: readonly ModelOut[],
+  models: readonly CapabilityModel[],
 ): boolean {
   const primary = models.find((item) => item.id === route.primary_model_id);
   return (

@@ -15,7 +15,7 @@ import {
   MAX_PARAGRAPH_CHARS,
   SIMILAR_QUESTIONS_MAX,
 } from '../limits';
-import TagListInput from '../TagListInput.vue';
+import TagListInput from '@/components/common/TagListInput.vue';
 import { appendRows, type FaqDraft } from './faqTable';
 import FaqPasteImport from './FaqPasteImport.vue';
 

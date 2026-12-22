@@ -1,0 +1,20 @@
+# Draft editor messages (FA2a). Keys mirror zh-CN.yaml one to one.
+agentEditor:
+  issues:
+    wholeGraph: Whole flow
+    empty: No issues
+    levels:
+      error: Error
+      warning: Warning
+  conflict:
+    title: The draft has been changed
+    savedBy: '{name} saved the draft at {time}'
+    savedAt: The draft was saved elsewhere at {time}
+    savedElsewhere: The draft was saved elsewhere
+    loadLatest: Load latest
+    overwrite: Save anyway
+    overwriteRisk: Their changes will be overwritten
+  leave:
+    title: Unsaved changes
+    message: These changes will be lost if you leave
+    confirm: Leave anyway

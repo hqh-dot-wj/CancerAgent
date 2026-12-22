@@ -21,6 +21,15 @@ export {
   type ProblemDetail,
 } from './http';
 export {
+  createMetaClient,
+  problemExtensions,
+  ProblemExtensionsError,
+  problemIssues,
+  type MetaClient,
+  type MetaResponse,
+  type ProblemExtensions,
+} from './meta';
+export {
   describeProblem,
   notifyProblem,
   problemCode,

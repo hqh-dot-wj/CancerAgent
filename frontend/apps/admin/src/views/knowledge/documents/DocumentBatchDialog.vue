@@ -4,7 +4,7 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { DocumentBatchIn } from '@/api/knowledgeDocuments';
 import { DOCUMENT_TAG_MAX_LENGTH, DOCUMENT_TAGS_MAX } from '../limits';
-import TagListInput from '../TagListInput.vue';
+import TagListInput from '@/components/common/TagListInput.vue';
 import type { BatchInputAction } from './documentBatch';
 
 /**

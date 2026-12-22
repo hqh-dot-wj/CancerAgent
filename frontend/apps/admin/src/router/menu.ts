@@ -1,5 +1,5 @@
 import { filterMenuRoutes, joinRoutePath } from '@agent-platform/auth';
-import { Collection, Cpu, Document, User } from '@element-plus/icons-vue';
+import { Collection, Cpu, Document, MagicStick, User } from '@element-plus/icons-vue';
 import { type Component, computed, type ComputedRef } from 'vue';
 import type { RouteLocationNormalizedLoaded, RouteRecordRaw } from 'vue-router';
 import { useSessionStore } from '@/stores/session';
@@ -16,6 +16,7 @@ export interface MenuItem {
 /** meta.icon → 图标组件（只有一级菜单带图标） */
 const MENU_ICONS: Readonly<Record<string, Component>> = {
   knowledge: Collection,
+  agents: MagicStick,
   models: Cpu,
   iam: User,
   audit: Document,

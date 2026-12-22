@@ -1,0 +1,192 @@
+import '@/workflow/nodes';
+import { formatDateTime } from '@agent-platform/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getRun, getRunStep, listRunSteps, type RunStepDetailOut } from '@/api/agentRuns';
+import { i18n } from '@/plugins/i18n';
+import { findByText, flush, mount, probeTableColumns, unmountAll } from '@/testing';
+import { sampleGraph } from '@/testing/draftEditor';
+import type { Graph } from '@/workflow/dsl/types';
+import RunDetailDrawer from './RunDetailDrawer.vue';
+import { problem, runOut, stepOut } from './testing/fixtures';
+
+vi.mock('@/api/agentRuns', async (original) => ({
+  ...(await original<typeof import('@/api/agentRuns')>()),
+  getRun: vi.fn(),
+  listRunSteps: vi.fn(),
+  getRunStep: vi.fn(),
+}));
+
+const t = i18n.global.t;
+const STARTED_AT = '2026-12-22T02:00:00Z';
+const TIMEOUT = { code: 'NODE_TIMEOUT' as const, message: 'node agent timed out after 60s' };
+// 接口按开始时间排：容器里的步骤可能排在容器后面别的步骤之后
+const STEPS = [
+  stepOut({ id: 'st0', node_id: 'start', node_type: 'start', tokens: { input: 0, output: 0 } }),
+  stepOut({ id: 'st1', node_id: 'tpl', node_type: 'template', elapsed_ms: null }),
+  stepOut({ id: 'st4', node_id: 'answer', node_type: 'answer', status: 'cancelled' }),
+  stepOut({ id: 'st2', parent_step_id: 'st1', iteration_index: 0 }),
+  stepOut({
+    id: 'st3',
+    parent_step_id: 'st1',
+    iteration_index: 1,
+    attempt: 2,
+    status: 'failed',
+    output_preview: null,
+    error: TIMEOUT,
+  }),
+];
+
+function titledGraph(): Graph {
+  const graph = sampleGraph('chat');
+  return {
+    ...graph,
+    nodes: (graph.nodes ?? []).map((node) =>
+      node.id === 'agent' ? { ...node, title: '答疑' } : node,
+    ),
+  };
+}
+
+async function openDrawer(runId = 'r1') {
+  mount(RunDetailDrawer, { runId, graph: titledGraph(), modelValue: true });
+  await flush();
+  await vi.waitFor(() =>
+    expect(document.querySelector('.run-steps .el-table__row')).not.toBeNull(),
+  );
+}
+
+function rows(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>('.run-steps .el-table__body .el-table__row')];
+}
+
+async function toggle(index: number): Promise<void> {
+  rows()[index]?.querySelector<HTMLElement>('.el-table__expand-icon')?.click();
+  await flush();
+}
+
+/** 展开的那一行的详情 */
+function shownDetail(): HTMLElement {
+  const detail = document.querySelector<HTMLElement>('.step-detail');
+  if (!detail) {
+    throw new Error('没有展开的步骤');
+  }
+  return detail;
+}
+
+function textsOf(root: ParentNode, selector: string): string[] {
+  return [...root.querySelectorAll(selector)].map((node) =>
+    node.textContent.replace(/\s+/g, ' ').trim(),
+  );
+}
+
+function nodeCells(): string[] {
+  return rows().map((row) => textsOf(row, '.run-steps__name, .run-steps__extra').join(' '));
+}
+
+describe('run detail drawer', () => {
+  beforeEach(() => {
+    vi.mocked(getRun).mockResolvedValue(
+      runOut({ status: 'failed', error: { ...TIMEOUT, node_id: 'agent' }, started_at: STARTED_AT }),
+    );
+    vi.mocked(listRunSteps).mockResolvedValue(STEPS);
+  });
+
+  afterEach(() => {
+    unmountAll();
+    vi.clearAllMocks();
+  });
+
+  it('heads with the start time, status, readouts and the error of the run', async () => {
+    await openDrawer();
+    expect(getRun).toHaveBeenCalledWith('r1', expect.any(AbortSignal));
+    expect(listRunSteps).toHaveBeenCalledWith('r1', expect.any(AbortSignal));
+
+    const header = document.querySelector('.el-drawer__header')?.textContent ?? '';
+    expect(header).toContain(formatDateTime(STARTED_AT));
+    expect(header).toContain(t('agentRuns.status.failed'));
+    const readouts = document.querySelector('.run-detail .run-readouts')?.textContent ?? '';
+    expect(readouts).toContain('耗时 3.2 秒');
+    expect(readouts).toContain('输入 1,024 tokens');
+    expect(readouts).toContain('花费 0.012 元');
+    expect(document.querySelector('.run-detail__error')?.textContent).toBe(
+      t('agentRuns.errorCodes.NODE_TIMEOUT'),
+    );
+  });
+
+  it('names each step after its node and nests the steps of a container', async () => {
+    await openDrawer();
+    expect(nodeCells()).toEqual(['开始', '模板', '答疑 第 1 轮', '答疑 第 2 轮 第 2 次', '回复']);
+    // 容器里的步骤缩进；注册表里没有的类型没有图标
+    expect(rows()[2]?.querySelector<HTMLElement>('.run-steps__node')?.style.paddingLeft).toBe(
+      '20px',
+    );
+    expect(rows()[0]?.querySelector('.run-steps__icon svg')).not.toBeNull();
+    expect(rows()[1]?.querySelector('.run-steps__icon')).toBeNull();
+
+    const cells = (index: number) =>
+      [...(rows()[index]?.querySelectorAll('td') ?? [])].map((cell) => cell.textContent.trim());
+    // 开始时间按浏览器时区显示时分秒
+    const clock = new Date(STARTED_AT).toTimeString().slice(0, 8);
+    expect(cells(0).slice(2)).toEqual([t('agentRuns.status.succeeded'), '1.2 秒', '—', clock]);
+    expect(cells(1)[3]).toBe('—');
+    expect(cells(2)[4]).toBe('1,024 / 256');
+    expect(cells(3)[2]).toBe(t('agentRuns.status.failed'));
+    expect(cells(4)[2]).toBe(t('agentRuns.status.cancelled'));
+  });
+
+  it('expands a step into its previews and error, and loads the full content', async () => {
+    const full: RunStepDetailOut = {
+      ...stepOut(),
+      input: { query: '退货怎么办理？', history: ['你好'] },
+      output: { text: '七天内可以退货，详见售后制度第三章' },
+      input_truncated: false,
+      output_truncated: true,
+    };
+    vi.mocked(getRunStep).mockResolvedValue(full);
+    await openDrawer();
+
+    await toggle(3);
+    expect(textsOf(shownDetail(), '.step-detail__error')).toEqual([
+      `${t('agentRuns.errorCodes.NODE_TIMEOUT')}：${TIMEOUT.message}`,
+    ]);
+    expect(textsOf(shownDetail(), '.step-detail__pre')).toHaveLength(1);
+    await toggle(3);
+
+    await toggle(2);
+    const detail = shownDetail();
+    expect(detail.querySelector('.step-detail__pre')?.textContent).toBe(
+      JSON.stringify({ query: '退货怎么办理？' }, null, 2),
+    );
+
+    findByText(t('agentRuns.steps.full'))?.click();
+    await flush();
+    expect(getRunStep).toHaveBeenCalledWith('r1', 'st2', expect.any(AbortSignal));
+    await vi.waitFor(() =>
+      expect(detail.querySelector('.step-detail__pre')?.textContent).toBe(
+        JSON.stringify(full.input, null, 2),
+      ),
+    );
+    expect(textsOf(detail, '.step-detail__label')).toEqual([
+      t('agentRuns.steps.input'),
+      `${t('agentRuns.steps.output')} ${t('agentRuns.steps.truncated')}`,
+    ]);
+    expect(findByText(t('agentRuns.steps.full'))).toBeUndefined();
+  });
+
+  it('renders every column without throwing on partial rows', async () => {
+    await openDrawer();
+    const probe = probeTableColumns();
+    expect(probe.failures).toEqual([]);
+    expect(probe.probed).toBe(6);
+  });
+
+  it('says why when the run cannot be loaded', async () => {
+    vi.mocked(getRun).mockRejectedValue(problem(404, 'RUN_NOT_FOUND'));
+    mount(RunDetailDrawer, { runId: 'gone', graph: null, modelValue: true });
+    await vi.waitFor(() =>
+      expect(document.querySelector('.el-message')?.textContent).toContain(
+        t('errors.RUN_NOT_FOUND'),
+      ),
+    );
+    expect(document.body.textContent).toContain(t('agentRuns.steps.empty'));
+  });
+});

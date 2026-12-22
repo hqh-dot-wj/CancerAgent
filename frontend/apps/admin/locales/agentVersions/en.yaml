@@ -1,0 +1,33 @@
+# Agent detail: publish dialog, "Versions" tab and version viewer (views/agents/versions/), FA4.
+# Keys must match zh-CN.yaml one to one.
+agentVersions:
+  empty: No versions
+  version: v{version}
+  current: Current
+  fields:
+    version: Version
+    note: Note
+    publishedBy: Published by
+    publishedAt: Published at
+    actions: Actions
+  actions:
+    view: View
+    rollback: Roll back
+    restore: Restore to draft
+  confirm:
+    rollback: Production switches to v{version} right away; the draft stays as it is
+    restore: The current draft will be replaced by v{version}; unpublished changes will be lost
+  toast:
+    published: Published v{version}
+    rolledBack: Rolled back to v{version}
+    restored: Draft replaced with v{version}
+  publish:
+    title: Publish
+    submit: Publish
+    note: Note
+    hint: Production uses the new version as soon as it is published
+    unsaved: The draft isn't saved, so it can't be published
+  rejected:
+    title: Can't roll back to v{version}
+  viewer:
+    customShape: Custom workflows can't be viewed yet

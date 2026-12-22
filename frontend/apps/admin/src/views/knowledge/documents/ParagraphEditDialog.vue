@@ -6,7 +6,7 @@ import type { ParagraphOut } from '@/api/knowledgeDocuments';
 import { createParagraph, updateParagraph } from '@/api/knowledgeParagraphs';
 import { showProblem } from '@/api/problem';
 import { MAX_PARAGRAPH_CHARS, MAX_TITLE_DEPTH, MAX_TITLE_LENGTH } from '../limits';
-import TagListInput from '../TagListInput.vue';
+import TagListInput from '@/components/common/TagListInput.vue';
 
 const CONTENT_ROWS = 8;
 

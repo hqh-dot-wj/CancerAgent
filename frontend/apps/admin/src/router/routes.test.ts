@@ -15,6 +15,9 @@ const LOGIN_ONLY = new Set<string>([
   // 知识库按授权可见：列表由后端过滤，详情无权时返回 404（docs/design/admin-knowledge-v1.md 第 2 节）
   ROUTE_NAMES.knowledgeList,
   ROUTE_NAMES.knowledgeDetail,
+  // 智能体同样按授权可见：列表由后端过滤，详情无权时返回 404（docs/design/admin-agent-v1.md 第 1.1 节）
+  ROUTE_NAMES.agentList,
+  ROUTE_NAMES.agentDetail,
 ]);
 const PUBLIC_PAGES = [ROUTE_NAMES.login, ROUTE_NAMES.forbidden, ROUTE_NAMES.notFound];
 const PERMISSION_CODE = /^[a-z_]+(\.[a-z_]+)+$/;
@@ -76,7 +79,7 @@ describe('admin routes', () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
-  it('matches the page tables in iam-v1.md 6.2 and admin-knowledge-v1.md 2', () => {
+  it('matches the page tables in iam-v1.md 6.2, admin-knowledge-v1.md 2 and admin-agent-v1.md 1.1', () => {
     const table = Object.fromEntries(leaves.map((leaf) => [leaf.path, leaf.route.meta?.perm]));
     expect(table).toMatchObject({
       '/iam/users': 'iam.user.read',
@@ -92,6 +95,23 @@ describe('admin routes', () => {
     expect(table['/password']).toBeUndefined();
     expect(table['/knowledge']).toBeUndefined();
     expect(table['/knowledge/:kbId']).toBeUndefined();
+    expect(table['/agents']).toBeUndefined();
+    expect(table['/agents/:agentId']).toBeUndefined();
+  });
+
+  it('lets only the agent detail page take the whole content area', () => {
+    const full = leaves.filter((leaf) => leaf.route.meta?.fullHeight).map((leaf) => leaf.path);
+    expect(full).toEqual(['/agents/:agentId']);
+  });
+
+  it('highlights the list menu on detail pages outside the menu', () => {
+    const hidden = leaves.filter((leaf) => leaf.route.meta?.activeMenu);
+    expect(
+      Object.fromEntries(hidden.map((leaf) => [leaf.path, leaf.route.meta?.activeMenu])),
+    ).toEqual({
+      '/knowledge/:kbId': '/knowledge',
+      '/agents/:agentId': '/agents',
+    });
   });
 
   it('menu entries have titles', () => {
@@ -112,6 +132,7 @@ describe('menu and home redirect', () => {
     const visible = filterMenuRoutes(menuRoutes, (code) => session.has(code));
     expect(collectLeaves(visible, '/').map((leaf) => leaf.path)).toEqual([
       '/knowledge',
+      '/agents',
       '/iam/roles',
       '/audit',
     ]);
@@ -123,6 +144,7 @@ describe('menu and home redirect', () => {
     const visible = filterMenuRoutes(menuRoutes, (code) => session.has(code));
     expect(collectLeaves(visible, '/').map((leaf) => leaf.path)).toEqual([
       '/knowledge',
+      '/agents',
       '/models/list',
       '/models/spaces',
       '/models/routes',

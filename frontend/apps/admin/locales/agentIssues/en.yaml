@@ -1,0 +1,64 @@
+# Validation issue messages (FA2a). Keys mirror zh-CN.yaml one to one.
+agentIssues:
+  NODE_ID_DUPLICATE: 'Duplicate node id: {node_id}'
+  EDGE_DUPLICATE: Duplicate edge from the same outlet to the same node
+  GRAPH_TOO_LARGE: '{item} exceeds the limit of {max}'
+  START_MISSING: The start node is missing
+  START_DUPLICATE: There can be only one start node
+  NODE_TYPE_UNAVAILABLE: '"{node_type}" nodes are not available in this version'
+  FEATURE_UNAVAILABLE: '{feature} is not available in this version'
+  KIND_NODE_MISMATCH: 'This type of agent cannot use "{node_type}" nodes'
+  EDGE_DANGLING: One end of the edge has no node
+  HANDLE_UNKNOWN: 'The node has no outlet "{handle}"'
+  NODE_UNREACHABLE: This node cannot be reached from the start node
+  PATH_NOT_TERMINATED: Some paths never reach an answer or end node
+  CYCLE: The edges form a cycle
+  CONTAINER_EDGE_CROSSING: Edges cannot cross a container boundary
+  CONTAINER_NODE_FORBIDDEN: '"{node_type}" nodes cannot be placed in a container'
+  OUTLET_UNCONNECTED: 'Outlet "{handle}" is not connected'
+  FIELD_REQUIRED: This field is required
+  FIELD_INVALID: The value is invalid
+  NAME_DUPLICATE: 'Duplicate name: {name}'
+  HANDLE_RESERVED: 'Reserved name: {name}'
+  REF_NOT_FOUND: 'The referenced variable does not exist: {ref}'
+  REF_NOT_UPSTREAM: 'The referenced node is not upstream: {ref}'
+  REF_TYPE_MISMATCH: 'The referenced variable has the wrong type: {ref}'
+  REF_UNTRUSTED: 'Only system variables can be referenced here: {ref}'
+  OP_TYPE_MISMATCH: '"{op}" does not apply to {type}'
+  MODEL_NOT_FOUND: 'Model not found: {model}'
+  MODEL_DISABLED: 'Model disabled: {model}'
+  MODEL_CAPABILITY_MISSING: 'The model lacks a required capability: {capability}'
+  MODEL_NOT_USABLE: 'No permission to use this model: {model}'
+  KB_NOT_FOUND: 'Knowledge base not found: {kb_id}'
+  KB_NOT_USABLE: 'No permission to use this knowledge base: {kb_id}'
+  TOOL_BINDING_NOT_FOUND: Tool binding not found
+  TOOL_OPERATION_NOT_FOUND: 'Tool operation not found: {operation}'
+  TOOL_OPERATION_PENDING_REVIEW: 'Tool operation awaiting admin review: {operation}'
+  TOOL_OPERATION_REMOVED: 'Tool operation no longer exists on the service: {operation}'
+  TOOL_DISABLED: The tool or operation is disabled
+  TOOL_REVOKED: The tool has been revoked
+  TOOL_NOT_USABLE: No permission to use this tool
+  TOOL_ARGUMENT_MISSING: 'Required argument missing: {argument}'
+  TOOL_FUNCTIONS_TOO_MANY: More than {max} functions exposed to the model
+  HTTP_TARGET_NOT_ALLOWED: The address is outside the allowed range
+  CREDENTIAL_NOT_FOUND: Credential not found
+  CREDENTIAL_ORIGIN_MISMATCH: The credential's target does not match the request address
+  SECRET_IN_DSL: A secret is written directly in the headers; use a credential instead
+  SUBFLOW_NOT_FOUND: The subflow agent does not exist
+  SUBFLOW_NOT_PUBLISHED: The subflow agent has not been published
+  SUBFLOW_NOT_USABLE: No permission to use the subflow agent
+  CALL_CYCLE: Subflow calls form a cycle
+  CALL_DEPTH_EXCEEDED: Subflows are nested too deeply
+  detailed:
+    REF_TYPE_MISMATCH: 'The referenced variable has the wrong type: {ref} is {actual}, {expected} is required here'
+  graphItems:
+    nodes: Node count
+    edges: Edge count
+    conversation_variables: Conversation variable count
+    bytes: Graph size in bytes
+  features:
+    error_retry: Retry on failure
+    error_default: Default output on failure
+    error_fail_branch: Failure branch
+    tool_bindings: Tools
+    container: Containers

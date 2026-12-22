@@ -1,0 +1,70 @@
+# 校验问题的文案（FA2a）：键是后端的问题码 IssueCode，{名字} 是 params 里的同名参数。
+# 生成的 IssueCode 每个都要有（workflow/editor/issueMessages.test.ts 检查）；en.yaml 的键一一对应。
+# 参数取值的翻译见 workflow/editor/issues.ts：item、feature 用这里的 graphItems、features，
+# node_type、handle、op 和变量类型用 agentNodes 的；没有对应文案的取值原样显示。
+agentIssues:
+  NODE_ID_DUPLICATE: 节点 id 重复：{node_id}
+  EDGE_DUPLICATE: 同一个出口到同一个节点的连线重复
+  GRAPH_TOO_LARGE: '{item}超过上限 {max}'
+  START_MISSING: 缺少开始节点
+  START_DUPLICATE: 开始节点只能有一个
+  NODE_TYPE_UNAVAILABLE: 当前版本还不能用「{node_type}」节点
+  FEATURE_UNAVAILABLE: 当前版本还不能用{feature}
+  KIND_NODE_MISMATCH: 这种智能体不能用「{node_type}」节点
+  EDGE_DANGLING: 连线的一端没有对应的节点
+  HANDLE_UNKNOWN: 节点没有「{handle}」这个出口
+  NODE_UNREACHABLE: 从开始节点走不到这个节点
+  PATH_NOT_TERMINATED: 有路径走不到回复或结束节点
+  CYCLE: 连线构成了环
+  CONTAINER_EDGE_CROSSING: 连线不能跨越容器的边界
+  CONTAINER_NODE_FORBIDDEN: 容器里不能放「{node_type}」节点
+  OUTLET_UNCONNECTED: 出口「{handle}」没有连线
+  FIELD_REQUIRED: 必填项未填写
+  FIELD_INVALID: 填写的值不合法
+  NAME_DUPLICATE: 名字重复：{name}
+  HANDLE_RESERVED: 不能用保留名：{name}
+  REF_NOT_FOUND: 引用的变量不存在：{ref}
+  REF_NOT_UPSTREAM: 引用的节点不在上游：{ref}
+  REF_TYPE_MISMATCH: 引用的变量类型不符：{ref}
+  REF_UNTRUSTED: 这里只能引用系统变量：{ref}
+  OP_TYPE_MISMATCH: 「{op}」不适用于{type}
+  MODEL_NOT_FOUND: 模型不存在：{model}
+  MODEL_DISABLED: 模型已停用：{model}
+  MODEL_CAPABILITY_MISSING: 模型不支持所需的能力：{capability}
+  MODEL_NOT_USABLE: 没有这个模型的使用权：{model}
+  KB_NOT_FOUND: 知识库不存在：{kb_id}
+  KB_NOT_USABLE: 没有这个知识库的使用权：{kb_id}
+  TOOL_BINDING_NOT_FOUND: 工具绑定不存在
+  TOOL_OPERATION_NOT_FOUND: 工具操作不存在：{operation}
+  TOOL_OPERATION_PENDING_REVIEW: 工具操作等待管理员复核：{operation}
+  TOOL_OPERATION_REMOVED: 工具操作已从服务上消失：{operation}
+  TOOL_DISABLED: 工具或操作已停用
+  TOOL_REVOKED: 工具已吊销
+  TOOL_NOT_USABLE: 没有这个工具的使用权
+  TOOL_ARGUMENT_MISSING: 缺少必填参数：{argument}
+  TOOL_FUNCTIONS_TOO_MANY: 暴露给模型的函数超过 {max} 个
+  HTTP_TARGET_NOT_ALLOWED: 地址不在允许访问的范围内
+  CREDENTIAL_NOT_FOUND: 凭据不存在
+  CREDENTIAL_ORIGIN_MISMATCH: 凭据的目标地址和请求地址不一致
+  SECRET_IN_DSL: 请求头里直接写了密钥，建议改用凭据
+  SUBFLOW_NOT_FOUND: 子流程的智能体不存在
+  SUBFLOW_NOT_PUBLISHED: 子流程的智能体还没有发布
+  SUBFLOW_NOT_USABLE: 没有子流程智能体的使用权
+  CALL_CYCLE: 子流程的调用构成了环
+  CALL_DEPTH_EXCEEDED: 子流程嵌套太深
+  # 参数齐了时用的文案：条件、变量赋值里的 REF_TYPE_MISMATCH 另带 expected、actual
+  detailed:
+    REF_TYPE_MISMATCH: 引用的变量类型不符：{ref} 是{actual}，这里要{expected}
+  # GRAPH_TOO_LARGE 的 item
+  graphItems:
+    nodes: 节点数
+    edges: 连线数
+    conversation_variables: 会话变量数
+    bytes: 图的大小（字节）
+  # FEATURE_UNAVAILABLE 的 feature
+  features:
+    error_retry: 失败重试
+    error_default: 失败时输出默认值
+    error_fail_branch: 失败分支
+    tool_bindings: 工具
+    container: 容器

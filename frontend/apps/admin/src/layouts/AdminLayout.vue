@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import { ElAside, ElContainer, ElHeader, ElMain } from 'element-plus';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { RouterView } from 'vue-router';
+import { RouterView, useRoute } from 'vue-router';
 import AdminSideMenu from './AdminSideMenu.vue';
 import AdminUserMenu from './AdminUserMenu.vue';
 
-/** 管理后台外壳：左侧菜单 + 顶部栏（右侧用户下拉）+ 内容区。页面自己用 PageHeader 写标题 */
+/**
+ * 管理后台外壳：左侧菜单 + 顶部栏（右侧用户下拉）+ 内容区。页面自己用 PageHeader 写标题。
+ * 路由写了 meta.fullHeight 的页面（如智能体详情）占满内容区：主区去掉内边距和滚动，由页面自己管。
+ */
 defineOptions({ name: 'AdminLayout' });
 
 const { t } = useI18n();
+const route = useRoute();
+const fullHeight = computed(() => route.meta.fullHeight === true);
 </script>
 
 <template>
@@ -21,7 +27,7 @@ const { t } = useI18n();
       <ElHeader class="admin-layout__header" height="56px">
         <AdminUserMenu />
       </ElHeader>
-      <ElMain class="admin-layout__main">
+      <ElMain class="admin-layout__main" :class="{ 'is-full-height': fullHeight }">
         <RouterView />
       </ElMain>
     </ElContainer>
@@ -66,6 +72,11 @@ const { t } = useI18n();
   &__main {
     padding: 20px 24px;
     background: var(--ap-bg-page);
+
+    &.is-full-height {
+      padding: 0;
+      overflow: hidden;
+    }
   }
 }
 </style>
