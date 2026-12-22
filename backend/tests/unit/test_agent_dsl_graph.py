@@ -239,6 +239,41 @@ def test_graph_hash_treats_explicit_defaults_as_omitted() -> None:
     assert graph_hash(Graph.model_validate(raw)) == graph_hash(Graph.model_validate(minimal))
 
 
+def _with_variables(*variables: ConversationVariable) -> Graph:
+    return chat().model_copy(update={"conversation_variables": list(variables)})
+
+
+def test_graph_hash_ignores_the_order_of_conversation_variables() -> None:
+    """会话变量的先后只影响显示：前端的版本对比按名字对齐，哈希也不计先后。"""
+    topic = ConversationVariable(name="topic", type=VarType.STRING)
+    count = ConversationVariable(name="count", type=VarType.NUMBER, default={"value": 0})
+    assert graph_hash(_with_variables(topic, count)) == graph_hash(_with_variables(count, topic))
+    decoded = json.loads(canonical_graph_bytes(_with_variables(topic, count)))
+    assert [item["name"] for item in decoded["conversation_variables"]] == ["count", "topic"]
+    # 草稿里还没起名的变量也一样
+    blank_a = ConversationVariable(type=VarType.STRING)
+    blank_b = ConversationVariable(type=VarType.NUMBER)
+    swapped = (_with_variables(blank_a, blank_b), _with_variables(blank_b, blank_a))
+    assert graph_hash(swapped[0]) == graph_hash(swapped[1])
+
+
+def test_graph_hash_changes_with_a_conversation_variable() -> None:
+    base = _with_variables(
+        ConversationVariable(name="topic", type=VarType.STRING),
+        ConversationVariable(name="count", type=VarType.NUMBER, default={"value": 0}),
+    )
+    retyped = _with_variables(
+        ConversationVariable(name="topic", type=VarType.OBJECT),
+        ConversationVariable(name="count", type=VarType.NUMBER, default={"value": 0}),
+    )
+    redefaulted = _with_variables(
+        ConversationVariable(name="topic", type=VarType.STRING),
+        ConversationVariable(name="count", type=VarType.NUMBER, default={"value": 1}),
+    )
+    hashes = {graph_hash(graph) for graph in (base, retyped, redefaulted)}
+    assert len(hashes) == len((base, retyped, redefaulted))
+
+
 def test_graph_hash_changes_with_content() -> None:
     graph = chat()
     nodes_by_id(graph)["agent"].config.system_prompt = "你是客服"

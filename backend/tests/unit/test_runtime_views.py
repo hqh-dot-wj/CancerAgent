@@ -1,4 +1,5 @@
-"""运行和步骤的行转成接口模型、按库里的结果合成终态事件（docs/design/agent-v1.md 第 6.1、8 节）。
+"""运行和步骤的行转成接口模型、按库里的结果合成终态事件（docs/design/agent-v1.md 第 6.1、8 节），
+变量池的预览（第 17 节）。
 
 不连数据库：行对象在内存里构造。
 """
@@ -11,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from app.agent.dsl import VarType
 from app.agent.enums import AgentKind
 from app.runtime.engine.events import (
     PREVIEW_MAX_BYTES,
@@ -22,7 +24,16 @@ from app.runtime.engine.events import (
 from app.runtime.engine.steps import TRUNCATED_KEY, TRUNCATED_TEXT_KEY
 from app.runtime.enums import DebugMode, RunErrorCode, RunStatus, StepStatus
 from app.runtime.tables import RunStepTable, RunTable
-from app.runtime.views import io_preview, run_out, step_detail_out, step_out, terminal_event
+from app.runtime.views import (
+    io_preview,
+    run_out,
+    step_detail_out,
+    step_out,
+    terminal_event,
+    variables_out,
+)
+from tests.helpers.agent_seed import make_snapshot
+from tests.helpers.runtime_fakes import ENGINE_SYS, graph_of
 
 pytestmark = pytest.mark.unit
 
@@ -208,3 +219,79 @@ def test_terminal_event_for_failed_and_interrupted_runs(
 @pytest.mark.parametrize("status", [RunStatus.QUEUED, RunStatus.RUNNING, RunStatus.PAUSED])
 def test_no_terminal_event_while_the_run_is_open(status: RunStatus) -> None:
     assert terminal_event(_run(status=status.value, ended_at=None)) is None
+
+
+# ---------------------------------------------------------------- 变量池
+
+
+def _variables_snapshot() -> Any:
+    graph = graph_of(
+        AgentKind.CHAT,
+        [
+            {"id": "start", "type": "start"},
+            {"id": "t", "type": "template", "config": {"template": "{{#start.query#}}"}},
+            {"id": "answer", "type": "answer", "config": {"text": "{{#t.output#}}"}},
+        ],
+        [("start", "t"), ("t", "answer")],
+        conversation=[
+            {"name": "topic", "type": "string"},
+            {"name": "count", "type": "number"},
+        ],
+    )
+    return make_snapshot(graph, published_by="usr_a")
+
+
+def _shown(items: list[Any]) -> list[tuple[str, Any, Any, bool]]:
+    return [(item.name, item.type, item.value, item.truncated) for item in items]
+
+
+def test_variables_follow_the_declarations_with_types_from_the_snapshot() -> None:
+    long_text = "字" * (PREVIEW_MAX_CHARS + 1)
+    pool = {
+        "t": {"output": long_text, "extra": 1},
+        "conv": {"count": 2, "topic": "报销", "gone": True},
+        "start": {"files": [], "query": "你好"},
+        "sys": dict(reversed(list(ENGINE_SYS.items()))),
+    }
+    out = variables_out(_run(state={"pool": pool}), _variables_snapshot())
+    assert [item.name for item in out.sys] == list(ENGINE_SYS)
+    assert out.sys[0].type == VarType.STRING
+    # 声明过的按声明的顺序；快照里没声明的类型为 null，排在最后
+    assert _shown(out.conv) == [
+        ("topic", VarType.STRING, "报销", False),
+        ("count", VarType.NUMBER, 2, False),
+        ("gone", None, True, False),
+    ]
+    assert list(out.nodes) == ["start", "t"]
+    assert _shown(out.nodes["start"]) == [
+        ("query", VarType.STRING, "你好", False),
+        ("files", VarType.ARRAY_FILE, [], False),
+    ]
+    assert _shown(out.nodes["t"]) == [
+        ("output", VarType.STRING, "字" * PREVIEW_MAX_CHARS, True),
+        ("extra", None, 1, False),
+    ]
+
+
+def test_variable_values_are_cut_like_step_previews() -> None:
+    big = ["字" * 100] * PREVIEW_MAX_BYTES
+    exact = "字" * PREVIEW_MAX_CHARS
+    pool = {"t": {"output": exact, "items": big, "small": {"a": [1]}}}
+    out = variables_out(_run(state={"pool": pool}), None)
+    shown = {item.name: item for item in out.nodes["t"]}
+    assert (shown["output"].value, shown["output"].truncated) == (exact, False)
+    assert isinstance(shown["items"].value, str)
+    assert len(shown["items"].value.encode("utf-8")) <= PREVIEW_MAX_BYTES
+    assert shown["items"].truncated is True
+    assert (shown["small"].value, shown["small"].truncated) == ({"a": [1]}, False)
+    # 快照不在了只认得 sys
+    assert {item.type for item in out.nodes["t"]} == {None}
+
+
+@pytest.mark.parametrize(
+    "state",
+    [{}, {"pool": None}, {"pool": []}, {"pool": {"t": "坏的", "sys": None}}],
+)
+def test_variables_are_empty_until_the_pool_is_stored(state: dict[str, Any]) -> None:
+    out = variables_out(_run(state=state), _variables_snapshot())
+    assert (out.sys, out.conv, out.nodes) == ([], [], {})

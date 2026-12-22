@@ -2463,7 +2463,7 @@
                 "type": "null"
               }
             ],
-            "description": "single_node 时手填的上游变量：{「节点 id.输出名」: 值}",
+            "description": "single_node 时手填的变量：{「命名空间.名字」: 值}，如 start.query",
             "title": "Node Inputs"
           }
         },
@@ -2562,6 +2562,108 @@
           "usage"
         ],
         "title": "DebugRunListItem",
+        "type": "object"
+      },
+      "DebugRunProblem": {
+        "description": "调试运行的 400。GRAPH_INVALID 带 issues，RUN_INPUT_INVALID 带 field，其余只有标准成员。",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "平台内部机器可读错误码",
+            "title": "Code"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "具体错误说明",
+            "title": "Detail"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "出错的输入：开始节点的字段名；单节点试跑时是 node_inputs 的键",
+            "title": "Field"
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "出错请求路径",
+            "title": "Instance"
+          },
+          "issues": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Issue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有 GRAPH_INVALID 带",
+            "title": "Issues"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "便于日志检索的链路请求 ID",
+            "title": "Request Id"
+          },
+          "status": {
+            "description": "HTTP 状态码",
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "description": "简短可读的错误标题",
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "default": "about:blank",
+            "description": "问题类型 URI",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "status"
+        ],
+        "title": "DebugRunProblem",
         "type": "object"
       },
       "DeltaData": {
@@ -8102,6 +8204,68 @@
         "title": "NodePosition",
         "type": "object"
       },
+      "NodeRefOut": {
+        "description": "节点用到的一个变量。单节点试跑的表单按它生成，source 为 sys 的不用填。",
+        "properties": {
+          "ref": {
+            "description": "「命名空间.名字」，如 start.query、kb_1.result；也是 node_inputs 的键",
+            "title": "Ref",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "sys",
+              "conv",
+              "start",
+              "node",
+              "container"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VarType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "推不出类型时为 null，如引用了结束节点的输出"
+          }
+        },
+        "required": [
+          "ref",
+          "type",
+          "source"
+        ],
+        "title": "NodeRefOut",
+        "type": "object"
+      },
+      "NodeRefsOut": {
+        "description": "按配置里第一次出现的顺序；同一个变量只列一次。",
+        "properties": {
+          "refs": {
+            "items": {
+              "$ref": "#/components/schemas/NodeRefOut"
+            },
+            "title": "Refs",
+            "type": "array"
+          },
+          "revision": {
+            "description": "按哪一版草稿算的",
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "refs"
+        ],
+        "title": "NodeRefsOut",
+        "type": "object"
+      },
       "NodeStartData": {
         "properties": {
           "attempt": {
@@ -11334,6 +11498,77 @@
         "title": "RunUsageOut",
         "type": "object"
       },
+      "RunVariableOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VarType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "按这次运行的快照推导；推不出时为 null"
+          },
+          "value": {
+            "description": "预览，超长时截断",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "RunVariableOut",
+        "type": "object"
+      },
+      "RunVariablesOut": {
+        "description": "变量池（M2.2）。运行结束（含失败、停止）或暂停时存下；还没存下时各组为空。",
+        "properties": {
+          "conv": {
+            "items": {
+              "$ref": "#/components/schemas/RunVariableOut"
+            },
+            "title": "Conv",
+            "type": "array"
+          },
+          "nodes": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/RunVariableOut"
+              },
+              "type": "array"
+            },
+            "description": "键是节点 id，开始节点是 start",
+            "title": "Nodes",
+            "type": "object"
+          },
+          "sys": {
+            "items": {
+              "$ref": "#/components/schemas/RunVariableOut"
+            },
+            "title": "Sys",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sys",
+          "conv",
+          "nodes"
+        ],
+        "title": "RunVariablesOut",
+        "type": "object"
+      },
       "SessionOut": {
         "description": "current：是否就是发起本次请求的会话。",
         "properties": {
@@ -14268,11 +14503,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GraphInvalidProblem"
+                  "$ref": "#/components/schemas/DebugRunProblem"
                 }
               }
             },
-            "description": "图有 error 级的问题"
+            "description": "图有 error 级的问题、输入不合法、调试方式的参数不合法"
           },
           "422": {
             "content": {
@@ -14457,6 +14692,58 @@
           }
         },
         "summary": "Get Draft Issues Endpoint",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/api/admin/v1/agents/{agent_id}/draft/nodes/{node_id}/refs": {
+      "get": {
+        "description": "这个节点用到的变量，单节点试跑的表单按它生成；节点不在草稿里时 404 AGENT_NODE_NOT_FOUND。",
+        "operationId": "get_node_refs_endpoint_api_admin_v1_agents__agent_id__draft_nodes__node_id__refs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "node_id",
+            "required": true,
+            "schema": {
+              "title": "Node Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeRefsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Node Refs Endpoint",
         "tags": [
           "agents"
         ]
@@ -23784,6 +24071,49 @@
           }
         },
         "summary": "Get Step Endpoint",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/admin/v1/runs/{run_id}/variables": {
+      "get": {
+        "description": "变量池的预览：运行结束或暂停时存下，之前各组为空。",
+        "operationId": "get_variables_endpoint_api_admin_v1_runs__run_id__variables_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunVariablesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Variables Endpoint",
         "tags": [
           "runs"
         ]

@@ -40,6 +40,7 @@ RUN_ROUTES = (
     ("GET", "/runs/{run_id}/events"),
     ("GET", "/runs/{run_id}/steps"),
     ("GET", "/runs/{run_id}/steps/{step_id}"),
+    ("GET", "/runs/{run_id}/variables"),
     ("POST", "/runs/{run_id}/cancel"),
 )
 EXPECTED_GUARDS = {

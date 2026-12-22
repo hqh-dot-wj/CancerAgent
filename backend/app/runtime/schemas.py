@@ -7,8 +7,9 @@ from typing import Any
 
 from pydantic import Field
 
-from app.agent.dsl import NodeType
+from app.agent.dsl import NodeType, VarType
 from app.agent.enums import AgentKind
+from app.agent.schemas import GraphInvalidProblem
 from app.core.schemas import BaseSchema
 from app.runtime.engine.events import PendingItem
 from app.runtime.enums import DebugMode, RunErrorCode, RunStatus, StepStatus
@@ -24,7 +25,17 @@ class DebugRunCreateIn(BaseSchema):
     node_id: str | None = None
     base_run_id: str | None = None
     node_inputs: dict[str, Any] | None = Field(
-        default=None, description="single_node 时手填的上游变量：{「节点 id.输出名」: 值}"
+        default=None,
+        description="single_node 时手填的变量：{「命名空间.名字」: 值}，如 start.query",
+    )
+
+
+class DebugRunProblem(GraphInvalidProblem):
+    """调试运行的 400。GRAPH_INVALID 带 issues，RUN_INPUT_INVALID 带 field，其余只有标准成员。"""
+
+    field: str | None = Field(
+        default=None,
+        description="出错的输入：开始节点的字段名；单节点试跑时是 node_inputs 的键",
     )
 
 
@@ -122,3 +133,18 @@ class RunStepDetailOut(RunStepOut):
     input_truncated: bool = False
     output_truncated: bool = False
     detail: dict[str, Any] | None = None
+
+
+class RunVariableOut(BaseSchema):
+    name: str
+    type: VarType | None = Field(description="按这次运行的快照推导；推不出时为 null")
+    value: Any = Field(default=None, description="预览，超长时截断")
+    truncated: bool = False
+
+
+class RunVariablesOut(BaseSchema):
+    """变量池（M2.2）。运行结束（含失败、停止）或暂停时存下；还没存下时各组为空。"""
+
+    sys: list[RunVariableOut]
+    conv: list[RunVariableOut]
+    nodes: dict[str, list[RunVariableOut]] = Field(description="键是节点 id，开始节点是 start")

@@ -6,14 +6,16 @@
 - 回复节点的模板在这里切段（第 14.6 节第 1 步）：找出能流式转发的直接上游 S（智能体或大模型，
   只有 out 一个出口），在模板里第一个 S.text 处切成前后两段；
 - scope 是容器作用域：主图为 None，只收 parent_id 为空的节点；迭代、循环的内部子图按容器 id
-  各编一份（M2.4），跨作用域的连线（容器的 body 出口）不进这一份。
+  各编一份（M2.4），跨作用域的连线（容器的 body 出口）不进这一份；
+- 单节点试跑（第 17 节）的计划里只有选中的节点、没有连线，partial 为真：不要求走到结束节点，
+  选中的出口不再往下走。
 """
 
 from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 
 from app.agent.dsl import (
@@ -42,6 +44,7 @@ __all__ = [
     "node_of",
     "node_refs",
     "plan_node",
+    "single_node_plan",
 ]
 
 # 文本增量能被回复节点流式转发的节点类型，转发的是它们的 text 输出（第 14.6 节）
@@ -53,7 +56,7 @@ type _Endpoint = Callable[[PlannedEdge], str]
 
 
 class PlanError(ValueError):
-    """图不能执行：有环。发布校验本该拦下，到这里说明快照被改坏了。"""
+    """图不能执行：有环，或试跑的节点不在图里。到这里说明快照被改坏了。"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +92,8 @@ class ExecutionPlan:
     inputs: Mapping[str, tuple[VarKey, ...]]
     conversation: tuple[ConversationVariable, ...]
     end_id: str | None
+    # 单节点试跑：只有一个节点，不要求走到结束节点，回答只在试的是回复节点时有
+    partial: bool = False
 
     def rank(self, node_id: str) -> tuple[int, str]:
         """就绪队列和输出顺序都按（层次，节点 id）排。"""
@@ -169,6 +174,15 @@ def compile_plan(graph: Graph, *, scope: str | None = None) -> ExecutionPlan:
         conversation=tuple(graph.conversation_variables) if scope is None else (),
         end_id=end_ids[0] if end_ids else None,
     )
+
+
+def single_node_plan(graph: Graph, node_id: str) -> ExecutionPlan:
+    """只有这一个节点、没有连线的计划，会话变量的声明照常带上；节点不在图里抛 PlanError。"""
+    nodes = [node for node in graph.nodes if node.id == node_id and node.parent_id is None]
+    if not nodes:
+        raise PlanError(f"节点 {node_id} 不在图里")
+    alone = graph.model_copy(update={"nodes": nodes[:1], "edges": []})
+    return replace(compile_plan(alone), partial=True)
 
 
 def _index_edges(

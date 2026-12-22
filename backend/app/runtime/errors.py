@@ -11,6 +11,8 @@ from http import HTTPStatus
 from app.core.errors import AppError
 from app.iam.errors import bad_request, conflict, not_found
 
+RUN_INPUT_INVALID = "RUN_INPUT_INVALID"
+
 
 def run_not_found() -> AppError:
     return not_found(code="RUN_NOT_FOUND", title="运行不存在")
@@ -32,8 +34,30 @@ def run_already_ended() -> AppError:
     return conflict("RUN_ALREADY_ENDED", "运行已经结束")
 
 
-def run_input_invalid(detail: str) -> AppError:
-    return bad_request("RUN_INPUT_INVALID", "输入不符合开始节点的声明", detail)
+def run_input_invalid(detail: str, field: str | None = None) -> AppError:
+    """field 是出错的开始节点字段名，带在扩展成员 field 里，前端把错误显示在这个字段下。"""
+    return AppError(
+        status_code=HTTPStatus.BAD_REQUEST,
+        code=RUN_INPUT_INVALID,
+        title="输入不符合开始节点的声明",
+        detail=detail,
+        extensions=None if field is None else {"field": field},
+    )
+
+
+def node_input_invalid(field: str, detail: str) -> AppError:
+    """单节点试跑的 node_inputs 不对：field 是出错的键（「命名空间.名字」）。"""
+    return AppError(
+        status_code=HTTPStatus.BAD_REQUEST,
+        code=RUN_INPUT_INVALID,
+        title="试跑的输入不符合节点用到的变量",
+        detail=detail,
+        extensions={"field": field},
+    )
+
+
+def debug_node_invalid(detail: str) -> AppError:
+    return bad_request("DEBUG_NODE_INVALID", "不能从这个节点调试", detail)
 
 
 def human_input_invalid(detail: str) -> AppError:

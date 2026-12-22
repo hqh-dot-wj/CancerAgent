@@ -9,6 +9,8 @@
   而且模板里 S.text 之前引用的变量都已经有值。
 - M2.1 的错误策略只有「终止」：节点失败，取消别的正在跑的节点，运行失败。
 - 正在跑的节点和就绪队列都空了，调度结束；任务型有没有走到结束节点由调用方判断。
+- 可以按存下的进度接着调度（engine/progress.py 的 Resume）：从这里往下跑（M2.2）、暂停恢复（M2.3）。
+  有了结论的节点不再执行，ready 里的直接就绪，其余的按连线状态照常判定。
 
 GraphState 只管图上的状态，不做 I/O；Scheduler 管任务，跑节点、记步骤交给 NodeRunner。
 """
@@ -27,6 +29,7 @@ from typing import Any, Literal, Protocol
 from app.agent.dsl import NS_CONV, NS_SYS
 from app.runtime.engine.context import NodeError
 from app.runtime.engine.plan import ExecutionPlan
+from app.runtime.engine.progress import GraphProgress, Resume
 from app.runtime.enums import RunErrorCode, RunStatus
 
 __all__ = [
@@ -98,6 +101,8 @@ class GraphState:
         self._plan = plan
         self._nodes = dict.fromkeys(plan.nodes, NodeState.PENDING)
         self._edges = [EdgeState.UNKNOWN] * len(plan.edges)
+        # 完成的节点选中的出口：结束时存进 run.state.graph
+        self._handles: dict[str, tuple[str, ...]] = {}
 
     def status(self, node_id: str) -> NodeState:
         return self._nodes[node_id]
@@ -117,12 +122,46 @@ class GraphState:
 
     def complete(self, node_id: str, handles: Iterable[str]) -> tuple[list[str], list[str]]:
         """节点成功：选中的出口通、其余断。返回新就绪的和新跳过的节点（跳过的按传播顺序）。"""
+        self._mark_done(node_id, tuple(handles))
+        return self._propagate(self._plan.targets(node_id))
+
+    def resume(self, point: Resume) -> tuple[list[str], list[str]]:
+        """按存下的进度恢复：有结论的节点照原样记下，连线状态随之推出；point.ready 直接就绪；
+        其余入线已经全定的节点照常判定。返回就绪的和新跳过的节点。不在计划里的 id 不管。"""
+        for node_id, handles in point.progress.done.items():
+            if node_id in self._nodes:
+                self._mark_done(node_id, handles)
+        for node_id in point.progress.skipped:
+            if node_id in self._nodes:
+                self._skip(node_id)
+        ready = [node_id for node_id in point.ready if self._is_pending(node_id)]
+        for node_id in ready:
+            self._nodes[node_id] = NodeState.READY
+        more, skipped = self._propagate(
+            [node_id for node_id in self._nodes if self._is_pending(node_id)]
+        )
+        return [*ready, *more], skipped
+
+    def _is_pending(self, node_id: str) -> bool:
+        return self._nodes.get(node_id) is NodeState.PENDING
+
+    def progress(self) -> GraphProgress:
+        """此刻有了结论的节点：完成的带选中的出口，跳过的。"""
+        done = {
+            node_id: self._handles.get(node_id, ())
+            for node_id, state in self._nodes.items()
+            if state is NodeState.DONE
+        }
+        skipped = {node_id for node_id, state in self._nodes.items() if state is NodeState.SKIPPED}
+        return GraphProgress(done, frozenset(skipped))
+
+    def _mark_done(self, node_id: str, handles: tuple[str, ...]) -> None:
         self._nodes[node_id] = NodeState.DONE
+        self._handles[node_id] = handles
         chosen = frozenset(handles)
         for index in self._plan.outgoing[node_id]:
             live = self._plan.edges[index].handle in chosen
             self._edges[index] = EdgeState.LIVE if live else EdgeState.DEAD
-        return self._propagate(self._plan.targets(node_id))
 
     def _propagate(self, candidates: Iterable[str]) -> tuple[list[str], list[str]]:
         ready: list[str] = []
@@ -200,9 +239,11 @@ class Scheduler:
         max_executions: int,
         deadline: float,
         clock: Callable[[], float] = time.monotonic,
+        resume: Resume | None = None,
     ) -> None:
         self._plan = plan
         self._graph = GraphState(plan)
+        self._resume = resume
         self._runner = runner
         self._max_parallel = max_parallel
         self._max_executions = max_executions
@@ -222,6 +263,9 @@ class Scheduler:
     def reached(self, node_id: str | None) -> bool:
         return node_id is not None and self._graph.status(node_id) is NodeState.DONE
 
+    def progress(self) -> GraphProgress:
+        return self._graph.progress()
+
     def stop(self, reason: Stop) -> None:
         """要求调度停下：不再启动新节点，正在跑的取消掉。只认第一个原因。"""
         if self._stop is not None:
@@ -235,8 +279,8 @@ class Scheduler:
         self._stopped = asyncio.get_running_loop().create_future()
         if self._stop is not None:
             self._stopped.set_result(None)
-        self._ready.extend(self._graph.roots())
         try:
+            await self._begin()
             while self._stop is None:
                 self._launch()
                 if not self._running:
@@ -245,6 +289,16 @@ class Scheduler:
         finally:
             await self._drain()
         return self._stop
+
+    async def _begin(self) -> None:
+        """从开始节点起，或者按存下的进度接着调度。"""
+        if self._resume is None:
+            self._ready.extend(self._graph.roots())
+            return
+        ready, skipped = self._graph.resume(self._resume)
+        self._ready.extend(ready)
+        for skipped_id in skipped:
+            await self._runner.skip_node(skipped_id)
 
     def _has_slot(self) -> bool:
         return self._stop is None and len(self._running) < self._max_parallel

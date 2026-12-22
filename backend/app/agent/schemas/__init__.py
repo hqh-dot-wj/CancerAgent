@@ -13,6 +13,8 @@ from app.agent.schemas.drafts import (
     DraftPutIn,
     GraphInvalidProblem,
     IssueScope,
+    NodeRefOut,
+    NodeRefsOut,
 )
 from app.agent.schemas.versions import (
     AgentVersionDetailOut,
@@ -34,6 +36,8 @@ __all__ = [
     "DraftPutIn",
     "GraphInvalidProblem",
     "IssueScope",
+    "NodeRefOut",
+    "NodeRefsOut",
     "PublishIn",
     "RollbackIn",
 ]

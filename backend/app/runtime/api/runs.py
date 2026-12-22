@@ -13,12 +13,12 @@ from fastapi import APIRouter, Header, Query, Request, Response
 from fastapi.responses import StreamingResponse
 
 from app.iam.deps import PrincipalDep
-from app.runtime import repo, service, sse, views
+from app.runtime import repo, service, snapshots, sse, views
 from app.runtime.api.context import RunsContextDep, RuntimeDep, visible_run
 from app.runtime.engine.events import RunEvent
 from app.runtime.enums import TERMINAL_RUN_STATUSES, RunStatus
 from app.runtime.errors import run_step_not_found
-from app.runtime.schemas import RunOut, RunStepDetailOut, RunStepOut
+from app.runtime.schemas import RunOut, RunStepDetailOut, RunStepOut, RunVariablesOut
 
 router = APIRouter()
 
@@ -89,6 +89,16 @@ async def get_step_endpoint(
     if step is None:
         raise run_step_not_found()
     return views.step_detail_out(step)
+
+
+@router.get("/runs/{run_id}/variables", response_model=RunVariablesOut)
+async def get_variables_endpoint(
+    run_id: str, *, principal: PrincipalDep, ctx: RunsContextDep
+) -> RunVariablesOut:
+    """变量池的预览：运行结束或暂停时存下，之前各组为空。"""
+    # 类型按这次运行的快照推导：调试运行取 state.snapshot，正式运行取它的版本
+    row = await visible_run(ctx, run_id)
+    return views.variables_out(row, await snapshots.run_snapshot(ctx.session, row))
 
 
 @router.post("/runs/{run_id}/cancel", status_code=HTTPStatus.ACCEPTED, response_class=Response)

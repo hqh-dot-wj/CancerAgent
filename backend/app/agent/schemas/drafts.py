@@ -6,7 +6,8 @@ from enum import StrEnum
 
 from pydantic import Field
 
-from app.agent.dsl import Graph, GraphShape, LimitBounds
+from app.agent.dsl import Graph, GraphShape, LimitBounds, VarType
+from app.agent.dsl.scope import VariableSource
 from app.agent.validation.report import Issue
 from app.core.errors import ProblemDetail
 from app.core.schemas import BaseSchema
@@ -37,6 +38,23 @@ class DraftPutIn(BaseSchema):
 class DraftIssuesOut(BaseSchema):
     revision: int
     issues: list[Issue]
+
+
+class NodeRefOut(BaseSchema):
+    """节点用到的一个变量。单节点试跑的表单按它生成，source 为 sys 的不用填。"""
+
+    ref: str = Field(
+        description="「命名空间.名字」，如 start.query、kb_1.result；也是 node_inputs 的键"
+    )
+    type: VarType | None = Field(description="推不出类型时为 null，如引用了结束节点的输出")
+    source: VariableSource
+
+
+class NodeRefsOut(BaseSchema):
+    """按配置里第一次出现的顺序；同一个变量只列一次。"""
+
+    revision: int = Field(description="按哪一版草稿算的")
+    refs: list[NodeRefOut]
 
 
 class GraphInvalidProblem(ProblemDetail):

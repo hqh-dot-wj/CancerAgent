@@ -9,6 +9,8 @@
 - 被取消的步骤标为 cancelled，不发 node.end（事件的 status 没有 cancelled，客户端看 run.end）。
 - 智能体、大模型节点有回复节点转发它的 text 时，开始时给它一个分接口；输出写进变量池后再关上，
   回复节点随后渲染 S.text 之后的那段模板。
+- 按存下的进度接着跑（RunSpec.resume）：已有结论的回复节点开始前就记为结束，后面的回复节点不等它；
+  结束时把图上的进度交给调用方（RunResult.progress），存进 run.state.graph。
 """
 
 from __future__ import annotations
@@ -55,6 +57,7 @@ from app.runtime.engine.node_context import (
 )
 from app.runtime.engine.plan import ExecutionPlan
 from app.runtime.engine.pool import VariablePool
+from app.runtime.engine.progress import GraphProgress, Resume
 from app.runtime.engine.publisher import EventPublisher, outputs_preview
 from app.runtime.engine.scheduler import INTERNAL_MESSAGE, NodeResult, Scheduler, Stop
 from app.runtime.engine.steps import StepRecord, StepSink
@@ -100,6 +103,8 @@ class RunSpec:
     pool: VariablePool
     history: tuple[HistoryTurn, ...]
     limits: ExecutionLimits
+    # 按存下的进度接着调度（从这里往下跑）；None 是从开始节点跑起
+    resume: Resume | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +133,8 @@ class RunResult:
     # 成功的对话型运行写回的会话变量；失败不写回（第 3.2 节变量赋值）
     conversation: dict[str, Any] | None = None
     missed: tuple[MissedQuery, ...] = ()
+    # 图上的进度；还没开始调度就失败时为 None
+    progress: GraphProgress | None = None
 
 
 class RunExecution:
@@ -163,6 +170,7 @@ class RunExecution:
             max_executions=spec.limits.max_node_executions,
             deadline=deadline,
             clock=services.clock,
+            resume=spec.resume,
         )
 
     def cancel(self) -> None:
@@ -176,10 +184,21 @@ class RunExecution:
         self._scheduler.stop(Stop(RunStatus.FAILED, error))
 
     async def execute(self) -> RunResult:
+        await self._settle_resumed_answers()
         stop = await self._scheduler.run()
         for tap in self._taps.values():
             tap.close(ok=False)
         return self._result(stop)
+
+    async def _settle_resumed_answers(self) -> None:
+        """沿用的回复节点这次不执行，开始前就记为结束：排在后面的回复节点不用等它。"""
+        resume = self._spec.resume
+        if resume is None:
+            return
+        settled = resume.progress.settled
+        for answer_id in self._plan.answers:
+            if answer_id in settled:
+                await self._sequencer.finish(answer_id)
 
     # ---------------------------------------------------------------- NodeRunner
 
@@ -366,10 +385,17 @@ class RunExecution:
     def _verdict(self, stop: Stop | None) -> Stop:
         if stop is not None:
             return stop
-        if self._plan.kind == AgentKind.TASK and not self._scheduler.reached(self._plan.end_id):
+        task = self._plan.kind == AgentKind.TASK
+        if task and not self._plan.partial and not self._scheduler.reached(self._plan.end_id):
             error = NodeError(RunErrorCode.END_NOT_REACHED, END_NOT_REACHED_MESSAGE)
             return Stop(RunStatus.FAILED, error)
         return Stop(RunStatus.SUCCEEDED)
+
+    def _answer(self) -> str | None:
+        """对话型的回答；单节点试跑只在试的是回复节点时有。"""
+        if self._plan.kind != AgentKind.CHAT or (self._plan.partial and not self._plan.answers):
+            return None
+        return self._sequencer.answer()
 
     def _end_outputs(self) -> dict[str, Any] | None:
         end_id = self._plan.end_id
@@ -400,12 +426,13 @@ class RunExecution:
             usage=self._usage(elapsed_ms),
             elapsed_ms=elapsed_ms,
             pool=self._pool.to_state(),
-            answer=self._sequencer.answer() if chat else None,
+            answer=self._answer(),
             outputs=self._end_outputs() if succeeded and not chat else None,
             error=verdict.error,
             error_node_id=verdict.node_id,
             conversation=self._pool.namespace(NS_CONV) if succeeded and chat else None,
             missed=tuple(self._budget.missed),
+            progress=self._scheduler.progress(),
         )
 
 

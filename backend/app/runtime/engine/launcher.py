@@ -8,8 +8,9 @@ start 的顺序：
 2. 准备：快照、运行时复查、发起人、调试会话的历史和会话变量，编译执行计划、初始化变量池，
    不通过就让运行失败、发 run.error；
 3. 发 run.start，开始调度；后台巡视取消标记、写步骤、写心跳；
-4. 结束：先把步骤写完，再用带条件的 UPDATE 写终态，成功了才发 run.end 或 run.error，
-   最后让事件流过期；不是调试运行时，把没检索到的查询报给知识库（新开会话，失败只记日志）。
+4. 结束：先把步骤写完，再用带条件的 UPDATE 写终态（连同变量池 state.pool、图上的进度
+   state.graph），成功了才发 run.end 或 run.error，最后让事件流过期；不是调试运行时，
+   把没检索到的查询报给知识库（新开会话，失败只记日志）。
 进程退出时协程被取消：把运行标为中断、发 run.error，不等巡检。
 """
 
@@ -40,6 +41,7 @@ from app.runtime.engine.execution import (
 )
 from app.runtime.engine.node_context import MissedQuery
 from app.runtime.engine.prepare import PreparedRun, SetupError, prepare_run
+from app.runtime.engine.progress import GRAPH_STATE_KEY
 from app.runtime.engine.publisher import EventPublisher
 from app.runtime.engine.runs import (
     CONVERSATION_STATE_KEY,
@@ -140,6 +142,7 @@ def _spec(prepared: PreparedRun, deps: EngineDeps) -> RunSpec:
         plan=prepared.plan,
         pool=prepared.pool,
         history=prepared.history,
+        resume=prepared.resume,
         limits=ExecutionLimits(
             max_parallel=deps.settings.runtime_max_parallel_nodes,
             max_node_executions=limits.max_node_executions,
@@ -186,6 +189,8 @@ def _event_usage(usage: Mapping[str, Any]) -> RunUsage:
 
 def _ending(result: RunResult) -> RunEnding:
     state: dict[str, Any] = {POOL_STATE_KEY: result.pool}
+    if result.progress is not None:
+        state[GRAPH_STATE_KEY] = result.progress.to_state()
     if result.conversation is not None:
         state[CONVERSATION_STATE_KEY] = result.conversation
     error = result.error

@@ -34,14 +34,16 @@ from app.agent.dsl import (
     limit_bounds,
     migrate_graph,
 )
+from app.agent.dsl.node_refs import used_variables
 from app.agent.enums import AgentKind
 from app.agent.errors import (
     agent_kind_mismatch,
+    agent_node_not_found,
     agent_not_found,
     dsl_version_unsupported,
     graph_invalid,
 )
-from app.agent.schemas import DraftIssuesOut, DraftOut, IssueScope
+from app.agent.schemas import DraftIssuesOut, DraftOut, IssueScope, NodeRefOut, NodeRefsOut
 from app.agent.tables import AgentTable, AgentVersionTable
 from app.agent.validation import (
     Issue,
@@ -66,6 +68,7 @@ __all__ = [
     "get_draft",
     "kind_bounds",
     "limit_defaults",
+    "node_refs",
     "parse_graph",
     "respond_with_draft",
     "save_draft",
@@ -234,6 +237,18 @@ async def save_draft(
     write_draft(row, parsed, ctx.principal.user_id)
     await ctx.session.flush()
     return await respond_with_draft(ctx, row, parsed)
+
+
+async def node_refs(ctx: AgentContext, resource: AuthorizedResource, node_id: str) -> NodeRefsOut:
+    """节点用到的变量（第 17 节「单节点试跑」）；节点不在草稿里时 404 AGENT_NODE_NOT_FOUND。"""
+    row = await _active_row(ctx, resource)
+    graph = parse_graph(row.draft)
+    try:
+        used = used_variables(graph, AgentKind(row.kind), node_id)
+    except KeyError:
+        raise agent_node_not_found() from None
+    refs = [NodeRefOut(ref=item.dotted, type=item.type, source=item.source) for item in used]
+    return NodeRefsOut(revision=row.draft_revision, refs=refs)
 
 
 async def draft_issues(

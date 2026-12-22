@@ -11,14 +11,18 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
-from app.agent.schemas import GraphInvalidProblem
 from app.core.pagination import CursorPage
 from app.iam.deps import PrincipalDep
 from app.iam.permissions import ResourceType
 from app.iam.resource_deps import AuthorizedResource, require_resource
 from app.runtime import repo, service, views
 from app.runtime.api.context import RunsContextDep, RuntimeDep
-from app.runtime.schemas import DebugRunCreatedOut, DebugRunCreateIn, DebugRunListItem
+from app.runtime.schemas import (
+    DebugRunCreatedOut,
+    DebugRunCreateIn,
+    DebugRunListItem,
+    DebugRunProblem,
+)
 
 DEFAULT_PAGE_LIMIT = 20
 MAX_PAGE_LIMIT = 100
@@ -34,7 +38,10 @@ router = APIRouter()
     response_model=DebugRunCreatedOut,
     status_code=HTTPStatus.ACCEPTED,
     responses={
-        HTTPStatus.BAD_REQUEST: {"model": GraphInvalidProblem, "description": "图有 error 级的问题"}
+        HTTPStatus.BAD_REQUEST: {
+            "model": DebugRunProblem,
+            "description": "图有 error 级的问题、输入不合法、调试方式的参数不合法",
+        }
     },
 )
 async def create_debug_run_endpoint(
@@ -47,7 +54,8 @@ async def create_debug_run_endpoint(
     runtime: RuntimeDep,
 ) -> DebugRunCreatedOut:
     """draft_revision 不是最新的返回 412；同时跑的超过上限返回 429 DEBUG_RUN_LIMIT。"""
-    # mode 不是 full 返回 400 DEBUG_MODE_UNSUPPORTED：单节点、从某节点重跑在 M2.2
+    # 调试方式的参数不对：400 DEBUG_NODE_INVALID（节点）、BASE_RUN_INCOMPATIBLE（基准运行）、
+    # RUN_INPUT_INVALID（带 field，inputs 或 node_inputs 不对），见 runtime/debug.py
     created = await service.start_debug_run(
         ctx.session, ctx.scope(), runtime, agent_id=agent.ref.resource_id, data=data
     )

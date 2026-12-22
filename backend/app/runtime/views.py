@@ -1,7 +1,8 @@
 """运行和步骤的行转成接口模型（docs/design/agent-v1.md 第 6.1、8 节），按库里的结果合成终态事件。
 
 运行详情、调试运行列表、步骤列表和 SSE 共用这里的换算：用量、耗时、错误码、预览。
-步骤的预览和截断标记用引擎的实现（engine/publisher.py、engine/steps.py）：和 node.end 事件一致。
+步骤的预览和截断标记用引擎的实现（engine/publisher.py、engine/steps.py）：和 node.end 事件一致；
+变量池（第 17 节）的每个值也按同一种截法。
 """
 
 from __future__ import annotations
@@ -13,9 +14,11 @@ from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
 
-from app.agent.dsl import NodeType
+from app.agent.dsl import NS_CONV, NS_SYS, SYS_VARIABLES, NodeType, Snapshot, VarType
+from app.agent.dsl.scope import graph_variables
 from app.agent.enums import AgentKind
 from app.runtime.engine.events import (
+    PREVIEW_MAX_CHARS,
     EventModel,
     PendingItem,
     RunEndData,
@@ -25,6 +28,7 @@ from app.runtime.engine.events import (
 )
 from app.runtime.engine.publisher import outputs_preview
 from app.runtime.engine.publisher import preview as value_preview
+from app.runtime.engine.runs import POOL_STATE_KEY
 from app.runtime.engine.steps import TRUNCATED_TEXT_KEY, is_truncated
 from app.runtime.enums import (
     RETRYABLE_RUN_ERRORS,
@@ -41,6 +45,8 @@ from app.runtime.schemas import (
     RunStepDetailOut,
     RunStepOut,
     RunUsageOut,
+    RunVariableOut,
+    RunVariablesOut,
     StepErrorOut,
     StepTokensOut,
 )
@@ -56,10 +62,12 @@ __all__ = [
     "step_detail_out",
     "step_out",
     "terminal_event",
+    "variables_out",
 ]
 
 MS_PER_SECOND = 1000
 DEFAULT_ERROR_MESSAGE = "运行失败"
+VarKey = tuple[str, str]
 _PENDING = TypeAdapter(list[PendingItem])
 _USAGE_KEYS = ("input_tokens", "output_tokens", "cost_cny", "node_executions", "active_ms")
 
@@ -281,3 +289,62 @@ def terminal_event(row: RunTable) -> TerminalEvent | None:
     if status in {RunStatus.SUCCEEDED, RunStatus.CANCELLED}:
         return TerminalEvent(_terminal_id(row), RunEventName.RUN_END, _end_data(row, status))
     return TerminalEvent(_terminal_id(row), RunEventName.RUN_ERROR, _error_data(row, status))
+
+
+# ---------------------------------------------------------------- 变量池（第 17 节）
+
+
+def _stored_pool(state: Mapping[str, Any] | None) -> dict[str, dict[str, Any]]:
+    """run.state.pool；还没存下、或结构不对时为空。"""
+    raw = (state or {}).get(POOL_STATE_KEY)
+    if not isinstance(raw, dict):
+        return {}
+    return {namespace: values for namespace, values in raw.items() if isinstance(values, dict)}
+
+
+def _declared_types(snapshot: Snapshot | None) -> dict[VarKey, VarType | None]:
+    """声明过的变量和类型，按变量选择器的顺序：sys、conv、start，再按节点 id。
+
+    快照不在了（正式运行的智能体被删）时只认得 sys。
+    """
+    if snapshot is None:
+        return {(NS_SYS, name): var_type for name, var_type in SYS_VARIABLES.items()}
+    variables = graph_variables(snapshot.graph, snapshot.kind)
+    return {variable.key: variable.type for variable in variables}
+
+
+def _variable_preview(value: Any) -> tuple[Any, bool]:
+    """截法同步骤的 *_preview：字符串截字符数，对象、数组超长时换成截断的 JSON 文本。"""
+    shown = value_preview(value)
+    if isinstance(value, str):
+        return shown, len(value) > PREVIEW_MAX_CHARS
+    return shown, isinstance(value, dict | list) and isinstance(shown, str)
+
+
+def _group(out: RunVariablesOut, namespace: str) -> list[RunVariableOut]:
+    if namespace == NS_SYS:
+        return out.sys
+    if namespace == NS_CONV:
+        return out.conv
+    return out.nodes.setdefault(namespace, [])
+
+
+def variables_out(row: RunTable, snapshot: Snapshot | None) -> RunVariablesOut:
+    """run.state.pool 的预览。类型按这次运行的快照推导，推不出为 null；快照里没声明的排在最后。"""
+    types = _declared_types(snapshot)
+    rank = {key: index for index, key in enumerate(types)}
+    entries = sorted(
+        (
+            (namespace, name, value)
+            for namespace, values in _stored_pool(row.state).items()
+            for name, value in values.items()
+        ),
+        key=lambda item: (rank.get((item[0], item[1]), len(rank)), item[0], item[1]),
+    )
+    out = RunVariablesOut(sys=[], conv=[], nodes={})
+    for namespace, name, value in entries:
+        shown, truncated = _variable_preview(value)
+        variable_type = types.get((namespace, name))
+        item = RunVariableOut(name=name, type=variable_type, value=shown, truncated=truncated)
+        _group(out, namespace).append(item)
+    return out

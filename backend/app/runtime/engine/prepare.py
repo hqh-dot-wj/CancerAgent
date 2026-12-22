@@ -1,7 +1,7 @@
 """开始执行前的准备（docs/design/agent-v1.md 第 2.5、13.4、14.1、15.3、15.5、17 节）。
 
 一次读库会话里做完：取快照、运行时复查、读发起人、取调试会话的历史和会话变量；
-然后编译执行计划，初始化变量池（系统变量、会话变量、开始节点的输入）。
+然后按调试方式编译执行计划、初始化变量池（engine/modes.py）。
 哪一步不通过就抛 SetupError，引擎让运行失败。
 """
 
@@ -16,32 +16,26 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent import service as agent_service
-from app.agent.dsl import (
-    NS_CONV,
-    NS_START,
-    NS_SYS,
-    START_NODE_ID,
-    ConversationVariable,
-    Snapshot,
-    StartNode,
-    migrate_graph,
-)
+from app.agent.dsl import Snapshot
 from app.agent.enums import AgentKind
 from app.core.errors import AppError
 from app.iam.principal import Principal, StorePrincipalLoader
 from app.iam.repo import SqlAlchemyIamStore
 from app.model_hub.domain import UsagePurpose
-from app.runtime.engine.context import (
-    HistoryTurn,
-    NodeError,
-    NodeExecutionError,
-    PlannedNode,
-    RunMeta,
+from app.runtime.engine.context import HistoryTurn, NodeError, NodeExecutionError, RunMeta
+from app.runtime.engine.modes import (
+    ResumeStateError,
+    StartPoint,
+    history_cutoff,
+    initial_pool,
+    start_point,
 )
-from app.runtime.engine.plan import ExecutionPlan, PlanError, compile_plan, node_of
-from app.runtime.engine.pool import VariablePool, value_matches
+from app.runtime.engine.plan import ExecutionPlan, PlanError
+from app.runtime.engine.pool import VariablePool
+from app.runtime.engine.progress import Resume
 from app.runtime.engine.runs import ClaimedRun, load_debug_conversation, load_debug_history
-from app.runtime.enums import RunErrorCode
+from app.runtime.enums import DebugMode, RunErrorCode
+from app.runtime.snapshots import parse_debug_snapshot
 
 if TYPE_CHECKING:
     from app.runtime.engine import EngineDeps
@@ -60,8 +54,6 @@ __all__ = [
 
 # sys.today、sys.now 按平台时区（第 2.5 节）；平台还没有时区配置，和用量统计的默认时区一致
 PLATFORM_TIMEZONE = ZoneInfo("Asia/Shanghai")
-CHAT_QUERY = "query"
-CHAT_FILES = "files"
 
 
 class SetupError(Exception):
@@ -93,6 +85,8 @@ class PreparedRun:
     plan: ExecutionPlan
     pool: VariablePool
     history: tuple[HistoryTurn, ...]
+    # 从这里往下跑：按基准运行的进度接着调度
+    resume: Resume | None = None
 
 
 async def prepare_run(
@@ -105,23 +99,31 @@ async def prepare_run(
             raise SetupError(denied)
         initiator = await load_initiator(session, run.created_by)
         history, conversation = await _debug_session(session, run)
-    try:
-        plan = compile_plan(snapshot.graph)
-    except PlanError as exc:
-        raise _setup_error(RunErrorCode.INTERNAL_ERROR, str(exc)) from exc
     sys_values = system_values(run, initiator, now or datetime.now(tz=UTC))
-    try:
-        pool = initial_pool(plan, sys_values, conversation, run.inputs)
-    except NodeExecutionError as exc:
-        raise _setup_error(exc.code, exc.message) from exc
+    start = _start_point(run, snapshot, sys_values, conversation)
     return PreparedRun(
         run=run,
         snapshot=snapshot,
         meta=build_meta(run, initiator),
-        plan=plan,
-        pool=pool,
+        plan=start.plan,
+        pool=start.pool,
         history=history,
+        resume=start.resume,
     )
+
+
+def _start_point(
+    run: ClaimedRun,
+    snapshot: Snapshot,
+    sys_values: Mapping[str, Any],
+    conversation: Mapping[str, Any],
+) -> StartPoint:
+    try:
+        return start_point(run, snapshot.graph, sys_values, conversation)
+    except (PlanError, ResumeStateError) as exc:
+        raise _setup_error(RunErrorCode.INTERNAL_ERROR, str(exc)) from exc
+    except NodeExecutionError as exc:
+        raise _setup_error(exc.code, exc.message) from exc
 
 
 async def _snapshot_of(session: AsyncSession, run: ClaimedRun) -> Snapshot:
@@ -133,13 +135,12 @@ async def _snapshot_of(session: AsyncSession, run: ClaimedRun) -> Snapshot:
 
 
 def _debug_snapshot(run: ClaimedRun) -> Snapshot:
-    raw = run.snapshot
-    if raw is None:
+    if run.snapshot is None:
         raise _setup_error(RunErrorCode.INTERNAL_ERROR, "调试运行缺少临时快照")
-    try:
-        return Snapshot.model_validate({**raw, "graph": migrate_graph(raw["graph"])})
-    except (KeyError, TypeError, ValueError) as exc:
-        raise _setup_error(RunErrorCode.INTERNAL_ERROR, "调试运行的临时快照不能解析") from exc
+    snapshot = parse_debug_snapshot(run.snapshot)
+    if snapshot is None:
+        raise _setup_error(RunErrorCode.INTERNAL_ERROR, "调试运行的临时快照不能解析")
+    return snapshot
 
 
 async def _published_snapshot(session: AsyncSession, run: ClaimedRun) -> Snapshot:
@@ -173,12 +174,16 @@ async def load_initiator(session: AsyncSession, user_id: str) -> Initiator:
 async def _debug_session(
     session: AsyncSession, run: ClaimedRun
 ) -> tuple[tuple[HistoryTurn, ...], dict[str, Any]]:
-    """对话型的调试运行沿用同一调试会话的历史和会话变量；正式运行的会话在 M5。"""
+    """对话型的调试运行沿用同一调试会话的历史和会话变量；正式运行的会话在 M5。
+
+    从这里往下跑重跑的是基准运行那一轮：历史截到那一轮之前，会话变量在起点的变量池里。
+    """
     if not run.debug or run.kind != AgentKind.CHAT:
         return (), {}
-    history = await load_debug_history(session, run)
-    conversation = await load_debug_conversation(session, run)
-    return history, conversation
+    history = await load_debug_history(session, run, before=history_cutoff(run))
+    if run.debug_mode == DebugMode.FROM_NODE:
+        return history, {}
+    return history, await load_debug_conversation(session, run)
 
 
 def _conversation_id(run: ClaimedRun) -> str | None:
@@ -222,47 +227,3 @@ def system_values(run: ClaimedRun, initiator: Initiator, now: datetime) -> dict[
         "today": local.date().isoformat(),
         "now": local.isoformat(timespec="seconds"),
     }
-
-
-def _conversation_value(variable: ConversationVariable, stored: Mapping[str, Any]) -> Any:
-    """沿用上一轮的值；没有、或者类型已经和声明对不上（草稿改过），就用声明的默认值。"""
-    if variable.name in stored and value_matches(stored[variable.name], variable.type):
-        return stored[variable.name]
-    return None if variable.default is None else variable.default.value
-
-
-def _start_values(start: PlannedNode, inputs: Mapping[str, Any]) -> dict[str, Any]:
-    """开始节点的输出：创建运行时已按声明校验过 inputs，没填的用字段的默认值。"""
-    config = node_of(start, StartNode).config
-    defaults = {
-        field.name: field.default.value
-        for field in config.inputs
-        if field.name and field.default is not None
-    }
-    fixed: dict[str, Any] = {CHAT_QUERY: "", CHAT_FILES: []}
-    values: dict[str, Any] = {}
-    for decl in start.outputs:
-        if decl.name in inputs:
-            values[decl.name] = inputs[decl.name]
-        else:
-            values[decl.name] = defaults.get(decl.name, fixed.get(decl.name))
-    return values
-
-
-def initial_pool(
-    plan: ExecutionPlan,
-    sys_values: Mapping[str, Any],
-    conversation: Mapping[str, Any],
-    inputs: Mapping[str, Any],
-) -> VariablePool:
-    pool = VariablePool()
-    for name, value in sys_values.items():
-        pool.put(NS_SYS, name, value)
-    for variable in plan.conversation:
-        if variable.name:
-            pool.put(NS_CONV, variable.name, _conversation_value(variable, conversation))
-    start = plan.nodes.get(START_NODE_ID)
-    if start is not None:
-        for name, value in _start_values(start, inputs).items():
-            pool.put(NS_START, name, value)
-    return pool

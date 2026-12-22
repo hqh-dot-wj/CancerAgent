@@ -4,8 +4,9 @@
 tests/helpers/runtime_app.py 的 FakeEngine：认领、复查、发 run.start、delta、run.end。
 
 - 新建 202，运行跑完以后详情、事件流、历史列表都对得上；同一调试会话可以沿用；
-- draft_revision 不是最新的 412，图有问题 400 GRAPH_INVALID，输入不对 400 RUN_INPUT_INVALID，
-  调试方式不支持 400 DEBUG_MODE_UNSUPPORTED，都不建运行；
+- draft_revision 不是最新的 412，图有问题 400 GRAPH_INVALID，输入不对 400 RUN_INPUT_INVALID
+  （field 是出错的字段），调试的节点不对 400 DEBUG_NODE_INVALID，都不建运行；
+  单节点试跑、从这里往下跑的端到端在 test_runtime_debug_modes_pg.py；
 - 本人同时进行的调试运行到上限 429 DEBUG_RUN_LIMIT，结束一个以后又能建；
 - 任务型投递到 runtime 队列，投递失败时运行直接失败；
 - 取消、步骤、流过期时按库里的结果合成终态事件；列表按游标翻页。
@@ -171,8 +172,10 @@ async def test_invalid_graph_inputs_or_mode_are_400(rapp: RuntimeTestApp) -> Non
     agent = await _agent(rapp, owner)
     no_query = await _start(client, agent, inputs={})
     assert (no_query.status_code, no_query.json()["code"]) == (400, "RUN_INPUT_INVALID")
-    single = await _start(client, agent, mode="single_node", node_id="agent")
-    assert (single.status_code, single.json()["code"]) == (400, "DEBUG_MODE_UNSUPPORTED")
+    assert no_query.json()["field"] == "query"
+    for mode, node_id in (("single_node", None), ("single_node", "start"), ("from_node", "gone")):
+        bad = await _start(client, agent, mode=mode, node_id=node_id, base_run_id=str(uuid.uuid4()))
+        assert (bad.status_code, bad.json()["code"]) == (400, "DEBUG_NODE_INVALID"), (mode, node_id)
     assert await _runs(rapp.factory) == []
 
 

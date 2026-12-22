@@ -36,6 +36,7 @@ AGENT = ResourceType.AGENT
 AGENT_ID = str(uuid.uuid4())
 UNKNOWN_ID = str(uuid.uuid4())
 VERSION_ID = str(uuid.uuid4())
+NODE_ID = "agent"
 
 
 @dataclass(frozen=True)
@@ -45,7 +46,7 @@ class RouteCase:
     action: str
 
     def url(self, agent_id: str = AGENT_ID) -> str:
-        path = self.template.format(agent_id=agent_id, version_id=VERSION_ID)
+        path = self.template.format(agent_id=agent_id, version_id=VERSION_ID, node_id=NODE_ID)
         return AGENT_API_PREFIX + path
 
 
@@ -55,6 +56,7 @@ DELETE = RouteCase("DELETE", "/{agent_id}", "delete")
 GET_DRAFT = RouteCase("GET", "/{agent_id}/draft", "view")
 PUT_DRAFT = RouteCase("PUT", "/{agent_id}/draft", "edit")
 DRAFT_ISSUES = RouteCase("GET", "/{agent_id}/draft/issues", "edit")
+NODE_REFS = RouteCase("GET", "/{agent_id}/draft/nodes/{node_id}/refs", "edit")  # 单节点试跑的表单
 PUBLISH = RouteCase("POST", "/{agent_id}/publish", "publish")
 VERSIONS = RouteCase("GET", "/{agent_id}/versions", "view")
 VERSION = RouteCase("GET", "/{agent_id}/versions/{version_id}", "view")
@@ -67,6 +69,7 @@ AGENT_ROUTES = (
     GET_DRAFT,
     PUT_DRAFT,
     DRAFT_ISSUES,
+    NODE_REFS,
     PUBLISH,
     VERSIONS,
     VERSION,

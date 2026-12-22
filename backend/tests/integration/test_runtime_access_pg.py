@@ -39,7 +39,7 @@ from tests.helpers.runtime_app import RuntimeTestApp, build_runtime_app, grant_a
 
 pytestmark = [pytest.mark.integration, pytest.mark.security]
 
-RUN_READS = ("", "/events", "/steps", f"/steps/{uuid.uuid4()}")
+RUN_READS = ("", "/events", "/steps", f"/steps/{uuid.uuid4()}", "/variables")
 
 
 @pytest.fixture
@@ -110,6 +110,10 @@ async def test_creator_and_logs_holders_can_see_the_run(rapp: RuntimeTestApp) ->
         assert detail.json()["created_by"] == builder.id
         steps = await client.get(_run_url(run.id, "/steps"))
         assert (steps.status_code, steps.json()) == (HTTPStatus.OK, [])
+        # 种子运行没有存变量池：各组为空
+        variables = await client.get(_run_url(run.id, "/variables"))
+        assert variables.status_code == HTTPStatus.OK
+        assert variables.json() == {"sys": [], "conv": [], "nodes": {}}
         events = await client.get(_run_url(run.id, "/events"))
         assert "event: run.end" in events.text
         cancel = await client.post(_run_url(run.id, "/cancel"))

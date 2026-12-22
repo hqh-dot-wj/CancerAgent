@@ -25,6 +25,10 @@ def agent_version_not_found() -> AppError:
     return not_found(code="AGENT_VERSION_NOT_FOUND", title="版本不存在")
 
 
+def agent_node_not_found() -> AppError:
+    return not_found(code="AGENT_NODE_NOT_FOUND", title="节点不存在")
+
+
 def agent_not_published() -> AppError:
     return conflict("AGENT_NOT_PUBLISHED", "智能体还没有发布过")
 
