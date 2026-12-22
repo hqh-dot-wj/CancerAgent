@@ -1,0 +1,196 @@
+"""节点注册表（docs/design/agent-v1.md 第 3、10.1、13 节）。
+
+NODE_SPECS 是后端判断节点的唯一来源：结构校验看可用的里程碑和能用在哪种智能体里，
+引用校验看输出、引用和模板的位置，执行计划看出口和输出。
+前端的注册表按同一套规则推导，两边一致靠第 21 节的共用样例保证。
+加一种节点：新建 nodes/<type>.py 定义配置、节点和规格，再在这里登记到 AnyNode 和 NODE_SPECS。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from types import MappingProxyType
+from typing import Annotated, Any
+
+from pydantic import Field
+
+from app.agent.dsl.node_base import (
+    FAILURE_OUTPUTS,
+    MILESTONES,
+    Milestone,
+    NodeSpec,
+    NodeType,
+    OutputDecl,
+    RefSite,
+    TemplateSite,
+)
+from app.agent.dsl.nodes.agent import (
+    AGENT_HARNESS,
+    AGENT_SPEC,
+    AgentConfig,
+    AgentHarness,
+    AgentKnowledge,
+    AgentLimits,
+    AgentNode,
+    NoHitAllowModel,
+    NoHitFixedReply,
+    NoHitPolicy,
+)
+from app.agent.dsl.nodes.answer import ANSWER_SPEC, AnswerConfig, AnswerNode
+from app.agent.dsl.nodes.end import END_SPEC, EndConfig, EndNode, EndOutput
+from app.agent.dsl.nodes.if_else import IF_ELSE_SPEC, IfElseCase, IfElseConfig, IfElseNode
+from app.agent.dsl.nodes.knowledge_retrieval import (
+    KNOWLEDGE_RETRIEVAL_SPEC,
+    KnowledgeRetrievalConfig,
+    KnowledgeRetrievalNode,
+)
+from app.agent.dsl.nodes.llm import (
+    LLM_JSON_FIELD_TYPES,
+    LLM_JSON_RESERVED_NAMES,
+    LLM_SPEC,
+    JsonResponseFormat,
+    LlmConfig,
+    LlmNode,
+    ResponseFormat,
+    TextResponseFormat,
+)
+from app.agent.dsl.nodes.parameter_extractor import (
+    PARAMETER_EXTRACTOR_SPEC,
+    PARAMETER_RESERVED_NAMES,
+    PARAMETER_TYPES,
+    ParameterExtractorConfig,
+    ParameterExtractorNode,
+)
+from app.agent.dsl.nodes.question_classifier import (
+    QUESTION_CLASSIFIER_SPEC,
+    QuestionClass,
+    QuestionClassifierConfig,
+    QuestionClassifierNode,
+)
+from app.agent.dsl.nodes.start import (
+    START_INPUT_TYPES,
+    START_RESERVED_INPUT_NAMES,
+    START_SPEC,
+    StartConfig,
+    StartNode,
+)
+from app.agent.dsl.nodes.template import TEMPLATE_SPEC, TemplateConfig, TemplateNode
+from app.agent.dsl.nodes.variable_assigner import (
+    VARIABLE_ASSIGNER_SPEC,
+    AssignOp,
+    VariableAssignerConfig,
+    VariableAssignerNode,
+    VariableAssignment,
+)
+from app.agent.dsl.types import HANDLE_ERROR
+
+__all__ = [
+    "AGENT_HARNESS",
+    "CURRENT_MILESTONE",
+    "FAILURE_OUTPUTS",
+    "LLM_JSON_FIELD_TYPES",
+    "LLM_JSON_RESERVED_NAMES",
+    "MILESTONES",
+    "NODE_SPECS",
+    "PARAMETER_RESERVED_NAMES",
+    "PARAMETER_TYPES",
+    "START_INPUT_TYPES",
+    "START_RESERVED_INPUT_NAMES",
+    "AgentConfig",
+    "AgentHarness",
+    "AgentKnowledge",
+    "AgentLimits",
+    "AgentNode",
+    "AnswerConfig",
+    "AnswerNode",
+    "AnyNode",
+    "AssignOp",
+    "EndConfig",
+    "EndNode",
+    "EndOutput",
+    "IfElseCase",
+    "IfElseConfig",
+    "IfElseNode",
+    "JsonResponseFormat",
+    "KnowledgeRetrievalConfig",
+    "KnowledgeRetrievalNode",
+    "LlmConfig",
+    "LlmNode",
+    "Milestone",
+    "NoHitAllowModel",
+    "NoHitFixedReply",
+    "NoHitPolicy",
+    "NodeSpec",
+    "NodeType",
+    "OutputDecl",
+    "ParameterExtractorConfig",
+    "ParameterExtractorNode",
+    "QuestionClass",
+    "QuestionClassifierConfig",
+    "QuestionClassifierNode",
+    "RefSite",
+    "ResponseFormat",
+    "StartConfig",
+    "StartNode",
+    "TemplateConfig",
+    "TemplateNode",
+    "TemplateSite",
+    "TextResponseFormat",
+    "VariableAssignerConfig",
+    "VariableAssignerNode",
+    "VariableAssignment",
+    "milestone_reached",
+    "node_handles",
+]
+
+CURRENT_MILESTONE: Milestone = "M2.1"
+
+type AnyNode = Annotated[
+    StartNode
+    | AgentNode
+    | LlmNode
+    | KnowledgeRetrievalNode
+    | IfElseNode
+    | QuestionClassifierNode
+    | ParameterExtractorNode
+    | TemplateNode
+    | VariableAssignerNode
+    | AnswerNode
+    | EndNode,
+    Field(discriminator="type"),
+]
+
+NODE_SPECS: Mapping[NodeType, NodeSpec[Any]] = MappingProxyType(
+    {
+        spec.type: spec
+        for spec in (
+            START_SPEC,
+            AGENT_SPEC,
+            LLM_SPEC,
+            KNOWLEDGE_RETRIEVAL_SPEC,
+            IF_ELSE_SPEC,
+            QUESTION_CLASSIFIER_SPEC,
+            PARAMETER_EXTRACTOR_SPEC,
+            TEMPLATE_SPEC,
+            VARIABLE_ASSIGNER_SPEC,
+            ANSWER_SPEC,
+            END_SPEC,
+        )
+    }
+)
+
+
+def milestone_reached(milestone: Milestone, current: Milestone | None = None) -> bool:
+    """milestone 是否已经到了；current 不传时用 CURRENT_MILESTONE。"""
+    reached = CURRENT_MILESTONE if current is None else current
+    return MILESTONES.index(milestone) <= MILESTONES.index(reached)
+
+
+def node_handles(node: AnyNode) -> tuple[str, ...]:
+    """节点的全部出口：配置推出的，加上选了失败分支时的 error（第 2.3 节）。"""
+    spec = NODE_SPECS[node.type]
+    handles = spec.handles(node.config)
+    policy = node.error_policy
+    if spec.supports_error_policy and policy is not None and policy.on_error == "fail_branch":
+        return (*handles, HANDLE_ERROR)
+    return handles

@@ -1,0 +1,305 @@
+{
+  "name": "task-custom-outputs",
+  "description": "任务型的自定义流程：参数提取、条件分支、结构化输出的大模型，结束节点汇总；没有问题。",
+  "limit_bounds": {
+    "max_node_executions": {"default": 500, "max": 1000},
+    "timeout_seconds": {"default": 1200, "max": 2400},
+    "max_run_tokens": {"default": 1000000, "max": 2000000}
+  },
+  "graph": {
+    "dsl_version": 1,
+    "kind": "task",
+    "conversation_variables": [],
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "inputs": [
+            {
+              "name": "text",
+              "type": "string",
+              "label": "",
+              "description": "",
+              "required": true,
+              "default": null,
+              "options": [],
+              "max_length": null
+            },
+            {
+              "name": "limit",
+              "type": "number",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": {"value": 3},
+              "options": [],
+              "max_length": null
+            },
+            {
+              "name": "flags",
+              "type": "array[string]",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": null,
+              "options": [],
+              "max_length": null
+            },
+            {
+              "name": "strict",
+              "type": "boolean",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": null,
+              "options": [],
+              "max_length": null
+            }
+          ]
+        }
+      },
+      {
+        "id": "ext",
+        "type": "parameter_extractor",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "model": {
+            "model_or_route": "@default/chat",
+            "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+          },
+          "query": "{{#start.text#}}",
+          "parameters": [
+            {
+              "name": "city",
+              "type": "string",
+              "label": "",
+              "description": "",
+              "required": true,
+              "default": null,
+              "options": [],
+              "max_length": null
+            },
+            {
+              "name": "days",
+              "type": "number",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": null,
+              "options": [],
+              "max_length": null
+            }
+          ],
+          "instruction": "当前日期是 {{#sys.today#}}。"
+        }
+      },
+      {
+        "id": "if_1",
+        "type": "if_else",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "cases": [
+            {
+              "id": "found",
+              "condition": {
+                "logic": "and",
+                "items": [
+                  {"left": {"ref": ["ext", "missing"]}, "op": "empty", "right": null},
+                  {"left": {"ref": ["ext", "days"]}, "op": "le", "right": {"ref": ["start", "limit"]}},
+                  {"left": {"ref": ["start", "flags"]}, "op": "contains", "right": {"value": "x"}},
+                  {"left": {"ref": ["start", "strict"]}, "op": "is_false", "right": null}
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "llm",
+        "type": "llm",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "model": {
+            "model_or_route": "@default/chat",
+            "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+          },
+          "fallback_models": [],
+          "system_prompt": "",
+          "prompt": "{{#ext.city#}}，{{#ext.days#}} 天",
+          "context": null,
+          "history_turns": 0,
+          "response_format": {
+            "kind": "json",
+            "fields": [
+              {
+                "name": "plan",
+                "type": "string",
+                "label": "",
+                "description": "",
+                "required": false,
+                "default": null,
+                "options": [],
+                "max_length": null
+              },
+              {
+                "name": "cost",
+                "type": "number",
+                "label": "",
+                "description": "",
+                "required": false,
+                "default": null,
+                "options": [],
+                "max_length": null
+              }
+            ]
+          },
+          "max_output_tokens": 2000
+        }
+      },
+      {
+        "id": "tpl",
+        "type": "template",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"template": "缺少：{{#ext.missing#}}"}
+      },
+      {
+        "id": "end",
+        "type": "end",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "outputs": [
+            {"name": "plan", "value": {"ref": ["llm", "plan"]}},
+            {"name": "cost", "value": {"ref": ["llm", "cost"]}},
+            {"name": "note", "value": {"ref": ["tpl", "output"]}}
+          ]
+        }
+      }
+    ],
+    "edges": [
+      {"source": "start", "source_handle": "out", "target": "ext"},
+      {"source": "ext", "source_handle": "out", "target": "if_1"},
+      {"source": "if_1", "source_handle": "found", "target": "llm"},
+      {"source": "if_1", "source_handle": "else", "target": "tpl"},
+      {"source": "llm", "source_handle": "out", "target": "end"},
+      {"source": "tpl", "source_handle": "out", "target": "end"}
+    ],
+    "limits": {"max_node_executions": null, "timeout_seconds": null, "max_run_tokens": null},
+    "layout": {}
+  },
+  "expected": {
+    "shape": "custom",
+    "issues": [],
+    "variables": {
+      "start": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true}
+      ],
+      "ext": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "text"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "limit"], "type": "number", "source": "start", "trusted": false},
+        {"ref": ["start", "flags"], "type": "array[string]", "source": "start", "trusted": false},
+        {"ref": ["start", "strict"], "type": "boolean", "source": "start", "trusted": false}
+      ],
+      "if_1": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "text"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "limit"], "type": "number", "source": "start", "trusted": false},
+        {"ref": ["start", "flags"], "type": "array[string]", "source": "start", "trusted": false},
+        {"ref": ["start", "strict"], "type": "boolean", "source": "start", "trusted": false},
+        {"ref": ["ext", "city"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["ext", "days"], "type": "number", "source": "node", "trusted": false},
+        {"ref": ["ext", "missing"], "type": "array[string]", "source": "node", "trusted": false}
+      ],
+      "llm": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "text"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "limit"], "type": "number", "source": "start", "trusted": false},
+        {"ref": ["start", "flags"], "type": "array[string]", "source": "start", "trusted": false},
+        {"ref": ["start", "strict"], "type": "boolean", "source": "start", "trusted": false},
+        {"ref": ["ext", "city"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["ext", "days"], "type": "number", "source": "node", "trusted": false},
+        {"ref": ["ext", "missing"], "type": "array[string]", "source": "node", "trusted": false}
+      ],
+      "tpl": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "text"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "limit"], "type": "number", "source": "start", "trusted": false},
+        {"ref": ["start", "flags"], "type": "array[string]", "source": "start", "trusted": false},
+        {"ref": ["start", "strict"], "type": "boolean", "source": "start", "trusted": false},
+        {"ref": ["ext", "city"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["ext", "days"], "type": "number", "source": "node", "trusted": false},
+        {"ref": ["ext", "missing"], "type": "array[string]", "source": "node", "trusted": false}
+      ],
+      "end": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "text"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "limit"], "type": "number", "source": "start", "trusted": false},
+        {"ref": ["start", "flags"], "type": "array[string]", "source": "start", "trusted": false},
+        {"ref": ["start", "strict"], "type": "boolean", "source": "start", "trusted": false},
+        {"ref": ["ext", "city"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["ext", "days"], "type": "number", "source": "node", "trusted": false},
+        {"ref": ["ext", "missing"], "type": "array[string]", "source": "node", "trusted": false},
+        {"ref": ["llm", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["llm", "plan"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["llm", "cost"], "type": "number", "source": "node", "trusted": false},
+        {"ref": ["tpl", "output"], "type": "string", "source": "node", "trusted": false}
+      ]
+    }
+  }
+}

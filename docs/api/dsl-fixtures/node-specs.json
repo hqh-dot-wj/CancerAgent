@@ -1,0 +1,342 @@
+[
+  {
+    "type": "start",
+    "kind": "chat",
+    "config": {"inputs": []},
+    "handles": ["out"],
+    "outputs": [{"name": "query", "type": "string"}, {"name": "files", "type": "array[file]"}]
+  },
+  {
+    "type": "start",
+    "kind": "chat",
+    "config": {
+      "inputs": [
+        {
+          "name": "dept",
+          "type": "string",
+          "label": "",
+          "description": "",
+          "required": false,
+          "default": null,
+          "options": [],
+          "max_length": null
+        },
+        {
+          "name": "",
+          "type": "number",
+          "label": "",
+          "description": "",
+          "required": false,
+          "default": null,
+          "options": [],
+          "max_length": null
+        },
+        {
+          "name": "age",
+          "type": "number",
+          "label": "",
+          "description": "",
+          "required": false,
+          "default": null,
+          "options": [],
+          "max_length": null
+        }
+      ]
+    },
+    "handles": ["out"],
+    "outputs": [
+      {"name": "query", "type": "string"},
+      {"name": "files", "type": "array[file]"},
+      {"name": "dept", "type": "string"},
+      {"name": "age", "type": "number"}
+    ]
+  },
+  {"type": "start", "kind": "task", "config": {"inputs": []}, "handles": ["out"], "outputs": []},
+  {
+    "type": "start",
+    "kind": "task",
+    "config": {
+      "inputs": [
+        {
+          "name": "input",
+          "type": "string",
+          "label": "",
+          "description": "",
+          "required": true,
+          "default": null,
+          "options": [],
+          "max_length": null
+        },
+        {
+          "name": "tags",
+          "type": "array[string]",
+          "label": "",
+          "description": "",
+          "required": false,
+          "default": null,
+          "options": [],
+          "max_length": null
+        }
+      ]
+    },
+    "handles": ["out"],
+    "outputs": [{"name": "input", "type": "string"}, {"name": "tags", "type": "array[string]"}]
+  },
+  {
+    "type": "agent",
+    "kind": "chat",
+    "config": {
+      "harness": "agent-loop/1",
+      "model": {
+        "model_or_route": null,
+        "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+      },
+      "fallback_models": [],
+      "system_prompt": "",
+      "query": "",
+      "context": null,
+      "knowledge": null,
+      "tool_binding_ids": [],
+      "history_turns": 0,
+      "limits": {"max_steps": 8, "max_tool_calls": 10, "max_output_tokens": 2000}
+    },
+    "handles": ["out"],
+    "outputs": [{"name": "text", "type": "string"}, {"name": "citations", "type": "array[object]"}]
+  },
+  {
+    "type": "llm",
+    "kind": "chat",
+    "config": {
+      "model": {
+        "model_or_route": null,
+        "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+      },
+      "fallback_models": [],
+      "system_prompt": "",
+      "prompt": "",
+      "context": null,
+      "history_turns": 0,
+      "response_format": {"kind": "text"},
+      "max_output_tokens": 2000
+    },
+    "handles": ["out"],
+    "outputs": [{"name": "text", "type": "string"}]
+  },
+  {
+    "type": "llm",
+    "kind": "task",
+    "config": {
+      "model": {
+        "model_or_route": null,
+        "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+      },
+      "fallback_models": [],
+      "system_prompt": "",
+      "prompt": "",
+      "context": null,
+      "history_turns": 0,
+      "response_format": {
+        "kind": "json",
+        "fields": [
+          {
+            "name": "title",
+            "type": "string",
+            "label": "",
+            "description": "",
+            "required": false,
+            "default": null,
+            "options": [],
+            "max_length": null
+          },
+          {
+            "name": "",
+            "type": "boolean",
+            "label": "",
+            "description": "",
+            "required": false,
+            "default": null,
+            "options": [],
+            "max_length": null
+          },
+          {
+            "name": "score",
+            "type": "number",
+            "label": "",
+            "description": "",
+            "required": false,
+            "default": null,
+            "options": [],
+            "max_length": null
+          }
+        ]
+      },
+      "max_output_tokens": 2000
+    },
+    "handles": ["out"],
+    "outputs": [
+      {"name": "text", "type": "string"},
+      {"name": "title", "type": "string"},
+      {"name": "score", "type": "number"}
+    ]
+  },
+  {
+    "type": "knowledge_retrieval",
+    "kind": "chat",
+    "config": {
+      "query": "",
+      "kb_ids": [],
+      "options": {
+        "top_n": null,
+        "candidates_per_route": null,
+        "rerank_candidates": null,
+        "rrf_k": null,
+        "vector_weight": null,
+        "keyword_weight": null,
+        "rerank_threshold": null,
+        "max_vector_distance": null,
+        "token_budget": null,
+        "neighbor_window": null,
+        "rerank_model_or_route": null,
+        "rerank": true,
+        "tags": null,
+        "include_expired": null,
+        "rewrite_query": null,
+        "query_model_or_route": null
+      }
+    },
+    "handles": ["out"],
+    "outputs": [{"name": "result", "type": "array[object]"}]
+  },
+  {"type": "if_else", "kind": "chat", "config": {"cases": []}, "handles": ["else"], "outputs": []},
+  {
+    "type": "if_else",
+    "kind": "task",
+    "config": {
+      "cases": [
+        {"id": "big", "condition": {"logic": "and", "items": []}},
+        {"id": "small", "condition": {"logic": "and", "items": []}}
+      ]
+    },
+    "handles": ["big", "small", "else"],
+    "outputs": []
+  },
+  {
+    "type": "question_classifier",
+    "kind": "chat",
+    "config": {
+      "model": {
+        "model_or_route": null,
+        "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+      },
+      "query": "",
+      "classes": [],
+      "instruction": "",
+      "history_turns": 0
+    },
+    "handles": [],
+    "outputs": [{"name": "class_id", "type": "string"}, {"name": "class_name", "type": "string"}]
+  },
+  {
+    "type": "question_classifier",
+    "kind": "chat",
+    "config": {
+      "model": {
+        "model_or_route": null,
+        "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+      },
+      "query": "",
+      "classes": [
+        {"id": "refund", "name": "退款", "description": ""},
+        {"id": "faq", "name": "常见问题", "description": ""}
+      ],
+      "instruction": "",
+      "history_turns": 0
+    },
+    "handles": ["refund", "faq"],
+    "outputs": [{"name": "class_id", "type": "string"}, {"name": "class_name", "type": "string"}]
+  },
+  {
+    "type": "parameter_extractor",
+    "kind": "task",
+    "config": {
+      "model": {
+        "model_or_route": null,
+        "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+      },
+      "query": "",
+      "parameters": [],
+      "instruction": ""
+    },
+    "handles": ["out"],
+    "outputs": [{"name": "missing", "type": "array[string]"}]
+  },
+  {
+    "type": "parameter_extractor",
+    "kind": "task",
+    "config": {
+      "model": {
+        "model_or_route": null,
+        "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+      },
+      "query": "",
+      "parameters": [
+        {
+          "name": "city",
+          "type": "string",
+          "label": "",
+          "description": "",
+          "required": false,
+          "default": null,
+          "options": [],
+          "max_length": null
+        },
+        {
+          "name": "days",
+          "type": "number",
+          "label": "",
+          "description": "",
+          "required": false,
+          "default": null,
+          "options": [],
+          "max_length": null
+        }
+      ],
+      "instruction": ""
+    },
+    "handles": ["out"],
+    "outputs": [
+      {"name": "city", "type": "string"},
+      {"name": "days", "type": "number"},
+      {"name": "missing", "type": "array[string]"}
+    ]
+  },
+  {
+    "type": "template",
+    "kind": "chat",
+    "config": {"template": ""},
+    "handles": ["out"],
+    "outputs": [{"name": "output", "type": "string"}]
+  },
+  {
+    "type": "variable_assigner",
+    "kind": "chat",
+    "config": {"items": [{"variable": "topic", "op": "clear", "value": null}]},
+    "handles": ["out"],
+    "outputs": []
+  },
+  {"type": "answer", "kind": "chat", "config": {"text": "{{#agent.text#}}"}, "handles": ["out"], "outputs": []},
+  {"type": "end", "kind": "task", "config": {"outputs": []}, "handles": [], "outputs": []},
+  {
+    "type": "end",
+    "kind": "task",
+    "config": {
+      "outputs": [
+        {"name": "text", "value": {"ref": ["agent", "text"]}},
+        {"name": "", "value": null},
+        {"name": "refs", "value": {"ref": ["agent", "citations"]}}
+      ]
+    },
+    "handles": [],
+    "outputs": [{"name": "text", "type": null}, {"name": "refs", "type": null}]
+  }
+]

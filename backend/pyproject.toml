@@ -211,6 +211,21 @@ forbidden_modules = [
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
+# 快照、草稿都经 agent.service 读；agent.dsl 是图的模型，引擎要用，不在禁止之列
+name = "runtime 只经由 agent.service 使用智能体，不直接访问仓储、表与接口"
+type = "forbidden"
+source_modules = ["app.runtime"]
+forbidden_modules = [
+  "app.agent.repo",
+  "app.agent.tables",
+  "app.agent.api",
+  "app.agent.drafts",
+  "app.agent.versions",
+  "app.agent.agents_service",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
 name = "conversation 与 openapi 只调用 runtime（及 iam/core），不绕过运行时直连资源模块"
 type = "forbidden"
 source_modules = ["app.conversation", "app.openapi"]

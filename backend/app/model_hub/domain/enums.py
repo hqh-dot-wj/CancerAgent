@@ -147,6 +147,9 @@ class UsagePurpose(StrEnum):
     RETRIEVAL = "retrieval"
     CHAT = "chat"
     CONNECTIVITY_TEST = "connectivity_test"
+    # 智能体运行：对话型正式运行用 chat，这两个分别是任务型和调试（agent-v1.md 第 15.5 节）
+    AGENT_TASK = "agent_task"
+    AGENT_DEBUG = "agent_debug"
 
 
 class EmbedInputKind(StrEnum):

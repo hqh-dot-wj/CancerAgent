@@ -1,10 +1,14 @@
-"""Celery 应用入口与四队列配置（对齐 docs/architecture.md 第 9.1 节与 ADR-09）。
+"""Celery 应用入口与五队列配置（对齐 docs/architecture.md 第 9.1 节与 ADR-09）。
 
 队列划分：
 - ingest-parse：CPU 密集型（文档解析、清洗、分块）
 - ingest-embed：IO 密集型且受供应商限流约束（分批调用向量 API）
 - ingest-ocr：提交与轮询外部 OCR 作业，长时间等待上游，和解析、向量化互不占槽
-- default：其余异步与定时任务（outbox、吊销轮询、心跳巡检、组织同步等）
+- runtime：任务型智能体的运行（docs/design/agent-v1.md 第 14.11 节），一次可能跑二十多分钟，
+  不占其他队列的槽
+- default：其余异步与定时任务（outbox、吊销轮询、运行的心跳巡检与清理、组织同步等）
+
+worker 不带 -Q 时消费 TASK_QUEUES 里的全部队列；按队列拆开部署时，每个队列都要有 worker。
 
 安全与稳定性基线：
 - 只接受 JSON 序列化，严禁 pickle 反序列化；
@@ -35,6 +39,11 @@ QUEUE_DEFAULT = "default"
 QUEUE_INGEST_PARSE = "ingest-parse"
 QUEUE_INGEST_EMBED = "ingest-embed"
 QUEUE_INGEST_OCR = "ingest-ocr"
+QUEUE_RUNTIME = "runtime"
+
+# Redis broker 把已投递、未确认的消息在这么久之后重投（task_acks_late）。要比最长的任务长：
+# 任务型运行的 execute_run 硬时限是 7800 秒，默认的 3600 秒会让长运行被重投一次
+BROKER_VISIBILITY_TIMEOUT_SECONDS = 14_400
 
 
 def _queue(name: str) -> Queue:
@@ -49,6 +58,7 @@ TASK_QUEUES: tuple[Queue, ...] = (
     _queue(QUEUE_INGEST_PARSE),
     _queue(QUEUE_INGEST_EMBED),
     _queue(QUEUE_INGEST_OCR),
+    _queue(QUEUE_RUNTIME),
 )
 
 TASK_ROUTES: dict[str, dict[str, str]] = {
@@ -60,6 +70,8 @@ TASK_ROUTES: dict[str, dict[str, str]] = {
     "app.knowledge.tasks.ocr_*": {"queue": QUEUE_INGEST_OCR},
     # 图片理解调外部视觉模型，和 OCR 共用队列与限流
     "app.knowledge.tasks.describe_*": {"queue": QUEUE_INGEST_OCR},
+    # 只有执行运行进 runtime；巡检、清理是定时任务，走 default
+    "app.runtime.tasks.execute_run": {"queue": QUEUE_RUNTIME},
     "*": {"queue": QUEUE_DEFAULT},
 }
 
@@ -120,7 +132,11 @@ def create_celery_app(
         task_track_started=True,
         task_soft_time_limit=soft_limit,
         task_time_limit=hard_limit,
-        broker_transport_options={"socket_connect_timeout": 5.0, "socket_timeout": 5.0},
+        broker_transport_options={
+            "socket_connect_timeout": 5.0,
+            "socket_timeout": 5.0,
+            "visibility_timeout": BROKER_VISIBILITY_TIMEOUT_SECONDS,
+        },
         result_backend_transport_options={"socket_connect_timeout": 5.0, "socket_timeout": 5.0},
         worker_prefetch_multiplier=1,
         worker_max_tasks_per_child=resolved_max_tasks,

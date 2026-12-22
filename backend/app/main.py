@@ -28,6 +28,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.agent.model_refs import register_agent_model_references
+from app.agent.router import router as agent_router
 from app.core.config import Settings, get_settings
 from app.core.crypto import EnvelopeCipher
 from app.core.csrf import CSRFMiddleware
@@ -46,11 +48,13 @@ from app.iam.resources import ResourceRegistry
 from app.iam.router import iam_router
 from app.iam.sessions import RedisSessionStore
 from app.knowledge.model_refs import register_model_references
-from app.knowledge.resources import register_knowledge_resources
 from app.knowledge.router import router as knowledge_router
 from app.knowledge.text import ANALYZER
 from app.model_hub.router import router as model_hub_router
 from app.model_hub.service import ModelReferenceRegistry, create_model_hub_runtime_state
+from app.resolvers import register_all_resolvers
+from app.runtime.deps import install_api_runtime, shutdown_api_runtime
+from app.runtime.router import router as runtime_router
 from worker.celery_app import create_celery_app
 
 logger = logging.getLogger(__name__)
@@ -199,6 +203,8 @@ def create_app(
                 catalog_cache.run_invalidation_listener(redis_manager.client),
                 name="model-catalog-invalidation-listener",
             )
+            # 运行时用到上面的数据库、Redis、任务队列、模型中心和 IAM；没装配时运行接口返回 503
+            install_api_runtime(app_instance.state)
 
             if readiness_checks is None:
                 app_instance.state.readiness_checks = {
@@ -227,6 +233,8 @@ def create_app(
                 with contextlib.suppress(asyncio.CancelledError):
                     await listener_task
             await task_registry.drain(timeout_seconds=15.0)
+            # 排空后还没结束的运行标为中断；要在关闭 Redis 和数据库之前
+            await shutdown_api_runtime(app_instance.state)
             await http_client_pool.aclose()
             if redis_manager is not None:
                 await redis_manager.aclose()
@@ -243,10 +251,11 @@ def create_app(
     )
     # 资源模块（知识库、智能体……）启动时往这里登记解析器，资源授权接口据此找资源
     application.state.iam_resources = ResourceRegistry()
-    register_knowledge_resources(application.state.iam_resources)
+    register_all_resolvers(application.state.iam_resources)
     # 上层模块登记它们对模型、路由、向量空间的引用：模型中心删除前查，用量分组取名称
     application.state.model_references = ModelReferenceRegistry()
     register_model_references(application.state.model_references)
+    register_agent_model_references(application.state.model_references)
 
     # add_middleware 后加的在外层：运行顺序为 RequestContext → CORS → CSRF → 路由，
     # CSRF 的 403 因此带得上 CORS 头和 request_id
@@ -270,6 +279,8 @@ def create_app(
     application.include_router(iam_router)
     application.include_router(model_hub_router)
     application.include_router(knowledge_router)
+    application.include_router(agent_router)
+    application.include_router(runtime_router)
 
     @application.get("/livez", response_model=HealthResponse, tags=["system"])
     async def livez() -> HealthResponse:

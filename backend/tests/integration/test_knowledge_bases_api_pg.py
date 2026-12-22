@@ -292,7 +292,12 @@ async def test_manage_any_deletes_without_reading(kapp: KnowledgeTestApp) -> Non
     manager = await create_user(kapp.factory, "manager", permissions={"knowledge.manage_any"})
     kb_id = await make_kb(kapp.factory, owner)
     client = await kapp.login(manager)
-    assert (await client.get(kb_url(kb_id))).status_code == HTTPStatus.FORBIDDEN
+    # 基本信息给，详情页据 my_actions 只显示授权和删除；文档要 view
+    detail = await client.get(kb_url(kb_id))
+    assert detail.status_code == HTTPStatus.OK, detail.text
+    assert detail.json()["my_actions"] == ["delete", "grant", "transfer"]
+    documents = await client.get(f"{kb_url(kb_id)}/documents")
+    assert documents.status_code == HTTPStatus.FORBIDDEN
     patched = await client.patch(kb_url(kb_id), json={"name": "改"})
     assert patched.status_code == HTTPStatus.FORBIDDEN
     assert (await client.delete(kb_url(kb_id))).status_code == HTTPStatus.ACCEPTED

@@ -31,6 +31,9 @@ from app.core.database import Base
 PG_IMAGE = "pgvector/pgvector:1.0.0-pg17"
 # 导入即把表注册进 ORM 元数据，create_all 才会建这些表
 importlib.import_module("app.knowledge.tables")
+# run 指向 agent、agent_version 的外键是字符串写的：两边的表都要注册，否则建表时找不到被引用的表
+importlib.import_module("app.agent.tables")
+importlib.import_module("app.runtime.tables")
 
 # Windows 版 Docker Desktop 上 Ryuk 清理容器拿不到 8080 端口映射；容器由夹具自己 stop。
 os.environ.setdefault("TESTCONTAINERS_RYUK_DISABLED", "true")

@@ -2,7 +2,8 @@
 
 调度清单（单实例 Celery beat 投递到 default 队列）：
 - outbox 领域事件轮询投递
-- 运行时心跳超时巡检（标记崩溃中断的对话运行）
+- 运行的心跳巡检：每 15 秒，心跳超时的运行标为中断（docs/design/agent-v1.md 第 14.9 节）
+- 运行的清理：每天一次，删过了保留期的调试运行和任务型运行（同上，第 11.5 节）
 - 仓库吊销列表轮询（默认每 10 分钟，发现吊销立即停用已安装工具）
 - 知识库入库巡检：补投卡住的阶段、清过期上传、续删（docs/design/knowledge-v1.md 第 6.5 节）
 - 知识库换模型巡检：推进或补投卡住的空间迁移（同上，第 9 节）
@@ -14,6 +15,15 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
+from celery.schedules import crontab
+
+# 清理放在北京时间凌晨 3:30（beat 按 UTC）。用 crontab 而不是 timedelta(days=1)：
+# beat 重启后 timedelta 从头计时，频繁重启时可能一直轮不到
+PURGE_RUNS_HOUR_UTC = 19
+PURGE_RUNS_MINUTE = 30
+# 心跳巡检的间隔：进程被杀后，最晚「心跳超时 + 这个间隔」秒内运行被标为中断
+RUNTIME_REAPER_INTERVAL_SECONDS = 15
+
 BEAT_SCHEDULE: dict[str, dict[str, Any]] = {
     "core-outbox-dispatch": {
         "task": "app.core.outbox.dispatch_pending_events",
@@ -22,7 +32,12 @@ BEAT_SCHEDULE: dict[str, dict[str, Any]] = {
     },
     "runtime-heartbeat-reaper": {
         "task": "app.runtime.tasks.reap_stale_runs",
-        "schedule": timedelta(seconds=30),
+        "schedule": timedelta(seconds=RUNTIME_REAPER_INTERVAL_SECONDS),
+        "options": {"queue": "default"},
+    },
+    "runtime-purge-runs": {
+        "task": "app.runtime.tasks.purge_runs",
+        "schedule": crontab(minute=PURGE_RUNS_MINUTE, hour=PURGE_RUNS_HOUR_UTC),
         "options": {"queue": "default"},
     },
     "toolhub-store-revocation-poll": {

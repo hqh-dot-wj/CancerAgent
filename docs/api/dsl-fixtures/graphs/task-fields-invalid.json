@@ -1,0 +1,139 @@
+{
+  "name": "task-fields-invalid",
+  "description": "任务型才有的取值问题：声明了会话变量、history_turns 大于 0；结束节点的输出名重复、没填。",
+  "limit_bounds": {
+    "max_node_executions": {"default": 500, "max": 1000},
+    "timeout_seconds": {"default": 1200, "max": 2400},
+    "max_run_tokens": {"default": 1000000, "max": 2000000}
+  },
+  "graph": {
+    "dsl_version": 1,
+    "kind": "task",
+    "conversation_variables": [{"name": "topic", "type": "string", "default": null}],
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "inputs": [
+            {
+              "name": "files",
+              "type": "string",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": null,
+              "options": [],
+              "max_length": null
+            },
+            {
+              "name": "n",
+              "type": "number",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": {"value": true},
+              "options": [],
+              "max_length": null
+            }
+          ]
+        }
+      },
+      {
+        "id": "agent",
+        "type": "agent",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "harness": "agent-loop/1",
+          "model": {
+            "model_or_route": "@default/chat",
+            "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+          },
+          "fallback_models": [],
+          "system_prompt": "",
+          "query": "{{#start.n#}}",
+          "context": null,
+          "knowledge": null,
+          "tool_binding_ids": [],
+          "history_turns": 2,
+          "limits": {"max_steps": 8, "max_tool_calls": 10, "max_output_tokens": 2000}
+        }
+      },
+      {
+        "id": "end",
+        "type": "end",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "outputs": [
+            {"name": "text", "value": {"ref": ["agent", "text"]}},
+            {"name": "text", "value": {"ref": ["agent", "citations"]}},
+            {"name": "", "value": null}
+          ]
+        }
+      }
+    ],
+    "edges": [
+      {"source": "start", "source_handle": "out", "target": "agent"},
+      {"source": "agent", "source_handle": "out", "target": "end"}
+    ],
+    "limits": {"max_node_executions": null, "timeout_seconds": null, "max_run_tokens": null},
+    "layout": {}
+  },
+  "expected": {
+    "shape": "custom",
+    "issues": [
+      {"code": "FIELD_INVALID", "level": "error", "node_id": null, "path": "/conversation_variables"},
+      {"code": "HANDLE_RESERVED", "level": "error", "node_id": "start", "path": "/config/inputs/0/name"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "start", "path": "/config/inputs/1/default"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "agent", "path": "/config/history_turns"},
+      {"code": "NAME_DUPLICATE", "level": "error", "node_id": "end", "path": "/config/outputs/1/name"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "end", "path": "/config/outputs/2/name"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "end", "path": "/config/outputs/2/value"}
+    ],
+    "variables": {
+      "start": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true}
+      ],
+      "agent": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "files"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "n"], "type": "number", "source": "start", "trusted": false}
+      ],
+      "end": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "files"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "n"], "type": "number", "source": "start", "trusted": false},
+        {"ref": ["agent", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["agent", "citations"], "type": "array[object]", "source": "node", "trusted": false}
+      ]
+    }
+  }
+}

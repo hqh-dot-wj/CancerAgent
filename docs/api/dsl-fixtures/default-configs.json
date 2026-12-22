@@ -1,0 +1,65 @@
+{
+  "start": {"inputs": []},
+  "agent": {
+    "harness": "agent-loop/1",
+    "model": {"model_or_route": null, "params": {"temperature": null, "top_p": null, "reasoning_effort": null}},
+    "fallback_models": [],
+    "system_prompt": "",
+    "query": "",
+    "context": null,
+    "knowledge": null,
+    "tool_binding_ids": [],
+    "history_turns": 0,
+    "limits": {"max_steps": 8, "max_tool_calls": 10, "max_output_tokens": 2000}
+  },
+  "llm": {
+    "model": {"model_or_route": null, "params": {"temperature": null, "top_p": null, "reasoning_effort": null}},
+    "fallback_models": [],
+    "system_prompt": "",
+    "prompt": "",
+    "context": null,
+    "history_turns": 0,
+    "response_format": {"kind": "text"},
+    "max_output_tokens": 2000
+  },
+  "knowledge_retrieval": {
+    "query": "",
+    "kb_ids": [],
+    "options": {
+      "top_n": null,
+      "candidates_per_route": null,
+      "rerank_candidates": null,
+      "rrf_k": null,
+      "vector_weight": null,
+      "keyword_weight": null,
+      "rerank_threshold": null,
+      "max_vector_distance": null,
+      "token_budget": null,
+      "neighbor_window": null,
+      "rerank_model_or_route": null,
+      "rerank": true,
+      "tags": null,
+      "include_expired": null,
+      "rewrite_query": null,
+      "query_model_or_route": null
+    }
+  },
+  "if_else": {"cases": []},
+  "question_classifier": {
+    "model": {"model_or_route": null, "params": {"temperature": null, "top_p": null, "reasoning_effort": null}},
+    "query": "",
+    "classes": [],
+    "instruction": "",
+    "history_turns": 0
+  },
+  "parameter_extractor": {
+    "model": {"model_or_route": null, "params": {"temperature": null, "top_p": null, "reasoning_effort": null}},
+    "query": "",
+    "parameters": [],
+    "instruction": ""
+  },
+  "template": {"template": ""},
+  "variable_assigner": {"items": []},
+  "answer": {"text": ""},
+  "end": {"outputs": []}
+}

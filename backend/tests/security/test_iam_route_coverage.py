@@ -14,6 +14,7 @@ from fastapi.routing import APIRoute, iter_route_contexts
 from app.core.csrf import CSRF_EXEMPT_PREFIXES
 from app.iam.deps import PUBLIC_API_ROUTES, current_principal, guard_label, resolve_principal
 from app.main import create_app
+from app.model_hub.api.deps import LIST_GUARD_LABEL
 
 pytestmark = pytest.mark.security
 
@@ -83,12 +84,16 @@ def test_every_api_route_is_guarded_or_public() -> None:
 
 
 def test_model_hub_routes_require_model_permissions() -> None:
-    """模型中心后台接口按读写挂「查看模型」「管理模型」。"""
+    """模型中心后台接口按读写挂「查看模型」「管理模型」。
+
+    模型、路由列表带 action=use 时只要登录（agent-v1.md 18.4），守卫标签是 LIST_GUARD_LABEL。
+    """
     model_routes = [r for r in _api_routes() if r.path.startswith("/api/admin/v1/model-hub/")]
     assert model_routes, "没有找到模型中心接口"
+    allowed = {"permission:model.read", "permission:model.manage", LIST_GUARD_LABEL}
     for route in model_routes:
         labels = _guard_labels(route.dependant)
-        assert labels & {"permission:model.read", "permission:model.manage"}, route.path
+        assert labels & allowed, route.path
         if "GET" not in route.methods:
             assert "permission:model.manage" in labels, route.path
 

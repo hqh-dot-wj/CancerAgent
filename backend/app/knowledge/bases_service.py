@@ -42,6 +42,7 @@ from app.knowledge.dispatch import dispatch, dispatch_each
 from app.knowledge.enums import DocumentStage, DocumentStatus, KnowledgeBaseStatus
 from app.knowledge.errors import embedding_space_not_found, knowledge_base_deleting
 from app.knowledge.figure_settings import figure_create_error, figure_update_error
+from app.knowledge.model_access import MODEL_FIELDS, ModelAccess
 from app.knowledge.paging import name_filter, newest_first_page, time_cursor
 from app.knowledge.ports import ModelHubPort, TaskQueue
 from app.knowledge.schemas.bases import (
@@ -233,8 +234,12 @@ async def list_knowledge_bases(
     q: str | None,
     cursor: str | None,
     limit: int,
+    action: str | None = None,
 ) -> CursorPage[KnowledgeBaseOut]:
-    """管理列表口径：所有者、有任一级授权，或持有 manage_any / read_any。删除中的不列出。"""
+    """管理列表口径：所有者、有任一级授权，或持有 manage_any / read_any。删除中的不列出。
+
+    action=use（智能体选知识库用）只留能用的：所有者或被授了「使用」及以上（agent-v1.md 18.4）。
+    """
     table = KnowledgeBaseTable
     conditions = [
         table.status == _ACTIVE,
@@ -243,6 +248,7 @@ async def list_knowledge_bases(
             KB_RESOURCE,
             id_column=cast(table.id, String),
             owner_column=table.owner_id,
+            action=action,
         ),
     ]
     matched = name_filter(table.name, q)
@@ -262,8 +268,13 @@ async def list_knowledge_bases(
 
 
 async def create_knowledge_base(
-    ctx: KnowledgeContext, data: KnowledgeBaseCreateIn, *, model_hub: ModelHubPort
+    ctx: KnowledgeContext,
+    data: KnowledgeBaseCreateIn,
+    *,
+    model_hub: ModelHubPort,
+    access: ModelAccess,
 ) -> KnowledgeBaseOut:
+    """向量空间的模型和库上选的模型都要有「使用」（model_access.py），否则 403。"""
     allow_external = data.allow_external_parse
     if allow_external is None:
         allow_external = ctx.settings.knowledge_default_allow_external_parse
@@ -273,6 +284,7 @@ async def create_knowledge_base(
     space = await model_hub.get_embedding_space(data.space_id)
     if space is None:
         raise embedding_space_not_found(data.space_id)
+    await access.ensure_usable([space.model_id, *(getattr(data, name) for name in MODEL_FIELDS)])
     # 在业务写之前建好分区：DDL 会短暂锁住父表，和后面的写同一个事务、尽快提交
     await ensure_space_partition(ctx.session, SpaceLayout.from_space(space))
     row = KnowledgeBaseTable(
@@ -335,8 +347,12 @@ async def update_knowledge_base(
     data: KnowledgeBaseUpdateIn,
     *,
     model_hub: ModelHubPort,
+    access: ModelAccess,
 ) -> KnowledgeBaseOut:
-    """只写真正变了的字段；什么都没变时不写库、不记审计。图片设置不合规时记一条失败审计。"""
+    """只写真正变了的字段；什么都没变时不写库、不记审计。图片设置不合规时记一条失败审计。
+
+    改了 OCR、重排等模型时，新选的要有「使用」，否则 403；没改的模型不查。
+    """
     row = await lock_kb(ctx.session, kb_id_of(resource), exclusive=True)
     changed = {
         name: value for name, value in data.column_values().items() if getattr(row, name) != value
@@ -345,6 +361,7 @@ async def update_knowledge_base(
     if figure_error is not None:
         event = kb_event(ctx, "knowledge.base.update", kb_ref(row), _update_summary(row, changed))
         raise await reject(ctx, figure_error, event)
+    await access.ensure_usable(changed.get(name) for name in MODEL_FIELDS)
     if changed:
         summary = _update_summary(row, changed)
         for name, value in changed.items():

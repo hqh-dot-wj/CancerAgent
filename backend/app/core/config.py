@@ -27,6 +27,10 @@ _PLACEHOLDER_MARKERS: tuple[str, ...] = (
 )
 
 
+# 图上的 limits 可以在平台默认值的这个倍数以内调高（docs/design/agent-v1.md 第 20 节）
+RUNTIME_GRAPH_LIMIT_FACTOR = 2
+
+
 def _is_weak_or_placeholder_secret(raw: str) -> bool:
     cleaned = raw.strip()
     lowered = cleaned.lower()
@@ -154,6 +158,28 @@ class Settings(BaseSettings):
     knowledge_hnsw_ef_search: int = Field(default=100, ge=1, le=1000)
     knowledge_hnsw_max_scan_tuples: int = Field(default=20000, ge=1000)
 
+    # 智能体运行时（docs/design/agent-v1.md 第 20 节）。图上的 limits 最多调到默认值的
+    # RUNTIME_GRAPH_LIMIT_FACTOR 倍；超时不含暂停等待的时间
+    runtime_max_parallel_nodes: int = Field(default=4, ge=1, le=32)
+    runtime_chat_max_node_executions: int = Field(default=100, ge=1, le=10000)
+    runtime_task_max_node_executions: int = Field(default=500, ge=1, le=10000)
+    runtime_chat_timeout_seconds: int = Field(default=300, ge=10, le=1800)
+    runtime_task_timeout_seconds: int = Field(default=1200, ge=10, le=3600)
+    runtime_chat_max_run_tokens: int = Field(default=200_000, ge=1000, le=10_000_000)
+    runtime_task_max_run_tokens: int = Field(default=1_000_000, ge=1000, le=10_000_000)
+    runtime_heartbeat_interval_seconds: int = Field(default=10, ge=1, le=60)
+    # 进程被杀后，最晚「心跳超时 + 巡检间隔」秒内运行被标为中断，M2.1 验收要求 60 秒内
+    runtime_heartbeat_timeout_seconds: int = Field(default=30, ge=10, le=600)
+    runtime_debug_concurrency_per_user: int = Field(default=3, ge=1, le=20)
+    # 调试运行和任务型运行的保留天数；对话型正式运行跟随会话（M5）
+    runtime_run_retention_days: int = Field(default=30, ge=1, le=365)
+    runtime_debug_runs_kept_per_agent: int = Field(default=200, ge=1, le=10000)
+    # 工具确认和人工输入的等待时间：默认值，和节点上能填的最大值
+    runtime_pending_timeout_minutes: int = Field(default=30, ge=1, le=10080)
+    runtime_pending_timeout_max_minutes: int = Field(default=10080, ge=1, le=43200)
+    # run_step 的 input、output 各自的上限，超出截断
+    runtime_step_io_max_bytes: int = Field(default=65536, ge=1024, le=1024 * 1024)
+
     # 可观测性
     otel_enabled: bool = False
     otel_service_name: str = "agent-platform-backend"
@@ -210,6 +236,19 @@ class Settings(BaseSettings):
             raise ValueError("staging/prod 环境的会话 Cookie 必须开启 Secure")
         if self.session_idle_seconds > self.session_ttl_seconds:
             raise ValueError("SESSION_IDLE_SECONDS 不能大于 SESSION_TTL_SECONDS")
+        return self
+
+    @model_validator(mode="after")
+    def _validate_runtime(self) -> Settings:
+        # 心跳超时不大于心跳间隔时，好好跑着的运行也会在两次心跳之间被巡检标为中断
+        if self.runtime_heartbeat_timeout_seconds <= self.runtime_heartbeat_interval_seconds:
+            raise ValueError(
+                "RUNTIME_HEARTBEAT_TIMEOUT_SECONDS 必须大于 RUNTIME_HEARTBEAT_INTERVAL_SECONDS"
+            )
+        if self.runtime_pending_timeout_minutes > self.runtime_pending_timeout_max_minutes:
+            raise ValueError(
+                "RUNTIME_PENDING_TIMEOUT_MINUTES 不能大于 RUNTIME_PENDING_TIMEOUT_MAX_MINUTES"
+            )
         return self
 
     @model_validator(mode="after")

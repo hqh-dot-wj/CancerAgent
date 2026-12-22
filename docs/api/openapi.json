@@ -10,6 +10,673 @@
         "title": "ActorType",
         "type": "string"
       },
+      "AgentConfig": {
+        "additionalProperties": false,
+        "description": "智能体节点的配置。工具绑定从 M2.3 起才能填。",
+        "properties": {
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ref"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "上游知识检索的 result，放进资料区"
+          },
+          "fallback_models": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Fallback Models",
+            "type": "array"
+          },
+          "harness": {
+            "const": "agent-loop/1",
+            "default": "agent-loop/1",
+            "title": "Harness",
+            "type": "string"
+          },
+          "history_turns": {
+            "default": 0,
+            "description": "只有对话型能大于 0",
+            "maximum": 20.0,
+            "title": "History Turns",
+            "type": "integer"
+          },
+          "knowledge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentKnowledge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limits": {
+            "$ref": "#/components/schemas/AgentLimits"
+          },
+          "model": {
+            "$ref": "#/components/schemas/ModelSelection"
+          },
+          "query": {
+            "$ref": "#/components/schemas/Template",
+            "default": "",
+            "description": "这一轮的用户消息"
+          },
+          "system_prompt": {
+            "$ref": "#/components/schemas/Template",
+            "default": "",
+            "description": "只能引用 sys.*"
+          },
+          "tool_binding_ids": {
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Tool Binding Ids",
+            "type": "array"
+          }
+        },
+        "title": "AgentConfig",
+        "type": "object"
+      },
+      "AgentCreateIn": {
+        "description": "按类型生成简单模式的默认草稿（第 2.9 节）。",
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Description",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AgentKind"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ],
+        "title": "AgentCreateIn",
+        "type": "object"
+      },
+      "AgentKind": {
+        "description": "创建时选定，之后不能改。",
+        "enum": [
+          "chat",
+          "task"
+        ],
+        "title": "AgentKind",
+        "type": "string"
+      },
+      "AgentKnowledge": {
+        "additionalProperties": false,
+        "description": "自带检索。query 为空串时，用节点的 query 渲染出的文本检索。",
+        "properties": {
+          "kb_ids": {
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Kb Ids",
+            "type": "array"
+          },
+          "no_hit_policy": {
+            "$ref": "#/components/schemas/NoHitPolicy"
+          },
+          "options": {
+            "$ref": "#/components/schemas/RetrievalOptions"
+          },
+          "query": {
+            "$ref": "#/components/schemas/Template",
+            "default": ""
+          }
+        },
+        "title": "AgentKnowledge",
+        "type": "object"
+      },
+      "AgentLimits": {
+        "additionalProperties": false,
+        "description": "每次执行的上限。max_output_tokens 实际不超过所选模型自己的上限。",
+        "properties": {
+          "max_output_tokens": {
+            "default": 2000,
+            "maximum": 32000.0,
+            "title": "Max Output Tokens",
+            "type": "integer"
+          },
+          "max_steps": {
+            "default": 8,
+            "maximum": 20.0,
+            "title": "Max Steps",
+            "type": "integer"
+          },
+          "max_tool_calls": {
+            "default": 10,
+            "maximum": 50.0,
+            "title": "Max Tool Calls",
+            "type": "integer"
+          }
+        },
+        "title": "AgentLimits",
+        "type": "object"
+      },
+      "AgentListItem": {
+        "description": "my_actions：当前登录人在这个智能体上能做的动作，排好序。",
+        "properties": {
+          "current_version": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentVersionBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "has_unpublished_changes": {
+            "title": "Has Unpublished Changes",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AgentKind"
+          },
+          "my_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "My Actions",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_id": {
+            "title": "Owner Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "kind",
+          "owner_id",
+          "current_version",
+          "has_unpublished_changes",
+          "updated_at",
+          "my_actions"
+        ],
+        "title": "AgentListItem",
+        "type": "object"
+      },
+      "AgentNode": {
+        "additionalProperties": false,
+        "description": "智能体节点。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/AgentConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "agent",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "AgentNode",
+        "type": "object"
+      },
+      "AgentOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "current_version": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentVersionBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "draft_revision": {
+            "title": "Draft Revision",
+            "type": "integer"
+          },
+          "draft_updated_at": {
+            "format": "date-time",
+            "title": "Draft Updated At",
+            "type": "string"
+          },
+          "draft_updated_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserBrief"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "最后编辑人；账号已删除时为 null"
+          },
+          "has_unpublished_changes": {
+            "title": "Has Unpublished Changes",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AgentKind"
+          },
+          "my_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "My Actions",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_id": {
+            "title": "Owner Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "kind",
+          "owner_id",
+          "current_version",
+          "has_unpublished_changes",
+          "updated_at",
+          "my_actions",
+          "draft_revision",
+          "draft_updated_at",
+          "draft_updated_by",
+          "created_at"
+        ],
+        "title": "AgentOut",
+        "type": "object"
+      },
+      "AgentUpdateIn": {
+        "description": "只改名称和说明；类型不能改。",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "AgentUpdateIn",
+        "type": "object"
+      },
+      "AgentVersionBrief": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "published_at"
+        ],
+        "title": "AgentVersionBrief",
+        "type": "object"
+      },
+      "AgentVersionDetailOut": {
+        "description": "只读查看和对比用：graph 已经过 dsl/migrate.py 升级。",
+        "properties": {
+          "graph": {
+            "$ref": "#/components/schemas/Graph"
+          },
+          "graph_hash": {
+            "title": "Graph Hash",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_current": {
+            "title": "Is Current",
+            "type": "boolean"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "published_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shape": {
+            "enum": [
+              "simple",
+              "custom"
+            ],
+            "title": "Shape",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "note",
+          "graph_hash",
+          "published_by",
+          "published_at",
+          "is_current",
+          "graph",
+          "shape"
+        ],
+        "title": "AgentVersionDetailOut",
+        "type": "object"
+      },
+      "AgentVersionOut": {
+        "properties": {
+          "graph_hash": {
+            "title": "Graph Hash",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_current": {
+            "title": "Is Current",
+            "type": "boolean"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "published_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "note",
+          "graph_hash",
+          "published_by",
+          "published_at",
+          "is_current"
+        ],
+        "title": "AgentVersionOut",
+        "type": "object"
+      },
+      "AnswerConfig": {
+        "additionalProperties": false,
+        "description": "回复节点的配置。",
+        "properties": {
+          "text": {
+            "$ref": "#/components/schemas/Template",
+            "default": ""
+          }
+        },
+        "title": "AnswerConfig",
+        "type": "object"
+      },
+      "AnswerNode": {
+        "additionalProperties": false,
+        "description": "回复节点。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/AnswerConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "answer",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "AnswerNode",
+        "type": "object"
+      },
+      "AnyNode": {
+        "discriminator": {
+          "mapping": {
+            "agent": "#/components/schemas/AgentNode",
+            "answer": "#/components/schemas/AnswerNode",
+            "end": "#/components/schemas/EndNode",
+            "if_else": "#/components/schemas/IfElseNode",
+            "knowledge_retrieval": "#/components/schemas/KnowledgeRetrievalNode",
+            "llm": "#/components/schemas/LlmNode",
+            "parameter_extractor": "#/components/schemas/ParameterExtractorNode",
+            "question_classifier": "#/components/schemas/QuestionClassifierNode",
+            "start": "#/components/schemas/StartNode",
+            "template": "#/components/schemas/TemplateNode",
+            "variable_assigner": "#/components/schemas/VariableAssignerNode"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/StartNode"
+          },
+          {
+            "$ref": "#/components/schemas/AgentNode"
+          },
+          {
+            "$ref": "#/components/schemas/LlmNode"
+          },
+          {
+            "$ref": "#/components/schemas/KnowledgeRetrievalNode"
+          },
+          {
+            "$ref": "#/components/schemas/IfElseNode"
+          },
+          {
+            "$ref": "#/components/schemas/QuestionClassifierNode"
+          },
+          {
+            "$ref": "#/components/schemas/ParameterExtractorNode"
+          },
+          {
+            "$ref": "#/components/schemas/TemplateNode"
+          },
+          {
+            "$ref": "#/components/schemas/VariableAssignerNode"
+          },
+          {
+            "$ref": "#/components/schemas/AnswerNode"
+          },
+          {
+            "$ref": "#/components/schemas/EndNode"
+          }
+        ]
+      },
       "AuditLogOut": {
         "description": "一条审计日志。actor_name、resource_name 是写入时的快照，之后改名或删除不影响。",
         "properties": {
@@ -445,6 +1112,161 @@
         "title": "ChunkPolicy",
         "type": "object"
       },
+      "Citation": {
+        "description": "引用的一段资料：智能体节点的 citations、retrieval.done 都是它。",
+        "properties": {
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "document_name": {
+            "title": "Document Name",
+            "type": "string"
+          },
+          "kb_id": {
+            "title": "Kb Id",
+            "type": "string"
+          },
+          "page_end": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page End"
+          },
+          "page_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Start"
+          },
+          "paragraph_id": {
+            "title": "Paragraph Id",
+            "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "title_path": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Title Path",
+            "type": "array"
+          }
+        },
+        "required": [
+          "paragraph_id",
+          "kb_id",
+          "document_id",
+          "document_name"
+        ],
+        "title": "Citation",
+        "type": "object"
+      },
+      "CompareOp": {
+        "enum": [
+          "eq",
+          "ne",
+          "gt",
+          "ge",
+          "lt",
+          "le",
+          "contains",
+          "not_contains",
+          "starts_with",
+          "ends_with",
+          "in",
+          "not_in",
+          "empty",
+          "not_empty",
+          "is_true",
+          "is_false"
+        ],
+        "title": "CompareOp",
+        "type": "string"
+      },
+      "Condition": {
+        "additionalProperties": false,
+        "description": "一组比较，用 and 或 or 连接，不支持嵌套分组。",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConditionItem"
+            },
+            "maxItems": 10,
+            "title": "Items",
+            "type": "array"
+          },
+          "logic": {
+            "default": "and",
+            "enum": [
+              "and",
+              "or"
+            ],
+            "title": "Logic",
+            "type": "string"
+          }
+        },
+        "title": "Condition",
+        "type": "object"
+      },
+      "ConditionItem": {
+        "additionalProperties": false,
+        "description": "一条比较。正在编辑的行可能还没选左边或运算符，发布校验报 FIELD_REQUIRED。",
+        "properties": {
+          "left": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ref"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "op": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompareOp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "right": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueOrRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "一元运算符没有右边"
+          }
+        },
+        "title": "ConditionItem",
+        "type": "object"
+      },
       "ConnectivityTestOut": {
         "properties": {
           "category": {
@@ -497,6 +1319,48 @@
           "detail"
         ],
         "title": "ConnectivityTestOut",
+        "type": "object"
+      },
+      "ConstValue": {
+        "additionalProperties": false,
+        "description": "常量。",
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "ConstValue",
+        "type": "object"
+      },
+      "ConversationVariable": {
+        "additionalProperties": false,
+        "description": "会话变量：只有对话型能声明，跨轮保留。default 不填时初值为 null。",
+        "properties": {
+          "default": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConstValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/VarType",
+            "default": "string"
+          }
+        },
+        "title": "ConversationVariable",
         "type": "object"
       },
       "CredentialCreateIn": {
@@ -679,6 +1543,110 @@
         "title": "CredentialUpdateIn",
         "type": "object"
       },
+      "CursorPage_AgentListItem_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AgentListItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[AgentListItem]",
+        "type": "object"
+      },
+      "CursorPage_AgentVersionOut_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AgentVersionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[AgentVersionOut]",
+        "type": "object"
+      },
       "CursorPage_AuditLogOut_": {
         "properties": {
           "has_more": {
@@ -781,6 +1749,58 @@
           "items"
         ],
         "title": "CursorPage[ChunkOut]",
+        "type": "object"
+      },
+      "CursorPage_DebugRunListItem_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DebugRunListItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[DebugRunListItem]",
         "type": "object"
       },
       "CursorPage_DocumentOut_": {
@@ -1364,6 +2384,228 @@
         ],
         "title": "DataResidency",
         "type": "string"
+      },
+      "DebugMode": {
+        "enum": [
+          "full",
+          "single_node",
+          "from_node"
+        ],
+        "title": "DebugMode",
+        "type": "string"
+      },
+      "DebugRunCreateIn": {
+        "description": "inputs 只在 mode = full 时必填，按开始节点的声明校验；single_node、from_node 在 M2.2。",
+        "properties": {
+          "base_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Run Id"
+          },
+          "debug_session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "第一轮不填，由服务端生成",
+            "title": "Debug Session Id"
+          },
+          "draft_revision": {
+            "description": "必须等于当前草稿的 revision，不等返回 412",
+            "minimum": 1.0,
+            "title": "Draft Revision",
+            "type": "integer"
+          },
+          "inputs": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inputs"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/DebugMode",
+            "default": "full"
+          },
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Id"
+          },
+          "node_inputs": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "single_node 时手填的上游变量：{「节点 id.输出名」: 值}",
+            "title": "Node Inputs"
+          }
+        },
+        "required": [
+          "draft_revision"
+        ],
+        "title": "DebugRunCreateIn",
+        "type": "object"
+      },
+      "DebugRunCreatedOut": {
+        "properties": {
+          "debug_session_id": {
+            "title": "Debug Session Id",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "debug_session_id"
+        ],
+        "title": "DebugRunCreatedOut",
+        "type": "object"
+      },
+      "DebugRunListItem": {
+        "properties": {
+          "base_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Run Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "debug_session_id": {
+            "title": "Debug Session Id",
+            "type": "string"
+          },
+          "elapsed_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "还没结束时为 null",
+            "title": "Elapsed Ms"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/DebugMode"
+          },
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/RunUsageOut"
+          }
+        },
+        "required": [
+          "id",
+          "debug_session_id",
+          "mode",
+          "node_id",
+          "base_run_id",
+          "status",
+          "created_at",
+          "elapsed_ms",
+          "usage"
+        ],
+        "title": "DebugRunListItem",
+        "type": "object"
+      },
+      "DeltaData": {
+        "properties": {
+          "node_id": {
+            "description": "回复节点的 id",
+            "title": "Node Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "text"
+        ],
+        "title": "DeltaData",
+        "type": "object"
+      },
+      "DeltaEvent": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DeltaData"
+          },
+          "event": {
+            "const": "delta",
+            "title": "Event",
+            "type": "string"
+          },
+          "id": {
+            "description": "Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "data"
+        ],
+        "title": "DeltaEvent",
+        "type": "object"
       },
       "DialectKind": {
         "description": "OpenAI 兼容协议下的细微厂商/推理引擎方言。",
@@ -2038,6 +3280,116 @@
         "title": "DownloadLinkOut",
         "type": "object"
       },
+      "DraftIssuesOut": {
+        "properties": {
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "issues"
+        ],
+        "title": "DraftIssuesOut",
+        "type": "object"
+      },
+      "DraftOut": {
+        "description": "响应头带 ETag（由 revision 生成），保存和发布都要带 If-Match。",
+        "properties": {
+          "graph": {
+            "$ref": "#/components/schemas/Graph"
+          },
+          "has_unpublished_changes": {
+            "title": "Has Unpublished Changes",
+            "type": "boolean"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "limit_bounds": {
+            "$ref": "#/components/schemas/LimitBounds",
+            "description": "按智能体类型给出图上 limits 每一项的默认值和上限"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "shape": {
+            "description": "后端判断的形状：simple 时前端可以用表单",
+            "enum": [
+              "simple",
+              "custom"
+            ],
+            "title": "Shape",
+            "type": "string"
+          }
+        },
+        "required": [
+          "graph",
+          "revision",
+          "shape",
+          "issues",
+          "has_unpublished_changes",
+          "limit_bounds"
+        ],
+        "title": "DraftOut",
+        "type": "object"
+      },
+      "DraftPutIn": {
+        "properties": {
+          "graph": {
+            "$ref": "#/components/schemas/Graph"
+          }
+        },
+        "required": [
+          "graph"
+        ],
+        "title": "DraftPutIn",
+        "type": "object"
+      },
+      "Edge": {
+        "additionalProperties": false,
+        "description": "连线。没有 id；同一组 (source, source_handle, target) 只能出现一次。",
+        "properties": {
+          "source": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Source",
+            "type": "string"
+          },
+          "source_handle": {
+            "default": "out",
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Source Handle",
+            "type": "string"
+          },
+          "target": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "target"
+        ],
+        "title": "Edge",
+        "type": "object"
+      },
       "EmbeddingSpaceCreateIn": {
         "properties": {
           "dims": {
@@ -2133,6 +3485,103 @@
           "vector_type"
         ],
         "title": "EmbeddingSpaceOut",
+        "type": "object"
+      },
+      "EndConfig": {
+        "additionalProperties": false,
+        "description": "结束节点的配置。被当作工具或子流程调用时，输出的 JSON Schema 由它生成。",
+        "properties": {
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/EndOutput"
+            },
+            "maxItems": 20,
+            "title": "Outputs",
+            "type": "array"
+          }
+        },
+        "title": "EndConfig",
+        "type": "object"
+      },
+      "EndNode": {
+        "additionalProperties": false,
+        "description": "结束节点。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/EndConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "end",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "EndNode",
+        "type": "object"
+      },
+      "EndOutput": {
+        "additionalProperties": false,
+        "description": "一项输出：value 只能是引用，输出的类型就是引用的类型。",
+        "properties": {
+          "name": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Name",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ref"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "EndOutput",
         "type": "object"
       },
       "EndpointCreateIn": {
@@ -2306,6 +3755,53 @@
           }
         },
         "title": "EndpointUpdateIn",
+        "type": "object"
+      },
+      "ErrorPolicy": {
+        "additionalProperties": false,
+        "description": "重试也失败以后怎么办。M2.1 只接受 terminate 且不带 retry，其余在 M2.4 放开。",
+        "properties": {
+          "default_output": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "maxProperties": 64,
+                "propertyNames": {
+                  "maxLength": 64
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "on_error = default 时用：键是这个节点的输出名，值是常量",
+            "title": "Default Output"
+          },
+          "on_error": {
+            "default": "terminate",
+            "enum": [
+              "terminate",
+              "default",
+              "fail_branch"
+            ],
+            "title": "On Error",
+            "type": "string"
+          },
+          "retry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetryPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "ErrorPolicy",
         "type": "object"
       },
       "EvalCaseIn": {
@@ -2779,6 +4275,24 @@
         "title": "EvalSynthesizeOut",
         "type": "object"
       },
+      "EventError": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "EventError",
+        "type": "object"
+      },
       "ExpectedParagraphOut": {
         "description": "期望段落的展示信息（knowledge-admin-v2.md 第 3.6 节）：用例列表显示内容，不显示 id。",
         "properties": {
@@ -2902,6 +4416,73 @@
           "answer"
         ],
         "title": "FaqItemIn",
+        "type": "object"
+      },
+      "FieldDecl": {
+        "additionalProperties": false,
+        "description": "字段声明（第 3.1 节）。能用哪些类型由用到它的地方限定，发布校验检查。",
+        "properties": {
+          "default": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConstValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Description",
+            "type": "string"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 50,
+            "title": "Label",
+            "type": "string"
+          },
+          "max_length": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只用于 string",
+            "title": "Max Length"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Name",
+            "type": "string"
+          },
+          "options": {
+            "description": "只用于 string",
+            "items": {
+              "maxLength": 100,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Options",
+            "type": "array"
+          },
+          "required": {
+            "default": false,
+            "title": "Required",
+            "type": "boolean"
+          },
+          "type": {
+            "$ref": "#/components/schemas/VarType",
+            "default": "string"
+          }
+        },
+        "title": "FieldDecl",
         "type": "object"
       },
       "FigureMode": {
@@ -3058,6 +4639,191 @@
           "resource_id"
         ],
         "title": "GrantResourceOut",
+        "type": "object"
+      },
+      "Graph": {
+        "additionalProperties": false,
+        "description": "智能体的图（DSL v1）。",
+        "properties": {
+          "conversation_variables": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationVariable"
+            },
+            "title": "Conversation Variables",
+            "type": "array"
+          },
+          "dsl_version": {
+            "description": "不认识的版本由服务返回 400",
+            "minimum": 1.0,
+            "title": "Dsl Version",
+            "type": "integer"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/Edge"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AgentKind"
+          },
+          "layout": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/NodePosition"
+            },
+            "description": "键是节点 id；和执行无关，比较版本时忽略",
+            "title": "Layout",
+            "type": "object"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/GraphLimits"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/AnyNode"
+            },
+            "title": "Nodes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "dsl_version",
+          "kind"
+        ],
+        "title": "Graph",
+        "type": "object"
+      },
+      "GraphInvalidProblem": {
+        "description": "保存草稿、发布、回滚、调试运行的 400：problem+json，GRAPH_INVALID 时带扩展成员 issues。\n\nDSL_VERSION_UNSUPPORTED、AGENT_KIND_MISMATCH 等其他 400 只有标准成员。",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "平台内部机器可读错误码",
+            "title": "Code"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "具体错误说明",
+            "title": "Detail"
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "出错请求路径",
+            "title": "Instance"
+          },
+          "issues": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Issue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有 GRAPH_INVALID 带",
+            "title": "Issues"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "便于日志检索的链路请求 ID",
+            "title": "Request Id"
+          },
+          "status": {
+            "description": "HTTP 状态码",
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "description": "简短可读的错误标题",
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "default": "about:blank",
+            "description": "问题类型 URI",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "status"
+        ],
+        "title": "GraphInvalidProblem",
+        "type": "object"
+      },
+      "GraphLimits": {
+        "additionalProperties": false,
+        "description": "整次运行的上限，不填的项用平台默认值；可调范围见草稿接口的 limit_bounds。",
+        "properties": {
+          "max_node_executions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Node Executions"
+          },
+          "max_run_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Run Tokens"
+          },
+          "timeout_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "不含暂停等待的时间",
+            "title": "Timeout Seconds"
+          }
+        },
+        "title": "GraphLimits",
         "type": "object"
       },
       "GroupBrief": {
@@ -3440,6 +5206,168 @@
         "title": "HostingType",
         "type": "string"
       },
+      "HumanInputItem": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deadline_at": {
+            "format": "date-time",
+            "title": "Deadline At",
+            "type": "string"
+          },
+          "form": {
+            "$ref": "#/components/schemas/PendingForm"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "human_input",
+            "title": "Kind",
+            "type": "string"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "step_id": {
+            "title": "Step Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "node_id",
+          "step_id",
+          "created_at",
+          "deadline_at",
+          "kind",
+          "form"
+        ],
+        "title": "HumanInputItem",
+        "type": "object"
+      },
+      "HumanInputRequiredEvent": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/HumanInputItem"
+          },
+          "event": {
+            "const": "human_input.required",
+            "title": "Event",
+            "type": "string"
+          },
+          "id": {
+            "description": "Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "data"
+        ],
+        "title": "HumanInputRequiredEvent",
+        "type": "object"
+      },
+      "IfElseCase": {
+        "additionalProperties": false,
+        "description": "一个分支：条件成立时走出口 id。id 不能用保留的出口名。",
+        "properties": {
+          "condition": {
+            "$ref": "#/components/schemas/Condition"
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "IfElseCase",
+        "type": "object"
+      },
+      "IfElseConfig": {
+        "additionalProperties": false,
+        "description": "按顺序判断各个分支，第一个成立的走对应出口，都不成立走 else。",
+        "properties": {
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/IfElseCase"
+            },
+            "maxItems": 10,
+            "title": "Cases",
+            "type": "array"
+          }
+        },
+        "title": "IfElseConfig",
+        "type": "object"
+      },
+      "IfElseNode": {
+        "additionalProperties": false,
+        "description": "条件分支节点。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/IfElseConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "if_else",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "IfElseNode",
+        "type": "object"
+      },
       "InitialPasswordOut": {
         "properties": {
           "initial_password": {
@@ -3453,6 +5381,204 @@
         "title": "InitialPasswordOut",
         "type": "object"
       },
+      "Issue": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/IssueCode"
+          },
+          "edge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueEdge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "level": {
+            "$ref": "#/components/schemas/IssueLevel"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "整张图的问题为 null",
+            "title": "Node Id"
+          },
+          "params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Params",
+            "type": "object"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "节点内的 JSON Pointer，如 /config/prompt",
+            "title": "Path"
+          }
+        },
+        "required": [
+          "code",
+          "level",
+          "message"
+        ],
+        "title": "Issue",
+        "type": "object"
+      },
+      "IssueCode": {
+        "enum": [
+          "NODE_ID_DUPLICATE",
+          "EDGE_DUPLICATE",
+          "GRAPH_TOO_LARGE",
+          "START_MISSING",
+          "START_DUPLICATE",
+          "NODE_TYPE_UNAVAILABLE",
+          "FEATURE_UNAVAILABLE",
+          "KIND_NODE_MISMATCH",
+          "EDGE_DANGLING",
+          "HANDLE_UNKNOWN",
+          "NODE_UNREACHABLE",
+          "PATH_NOT_TERMINATED",
+          "CYCLE",
+          "CONTAINER_EDGE_CROSSING",
+          "CONTAINER_NODE_FORBIDDEN",
+          "OUTLET_UNCONNECTED",
+          "FIELD_REQUIRED",
+          "FIELD_INVALID",
+          "NAME_DUPLICATE",
+          "HANDLE_RESERVED",
+          "REF_NOT_FOUND",
+          "REF_NOT_UPSTREAM",
+          "REF_TYPE_MISMATCH",
+          "REF_UNTRUSTED",
+          "OP_TYPE_MISMATCH",
+          "MODEL_NOT_FOUND",
+          "MODEL_DISABLED",
+          "MODEL_CAPABILITY_MISSING",
+          "MODEL_NOT_USABLE",
+          "KB_NOT_FOUND",
+          "KB_NOT_USABLE",
+          "TOOL_BINDING_NOT_FOUND",
+          "TOOL_OPERATION_NOT_FOUND",
+          "TOOL_OPERATION_PENDING_REVIEW",
+          "TOOL_OPERATION_REMOVED",
+          "TOOL_DISABLED",
+          "TOOL_REVOKED",
+          "TOOL_NOT_USABLE",
+          "TOOL_ARGUMENT_MISSING",
+          "TOOL_FUNCTIONS_TOO_MANY",
+          "HTTP_TARGET_NOT_ALLOWED",
+          "CREDENTIAL_NOT_FOUND",
+          "CREDENTIAL_ORIGIN_MISMATCH",
+          "SECRET_IN_DSL",
+          "SUBFLOW_NOT_FOUND",
+          "SUBFLOW_NOT_PUBLISHED",
+          "SUBFLOW_NOT_USABLE",
+          "CALL_CYCLE",
+          "CALL_DEPTH_EXCEEDED"
+        ],
+        "title": "IssueCode",
+        "type": "string"
+      },
+      "IssueEdge": {
+        "description": "连线类问题指向的连线；字段同 DSL 的 Edge。",
+        "properties": {
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_handle": {
+            "title": "Source Handle",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "source_handle",
+          "target"
+        ],
+        "title": "IssueEdge",
+        "type": "object"
+      },
+      "IssueLevel": {
+        "enum": [
+          "error",
+          "warning"
+        ],
+        "title": "IssueLevel",
+        "type": "string"
+      },
+      "IssueScope": {
+        "enum": [
+          "draft",
+          "publish"
+        ],
+        "title": "IssueScope",
+        "type": "string"
+      },
+      "JsonResponseFormat": {
+        "additionalProperties": false,
+        "description": "按字段声明输出 JSON，每个字段再出一个同名输出。要求模型支持结构化输出。",
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldDecl"
+            },
+            "maxItems": 20,
+            "title": "Fields",
+            "type": "array"
+          },
+          "kind": {
+            "const": "json",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "JsonResponseFormat",
+        "type": "object"
+      },
+      "JsonValue": {},
       "KbLastEvalOut": {
         "description": "knowledge_base.last_eval 的摘要（knowledge-admin-v2.md 第 3.1 节）：页头、列表的读数。",
         "properties": {
@@ -4236,6 +6362,87 @@
         "title": "KnowledgeBaseUpdateIn",
         "type": "object"
       },
+      "KnowledgeRetrievalConfig": {
+        "additionalProperties": false,
+        "description": "知识检索的配置。没检索到时 result 是空数组，节点仍算成功。",
+        "properties": {
+          "kb_ids": {
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Kb Ids",
+            "type": "array"
+          },
+          "options": {
+            "$ref": "#/components/schemas/RetrievalOptions"
+          },
+          "query": {
+            "$ref": "#/components/schemas/Template",
+            "default": ""
+          }
+        },
+        "title": "KnowledgeRetrievalConfig",
+        "type": "object"
+      },
+      "KnowledgeRetrievalNode": {
+        "additionalProperties": false,
+        "description": "知识检索节点。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/KnowledgeRetrievalConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "knowledge_retrieval",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "KnowledgeRetrievalNode",
+        "type": "object"
+      },
       "Level": {
         "description": "资源授权级别，数值越大权限越高。",
         "enum": [
@@ -4247,6 +6454,162 @@
         ],
         "title": "Level",
         "type": "integer"
+      },
+      "LimitBound": {
+        "additionalProperties": false,
+        "description": "图上 limits 的一项：平台默认值，以及最多能调到多少。",
+        "properties": {
+          "default": {
+            "title": "Default",
+            "type": "integer"
+          },
+          "max": {
+            "title": "Max",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "default",
+          "max"
+        ],
+        "title": "LimitBound",
+        "type": "object"
+      },
+      "LimitBounds": {
+        "additionalProperties": false,
+        "description": "图上 limits 每一项的可调范围，按智能体的类型取平台配置。",
+        "properties": {
+          "max_node_executions": {
+            "$ref": "#/components/schemas/LimitBound"
+          },
+          "max_run_tokens": {
+            "$ref": "#/components/schemas/LimitBound"
+          },
+          "timeout_seconds": {
+            "$ref": "#/components/schemas/LimitBound"
+          }
+        },
+        "required": [
+          "max_node_executions",
+          "timeout_seconds",
+          "max_run_tokens"
+        ],
+        "title": "LimitBounds",
+        "type": "object"
+      },
+      "LlmConfig": {
+        "additionalProperties": false,
+        "description": "大模型节点的配置。",
+        "properties": {
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ref"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "上游知识检索的 result，放进资料区"
+          },
+          "fallback_models": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Fallback Models",
+            "type": "array"
+          },
+          "history_turns": {
+            "default": 0,
+            "description": "只有对话型能大于 0",
+            "maximum": 20.0,
+            "title": "History Turns",
+            "type": "integer"
+          },
+          "max_output_tokens": {
+            "default": 2000,
+            "maximum": 32000.0,
+            "title": "Max Output Tokens",
+            "type": "integer"
+          },
+          "model": {
+            "$ref": "#/components/schemas/ModelSelection"
+          },
+          "prompt": {
+            "$ref": "#/components/schemas/Template",
+            "default": "",
+            "description": "用户消息"
+          },
+          "response_format": {
+            "$ref": "#/components/schemas/ResponseFormat"
+          },
+          "system_prompt": {
+            "$ref": "#/components/schemas/Template",
+            "default": "",
+            "description": "只能引用 sys.*"
+          }
+        },
+        "title": "LlmConfig",
+        "type": "object"
+      },
+      "LlmNode": {
+        "additionalProperties": false,
+        "description": "大模型节点。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/LlmConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "llm",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "LlmNode",
+        "type": "object"
       },
       "LoginIn": {
         "properties": {
@@ -5094,6 +7457,54 @@
         "title": "ModelOut",
         "type": "object"
       },
+      "ModelParams": {
+        "additionalProperties": false,
+        "description": "模型参数，都可省略，省略时用模型自己的默认值。",
+        "properties": {
+          "reasoning_effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Effort"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "maximum": 2.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          },
+          "top_p": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top P"
+          }
+        },
+        "title": "ModelParams",
+        "type": "object"
+      },
       "ModelRouteCreateIn": {
         "properties": {
           "alias": {
@@ -5229,6 +7640,29 @@
           "updated_at"
         ],
         "title": "ModelRouteOut",
+        "type": "object"
+      },
+      "ModelSelection": {
+        "additionalProperties": false,
+        "description": "模型选择：模型 ID 或路由别名，没选时为 null，发布时必填。",
+        "properties": {
+          "model_or_route": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Or Route"
+          },
+          "params": {
+            "$ref": "#/components/schemas/ModelParams"
+          }
+        },
+        "title": "ModelSelection",
         "type": "object"
       },
       "ModelTemplateOut": {
@@ -5473,6 +7907,291 @@
         },
         "title": "ModelUpdateIn",
         "type": "object"
+      },
+      "NoHitAllowModel": {
+        "additionalProperties": false,
+        "description": "没检索到内容时照常调模型。",
+        "properties": {
+          "mode": {
+            "const": "allow_model",
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "NoHitAllowModel",
+        "type": "object"
+      },
+      "NoHitFixedReply": {
+        "additionalProperties": false,
+        "description": "没检索到内容时直接回复这段文字，不调模型。",
+        "properties": {
+          "mode": {
+            "const": "fixed_reply",
+            "title": "Mode",
+            "type": "string"
+          },
+          "text": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "NoHitFixedReply",
+        "type": "object"
+      },
+      "NoHitPolicy": {
+        "discriminator": {
+          "mapping": {
+            "allow_model": "#/components/schemas/NoHitAllowModel",
+            "fixed_reply": "#/components/schemas/NoHitFixedReply"
+          },
+          "propertyName": "mode"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/NoHitFixedReply"
+          },
+          {
+            "$ref": "#/components/schemas/NoHitAllowModel"
+          }
+        ]
+      },
+      "NodeEndData": {
+        "description": "跳过的节点只发 node.end，不发 node.start。",
+        "properties": {
+          "elapsed_ms": {
+            "default": 0,
+            "title": "Elapsed Ms",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "iteration_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iteration Index"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "output_preview": {
+            "title": "Output Preview"
+          },
+          "parent_step_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Step Id"
+          },
+          "status": {
+            "enum": [
+              "succeeded",
+              "failed",
+              "skipped",
+              "paused"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "step_id": {
+            "title": "Step Id",
+            "type": "string"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/TokenCount"
+          }
+        },
+        "required": [
+          "node_id",
+          "step_id",
+          "status"
+        ],
+        "title": "NodeEndData",
+        "type": "object"
+      },
+      "NodeEndEvent": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/NodeEndData"
+          },
+          "event": {
+            "const": "node.end",
+            "title": "Event",
+            "type": "string"
+          },
+          "id": {
+            "description": "Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "data"
+        ],
+        "title": "NodeEndEvent",
+        "type": "object"
+      },
+      "NodePosition": {
+        "additionalProperties": false,
+        "description": "节点在画布上的位置。容器节点另有宽高，容器内节点的坐标相对容器。",
+        "properties": {
+          "height": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "NodePosition",
+        "type": "object"
+      },
+      "NodeStartData": {
+        "properties": {
+          "attempt": {
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "iteration_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iteration Index"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "node_type": {
+            "$ref": "#/components/schemas/NodeType"
+          },
+          "parent_step_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Step Id"
+          },
+          "step_id": {
+            "title": "Step Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "node_type",
+          "step_id",
+          "attempt"
+        ],
+        "title": "NodeStartData",
+        "type": "object"
+      },
+      "NodeStartEvent": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/NodeStartData"
+          },
+          "event": {
+            "const": "node.start",
+            "title": "Event",
+            "type": "string"
+          },
+          "id": {
+            "description": "Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "data"
+        ],
+        "title": "NodeStartEvent",
+        "type": "object"
+      },
+      "NodeType": {
+        "description": "节点类型（第 3 节）。M2.3、M2.4 的节点由对应的组加进来。",
+        "enum": [
+          "start",
+          "agent",
+          "llm",
+          "knowledge_retrieval",
+          "if_else",
+          "question_classifier",
+          "parameter_extractor",
+          "template",
+          "variable_assigner",
+          "answer",
+          "end"
+        ],
+        "title": "NodeType",
+        "type": "string"
       },
       "ParagraphCreateIn": {
         "properties": {
@@ -5727,6 +8446,91 @@
         "title": "ParagraphUpdateIn",
         "type": "object"
       },
+      "ParameterExtractorConfig": {
+        "additionalProperties": false,
+        "description": "参数提取的配置。",
+        "properties": {
+          "instruction": {
+            "$ref": "#/components/schemas/Template",
+            "default": "",
+            "description": "补充说明，只能引用 sys.*"
+          },
+          "model": {
+            "$ref": "#/components/schemas/ModelSelection"
+          },
+          "parameters": {
+            "items": {
+              "$ref": "#/components/schemas/FieldDecl"
+            },
+            "maxItems": 20,
+            "title": "Parameters",
+            "type": "array"
+          },
+          "query": {
+            "$ref": "#/components/schemas/Template",
+            "default": ""
+          }
+        },
+        "title": "ParameterExtractorConfig",
+        "type": "object"
+      },
+      "ParameterExtractorNode": {
+        "additionalProperties": false,
+        "description": "参数提取节点。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/ParameterExtractorConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "parameter_extractor",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "ParameterExtractorNode",
+        "type": "object"
+      },
       "ParseMode": {
         "description": "auto：PDF 逐页判断、扫描页走 OCR；local：从不调 OCR；ocr：PDF 和图片整份走 OCR。",
         "enum": [
@@ -5774,6 +8578,103 @@
           "max_length"
         ],
         "title": "PasswordPolicyOut",
+        "type": "object"
+      },
+      "PendingForm": {
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/PendingFormAction"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "content": {
+            "description": "渲染后的 content",
+            "title": "Content",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldDecl"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "content",
+          "actions"
+        ],
+        "title": "PendingForm",
+        "type": "object"
+      },
+      "PendingFormAction": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "style": {
+            "default": "default",
+            "enum": [
+              "primary",
+              "default",
+              "danger"
+            ],
+            "title": "Style",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "PendingFormAction",
+        "type": "object"
+      },
+      "PendingTool": {
+        "properties": {
+          "arguments": {
+            "additionalProperties": true,
+            "description": "原样显示，不截断",
+            "title": "Arguments",
+            "type": "object"
+          },
+          "binding_id": {
+            "title": "Binding Id",
+            "type": "string"
+          },
+          "operation": {
+            "title": "Operation",
+            "type": "string"
+          },
+          "side_effect": {
+            "title": "Side Effect",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "binding_id",
+          "operation",
+          "title",
+          "arguments",
+          "side_effect"
+        ],
+        "title": "PendingTool",
         "type": "object"
       },
       "PermissionOut": {
@@ -6499,6 +9400,140 @@
         "title": "ProviderUpdateIn",
         "type": "object"
       },
+      "PublishIn": {
+        "description": "请求头带草稿的 If-Match。",
+        "properties": {
+          "note": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "title": "PublishIn",
+        "type": "object"
+      },
+      "QuestionClass": {
+        "additionalProperties": false,
+        "description": "一个类别：id 就是出口名。名称和说明是搭建者写的常量，放进系统消息。",
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 50,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "QuestionClass",
+        "type": "object"
+      },
+      "QuestionClassifierConfig": {
+        "additionalProperties": false,
+        "description": "问题分类的配置。模型的输出不在类别里时节点失败（CLASSIFIER_NO_MATCH）。",
+        "properties": {
+          "classes": {
+            "items": {
+              "$ref": "#/components/schemas/QuestionClass"
+            },
+            "maxItems": 20,
+            "title": "Classes",
+            "type": "array"
+          },
+          "history_turns": {
+            "default": 0,
+            "description": "只有对话型能大于 0",
+            "maximum": 20.0,
+            "title": "History Turns",
+            "type": "integer"
+          },
+          "instruction": {
+            "$ref": "#/components/schemas/Template",
+            "default": "",
+            "description": "补充说明，只能引用 sys.*"
+          },
+          "model": {
+            "$ref": "#/components/schemas/ModelSelection"
+          },
+          "query": {
+            "$ref": "#/components/schemas/Template",
+            "default": ""
+          }
+        },
+        "title": "QuestionClassifierConfig",
+        "type": "object"
+      },
+      "QuestionClassifierNode": {
+        "additionalProperties": false,
+        "description": "问题分类节点。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/QuestionClassifierConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "question_classifier",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "QuestionClassifierNode",
+        "type": "object"
+      },
       "ReadinessResponse": {
         "description": "全依赖深度就绪检查响应。",
         "properties": {
@@ -6527,15 +9562,44 @@
         "title": "ReadinessResponse",
         "type": "object"
       },
+      "Ref": {
+        "additionalProperties": false,
+        "description": "引用一个变量：[命名空间或节点 id, 名字]，固定两段，不支持属性访问。",
+        "properties": {
+          "ref": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "maxLength": 64,
+                "type": "string"
+              }
+            ],
+            "title": "Ref",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "title": "Ref",
+        "type": "object"
+      },
       "ReferenceKind": {
-        "description": "引用方的类别：前三项是模型中心内部，后三项来自知识库与配置。",
+        "description": "引用方的类别：前三项是模型中心内部，其余来自知识库、配置和智能体。",
         "enum": [
           "route",
           "embedding_space",
           "model",
           "knowledge_base",
           "space_migration",
-          "config"
+          "config",
+          "agent"
         ],
         "title": "ReferenceKind",
         "type": "string"
@@ -6634,6 +9698,23 @@
         "title": "ResourceType",
         "type": "string"
       },
+      "ResponseFormat": {
+        "discriminator": {
+          "mapping": {
+            "json": "#/components/schemas/JsonResponseFormat",
+            "text": "#/components/schemas/TextResponseFormat"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/TextResponseFormat"
+          },
+          {
+            "$ref": "#/components/schemas/JsonResponseFormat"
+          }
+        ]
+      },
       "RetrievalDefaults": {
         "description": "知识库级默认值。",
         "properties": {
@@ -6726,6 +9807,51 @@
           }
         },
         "title": "RetrievalDefaults",
+        "type": "object"
+      },
+      "RetrievalDoneData": {
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/Citation"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "citations"
+        ],
+        "title": "RetrievalDoneData",
+        "type": "object"
+      },
+      "RetrievalDoneEvent": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RetrievalDoneData"
+          },
+          "event": {
+            "const": "retrieval.done",
+            "title": "Event",
+            "type": "string"
+          },
+          "id": {
+            "description": "Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "data"
+        ],
+        "title": "RetrievalDoneEvent",
         "type": "object"
       },
       "RetrievalOptions": {
@@ -7031,6 +10157,26 @@
         "title": "RetrievalTraceOut",
         "type": "object"
       },
+      "RetryPolicy": {
+        "additionalProperties": false,
+        "description": "重试，只对可重试的错误生效（第 9.2 节）。",
+        "properties": {
+          "interval_ms": {
+            "default": 1000,
+            "maximum": 5000.0,
+            "title": "Interval Ms",
+            "type": "integer"
+          },
+          "max_retries": {
+            "default": 2,
+            "maximum": 3.0,
+            "title": "Max Retries",
+            "type": "integer"
+          }
+        },
+        "title": "RetryPolicy",
+        "type": "object"
+      },
       "RoleBrief": {
         "properties": {
           "id": {
@@ -7198,6 +10344,19 @@
         "title": "RoleUpdateIn",
         "type": "object"
       },
+      "RollbackIn": {
+        "properties": {
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version_id"
+        ],
+        "title": "RollbackIn",
+        "type": "object"
+      },
       "RouteTestOut": {
         "description": "路由测试走完整规划（允许备用）：served_model_id 是实际落到的模型。",
         "properties": {
@@ -7341,6 +10500,840 @@
         "title": "RouteUpdateIn",
         "type": "object"
       },
+      "RunEndData": {
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "对话型：各回复节点的全文按顺序拼接",
+            "title": "Answer"
+          },
+          "elapsed_ms": {
+            "default": 0,
+            "title": "Elapsed Ms",
+            "type": "integer"
+          },
+          "outputs": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "任务型：结束节点的输出",
+            "title": "Outputs"
+          },
+          "status": {
+            "enum": [
+              "succeeded",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/RunUsage"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "RunEndData",
+        "type": "object"
+      },
+      "RunEndEvent": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RunEndData"
+          },
+          "event": {
+            "const": "run.end",
+            "title": "Event",
+            "type": "string"
+          },
+          "id": {
+            "description": "Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "data"
+        ],
+        "title": "RunEndEvent",
+        "type": "object"
+      },
+      "RunErrorCode": {
+        "description": "写在 run.error_code、run_step.error_code 和 run.error 事件里。",
+        "enum": [
+          "NODE_TIMEOUT",
+          "RUN_TIMEOUT",
+          "NODE_LIMIT_EXCEEDED",
+          "TOKEN_LIMIT_EXCEEDED",
+          "STEP_LIMIT_EXCEEDED",
+          "MODEL_UNAVAILABLE",
+          "MODEL_ERROR",
+          "OUTPUT_INVALID",
+          "CLASSIFIER_NO_MATCH",
+          "RETRIEVAL_FAILED",
+          "TOOL_FAILED",
+          "TOOL_TIMEOUT",
+          "TOOL_REJECTED",
+          "HTTP_FAILED",
+          "HTTP_TARGET_NOT_ALLOWED",
+          "REPUBLISH_REQUIRED",
+          "TOOL_UNAVAILABLE",
+          "TOOL_ARGUMENTS_INVALID",
+          "SUBFLOW_FAILED",
+          "ITERATION_TOO_MANY_ITEMS",
+          "END_NOT_REACHED",
+          "INTERRUPTED",
+          "INTERNAL_ERROR"
+        ],
+        "title": "RunErrorCode",
+        "type": "string"
+      },
+      "RunErrorData": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/RunErrorCode"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Id"
+          },
+          "retryable": {
+            "title": "Retryable",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "failed",
+              "interrupted"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "code",
+          "message",
+          "retryable"
+        ],
+        "title": "RunErrorData",
+        "type": "object"
+      },
+      "RunErrorEvent": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RunErrorData"
+          },
+          "event": {
+            "const": "run.error",
+            "title": "Event",
+            "type": "string"
+          },
+          "id": {
+            "description": "Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "data"
+        ],
+        "title": "RunErrorEvent",
+        "type": "object"
+      },
+      "RunErrorOut": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/RunErrorCode"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Id"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "RunErrorOut",
+        "type": "object"
+      },
+      "RunEvent": {
+        "description": "SSE 的一条事件：id、event、data 三行。只用于在 OpenAPI 里声明事件流的结构。",
+        "discriminator": {
+          "mapping": {
+            "delta": "#/components/schemas/DeltaEvent",
+            "human_input.required": "#/components/schemas/HumanInputRequiredEvent",
+            "node.end": "#/components/schemas/NodeEndEvent",
+            "node.start": "#/components/schemas/NodeStartEvent",
+            "retrieval.done": "#/components/schemas/RetrievalDoneEvent",
+            "run.end": "#/components/schemas/RunEndEvent",
+            "run.error": "#/components/schemas/RunErrorEvent",
+            "run.start": "#/components/schemas/RunStartEvent",
+            "tool.call": "#/components/schemas/ToolCallEvent",
+            "tool.confirm_required": "#/components/schemas/ToolConfirmRequiredEvent",
+            "tool.result": "#/components/schemas/ToolResultEvent"
+          },
+          "propertyName": "event"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RunStartEvent"
+          },
+          {
+            "$ref": "#/components/schemas/NodeStartEvent"
+          },
+          {
+            "$ref": "#/components/schemas/NodeEndEvent"
+          },
+          {
+            "$ref": "#/components/schemas/RetrievalDoneEvent"
+          },
+          {
+            "$ref": "#/components/schemas/DeltaEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ToolCallEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ToolConfirmRequiredEvent"
+          },
+          {
+            "$ref": "#/components/schemas/HumanInputRequiredEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ToolResultEvent"
+          },
+          {
+            "$ref": "#/components/schemas/RunEndEvent"
+          },
+          {
+            "$ref": "#/components/schemas/RunErrorEvent"
+          }
+        ],
+        "title": "RunEvent"
+      },
+      "RunOut": {
+        "description": "pending 原样来自 run.state：页面刷新后不用重放事件就能把待处理卡片画回来（M2.3）。",
+        "properties": {
+          "agent_id": {
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "agent_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "调试运行为 null",
+            "title": "Agent Version Id"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "base_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Run Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "debug": {
+            "title": "Debug",
+            "type": "boolean"
+          },
+          "debug_session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Debug Session Id"
+          },
+          "elapsed_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Ms"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunErrorOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "inputs": {
+            "additionalProperties": true,
+            "title": "Inputs",
+            "type": "object"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AgentKind"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DebugMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有调试运行有"
+          },
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Id"
+          },
+          "outputs": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outputs"
+          },
+          "pending": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "human_input": "#/components/schemas/HumanInputItem",
+                  "tool_confirmation": "#/components/schemas/ToolConfirmationItem"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ToolConfirmationItem"
+                },
+                {
+                  "$ref": "#/components/schemas/HumanInputItem"
+                }
+              ]
+            },
+            "title": "Pending",
+            "type": "array"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/RunUsageOut"
+          }
+        },
+        "required": [
+          "id",
+          "agent_id",
+          "agent_version_id",
+          "kind",
+          "debug",
+          "debug_session_id",
+          "mode",
+          "node_id",
+          "base_run_id",
+          "status",
+          "created_by",
+          "inputs",
+          "answer",
+          "outputs",
+          "usage",
+          "error",
+          "pending",
+          "created_at",
+          "started_at",
+          "ended_at",
+          "elapsed_ms"
+        ],
+        "title": "RunOut",
+        "type": "object"
+      },
+      "RunStartData": {
+        "properties": {
+          "agent_id": {
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "agent_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "调试运行为 null",
+            "title": "Agent Version Id"
+          },
+          "debug": {
+            "title": "Debug",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AgentKind"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "agent_id",
+          "agent_version_id",
+          "kind",
+          "debug"
+        ],
+        "title": "RunStartData",
+        "type": "object"
+      },
+      "RunStartEvent": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RunStartData"
+          },
+          "event": {
+            "const": "run.start",
+            "title": "Event",
+            "type": "string"
+          },
+          "id": {
+            "description": "Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "data"
+        ],
+        "title": "RunStartEvent",
+        "type": "object"
+      },
+      "RunStatus": {
+        "enum": [
+          "queued",
+          "running",
+          "paused",
+          "succeeded",
+          "failed",
+          "cancelled",
+          "interrupted"
+        ],
+        "title": "RunStatus",
+        "type": "string"
+      },
+      "RunStepDetailOut": {
+        "description": "input、output 各不超过 64 KiB，超出截断并标 truncated。",
+        "properties": {
+          "attempt": {
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "elapsed_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Ms"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StepErrorOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "input_preview": {
+            "title": "Input Preview"
+          },
+          "input_truncated": {
+            "default": false,
+            "title": "Input Truncated",
+            "type": "boolean"
+          },
+          "iteration_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iteration Index"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "node_type": {
+            "$ref": "#/components/schemas/NodeType"
+          },
+          "output": {
+            "title": "Output"
+          },
+          "output_preview": {
+            "title": "Output Preview"
+          },
+          "output_truncated": {
+            "default": false,
+            "title": "Output Truncated",
+            "type": "boolean"
+          },
+          "parent_step_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Step Id"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StepStatus"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/StepTokensOut"
+          }
+        },
+        "required": [
+          "id",
+          "node_id",
+          "node_type",
+          "status",
+          "attempt",
+          "parent_step_id",
+          "iteration_index",
+          "started_at",
+          "ended_at",
+          "elapsed_ms",
+          "tokens"
+        ],
+        "title": "RunStepDetailOut",
+        "type": "object"
+      },
+      "RunStepOut": {
+        "description": "*_preview 是截断后的值；完整的 input、output 从步骤详情取。",
+        "properties": {
+          "attempt": {
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "elapsed_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Ms"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StepErrorOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "input_preview": {
+            "title": "Input Preview"
+          },
+          "iteration_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iteration Index"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "node_type": {
+            "$ref": "#/components/schemas/NodeType"
+          },
+          "output_preview": {
+            "title": "Output Preview"
+          },
+          "parent_step_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Step Id"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StepStatus"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/StepTokensOut"
+          }
+        },
+        "required": [
+          "id",
+          "node_id",
+          "node_type",
+          "status",
+          "attempt",
+          "parent_step_id",
+          "iteration_index",
+          "started_at",
+          "ended_at",
+          "elapsed_ms",
+          "tokens"
+        ],
+        "title": "RunStepOut",
+        "type": "object"
+      },
+      "RunUsage": {
+        "properties": {
+          "cost_cny": {
+            "default": 0.0,
+            "title": "Cost Cny",
+            "type": "number"
+          },
+          "input_tokens": {
+            "default": 0,
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "default": 0,
+            "title": "Output Tokens",
+            "type": "integer"
+          }
+        },
+        "title": "RunUsage",
+        "type": "object"
+      },
+      "RunUsageOut": {
+        "properties": {
+          "active_ms": {
+            "default": 0,
+            "title": "Active Ms",
+            "type": "integer"
+          },
+          "cost_cny": {
+            "default": 0.0,
+            "title": "Cost Cny",
+            "type": "number"
+          },
+          "input_tokens": {
+            "default": 0,
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "node_executions": {
+            "default": 0,
+            "title": "Node Executions",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "default": 0,
+            "title": "Output Tokens",
+            "type": "integer"
+          }
+        },
+        "title": "RunUsageOut",
+        "type": "object"
+      },
       "SessionOut": {
         "description": "current：是否就是发起本次请求的会话。",
         "properties": {
@@ -7441,6 +11434,124 @@
           }
         },
         "title": "StageTimingOut",
+        "type": "object"
+      },
+      "StartConfig": {
+        "additionalProperties": false,
+        "description": "开始节点的配置。",
+        "properties": {
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/FieldDecl"
+            },
+            "maxItems": 20,
+            "title": "Inputs",
+            "type": "array"
+          }
+        },
+        "title": "StartConfig",
+        "type": "object"
+      },
+      "StartNode": {
+        "additionalProperties": false,
+        "description": "开始节点：id 固定为 start，整张图恰好一个。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/StartConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "const": "start",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "start",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "StartNode",
+        "type": "object"
+      },
+      "StepErrorOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "StepErrorOut",
+        "type": "object"
+      },
+      "StepStatus": {
+        "enum": [
+          "running",
+          "succeeded",
+          "failed",
+          "skipped",
+          "paused",
+          "cancelled"
+        ],
+        "title": "StepStatus",
+        "type": "string"
+      },
+      "StepTokensOut": {
+        "properties": {
+          "input": {
+            "default": 0,
+            "title": "Input",
+            "type": "integer"
+          },
+          "output": {
+            "default": 0,
+            "title": "Output",
+            "type": "integer"
+          }
+        },
+        "title": "StepTokensOut",
         "type": "object"
       },
       "SubjectOut": {
@@ -7545,6 +11656,79 @@
         "title": "TagCountOut",
         "type": "object"
       },
+      "Template": {
+        "maxLength": 20000,
+        "type": "string"
+      },
+      "TemplateConfig": {
+        "additionalProperties": false,
+        "description": "模板节点的配置。",
+        "properties": {
+          "template": {
+            "$ref": "#/components/schemas/Template",
+            "default": ""
+          }
+        },
+        "title": "TemplateConfig",
+        "type": "object"
+      },
+      "TemplateNode": {
+        "additionalProperties": false,
+        "description": "模板节点。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/TemplateConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "template",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "TemplateNode",
+        "type": "object"
+      },
       "TermOut": {
         "description": "term 与 synonyms 都是规范化后的值（NFKC、casefold、空白合一），分词和查询都按它匹配。",
         "properties": {
@@ -7626,6 +11810,223 @@
           "terms"
         ],
         "title": "TermsAddIn",
+        "type": "object"
+      },
+      "TextResponseFormat": {
+        "additionalProperties": false,
+        "description": "输出纯文本。",
+        "properties": {
+          "kind": {
+            "const": "text",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "TextResponseFormat",
+        "type": "object"
+      },
+      "TokenCount": {
+        "properties": {
+          "input": {
+            "default": 0,
+            "title": "Input",
+            "type": "integer"
+          },
+          "output": {
+            "default": 0,
+            "title": "Output",
+            "type": "integer"
+          }
+        },
+        "title": "TokenCount",
+        "type": "object"
+      },
+      "ToolCallData": {
+        "properties": {
+          "arguments_preview": {
+            "title": "Arguments Preview"
+          },
+          "binding_id": {
+            "title": "Binding Id",
+            "type": "string"
+          },
+          "call_id": {
+            "title": "Call Id",
+            "type": "string"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "operation": {
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "call_id",
+          "binding_id",
+          "operation"
+        ],
+        "title": "ToolCallData",
+        "type": "object"
+      },
+      "ToolCallEvent": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ToolCallData"
+          },
+          "event": {
+            "const": "tool.call",
+            "title": "Event",
+            "type": "string"
+          },
+          "id": {
+            "description": "Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "data"
+        ],
+        "title": "ToolCallEvent",
+        "type": "object"
+      },
+      "ToolConfirmRequiredEvent": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ToolConfirmationItem"
+          },
+          "event": {
+            "const": "tool.confirm_required",
+            "title": "Event",
+            "type": "string"
+          },
+          "id": {
+            "description": "Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "data"
+        ],
+        "title": "ToolConfirmRequiredEvent",
+        "type": "object"
+      },
+      "ToolConfirmationItem": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deadline_at": {
+            "format": "date-time",
+            "title": "Deadline At",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "tool_confirmation",
+            "title": "Kind",
+            "type": "string"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "step_id": {
+            "title": "Step Id",
+            "type": "string"
+          },
+          "tool": {
+            "$ref": "#/components/schemas/PendingTool"
+          }
+        },
+        "required": [
+          "item_id",
+          "node_id",
+          "step_id",
+          "created_at",
+          "deadline_at",
+          "kind",
+          "tool"
+        ],
+        "title": "ToolConfirmationItem",
+        "type": "object"
+      },
+      "ToolResultData": {
+        "properties": {
+          "call_id": {
+            "title": "Call Id",
+            "type": "string"
+          },
+          "elapsed_ms": {
+            "default": 0,
+            "title": "Elapsed Ms",
+            "type": "integer"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "result_preview": {
+            "title": "Result Preview"
+          },
+          "status": {
+            "enum": [
+              "succeeded",
+              "failed",
+              "rejected",
+              "timeout"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "call_id",
+          "status"
+        ],
+        "title": "ToolResultData",
+        "type": "object"
+      },
+      "ToolResultEvent": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ToolResultData"
+          },
+          "event": {
+            "const": "tool.result",
+            "title": "Event",
+            "type": "string"
+          },
+          "id": {
+            "description": "Redis Stream 条目 ID，也是 SSE 的 id，用于断点续传",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "data"
+        ],
+        "title": "ToolResultEvent",
         "type": "object"
       },
       "TraceBudgetOut": {
@@ -8141,6 +12542,124 @@
         "title": "UploadTicketOut",
         "type": "object"
       },
+      "UsableModelOut": {
+        "description": "vision_upgrade_model_id 留着：判断能不能看图要算上视觉升级模型，和完整列表同一口径。",
+        "properties": {
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/ModelCapability"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ModelCategory"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "max_context_tokens": {
+            "title": "Max Context Tokens",
+            "type": "integer"
+          },
+          "max_output_tokens": {
+            "title": "Max Output Tokens",
+            "type": "integer"
+          },
+          "model_name": {
+            "title": "Model Name",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ResourceStatus"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/ModelTier"
+          },
+          "vision_upgrade_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vision Upgrade Model Id"
+          }
+        },
+        "required": [
+          "id",
+          "category",
+          "model_name",
+          "display_name",
+          "tier",
+          "capabilities",
+          "max_context_tokens",
+          "max_output_tokens",
+          "vision_upgrade_model_id",
+          "status"
+        ],
+        "title": "UsableModelOut",
+        "type": "object"
+      },
+      "UsableRouteOut": {
+        "description": "category、capabilities 取主模型的，和发布校验（describe_targets）同一口径：\n主模型对当前登录人不可见时也能按能力筛选。路由或主模型停用时 status 为 disabled。",
+        "properties": {
+          "alias": {
+            "title": "Alias",
+            "type": "string"
+          },
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/ModelCapability"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ModelCategory"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "primary_model_id": {
+            "title": "Primary Model Id",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ResourceStatus"
+          }
+        },
+        "required": [
+          "id",
+          "alias",
+          "description",
+          "primary_model_id",
+          "category",
+          "capabilities",
+          "status"
+        ],
+        "title": "UsableRouteOut",
+        "type": "object"
+      },
       "UsageGranularity": {
         "description": "趋势分桶粒度。",
         "enum": [
@@ -8307,7 +12826,9 @@
           "eval_synthesize",
           "retrieval",
           "chat",
-          "connectivity_test"
+          "connectivity_test",
+          "agent_task",
+          "agent_debug"
         ],
         "title": "UsagePurpose",
         "type": "string"
@@ -9113,6 +13634,147 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "ValueOrRef": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ConstValue"
+          },
+          {
+            "$ref": "#/components/schemas/Ref"
+          }
+        ]
+      },
+      "VarType": {
+        "description": "变量类型（第 2.4 节）。类型检查按完全相等，只有模板例外。",
+        "enum": [
+          "string",
+          "number",
+          "boolean",
+          "object",
+          "file",
+          "array[string]",
+          "array[number]",
+          "array[boolean]",
+          "array[object]",
+          "array[file]"
+        ],
+        "title": "VarType",
+        "type": "string"
+      },
+      "VariableAssignerConfig": {
+        "additionalProperties": false,
+        "description": "变量赋值的配置。先写进暂存区，本轮运行成功结束时才写回会话。",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VariableAssignment"
+            },
+            "maxItems": 20,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "title": "VariableAssignerConfig",
+        "type": "object"
+      },
+      "VariableAssignerNode": {
+        "additionalProperties": false,
+        "description": "变量赋值节点。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/VariableAssignerConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "variable_assigner",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "VariableAssignerNode",
+        "type": "object"
+      },
+      "VariableAssignment": {
+        "additionalProperties": false,
+        "description": "一项赋值。append 只用于数组；clear 时不填 value。",
+        "properties": {
+          "op": {
+            "default": "set",
+            "enum": [
+              "set",
+              "append",
+              "clear"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueOrRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "variable": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "会话变量名",
+            "title": "Variable"
+          }
+        },
+        "title": "VariableAssignment",
+        "type": "object"
+      },
       "WebImportIn": {
         "properties": {
           "expires_at": {
@@ -9186,6 +13848,952 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/admin/v1/agents": {
+      "get": {
+        "description": "q 按名称包含匹配；action=use 只列自己能用的；published=true 只列有当前版本的。",
+        "operationId": "list_agents_endpoint_api_admin_v1_agents_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AgentKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "use",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "in": "query",
+            "name": "published",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Published"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_AgentListItem_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Agents Endpoint",
+        "tags": [
+          "agents"
+        ]
+      },
+      "post": {
+        "description": "新建人是所有者，草稿是第 2.9 节的默认草稿；支持 Idempotency-Key。\n\n请求头从 request 里读、不声明成参数：声明了会改动导出的接口契约。",
+        "operationId": "create_agent_endpoint_api_admin_v1_agents_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Agent Endpoint",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/api/admin/v1/agents/{agent_id}": {
+      "delete": {
+        "description": "软删除：之后所有接口返回 404，版本和运行保留到清理任务删掉为止。",
+        "operationId": "delete_agent_endpoint_api_admin_v1_agents__agent_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Agent Endpoint",
+        "tags": [
+          "agents"
+        ]
+      },
+      "get": {
+        "description": "基本信息，有任一动作就给；草稿、版本要 view。",
+        "operationId": "get_agent_endpoint_api_admin_v1_agents__agent_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Agent Endpoint",
+        "tags": [
+          "agents"
+        ]
+      },
+      "patch": {
+        "operationId": "update_agent_endpoint_api_admin_v1_agents__agent_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Agent Endpoint",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/api/admin/v1/agents/{agent_id}/debug-runs": {
+      "get": {
+        "description": "自己的调试运行，新的在前。",
+        "operationId": "list_debug_runs_endpoint_api_admin_v1_agents__agent_id__debug_runs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "debug_session_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Debug Session Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_DebugRunListItem_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Debug Runs Endpoint",
+        "tags": [
+          "runs"
+        ]
+      },
+      "post": {
+        "description": "draft_revision 不是最新的返回 412；同时跑的超过上限返回 429 DEBUG_RUN_LIMIT。",
+        "operationId": "create_debug_run_endpoint_api_admin_v1_agents__agent_id__debug_runs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DebugRunCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugRunCreatedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphInvalidProblem"
+                }
+              }
+            },
+            "description": "图有 error 级的问题"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Debug Run Endpoint",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/admin/v1/agents/{agent_id}/draft": {
+      "get": {
+        "operationId": "get_draft_endpoint_api_admin_v1_agents__agent_id__draft_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Draft Endpoint",
+        "tags": [
+          "agents"
+        ]
+      },
+      "put": {
+        "description": "节点 id 重复、超过数量上限时返回 400 GRAPH_INVALID；其余问题随响应返回，不阻止保存。",
+        "operationId": "put_draft_endpoint_api_admin_v1_agents__agent_id__draft_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftPutIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphInvalidProblem"
+                }
+              }
+            },
+            "description": "图有 error 级的问题"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Draft Endpoint",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/api/admin/v1/agents/{agent_id}/draft/issues": {
+      "get": {
+        "description": "scope=publish 按发布的标准检查当前草稿，包括使用权；不改数据。发布弹窗打开时调。",
+        "operationId": "get_draft_issues_endpoint_api_admin_v1_agents__agent_id__draft_issues_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/IssueScope",
+              "default": "draft"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftIssuesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Draft Issues Endpoint",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/api/admin/v1/agents/{agent_id}/publish": {
+      "post": {
+        "description": "If-Match 是草稿的；有 error 级问题返回 400 GRAPH_INVALID，带 issues。",
+        "operationId": "publish_endpoint_api_admin_v1_agents__agent_id__publish_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentVersionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphInvalidProblem"
+                }
+              }
+            },
+            "description": "图有 error 级的问题"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publish Endpoint",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/api/admin/v1/agents/{agent_id}/rollback": {
+      "post": {
+        "description": "只切换当前版本，不动草稿；目标版本的资源检查不通过时返回 400 GRAPH_INVALID。",
+        "operationId": "rollback_endpoint_api_admin_v1_agents__agent_id__rollback_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RollbackIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphInvalidProblem"
+                }
+              }
+            },
+            "description": "图有 error 级的问题"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rollback Endpoint",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/api/admin/v1/agents/{agent_id}/versions": {
+      "get": {
+        "description": "新的在前。",
+        "operationId": "list_versions_endpoint_api_admin_v1_agents__agent_id__versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_AgentVersionOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Versions Endpoint",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/api/admin/v1/agents/{agent_id}/versions/{version_id}": {
+      "get": {
+        "operationId": "get_version_endpoint_api_admin_v1_agents__agent_id__versions__version_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentVersionDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Version Endpoint",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/api/admin/v1/agents/{agent_id}/versions/{version_id}/restore-draft": {
+      "post": {
+        "description": "用这个版本覆盖草稿，revision 加 1；响应头带新的 ETag。",
+        "operationId": "restore_draft_endpoint_api_admin_v1_agents__agent_id__versions__version_id__restore_draft_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Draft Endpoint",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
     "/api/admin/v1/audit/logs": {
       "get": {
         "description": "按时间倒序翻页查看审计日志。",
@@ -11294,7 +16902,7 @@
     },
     "/api/admin/v1/knowledge-bases": {
       "get": {
-        "description": "q 按名称包含匹配。持有 manage_any 的人也列得出来，但 my_actions 里没有 view。",
+        "description": "q 按名称包含匹配；action=use 只列自己能用的（智能体选知识库用）。\n\n不带 action 时持有 manage_any 的人也列得出来，但 my_actions 里没有 view。",
         "operationId": "list_knowledge_bases_endpoint_api_admin_v1_knowledge_bases_get",
         "parameters": [
           {
@@ -11312,6 +16920,23 @@
                 }
               ],
               "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "use",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
             }
           },
           {
@@ -11371,7 +16996,7 @@
         ]
       },
       "post": {
-        "description": "新建人是所有者；向量空间不存在时 400 EMBEDDING_SPACE_NOT_FOUND。",
+        "description": "新建人是所有者；向量空间不存在时 400 EMBEDDING_SPACE_NOT_FOUND。\n\n向量空间的模型和选的 OCR、重排等模型要有「使用」，否则 403 PERMISSION_DENIED。",
         "operationId": "create_knowledge_base_endpoint_api_admin_v1_knowledge_bases_post",
         "requestBody": {
           "content": {
@@ -11469,6 +17094,7 @@
         ]
       },
       "get": {
+        "description": "和列表里的一项相同，有任一动作就给；文档、段落要 view。",
         "operationId": "get_knowledge_base_endpoint_api_admin_v1_knowledge_bases__kb_id__get",
         "parameters": [
           {
@@ -11509,7 +17135,7 @@
         ]
       },
       "patch": {
-        "description": "改了分块策略、图片设置都不会自动重建，要重建时调 reindex。",
+        "description": "改了分块策略、图片设置都不会自动重建，要重建时调 reindex。\n\n改了 OCR、重排等模型时，新选的要有「使用」，否则 403 PERMISSION_DENIED。",
         "operationId": "update_knowledge_base_endpoint_api_admin_v1_knowledge_bases__kb_id__patch",
         "parameters": [
           {
@@ -14149,7 +19775,7 @@
         ]
       },
       "post": {
-        "description": "发起换模型：新旧两个空间都写，后台回填旧分块的向量。",
+        "description": "发起换模型：新旧两个空间都写，后台回填旧分块的向量。\n\n目标空间的模型要有「使用」，否则 403 PERMISSION_DENIED，什么都不写。",
         "operationId": "start_space_migration_api_admin_v1_knowledge_bases__kb_id__space_migrations_post",
         "parameters": [
           {
@@ -15018,7 +20644,7 @@
     },
     "/api/admin/v1/model-hub/models": {
       "get": {
-        "description": "查询已注册的模型列表，支持按模型类别过滤。",
+        "description": "查询已注册的模型列表，支持按模型类别过滤。\n\naction=use 只要求登录，只列自己能用的，每项是 UsableModelOut（不含供应商和凭据）。",
         "operationId": "list_models_endpoint_api_admin_v1_model_hub_models_get",
         "parameters": [
           {
@@ -15036,6 +20662,23 @@
               ],
               "title": "Category"
             }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "use",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
           }
         ],
         "responses": {
@@ -15043,11 +20686,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ModelOut"
-                  },
-                  "title": "Response List Models Endpoint Api Admin V1 Model Hub Models Get",
-                  "type": "array"
+                  "anyOf": [
+                    {
+                      "items": {
+                        "$ref": "#/components/schemas/ModelOut"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "items": {
+                        "$ref": "#/components/schemas/UsableModelOut"
+                      },
+                      "type": "array"
+                    }
+                  ],
+                  "title": "Response List Models Endpoint Api Admin V1 Model Hub Models Get"
                 }
               }
             },
@@ -16443,22 +22096,61 @@
     },
     "/api/admin/v1/model-hub/routes": {
       "get": {
-        "description": "查询全部逻辑模型路由别名组。",
+        "description": "查询全部逻辑模型路由别名组。\n\naction=use 只要求登录，只列自己能用的，每项是 UsableRouteOut（类别、能力取主模型的）。",
         "operationId": "list_routes_endpoint_api_admin_v1_model_hub_routes_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "use",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ModelRouteOut"
-                  },
-                  "title": "Response List Routes Endpoint Api Admin V1 Model Hub Routes Get",
-                  "type": "array"
+                  "anyOf": [
+                    {
+                      "items": {
+                        "$ref": "#/components/schemas/ModelRouteOut"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "items": {
+                        "$ref": "#/components/schemas/UsableRouteOut"
+                      },
+                      "type": "array"
+                    }
+                  ],
+                  "title": "Response List Routes Endpoint Api Admin V1 Model Hub Routes Get"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Routes Endpoint",
@@ -17840,6 +23532,260 @@
         "summary": "Usage Trend Endpoint",
         "tags": [
           "admin-model-hub"
+        ]
+      }
+    },
+    "/api/admin/v1/runs/{run_id}": {
+      "get": {
+        "operationId": "get_run_endpoint_api_admin_v1_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Run Endpoint",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/admin/v1/runs/{run_id}/cancel": {
+      "post": {
+        "description": "发起人，或对智能体有 logs。",
+        "operationId": "cancel_run_endpoint_api_admin_v1_runs__run_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Run Endpoint",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/admin/v1/runs/{run_id}/events": {
+      "get": {
+        "description": "每 15 秒一行 `: ping`；收到 run.end 或 run.error 后关闭。\n\n流过期时按库里的结果合成终态事件。",
+        "operationId": "run_events_endpoint_api_admin_v1_runs__run_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "给不能设请求头的客户端用",
+            "in": "query",
+            "name": "last_event_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "给不能设请求头的客户端用",
+              "title": "Last Event Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Last-Event-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last-Event-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunEvent",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "事件流，每条含 id、event、data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Events Endpoint",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/admin/v1/runs/{run_id}/steps": {
+      "get": {
+        "description": "全部步骤，按开始时间排序。",
+        "operationId": "list_steps_endpoint_api_admin_v1_runs__run_id__steps_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RunStepOut"
+                  },
+                  "title": "Response List Steps Endpoint Api Admin V1 Runs  Run Id  Steps Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Steps Endpoint",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/admin/v1/runs/{run_id}/steps/{step_id}": {
+      "get": {
+        "operationId": "get_step_endpoint_api_admin_v1_runs__run_id__steps__step_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step_id",
+            "required": true,
+            "schema": {
+              "title": "Step Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStepDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Step Endpoint",
+        "tags": [
+          "runs"
         ]
       }
     },

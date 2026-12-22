@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
+from types import MappingProxyType
+from typing import Any
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -30,7 +34,11 @@ class ProblemDetail(BaseModel):
 
 
 class AppError(Exception):
-    """平台统一业务与安全异常基类。"""
+    """平台统一业务与安全异常基类。
+
+    extensions 是 RFC 9457 的扩展成员，原样并进响应体，如 GRAPH_INVALID 的 issues、
+    toolhub 409 的 references。和标准成员重名的键渲染时丢弃，不会盖掉 code、status 等。
+    """
 
     def __init__(
         self,
@@ -40,6 +48,7 @@ class AppError(Exception):
         title: str,
         detail: str | None = None,
         error_type: str = "about:blank",
+        extensions: Mapping[str, Any] | None = None,
     ) -> None:
         super().__init__(detail or title)
         self.status_code = status_code
@@ -47,6 +56,11 @@ class AppError(Exception):
         self.title = title
         self.detail = detail
         self.error_type = error_type
+        self.extensions: Mapping[str, Any] = MappingProxyType(dict(extensions or {}))
+
+
+# 扩展成员不能用的名字：RFC 9457 的标准成员，加上平台自己的 code、request_id
+RESERVED_PROBLEM_MEMBERS = frozenset(ProblemDetail.model_fields)
 
 
 def _current_request_id(request: Request) -> str | None:
@@ -67,9 +81,16 @@ def problem_response(request: Request, exc: AppError) -> JSONResponse:
         code=exc.code,
         request_id=_current_request_id(request),
     )
+    # 按名字过滤而不是按 content 里已有的键：detail 为空时不出现在 content 里，也不能被扩展成员补上
+    extensions = {
+        name: value
+        for name, value in exc.extensions.items()
+        if name not in RESERVED_PROBLEM_MEMBERS
+    }
+    content = body.model_dump(exclude_none=True) | jsonable_encoder(extensions)
     return JSONResponse(
         status_code=exc.status_code,
-        content=body.model_dump(exclude_none=True),
+        content=content,
         media_type=PROBLEM_MEDIA_TYPE,
     )
 

@@ -41,6 +41,7 @@ from app.iam.resource_deps import (
     AuthorizedResource,
     authorize_resource,
     batch_allowed_actions,
+    require_listed_resource,
     require_path_resource,
     require_resource,
 )
@@ -67,6 +68,7 @@ KB_ALL = sorted(resource_actions(KB))
 
 EDIT_KB = require_resource(KB, "kb_id", "edit")
 DELETE_KB = require_resource(KB, "kb_id", "delete")
+LISTED_KB = require_listed_resource(KB, "kb_id")
 GRANT_ANY = require_path_resource("resource_type", "resource_id", "grant")
 TRANSFER_ANY = require_path_resource("resource_type", "resource_id", "transfer")
 GENERIC_PATH = "/resources/{resource_type}/{resource_id}/grants"
@@ -299,6 +301,41 @@ async def test_manager_cannot_delete() -> None:
     assert (await h.get()).status_code == HTTPStatus.FORBIDDEN
 
 
+# ---------------------------------------------------------------- 详情页基本信息：有任一动作就放行
+
+
+async def test_listed_guard_lets_manage_any_open_the_detail() -> None:
+    """只有 manage_any 的人没有 view，也能拿到基本信息去授权、删除；不记拒绝审计。"""
+    h = Harness(LISTED_KB, principal=who("knowledge.manage_any"))
+    resp = await h.get()
+    assert resp.status_code == HTTPStatus.OK
+    assert resp.json()["my_actions"] == ["delete", "grant", "transfer"]
+    assert h.audit.detached_rows == []
+
+
+@pytest.mark.parametrize("level", [Level.VIEW, Level.USE, Level.EDIT, Level.MANAGE])
+async def test_listed_guard_passes_every_grant_level(level: Level) -> None:
+    h = Harness(LISTED_KB, principal=who(), grants=[grant(group("g_root"), level)])
+    resp = await h.get()
+    assert resp.status_code == HTTPStatus.OK
+    assert "view" in resp.json()["my_actions"]
+
+
+async def test_listed_guard_hides_what_is_not_listed() -> None:
+    stranger = Harness(LISTED_KB, principal=who())
+    status, code, _ = problem(await stranger.get())
+    assert (status, code) == (HTTPStatus.NOT_FOUND, "RESOURCE_NOT_FOUND")
+    missing = Harness(LISTED_KB, principal=who(super_admin=True))
+    assert (await missing.get("/kbs/kb_404")).status_code == HTTPStatus.NOT_FOUND
+    assert stranger.audit.detached_rows == []
+
+
+def test_listed_guard_definition() -> None:
+    assert guard_label(LISTED_KB) == "resource:knowledge_base:listed"
+    with pytest.raises(ValueError):
+        require_listed_resource(KB, "")
+
+
 # ---------------------------------------------------------------- 放行
 
 
@@ -377,7 +414,10 @@ async def test_query_params_and_headers_cannot_bypass(
     assert problem(tampered) == problem(plain)
 
 
-@pytest.mark.parametrize(("guard", "path"), [(EDIT_KB, "/kbs/{kb_id}"), (GRANT_ANY, GENERIC_PATH)])
+@pytest.mark.parametrize(
+    ("guard", "path"),
+    [(EDIT_KB, "/kbs/{kb_id}"), (LISTED_KB, "/kbs/{kb_id}"), (GRANT_ANY, GENERIC_PATH)],
+)
 def test_guards_declare_no_request_parameters(guard: Callable[..., Any], path: str) -> None:
     h = Harness(guard, principal=who(), path=path)
     operation = h.app.openapi()["paths"][path]["get"]

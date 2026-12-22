@@ -37,7 +37,8 @@ SPACE_ID_MAX = 2**31 - 1  # 列是 integer
 # 名称规则同 IAM：NFC、拒绝不可见字符；描述在多行文本框里填写，允许换行
 KnowledgeBaseName = Annotated[str, Field(min_length=1, max_length=KB_NAME_MAX_LENGTH), NAME_RULE]
 KnowledgeBaseDescription = Annotated[str, Field(max_length=KB_DESCRIPTION_MAX_LENGTH), TEXT_RULE]
-# 模型 id 或路由别名（如 @ocr）；是否存在、能否使用在用到时由模型中心判断
+# 模型 id 或路由别名（如 @ocr）。是否存在在用到时由模型中心判断；
+# 「使用」授权在新建、修改知识库时检查（knowledge/model_access.py）
 ModelRef = Annotated[
     str, Field(min_length=1, max_length=MODEL_REF_MAX_LENGTH, pattern=r"^\S+$"), NAME_RULE
 ]

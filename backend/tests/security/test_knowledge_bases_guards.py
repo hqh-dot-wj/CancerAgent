@@ -37,7 +37,7 @@ EXPECTED_GUARDS = {
     ("GET", COLLECTION_PATH): "authenticated",
     ("POST", COLLECTION_PATH): "permission:knowledge.create",
     ("GET", MODEL_DEFAULTS_PATH): "authenticated",
-    ("GET", "/{kb_id}"): "resource:knowledge_base:view",
+    ("GET", "/{kb_id}"): "resource:knowledge_base:listed",
     ("PATCH", "/{kb_id}"): "resource:knowledge_base:edit",
     ("DELETE", "/{kb_id}"): "resource:knowledge_base:delete",
     ("POST", "/{kb_id}/reindex"): "resource:knowledge_base:edit",
@@ -114,8 +114,10 @@ async def test_missing_action_is_403_and_audited(harness: IamTestApp) -> None:
 
 
 async def test_manage_any_cannot_read_or_edit(harness: IamTestApp) -> None:
+    """详情的基本信息（VIEW）放行，见 PG 路由测试；文档列表、修改、重建都 403。"""
     actors = await seed_actors(harness)
-    for case in (VIEW, UPDATE, REINDEX):
+    documents = RouteCase("GET", "/{kb_id}/documents", "view")
+    for case in (documents, UPDATE, REINDEX):
         await assert_rejected(actors.manager, case, HTTPStatus.FORBIDDEN, "PERMISSION_DENIED")
 
 

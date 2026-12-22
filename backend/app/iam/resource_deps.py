@@ -1,7 +1,8 @@
 """资源守卫：单个资源的动作检查（路由依赖、服务层）与列表 my_actions 的批量计算。
 
 - 对资源一个动作也没有 → 404 RESOURCE_NOT_FOUND，不暴露「这个 id 存在」；
-- 有别的动作、唯独缺所需动作 → 403，并写一条拒绝审计。
+- 有别的动作、唯独缺所需动作 → 403，并写一条拒绝审计；
+- 详情页的基本信息（require_listed_resource）：有任一动作就放行，即能在管理列表里看到它。
 
 身份只来自 PrincipalDep。守卫函数除了依赖项没有别的参数，请求里的查询参数影响不到判断。
 """
@@ -25,6 +26,8 @@ from app.iam.resources import BoundResources, BoundResourcesDep, ResourceRef
 
 RESOURCE_NOT_FOUND = "RESOURCE_NOT_FOUND"
 PERMISSION_DENIED = "PERMISSION_DENIED"
+# require_listed_resource 守卫标签的末段，占动作名的位置；不是动作，不能拿去授权
+LISTED = "listed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +54,15 @@ async def _granted_level(principal: Principal, store: GrantStore, ref: ResourceR
     return levels.get(ref.resource_id)
 
 
+async def _listed(principal: Principal, store: GrantStore, ref: ResourceRef) -> AuthorizedResource:
+    """一个动作也没有 → 404：资源对他「不存在」，也就不出现在他的管理列表里。"""
+    granted = await _granted_level(principal, store, ref)
+    actions = allowed_actions(principal, ref, granted)
+    if not actions:
+        raise resource_not_found()
+    return AuthorizedResource(ref=ref, actions=actions, granted=granted)
+
+
 async def _authorize(
     principal: Principal,
     store: GrantStore,
@@ -61,11 +73,8 @@ async def _authorize(
     audit: AuditSink,
 ) -> AuthorizedResource:
     """该类资源没有 action 这个动作时，按「缺所需动作」处理（有别的动作 403，否则 404）。"""
-    granted = await _granted_level(principal, store, ref)
-    actions = allowed_actions(principal, ref, granted)
-    if not actions:
-        raise resource_not_found()
-    if action not in actions:
+    authorized = await _listed(principal, store, ref)
+    if action not in authorized.actions:
         await record_denial(
             request,
             audit,
@@ -77,7 +86,7 @@ async def _authorize(
             resource_name=ref.name,
         )
         raise forbidden()
-    return AuthorizedResource(ref=ref, actions=actions, granted=granted)
+    return authorized
 
 
 async def authorize_resource(
@@ -144,6 +153,31 @@ def require_resource(
         return await _authorize(principal, store, ref, action, request=request, audit=audit)
 
     return register_guard(_guard, f"resource:{rtype.value}:{action}")
+
+
+def require_listed_resource(
+    resource_type: ResourceType, param: str
+) -> Callable[..., Awaitable[AuthorizedResource]]:
+    """详情页基本信息的资源守卫：有任一动作（能在管理列表里看到它）就放行，否则 404。
+
+    只有 *.manage_any 的人没有 view，也要能打开详情页去授权、转移、删除。放行给他的只是管理列表里
+    本来就有的名称、所有者、版本这类信息；草稿、文档、段落这些内容仍由 view 守卫。
+    """
+    rtype = ResourceType(resource_type)
+    if not param:
+        raise ValueError("param 不能为空")
+
+    async def _guard(
+        request: Request,
+        *,
+        principal: PrincipalDep,
+        resources: BoundResourcesDep,
+        store: IamStoreDep,
+    ) -> AuthorizedResource:
+        ref = await _resolve(resources, rtype, _path_param(request, param))
+        return await _listed(principal, store, ref)
+
+    return register_guard(_guard, f"resource:{rtype.value}:{LISTED}")
 
 
 def require_path_resource(

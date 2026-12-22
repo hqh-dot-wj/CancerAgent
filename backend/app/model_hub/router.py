@@ -10,10 +10,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 
+from app.iam.deps import DbSessionDep
 from app.model_hub.api import SUBROUTERS
 from app.model_hub.api.deps import (
+    ListAccessDep,
     ManagerDep,
     ServiceDep,
+    list_guard,
     manage_guard,
     provide_model_hub_service,
     read_guard,
@@ -35,6 +38,8 @@ from app.model_hub.schemas import (
     ProviderOut,
     ProviderPresetOut,
 )
+from app.model_hub.schemas.usable import UsableModelOut, UsableRouteOut
+from app.model_hub.usable import list_usable_models, list_usable_routes
 
 __all__ = ["get_model_hub_service", "manage_guard", "read_guard", "router"]
 
@@ -136,13 +141,24 @@ async def create_model_endpoint(
     )
 
 
-@router.get("/models", response_model=list[ModelOut], dependencies=[Depends(read_guard)])
+@router.get(
+    "/models",
+    response_model=list[ModelOut] | list[UsableModelOut],
+    dependencies=[Depends(list_guard)],
+)
 async def list_models_endpoint(
     service: ServiceDep,
+    access: ListAccessDep,
+    session: DbSessionDep,
     category: Annotated[ModelCategory | None, Query()] = None,
-) -> list[ModelOut]:
-    """查询已注册的模型列表，支持按模型类别过滤。"""
-    return await service.list_models(category=category)
+) -> list[ModelOut] | list[UsableModelOut]:
+    """查询已注册的模型列表，支持按模型类别过滤。
+
+    action=use 只要求登录，只列自己能用的，每项是 UsableModelOut（不含供应商和凭据）。
+    """
+    if access.action is None:
+        return await service.list_models(category=category)
+    return await list_usable_models(session, access.use_scope(), category=category)
 
 
 @router.post(
@@ -209,10 +225,21 @@ async def create_route_endpoint(
     )
 
 
-@router.get("/routes", response_model=list[ModelRouteOut], dependencies=[Depends(read_guard)])
-async def list_routes_endpoint(service: ServiceDep) -> list[ModelRouteOut]:
-    """查询全部逻辑模型路由别名组。"""
-    return await service.list_routes()
+@router.get(
+    "/routes",
+    response_model=list[ModelRouteOut] | list[UsableRouteOut],
+    dependencies=[Depends(list_guard)],
+)
+async def list_routes_endpoint(
+    service: ServiceDep, access: ListAccessDep, session: DbSessionDep
+) -> list[ModelRouteOut] | list[UsableRouteOut]:
+    """查询全部逻辑模型路由别名组。
+
+    action=use 只要求登录，只列自己能用的，每项是 UsableRouteOut（类别、能力取主模型的）。
+    """
+    if access.action is None:
+        return await service.list_routes()
+    return await list_usable_routes(session, access.use_scope())
 
 
 for _subrouter in SUBROUTERS:

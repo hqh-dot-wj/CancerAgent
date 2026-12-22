@@ -26,11 +26,18 @@ from app.core.storage import (
 from app.core.telemetry import GENAI_ATTR_KEYS, TelemetryManager, build_genai_span_attributes
 from app.main import create_app
 from tests.conftest import FakeAsyncRedis
+from worker.beat_schedule import (
+    BEAT_SCHEDULE,
+    PURGE_RUNS_HOUR_UTC,
+    PURGE_RUNS_MINUTE,
+    RUNTIME_REAPER_INTERVAL_SECONDS,
+)
 from worker.celery_app import (
     QUEUE_DEFAULT,
     QUEUE_INGEST_EMBED,
     QUEUE_INGEST_OCR,
     QUEUE_INGEST_PARSE,
+    QUEUE_RUNTIME,
     create_celery_app,
 )
 
@@ -328,7 +335,13 @@ def test_celery_queues_and_core_tables_registered(test_settings: Settings) -> No
 
     celery = create_celery_app(broker_url="redis://localhost:6379/1", max_tasks_per_child=150)
     queue_names = {q.name for q in celery.conf.task_queues}
-    assert queue_names == {QUEUE_DEFAULT, QUEUE_INGEST_PARSE, QUEUE_INGEST_EMBED, QUEUE_INGEST_OCR}
+    assert queue_names == {
+        QUEUE_DEFAULT,
+        QUEUE_INGEST_PARSE,
+        QUEUE_INGEST_EMBED,
+        QUEUE_INGEST_OCR,
+        QUEUE_RUNTIME,
+    }
     assert celery.conf.accept_content == ["json"]
     assert celery.conf.task_serializer == "json"
     assert celery.conf.task_acks_late is True
@@ -356,6 +369,72 @@ def test_celery_queues_and_core_tables_registered(test_settings: Settings) -> No
 
     assert "audit_log" in Base.metadata.tables
     assert "outbox" in Base.metadata.tables
+
+
+@pytest.mark.unit
+def test_runtime_queue_routes_and_schedules() -> None:
+    """任务型运行单独进 runtime 队列；巡检每 60 秒、清理每天一次，都走 default。"""
+    celery = create_celery_app(broker_url="redis://localhost:6379/1")
+    router = celery.amqp.router
+    assert router.route({}, "app.runtime.tasks.execute_run")["queue"].name == QUEUE_RUNTIME
+    for name in ("app.runtime.tasks.reap_stale_runs", "app.runtime.tasks.purge_runs"):
+        assert router.route({}, name)["queue"].name == QUEUE_DEFAULT
+    # worker 不带 -Q 时消费的队列里有 runtime
+    assert QUEUE_RUNTIME in celery.amqp.queues.consume_from
+
+    reaper = BEAT_SCHEDULE["runtime-heartbeat-reaper"]
+    assert reaper["task"] == "app.runtime.tasks.reap_stale_runs"
+    assert reaper["schedule"].total_seconds() == RUNTIME_REAPER_INTERVAL_SECONDS
+    purge = BEAT_SCHEDULE["runtime-purge-runs"]
+    assert purge["task"] == "app.runtime.tasks.purge_runs"
+    assert purge["options"] == {"queue": QUEUE_DEFAULT}
+    daily = purge["schedule"]
+    assert (daily.hour, daily.minute) == ({PURGE_RUNS_HOUR_UTC}, {PURGE_RUNS_MINUTE})
+    assert daily.day_of_week == set(range(7))
+    assert daily.day_of_month == set(range(1, 32))
+    assert daily.month_of_year == set(range(1, 13))
+
+
+@pytest.mark.unit
+def test_runtime_settings_defaults_and_cross_checks(test_settings: Settings) -> None:
+    assert test_settings.runtime_max_parallel_nodes == 4
+    assert (
+        test_settings.runtime_chat_max_node_executions,
+        test_settings.runtime_task_max_node_executions,
+    ) == (100, 500)
+    assert (
+        test_settings.runtime_chat_timeout_seconds,
+        test_settings.runtime_task_timeout_seconds,
+    ) == (300, 1200)
+    assert (
+        test_settings.runtime_chat_max_run_tokens,
+        test_settings.runtime_task_max_run_tokens,
+    ) == (200_000, 1_000_000)
+    assert (
+        test_settings.runtime_heartbeat_interval_seconds,
+        test_settings.runtime_heartbeat_timeout_seconds,
+    ) == (10, 30)
+    # M2.1 验收：杀掉 api 进程后 60 秒内运行被标为中断（最晚是心跳超时再加一个巡检间隔）
+    assert test_settings.runtime_heartbeat_timeout_seconds + RUNTIME_REAPER_INTERVAL_SECONDS <= 60
+    assert test_settings.runtime_debug_concurrency_per_user == 3
+    assert test_settings.runtime_run_retention_days == 30
+    assert test_settings.runtime_debug_runs_kept_per_agent == 200
+    assert (
+        test_settings.runtime_pending_timeout_minutes,
+        test_settings.runtime_pending_timeout_max_minutes,
+    ) == (30, 10080)
+    assert test_settings.runtime_step_io_max_bytes == 65536
+
+    with pytest.raises(ValidationError, match="RUNTIME_HEARTBEAT_TIMEOUT_SECONDS"):
+        _exposed_settings(
+            runtime_heartbeat_interval_seconds=30, runtime_heartbeat_timeout_seconds=30
+        )
+    with pytest.raises(ValidationError, match="RUNTIME_PENDING_TIMEOUT_MINUTES"):
+        _exposed_settings(
+            runtime_pending_timeout_minutes=120, runtime_pending_timeout_max_minutes=60
+        )
+    with pytest.raises(ValidationError, match="runtime_max_parallel_nodes"):
+        _exposed_settings(runtime_max_parallel_nodes=0)
 
 
 @pytest.mark.unit

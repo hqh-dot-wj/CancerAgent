@@ -10,6 +10,7 @@ from app.knowledge.retrieval.evaluation import (
     evaluate,
     load_eval_cases,
 )
+from app.knowledge.retrieval.missed import report_missed_query
 from app.knowledge.retrieval.models import (
     RetrievalOutcome,
     RetrievalRequest,
@@ -45,4 +46,5 @@ __all__ = [
     "evaluate",
     "knowledge_attribution",
     "load_eval_cases",
+    "report_missed_query",
 ]

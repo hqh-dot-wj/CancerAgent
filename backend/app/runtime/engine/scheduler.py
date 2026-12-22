@@ -1,0 +1,325 @@
+"""调度（docs/design/agent-v1.md 第 2.2、14.2、14.6、14.10 节）。
+
+- 每条连线三种状态：未定、通、断。节点结束时给出它走的出口：选中的出口上的线标为通，其余标为断。
+- 一个节点的入线全部定下来以后：至少有一条通，进入就绪队列；全部是断，标为跳过，
+  它的出线也全部标为断，一路往下传。汇合就是多条入线的节点，规则相同。
+- 就绪的节点用 asyncio 并发执行，同时最多 max_parallel 个；
+  执行次数超过上限、整次运行超时都让运行失败。
+- 回复节点可以提前开始（第 14.6 节）：入线里只剩一条没定，来自正在跑的智能体或大模型节点 S，
+  而且模板里 S.text 之前引用的变量都已经有值。
+- M2.1 的错误策略只有「终止」：节点失败，取消别的正在跑的节点，运行失败。
+- 正在跑的节点和就绪队列都空了，调度结束；任务型有没有走到结束节点由调用方判断。
+
+GraphState 只管图上的状态，不做 I/O；Scheduler 管任务，跑节点、记步骤交给 NodeRunner。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from collections import deque
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Any, Literal, Protocol
+
+from app.agent.dsl import NS_CONV, NS_SYS
+from app.runtime.engine.context import NodeError
+from app.runtime.engine.plan import ExecutionPlan
+from app.runtime.enums import RunErrorCode, RunStatus
+
+__all__ = [
+    "INTERNAL_MESSAGE",
+    "EdgeState",
+    "GraphState",
+    "NodeResult",
+    "NodeRunner",
+    "NodeState",
+    "Scheduler",
+    "Stop",
+]
+
+logger = logging.getLogger("app.runtime.engine")
+
+# 事件和库里只写通用说明，详情进日志（第 9.2 节 INTERNAL_ERROR）
+INTERNAL_MESSAGE = "运行出现内部错误"
+# 这两个命名空间开始时就有值；start 是节点，调度到别的节点时它已经跑完
+_ALWAYS_SET = frozenset({NS_SYS, NS_CONV})
+
+
+class NodeState(StrEnum):
+    PENDING = "pending"
+    READY = "ready"
+    RUNNING = "running"
+    DONE = "done"
+    SKIPPED = "skipped"
+
+
+class EdgeState(StrEnum):
+    UNKNOWN = "unknown"
+    LIVE = "live"
+    DEAD = "dead"
+
+
+@dataclass(frozen=True, slots=True)
+class NodeResult:
+    """一个节点跑完后调度要知道的：成功时走哪些出口，失败时的错误。"""
+
+    node_id: str
+    status: Literal["succeeded", "failed", "cancelled"]
+    handles: tuple[str, ...] = ()
+    error: NodeError | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Stop:
+    """调度提前停下的原因：节点失败、超限、超时、取消、心跳丢失。第一个原因为准。"""
+
+    status: RunStatus
+    error: NodeError | None = None
+    node_id: str | None = None
+
+
+class NodeRunner(Protocol):
+    async def run_node(self, node_id: str, stream_source: str | None) -> NodeResult:
+        """跑一个节点，记步骤、发事件、写变量池。不抛异常：被取消时抛 CancelledError。"""
+        ...
+
+    async def skip_node(self, node_id: str) -> None:
+        """记一个跳过的节点：输出全为 null，步骤 skipped，只发 node.end。"""
+        ...
+
+
+class GraphState:
+    """节点和连线的状态。"""
+
+    def __init__(self, plan: ExecutionPlan) -> None:
+        self._plan = plan
+        self._nodes = dict.fromkeys(plan.nodes, NodeState.PENDING)
+        self._edges = [EdgeState.UNKNOWN] * len(plan.edges)
+
+    def status(self, node_id: str) -> NodeState:
+        return self._nodes[node_id]
+
+    def edge(self, index: int) -> EdgeState:
+        return self._edges[index]
+
+    def roots(self) -> list[str]:
+        """没有入线的节点：校验过的图只有开始节点。"""
+        roots = [node_id for node_id in self._plan.nodes if not self._plan.incoming[node_id]]
+        for node_id in roots:
+            self._nodes[node_id] = NodeState.READY
+        return roots
+
+    def mark_running(self, node_id: str) -> None:
+        self._nodes[node_id] = NodeState.RUNNING
+
+    def complete(self, node_id: str, handles: Iterable[str]) -> tuple[list[str], list[str]]:
+        """节点成功：选中的出口通、其余断。返回新就绪的和新跳过的节点（跳过的按传播顺序）。"""
+        self._nodes[node_id] = NodeState.DONE
+        chosen = frozenset(handles)
+        for index in self._plan.outgoing[node_id]:
+            live = self._plan.edges[index].handle in chosen
+            self._edges[index] = EdgeState.LIVE if live else EdgeState.DEAD
+        return self._propagate(self._plan.targets(node_id))
+
+    def _propagate(self, candidates: Iterable[str]) -> tuple[list[str], list[str]]:
+        ready: list[str] = []
+        skipped: list[str] = []
+        queue = deque(candidates)
+        while queue:
+            node_id = queue.popleft()
+            verdict = self._verdict(node_id)
+            if verdict is NodeState.READY:
+                self._nodes[node_id] = NodeState.READY
+                ready.append(node_id)
+            elif verdict is NodeState.SKIPPED:
+                self._skip(node_id)
+                skipped.append(node_id)
+                queue.extend(self._plan.targets(node_id))
+        return ready, skipped
+
+    def _verdict(self, node_id: str) -> NodeState | None:
+        """入线全定了才有结论：有一条通就就绪，全断就跳过。"""
+        if self._nodes[node_id] is not NodeState.PENDING:
+            return None
+        states = {self._edges[index] for index in self._plan.incoming[node_id]}
+        if EdgeState.UNKNOWN in states:
+            return None
+        return NodeState.READY if EdgeState.LIVE in states else NodeState.SKIPPED
+
+    def _skip(self, node_id: str) -> None:
+        self._nodes[node_id] = NodeState.SKIPPED
+        for index in self._plan.outgoing[node_id]:
+            self._edges[index] = EdgeState.DEAD
+
+    def early_answers(self) -> list[tuple[str, str]]:
+        """现在能提前开始的回复节点和它转发的来源 S，按回复节点的输出顺序。"""
+        found: list[tuple[str, str]] = []
+        for answer_id in self._plan.answers:
+            source = self._early_source(answer_id)
+            if source is not None:
+                found.append((answer_id, source))
+        return found
+
+    def _early_source(self, answer_id: str) -> str | None:
+        splits = self._plan.streams.get(answer_id)
+        if not splits or self._nodes[answer_id] is not NodeState.PENDING:
+            return None
+        open_sources = {
+            self._plan.edges[index].source
+            for index in self._plan.incoming[answer_id]
+            if self._edges[index] is EdgeState.UNKNOWN
+        }
+        if len(open_sources) != 1:
+            return None
+        source = next(iter(open_sources))
+        if source not in splits or self._nodes[source] is not NodeState.RUNNING:
+            return None
+        return source if self._settled(splits[source].prefix_refs) else None
+
+    def _settled(self, refs: Iterable[tuple[str, str]]) -> bool:
+        """S.text 之前引用的变量都有值了：系统变量、会话变量，或者节点已经结束、跳过。"""
+        finished = (NodeState.DONE, NodeState.SKIPPED)
+        return all(
+            namespace in _ALWAYS_SET or self._nodes.get(namespace) in finished
+            for namespace, _name in refs
+        )
+
+
+class Scheduler:
+    """一次运行（或容器的一轮，M2.4）的调度循环。"""
+
+    def __init__(
+        self,
+        plan: ExecutionPlan,
+        runner: NodeRunner,
+        *,
+        max_parallel: int,
+        max_executions: int,
+        deadline: float,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._plan = plan
+        self._graph = GraphState(plan)
+        self._runner = runner
+        self._max_parallel = max_parallel
+        self._max_executions = max_executions
+        self._deadline = deadline
+        self._clock = clock
+        self._ready: list[str] = []
+        self._running: dict[asyncio.Task[NodeResult], str] = {}
+        self._executions = 0
+        self._stop: Stop | None = None
+        self._stopped: asyncio.Future[None] | None = None
+
+    @property
+    def executions(self) -> int:
+        """已经开始执行的节点数（跳过的不算）。"""
+        return self._executions
+
+    def reached(self, node_id: str | None) -> bool:
+        return node_id is not None and self._graph.status(node_id) is NodeState.DONE
+
+    def stop(self, reason: Stop) -> None:
+        """要求调度停下：不再启动新节点，正在跑的取消掉。只认第一个原因。"""
+        if self._stop is not None:
+            return
+        self._stop = reason
+        if self._stopped is not None and not self._stopped.done():
+            self._stopped.set_result(None)
+
+    async def run(self) -> Stop | None:
+        """跑到结束；正常跑完返回 None，提前停下返回原因。"""
+        self._stopped = asyncio.get_running_loop().create_future()
+        if self._stop is not None:
+            self._stopped.set_result(None)
+        self._ready.extend(self._graph.roots())
+        try:
+            while self._stop is None:
+                self._launch()
+                if not self._running:
+                    break
+                await self._wait()
+        finally:
+            await self._drain()
+        return self._stop
+
+    def _has_slot(self) -> bool:
+        return self._stop is None and len(self._running) < self._max_parallel
+
+    def _launch(self) -> None:
+        self._ready.sort(key=self._plan.rank)
+        while self._ready and self._has_slot():
+            self._spawn(self._ready.pop(0), None)
+        for answer_id, source_id in self._graph.early_answers():
+            if not self._has_slot():
+                return
+            self._spawn(answer_id, source_id)
+
+    def _spawn(self, node_id: str, stream_source: str | None) -> None:
+        if self._executions >= self._max_executions:
+            message = f"节点执行次数超过上限 {self._max_executions}"
+            error = NodeError(RunErrorCode.NODE_LIMIT_EXCEEDED, message)
+            self.stop(Stop(RunStatus.FAILED, error, node_id))
+            return
+        self._executions += 1
+        self._graph.mark_running(node_id)
+        task = asyncio.create_task(
+            self._runner.run_node(node_id, stream_source), name=f"run-node:{node_id}"
+        )
+        self._running[task] = node_id
+
+    async def _wait(self) -> None:
+        waiting: set[asyncio.Future[Any]] = set(self._running)
+        if self._stopped is not None:
+            waiting.add(self._stopped)
+        timeout = max(self._deadline - self._clock(), 0.0)
+        done, _pending = await asyncio.wait(
+            waiting, timeout=timeout, return_when=asyncio.FIRST_COMPLETED
+        )
+        if not done:
+            error = NodeError(RunErrorCode.RUN_TIMEOUT, "整次运行超时")
+            self.stop(Stop(RunStatus.FAILED, error, next(iter(self._running.values()), None)))
+            return
+        for task in [task for task in self._running if task in done]:
+            await self._settle(task)
+            if self._stop is not None:
+                return
+
+    async def _settle(self, task: asyncio.Task[NodeResult]) -> None:
+        node_id = self._running.pop(task)
+        result = _result_of(task, node_id)
+        if result.status == "cancelled":
+            self.stop(Stop(RunStatus.CANCELLED))
+            return
+        if result.status == "failed":
+            self.stop(Stop(RunStatus.FAILED, result.error, node_id))
+            return
+        ready, skipped = self._graph.complete(node_id, result.handles)
+        self._ready.extend(ready)
+        for skipped_id in skipped:
+            await self._runner.skip_node(skipped_id)
+
+    async def _drain(self) -> None:
+        """取消还在跑的节点，等它们记完步骤再返回。"""
+        tasks = list(self._running)
+        self._running.clear()
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+
+def _result_of(task: asyncio.Task[NodeResult], node_id: str) -> NodeResult:
+    """NodeRunner 不该抛异常；万一抛了，按内部错误让运行失败，堆栈进日志。"""
+    if task.cancelled():
+        return NodeResult(node_id, "cancelled")
+    error = task.exception()
+    if error is not None:
+        logger.error("节点任务异常退出：node=%s", node_id, exc_info=error)
+        return NodeResult(
+            node_id, "failed", error=NodeError(RunErrorCode.INTERNAL_ERROR, INTERNAL_MESSAGE)
+        )
+    return task.result()

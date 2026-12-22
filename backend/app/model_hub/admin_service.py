@@ -70,6 +70,7 @@ from app.model_hub.domain.snapshots import (
 from app.model_hub.execution import pin_channel
 from app.model_hub.gateway import ModelGateway
 from app.model_hub.manage_repo import SqlAlchemyManageStore
+from app.model_hub.resources import grant_everyone_use
 from app.model_hub.routing import extract_self_hosted_allowed_hosts
 from app.model_hub.routing.key_pool import effective_credential_status
 from app.model_hub.schemas import (
@@ -795,6 +796,7 @@ class ModelHubAdminService:
             status=ResourceStatus.ENABLED,
         )
         saved = await self._store.create_model(model)
+        default_grant = await grant_everyone_use(self._audit_session, saved.id, granted_by=actor_id)
         await self._audit(
             actor_id=actor_id,
             action="model_hub.model.create",
@@ -805,6 +807,7 @@ class ModelHubAdminService:
                 "category": saved.category.value,
                 "model_name": saved.model_name,
                 "tier": saved.tier.value,
+                "default_grant": default_grant,
             },
             client_ip=client_ip,
         )
@@ -976,6 +979,7 @@ class ModelHubAdminService:
             if not _is_unique_violation(exc):
                 raise
             raise _route_alias_conflict(payload.alias) from exc
+        default_grant = await grant_everyone_use(self._audit_session, saved.id, granted_by=actor_id)
         await self._audit(
             actor_id=actor_id,
             action="model_hub.route.create",
@@ -987,6 +991,7 @@ class ModelHubAdminService:
                 "primary_model_id": saved.primary_model_id,
                 "fallback_count": len(saved.fallback_model_ids),
                 "max_data_residency": saved.max_data_residency.value,
+                "default_grant": default_grant,
             },
             client_ip=client_ip,
         )

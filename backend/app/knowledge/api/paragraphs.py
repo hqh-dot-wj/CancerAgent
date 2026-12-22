@@ -1,6 +1,8 @@
 """段落在线治理与反向关联问题索引 HTTP 接口（docs/design/knowledge-v2.md 第 2.2 节）。
 
 路径相对 /api/admin/v1/knowledge-bases。读接口要 view，写接口要 edit。
+生成问题自选的模型还要有「使用」（agent-v1.md 第 18.6 节），否则 403 PERMISSION_DENIED；
+不自选时用库上配的改写模型，不查。
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from app.knowledge import paragraph_questions, paragraphs_service
 from app.knowledge.api.bases import EditableKb, ViewableKb
 from app.knowledge.bases_service import KnowledgeContextDep
 from app.knowledge.deps import ModelHubPortDep
+from app.knowledge.model_access import ModelAccessDep
 from app.knowledge.paragraph_chunks import ParagraphTarget
 from app.knowledge.schemas.documents import ParagraphOut
 from app.knowledge.schemas.paragraphs import (
@@ -132,7 +135,9 @@ async def generate_paragraph_questions_endpoint(
     kb: EditableKb,
     ctx: KnowledgeContextDep,
     model_hub: ModelHubPortDep,
+    access: ModelAccessDep,
 ) -> ParagraphQuestionsGeneratedOut:
+    await access.ensure_usable([data.model_or_route])
     target = ParagraphTarget(document_id, paragraph_id)
     return await paragraph_questions.generate_paragraph_questions(
         ctx, kb, target, data, model_hub=model_hub

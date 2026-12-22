@@ -3,6 +3,7 @@
 路径相对 /api/admin/v1/knowledge-bases。命中测试会读出段落正文，要求 view：
 只有 knowledge.manage_any 的人（能管不能看）做不了命中测试。命中测试是读操作，不记审计。
 自选改写、重排模型要 edit（knowledge-admin-v2.md 第 0 节第 2 条）：只有 view 时 403，记一条拒绝；
+自选的模型还要有「使用」（agent-v1.md 第 18.6 节），否则 403 PERMISSION_DENIED。
 不自选时用库上配的模型，打开改写、库上又没配改写模型时不改写，执行详情里记 no_model。
 守卫自己从 request.path_params 取 kb_id，路由函数仍声明这个路径参数，OpenAPI 才会列出它。
 """
@@ -22,6 +23,7 @@ from app.iam.principal import Principal
 from app.iam.resource_deps import AuthorizedResource, require_resource
 from app.knowledge.deps import KnowledgeSettingsDep, ModelHubPortDep
 from app.knowledge.errors import hit_test_model_override_forbidden
+from app.knowledge.model_access import OPTION_MODEL_FIELDS, ModelAccessDep
 from app.knowledge.retrieval import RetrievalRequest, RetrievalService, knowledge_attribution
 from app.knowledge.schemas.common import RetrievalOptions
 from app.knowledge.schemas.retrieval import CandidatePreviewOut, HitTestIn, HitTestOut
@@ -35,7 +37,6 @@ view_guard = require_resource(ResourceType.KNOWLEDGE_BASE, "kb_id", "view")
 
 ViewableDep = Annotated[AuthorizedResource, Depends(view_guard)]
 KbIdPath = Annotated[str, Path(max_length=KB_ID_MAX_LENGTH)]
-_MODEL_OVERRIDE_FIELDS = ("rerank_model_or_route", "query_model_or_route")
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,7 +58,7 @@ CallerDep = Annotated[_Caller, Depends(_caller)]
 def _model_overrides(options: RetrievalOptions | None) -> list[str]:
     if options is None:
         return []
-    return [name for name in _MODEL_OVERRIDE_FIELDS if getattr(options, name) is not None]
+    return [name for name in OPTION_MODEL_FIELDS if getattr(options, name) is not None]
 
 
 async def _check_model_overrides(
@@ -91,9 +92,11 @@ async def hit_test_endpoint(
     session: DbSessionDep,
     model_hub: ModelHubPortDep,
     settings: KnowledgeSettingsDep,
+    access: ModelAccessDep,
 ) -> HitTestOut:
     """返回带引用的段落和执行详情（各路名次与原始分、融合分、重排分、去向、耗时、预算）。"""
     await _check_model_overrides(caller, kb, data.options)
+    await access.ensure_options_usable(data.options)
     target = uuid.UUID(kb.ref.resource_id)
     retrieval = RetrievalRequest(
         kb_ids=(target,),

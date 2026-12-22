@@ -1,0 +1,47 @@
+"""节点执行器的注册表：节点类型 → 执行器（docs/design/agent-v1.md 第 10.2、14.4 节）。
+
+执行器无状态，整个进程共用一个实例；M2.3、M2.4 的节点由 R4、R5 组加进来。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from types import MappingProxyType
+
+from app.agent.dsl import NodeType
+from app.runtime.engine.context import NodeExecutor
+from app.runtime.nodes.agent import AgentExecutor
+from app.runtime.nodes.answer import AnswerExecutor
+from app.runtime.nodes.end import EndExecutor
+from app.runtime.nodes.if_else import IfElseExecutor
+from app.runtime.nodes.knowledge_retrieval import KnowledgeRetrievalExecutor
+from app.runtime.nodes.llm import LlmExecutor
+from app.runtime.nodes.parameter_extractor import ParameterExtractorExecutor
+from app.runtime.nodes.question_classifier import QuestionClassifierExecutor
+from app.runtime.nodes.start import StartExecutor
+from app.runtime.nodes.template import TemplateExecutor
+from app.runtime.nodes.variable_assigner import VariableAssignerExecutor
+
+EXECUTORS: Mapping[NodeType, NodeExecutor] = MappingProxyType(
+    {
+        NodeType.START: StartExecutor(),
+        NodeType.IF_ELSE: IfElseExecutor(),
+        NodeType.TEMPLATE: TemplateExecutor(),
+        NodeType.VARIABLE_ASSIGNER: VariableAssignerExecutor(),
+        NodeType.ANSWER: AnswerExecutor(),
+        NodeType.END: EndExecutor(),
+        NodeType.AGENT: AgentExecutor(),
+        NodeType.LLM: LlmExecutor(),
+        NodeType.QUESTION_CLASSIFIER: QuestionClassifierExecutor(),
+        NodeType.PARAMETER_EXTRACTOR: ParameterExtractorExecutor(),
+        NodeType.KNOWLEDGE_RETRIEVAL: KnowledgeRetrievalExecutor(),
+    }
+)
+
+
+def executor_for(node_type: NodeType) -> NodeExecutor:
+    """没有执行器的类型说明快照里混进了当前版本不认识的节点，是程序错误。"""
+    try:
+        return EXECUTORS[node_type]
+    except KeyError:
+        raise RuntimeError(f"节点类型没有执行器：{node_type}") from None

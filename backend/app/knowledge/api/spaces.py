@@ -22,6 +22,7 @@ from app.iam.deps import AuditSinkDep, DbSessionDep, PrincipalDep
 from app.iam.permissions import ResourceType
 from app.iam.resource_deps import AuthorizedResource, require_resource
 from app.knowledge.deps import KnowledgeSettingsDep, ModelHubPortDep, TaskQueueDep
+from app.knowledge.model_access import ModelAccessDep
 from app.knowledge.schemas.spaces import MigrationOut, MigrationStartIn, MigrationSwitchIn
 from app.knowledge.spaces import service
 from app.knowledge.spaces.progress import backfill_cost
@@ -101,8 +102,13 @@ async def start_space_migration(
     resource: EditableDep,
     ctx: SpaceRequestDep,
     model_hub: ModelHubPortDep,
+    access: ModelAccessDep,
 ) -> MigrationOut:
-    """发起换模型：新旧两个空间都写，后台回填旧分块的向量。"""
+    """发起换模型：新旧两个空间都写，后台回填旧分块的向量。
+
+    目标空间的模型要有「使用」，否则 403 PERMISSION_DENIED，什么都不写。
+    """
+    await access.ensure_space_usable(model_hub, body.target_space_id)
     migration = await service.start_migration(ctx, _target(resource), model_hub, body)
     return MigrationOut.from_row(migration)
 

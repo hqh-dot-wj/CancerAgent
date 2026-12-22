@@ -5,6 +5,9 @@
   chat 默认回一条固定的图片描述；要按请求回包或抛异常的测试传 chat_handler，
   回包用 chat_response 造。每次调用的计量归属按调用顺序记进 attributions（第 1.3 节）。
   用量子门面是 FakeUsage：返回预设的合计与分组，按调用顺序记下查询（knowledge-admin-v2.md 3.1 节）。
+  运行时（agent-v1.md 第 21 节）另加了流式和结构化输出：chat_stream 把 chat_handler 的回包切成事件，
+  请求也记进 chat_calls 和 stream_calls；结构化输出的回包用 json_response 造，
+  structured_handler 按请求里的 JSON Schema 回一个合法的对象。
 - FakeObjectStorage：内存字典；upload() 模拟浏览器直传，presign_get_url 记下签过的键。
 - RecordingTaskQueue：只记录投递，不执行；测试自己决定何时跑哪个阶段。
 """
@@ -12,10 +15,12 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from itertools import count
+from typing import Any
 from urllib.parse import quote
 
 from app.core.storage import ObjectHead, ObjectNotFoundError, PresignedPost, StoredObjectInfo
@@ -28,6 +33,7 @@ from app.model_hub.domain import (
     CanonicalMessage,
     ChatRequest,
     ChatResponse,
+    ChatStreamEvent,
     DocumentParseJobHandle,
     DocumentParseJobRequest,
     DocumentParseJobResult,
@@ -123,6 +129,66 @@ def _default_chat(request: ChatRequest) -> ChatResponse:
     return chat_response(DEFAULT_CHAT_REPLY, model=request.model_or_route)
 
 
+def json_response(
+    value: Any,
+    *,
+    model: str = "fake-llm",
+    tokens_in: int = 0,
+    tokens_out: int = 0,
+    cost_cny: float = 0.0,
+    fenced: bool = False,
+) -> ChatResponse:
+    """结构化输出的回包：value 按 JSON（不转义中文）写进正文。
+
+    fenced 为真时包上 ```json 围栏：退回 JSON 模式的模型常这样写，网关只在非流式时剥掉。
+    """
+    text = json.dumps(value, ensure_ascii=False)
+    if fenced:
+        text = f"```json\n{text}\n```"
+    return chat_response(
+        text, model=model, tokens_in=tokens_in, tokens_out=tokens_out, cost_cny=cost_cny
+    )
+
+
+def schema_example(schema: Mapping[str, Any]) -> Any:
+    """JSON Schema 的一个最小合法值：有枚举取第一项，可为 null 的取 null，对象逐个属性造。"""
+    if schema.get("enum"):
+        return schema["enum"][0]
+    declared = schema.get("type")
+    types = declared if isinstance(declared, list) else [declared]
+    if "null" in types:
+        return None
+    first = types[0]
+    if first == "object":
+        properties: Mapping[str, Any] = schema.get("properties", {})
+        return {name: schema_example(sub) for name, sub in properties.items()}
+    if first == "array":
+        return []
+    return {"string": "", "number": 0, "integer": 0, "boolean": False}.get(first)
+
+
+def structured_handler(
+    values: Mapping[str, Any] | None = None, *, model: str = "fake-llm"
+) -> Callable[[ChatRequest], ChatResponse]:
+    """按请求的 response_format.json_schema 回一个合法的 JSON 对象，values 覆盖其中的字段。
+
+    请求没带 schema 时只回 values。模拟严格遵守结构化输出的模型。
+    """
+
+    def handle(request: ChatRequest) -> ChatResponse:
+        schema = request.response_format.json_schema
+        example = schema_example(schema) if schema else {}
+        base = example if isinstance(example, dict) else {}
+        return json_response({**base, **(values or {})}, model=model)
+
+    return handle
+
+
+def _pieces(text: str, size: int) -> list[str]:
+    step = max(1, size)
+    return [text[start : start + step] for start in range(0, len(text), step)]
+
+
 def usage_totals(**values: float) -> UsageTotalsOut:
     """造一份合计：没给的计数都是 0。"""
     base: dict[str, float] = {
@@ -178,6 +244,11 @@ class FakeModelHub:
     usage: FakeUsage = field(default_factory=FakeUsage)
     _jobs: dict[str, tuple[DocumentParseJobRequest, int]] = field(default_factory=dict)
     _ids: count[int] = field(default_factory=lambda: count(1))
+    # 以下是流式输出（运行时用）：流式的请求另记一份；回包的正文按 stream_chunk_chars 切段
+    stream_calls: list[ChatRequest] = field(default_factory=list)
+    stream_chunk_chars: int = 4
+    # (n, 异常)：发完 n 段正文后抛出，模拟流到一半断开；n 为 0 时一段正文都还没发
+    stream_failure: tuple[int, Exception] | None = None
 
     def add_space(
         self,
@@ -217,6 +288,32 @@ class FakeModelHub:
         self.chat_calls.append(request)
         self.attributions.append(("chat", request.attribution))
         return self.chat_handler(request)
+
+    async def chat_stream(self, request: ChatRequest) -> AsyncIterator[ChatStreamEvent]:
+        """流式回包：先按 chat_handler 拿到整条回包，再切成事件。
+
+        顺序是 stream.start、reasoning.delta、text.delta、tool_call.done、stream.end。
+        chat_handler 抛的异常在第一个事件之前抛出，同网关的「首包之前失败」。
+        """
+        self.chat_calls.append(request)
+        self.stream_calls.append(request)
+        self.attributions.append(("chat", request.attribution))
+        response = self.chat_handler(request)
+        yield ChatStreamEvent(kind="stream.start", route_trace=response.route_trace)
+        for piece in _pieces(response.reasoning_text, self.stream_chunk_chars):
+            yield ChatStreamEvent(kind="reasoning.delta", text_delta=piece)
+        failure = self.stream_failure
+        for index, piece in enumerate(_pieces(response.text, self.stream_chunk_chars)):
+            if failure is not None and index >= failure[0]:
+                raise failure[1]
+            yield ChatStreamEvent(kind="text.delta", text_delta=piece)
+        if failure is not None:
+            raise failure[1]
+        for index, call in enumerate(response.tool_calls):
+            yield ChatStreamEvent(kind="tool_call.done", tool_call=call, tool_call_index=index)
+        yield ChatStreamEvent(
+            kind="stream.end", response=response, route_trace=response.route_trace
+        )
 
     async def embed(self, request: EmbedRequest) -> EmbedResponse:
         self.embed_calls.append(request)

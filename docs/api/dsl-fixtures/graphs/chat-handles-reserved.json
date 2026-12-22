@@ -1,0 +1,210 @@
+{
+  "name": "chat-handles-reserved",
+  "description": "条件和类别的 id 用了保留的出口名或重复，问题分类只有一个类别；普通节点用了命名空间 sys 作 id，它不进作用域。",
+  "limit_bounds": {
+    "max_node_executions": {"default": 100, "max": 200},
+    "timeout_seconds": {"default": 300, "max": 600},
+    "max_run_tokens": {"default": 200000, "max": 400000}
+  },
+  "graph": {
+    "dsl_version": 1,
+    "kind": "chat",
+    "conversation_variables": [],
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"inputs": []}
+      },
+      {
+        "id": "if_1",
+        "type": "if_else",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "cases": [
+            {
+              "id": "else",
+              "condition": {
+                "logic": "and",
+                "items": [{"left": {"ref": ["start", "query"]}, "op": "not_empty", "right": null}]
+              }
+            },
+            {
+              "id": "dup",
+              "condition": {
+                "logic": "and",
+                "items": [{"left": {"ref": ["start", "query"]}, "op": "eq", "right": {"value": "a"}}]
+              }
+            },
+            {
+              "id": "dup",
+              "condition": {
+                "logic": "and",
+                "items": [{"left": {"ref": ["start", "query"]}, "op": "eq", "right": {"value": "b"}}]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "cls",
+        "type": "question_classifier",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "model": {
+            "model_or_route": "@default/chat",
+            "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+          },
+          "query": "{{#start.query#}}",
+          "classes": [
+            {"id": "out", "name": "甲", "description": ""},
+            {"id": "b", "name": "乙", "description": ""}
+          ],
+          "instruction": "",
+          "history_turns": 0
+        }
+      },
+      {
+        "id": "cls_2",
+        "type": "question_classifier",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "model": {
+            "model_or_route": "@default/chat",
+            "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+          },
+          "query": "{{#start.query#}}",
+          "classes": [{"id": "only", "name": "唯一", "description": ""}],
+          "instruction": "",
+          "history_turns": 0
+        }
+      },
+      {
+        "id": "sys",
+        "type": "template",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"template": "{{#cls.class_name#}}"}
+      },
+      {
+        "id": "answer",
+        "type": "answer",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"text": "好的"}
+      }
+    ],
+    "edges": [
+      {"source": "start", "source_handle": "out", "target": "if_1"},
+      {"source": "if_1", "source_handle": "dup", "target": "cls"},
+      {"source": "if_1", "source_handle": "else", "target": "answer"},
+      {"source": "cls", "source_handle": "b", "target": "sys"},
+      {"source": "cls", "source_handle": "out", "target": "cls_2"},
+      {"source": "cls_2", "source_handle": "only", "target": "answer"},
+      {"source": "sys", "source_handle": "out", "target": "answer"}
+    ],
+    "limits": {"max_node_executions": null, "timeout_seconds": null, "max_run_tokens": null},
+    "layout": {}
+  },
+  "expected": {
+    "shape": "custom",
+    "issues": [
+      {"code": "HANDLE_RESERVED", "level": "error", "node_id": "if_1", "path": "/config/cases/0/id"},
+      {"code": "NAME_DUPLICATE", "level": "error", "node_id": "if_1", "path": "/config/cases/2/id"},
+      {"code": "HANDLE_RESERVED", "level": "error", "node_id": "cls", "path": "/config/classes/0/id"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "cls_2", "path": "/config/classes"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "sys", "path": "/id"}
+    ],
+    "variables": {
+      "start": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true}
+      ],
+      "if_1": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false}
+      ],
+      "cls": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false}
+      ],
+      "cls_2": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["cls", "class_id"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["cls", "class_name"], "type": "string", "source": "node", "trusted": false}
+      ],
+      "sys": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["cls", "class_id"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["cls", "class_name"], "type": "string", "source": "node", "trusted": false}
+      ],
+      "answer": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["cls", "class_id"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["cls", "class_name"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["cls_2", "class_id"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["cls_2", "class_name"], "type": "string", "source": "node", "trusted": false}
+      ]
+    }
+  }
+}

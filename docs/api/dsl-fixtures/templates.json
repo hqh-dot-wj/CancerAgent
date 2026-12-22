@@ -1,0 +1,140 @@
+[
+  {"text": "", "segments": [], "refs": []},
+  {"text": "你好，世界", "segments": [{"kind": "text", "text": "你好，世界"}], "refs": []},
+  {
+    "text": "{{#start.query#}}",
+    "segments": [{"kind": "ref", "ref": ["start", "query"], "raw": "{{#start.query#}}"}],
+    "refs": [["start", "query"]]
+  },
+  {
+    "text": "问：{{#start.query#}}\n答：{{#agent.text#}}。",
+    "segments": [
+      {"kind": "text", "text": "问："},
+      {"kind": "ref", "ref": ["start", "query"], "raw": "{{#start.query#}}"},
+      {"kind": "text", "text": "\n答："},
+      {"kind": "ref", "ref": ["agent", "text"], "raw": "{{#agent.text#}}"},
+      {"kind": "text", "text": "。"}
+    ],
+    "refs": [["start", "query"], ["agent", "text"]]
+  },
+  {
+    "text": "{{#sys.user_name#}}{{#sys.user_name#}}",
+    "segments": [
+      {"kind": "ref", "ref": ["sys", "user_name"], "raw": "{{#sys.user_name#}}"},
+      {"kind": "ref", "ref": ["sys", "user_name"], "raw": "{{#sys.user_name#}}"}
+    ],
+    "refs": [["sys", "user_name"]]
+  },
+  {
+    "text": "{{#kb_1.result#}} 和 {{#conv.topic#}}，再看 {{#kb_1.result#}}",
+    "segments": [
+      {"kind": "ref", "ref": ["kb_1", "result"], "raw": "{{#kb_1.result#}}"},
+      {"kind": "text", "text": " 和 "},
+      {"kind": "ref", "ref": ["conv", "topic"], "raw": "{{#conv.topic#}}"},
+      {"kind": "text", "text": "，再看 "},
+      {"kind": "ref", "ref": ["kb_1", "result"], "raw": "{{#kb_1.result#}}"}
+    ],
+    "refs": [["kb_1", "result"], ["conv", "topic"]]
+  },
+  {
+    "text": "{{#llm_2.text_v2#}}",
+    "segments": [{"kind": "ref", "ref": ["llm_2", "text_v2"], "raw": "{{#llm_2.text_v2#}}"}],
+    "refs": [["llm_2", "text_v2"]]
+  },
+  {
+    "text": "{{#start.files#}}",
+    "segments": [{"kind": "ref", "ref": ["start", "files"], "raw": "{{#start.files#}}"}],
+    "refs": [["start", "files"]]
+  },
+  {"text": "{{start.query}}", "segments": [{"kind": "text", "text": "{{start.query}}"}], "refs": []},
+  {"text": "{{#start#}}", "segments": [{"kind": "text", "text": "{{#start#}}"}], "refs": []},
+  {"text": "{{#Start.query#}}", "segments": [{"kind": "text", "text": "{{#Start.query#}}"}], "refs": []},
+  {"text": "{{#start.Query#}}", "segments": [{"kind": "text", "text": "{{#start.Query#}}"}], "refs": []},
+  {"text": "{{#1st.query#}}", "segments": [{"kind": "text", "text": "{{#1st.query#}}"}], "refs": []},
+  {"text": "{{#start._query#}}", "segments": [{"kind": "text", "text": "{{#start._query#}}"}], "refs": []},
+  {"text": "{{#start-1.query#}}", "segments": [{"kind": "text", "text": "{{#start-1.query#}}"}], "refs": []},
+  {"text": "{{# start.query #}}", "segments": [{"kind": "text", "text": "{{# start.query #}}"}], "refs": []},
+  {
+    "text": "{{#start.query.name#}}",
+    "segments": [{"kind": "text", "text": "{{#start.query.name#}}"}],
+    "refs": []
+  },
+  {"text": "{{#start.query#}", "segments": [{"kind": "text", "text": "{{#start.query#}"}], "refs": []},
+  {"text": "{start.query}", "segments": [{"kind": "text", "text": "{start.query}"}], "refs": []},
+  {
+    "text": "{{#start.query#}}}",
+    "segments": [
+      {"kind": "ref", "ref": ["start", "query"], "raw": "{{#start.query#}}"},
+      {"kind": "text", "text": "}"}
+    ],
+    "refs": [["start", "query"]]
+  },
+  {
+    "text": "{{{#start.query#}}",
+    "segments": [
+      {"kind": "text", "text": "{"},
+      {"kind": "ref", "ref": ["start", "query"], "raw": "{{#start.query#}}"}
+    ],
+    "refs": [["start", "query"]]
+  },
+  {
+    "text": "\\{{#start.query#}}",
+    "segments": [
+      {"kind": "text", "text": "\\"},
+      {"kind": "ref", "ref": ["start", "query"], "raw": "{{#start.query#}}"}
+    ],
+    "refs": [["start", "query"]]
+  },
+  {
+    "text": "{{#start.{{#agent.text#}}#}}",
+    "segments": [
+      {"kind": "text", "text": "{{#start."},
+      {"kind": "ref", "ref": ["agent", "text"], "raw": "{{#agent.text#}}"},
+      {"kind": "text", "text": "#}}"}
+    ],
+    "refs": [["agent", "text"]]
+  },
+  {
+    "text": "JSON：{\"a\": {{#start.query#}}}",
+    "segments": [
+      {"kind": "text", "text": "JSON：{\"a\": "},
+      {"kind": "ref", "ref": ["start", "query"], "raw": "{{#start.query#}}"},
+      {"kind": "text", "text": "}"}
+    ],
+    "refs": [["start", "query"]]
+  },
+  {
+    "text": "{{#abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.x#}}",
+    "segments": [
+      {
+        "kind": "ref",
+        "ref": ["abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "x"],
+        "raw": "{{#abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.x#}}"
+      }
+    ],
+    "refs": [["abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "x"]]
+  },
+  {
+    "text": "{{#abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.x#}}",
+    "segments": [{"kind": "text", "text": "{{#abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.x#}}"}],
+    "refs": []
+  },
+  {
+    "text": "{{#n.abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb#}}",
+    "segments": [
+      {
+        "kind": "ref",
+        "ref": ["n", "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"],
+        "raw": "{{#n.abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb#}}"
+      }
+    ],
+    "refs": [["n", "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]]
+  },
+  {
+    "text": "{{#n.abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb#}}",
+    "segments": [
+      {"kind": "text", "text": "{{#n.abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb#}}"}
+    ],
+    "refs": []
+  }
+]

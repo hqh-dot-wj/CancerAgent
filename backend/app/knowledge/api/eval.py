@@ -1,6 +1,8 @@
 """评测集与评测作业接口（K3，docs/design/knowledge-v1.md 第 8.5、11.4 节）。
 
 路径相对 /api/admin/v1/knowledge-bases。列表、详情要求 view，增删改和提交评测要求 edit。
+合成评测题选的模型、评测作业自选的重排和改写模型还要有「使用」（agent-v1.md 第 18.6 节），
+否则 403 PERMISSION_DENIED；评测作业不自选时用库上配的，不查。
 守卫自己从 request.path_params 取 kb_id，路由函数仍声明这个路径参数，OpenAPI 才会列出它。
 """
 
@@ -20,6 +22,7 @@ from app.iam.resource_deps import AuthorizedResource, require_resource
 from app.knowledge import eval_service, eval_synthesize
 from app.knowledge.deps import ModelHubPortDep, TaskQueueDep
 from app.knowledge.eval_service import EvalContext
+from app.knowledge.model_access import ModelAccessDep
 from app.knowledge.schemas.eval import (
     EvalCaseIn,
     EvalCaseOut,
@@ -103,7 +106,9 @@ async def synthesize_eval_cases_endpoint(
     principal: PrincipalDep,
     session: DbSessionDep,
     model_hub: ModelHubPortDep,
+    access: ModelAccessDep,
 ) -> EvalSynthesizeOut:
+    await access.ensure_usable([data.model_or_route])
     kb_uuid = uuid.UUID(kb.ref.resource_id)
     return await eval_synthesize.synthesize_eval_candidates(
         session, model_hub, kb_id=kb_uuid, user_id=principal.user_id, data=data
@@ -135,10 +140,12 @@ async def run_evaluation_endpoint(
     *,
     ctx: EditContextDep,
     queue: TaskQueueDep,
+    access: ModelAccessDep,
     data: Annotated[EvalRunIn | None, Body()] = None,
 ) -> EvalRunOut:
     """提交评测作业，后台执行；成功后报告写进作业和知识库的 last_eval。"""
     options = data.options if data is not None else None
+    await access.ensure_options_usable(options)
     return await eval_service.submit_eval_run(ctx, options, queue=queue)
 
 

@@ -1,0 +1,70 @@
+[
+  {
+    "left": "string",
+    "operators": [
+      {"op": "eq", "right": "string"},
+      {"op": "ne", "right": "string"},
+      {"op": "contains", "right": "string"},
+      {"op": "not_contains", "right": "string"},
+      {"op": "starts_with", "right": "string"},
+      {"op": "ends_with", "right": "string"},
+      {"op": "in", "right": "array[string]"},
+      {"op": "not_in", "right": "array[string]"},
+      {"op": "empty", "right": null},
+      {"op": "not_empty", "right": null}
+    ]
+  },
+  {
+    "left": "number",
+    "operators": [
+      {"op": "eq", "right": "number"},
+      {"op": "ne", "right": "number"},
+      {"op": "gt", "right": "number"},
+      {"op": "ge", "right": "number"},
+      {"op": "lt", "right": "number"},
+      {"op": "le", "right": "number"},
+      {"op": "empty", "right": null},
+      {"op": "not_empty", "right": null}
+    ]
+  },
+  {
+    "left": "boolean",
+    "operators": [
+      {"op": "is_true", "right": null},
+      {"op": "is_false", "right": null},
+      {"op": "empty", "right": null},
+      {"op": "not_empty", "right": null}
+    ]
+  },
+  {"left": "object", "operators": [{"op": "empty", "right": null}, {"op": "not_empty", "right": null}]},
+  {"left": "file", "operators": [{"op": "empty", "right": null}, {"op": "not_empty", "right": null}]},
+  {
+    "left": "array[string]",
+    "operators": [
+      {"op": "contains", "right": "string"},
+      {"op": "not_contains", "right": "string"},
+      {"op": "empty", "right": null},
+      {"op": "not_empty", "right": null}
+    ]
+  },
+  {
+    "left": "array[number]",
+    "operators": [
+      {"op": "contains", "right": "number"},
+      {"op": "not_contains", "right": "number"},
+      {"op": "empty", "right": null},
+      {"op": "not_empty", "right": null}
+    ]
+  },
+  {
+    "left": "array[boolean]",
+    "operators": [
+      {"op": "contains", "right": "boolean"},
+      {"op": "not_contains", "right": "boolean"},
+      {"op": "empty", "right": null},
+      {"op": "not_empty", "right": null}
+    ]
+  },
+  {"left": "array[object]", "operators": [{"op": "empty", "right": null}, {"op": "not_empty", "right": null}]},
+  {"left": "array[file]", "operators": [{"op": "empty", "right": null}, {"op": "not_empty", "right": null}]}
+]

@@ -1,0 +1,688 @@
+{
+  "name": "chat-fields-invalid",
+  "description": "结构没有问题，取值有各种问题：必填、下限、类型限定、名字的格式、保留名和重复，以及图上的 limits。",
+  "limit_bounds": {
+    "max_node_executions": {"default": 100, "max": 200},
+    "timeout_seconds": {"default": 300, "max": 600},
+    "max_run_tokens": {"default": 200000, "max": 400000}
+  },
+  "graph": {
+    "dsl_version": 1,
+    "kind": "chat",
+    "conversation_variables": [
+      {"name": "topic", "type": "string", "default": {"value": 1}},
+      {"name": "topic", "type": "number", "default": null},
+      {"name": "Bad-Name", "type": "string", "default": null},
+      {"name": "", "type": "string", "default": null}
+    ],
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "inputs": [
+            {
+              "name": "query",
+              "type": "string",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": null,
+              "options": [],
+              "max_length": null
+            },
+            {
+              "name": "count",
+              "type": "number",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": null,
+              "options": ["1"],
+              "max_length": null
+            },
+            {
+              "name": "tags",
+              "type": "object",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": null,
+              "options": [],
+              "max_length": null
+            },
+            {
+              "name": "code",
+              "type": "string",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": {"value": "toolong"},
+              "options": [],
+              "max_length": 3
+            },
+            {
+              "name": "level",
+              "type": "string",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": {"value": "c"},
+              "options": ["a", "b"],
+              "max_length": null
+            },
+            {
+              "name": "size",
+              "type": "string",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": null,
+              "options": [],
+              "max_length": 0
+            }
+          ]
+        }
+      },
+      {
+        "id": "agent",
+        "type": "agent",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "harness": "agent-loop/1",
+          "model": {
+            "model_or_route": null,
+            "params": {"temperature": -0.5, "top_p": null, "reasoning_effort": null}
+          },
+          "fallback_models": [" "],
+          "system_prompt": "",
+          "query": "  ",
+          "context": {"ref": ["start", "Bad"]},
+          "knowledge": {
+            "kb_ids": [],
+            "query": "",
+            "options": {
+              "top_n": null,
+              "candidates_per_route": null,
+              "rerank_candidates": null,
+              "rrf_k": null,
+              "vector_weight": null,
+              "keyword_weight": null,
+              "rerank_threshold": null,
+              "max_vector_distance": null,
+              "token_budget": null,
+              "neighbor_window": null,
+              "rerank_model_or_route": null,
+              "rerank": true,
+              "tags": null,
+              "include_expired": null,
+              "rewrite_query": null,
+              "query_model_or_route": null
+            },
+            "no_hit_policy": {"mode": "fixed_reply", "text": ""}
+          },
+          "tool_binding_ids": [],
+          "history_turns": -1,
+          "limits": {"max_steps": 0, "max_tool_calls": 0, "max_output_tokens": 0}
+        }
+      },
+      {
+        "id": "llm",
+        "type": "llm",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "model": {
+            "model_or_route": "@default/chat",
+            "params": {"temperature": null, "top_p": -0.1, "reasoning_effort": null}
+          },
+          "fallback_models": [],
+          "system_prompt": "",
+          "prompt": "",
+          "context": null,
+          "history_turns": 0,
+          "response_format": {
+            "kind": "json",
+            "fields": [
+              {
+                "name": "text",
+                "type": "string",
+                "label": "",
+                "description": "",
+                "required": false,
+                "default": null,
+                "options": [],
+                "max_length": null
+              },
+              {
+                "name": "score",
+                "type": "file",
+                "label": "",
+                "description": "",
+                "required": false,
+                "default": null,
+                "options": [],
+                "max_length": null
+              },
+              {
+                "name": "score",
+                "type": "number",
+                "label": "",
+                "description": "",
+                "required": false,
+                "default": null,
+                "options": [],
+                "max_length": null
+              }
+            ]
+          },
+          "max_output_tokens": 0
+        }
+      },
+      {
+        "id": "kb",
+        "type": "knowledge_retrieval",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "query": "{{#start.query#}}",
+          "kb_ids": [],
+          "options": {
+            "top_n": null,
+            "candidates_per_route": null,
+            "rerank_candidates": null,
+            "rrf_k": null,
+            "vector_weight": null,
+            "keyword_weight": null,
+            "rerank_threshold": null,
+            "max_vector_distance": null,
+            "token_budget": null,
+            "neighbor_window": null,
+            "rerank_model_or_route": null,
+            "rerank": true,
+            "tags": null,
+            "include_expired": null,
+            "rewrite_query": null,
+            "query_model_or_route": null
+          }
+        }
+      },
+      {
+        "id": "if_1",
+        "type": "if_else",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "cases": [
+            {"id": "a", "condition": {"logic": "and", "items": []}},
+            {
+              "id": "b",
+              "condition": {
+                "logic": "and",
+                "items": [
+                  {"left": null, "op": null, "right": null},
+                  {"left": {"ref": ["start", "count"]}, "op": "is_true", "right": {"value": true}},
+                  {"left": {"ref": ["start", "count"]}, "op": "eq", "right": null},
+                  {"left": {"ref": ["start", "count"]}, "op": "eq", "right": {"value": null}}
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "cls",
+        "type": "question_classifier",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "model": {
+            "model_or_route": "@default/chat",
+            "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+          },
+          "query": "{{#start.query#}}",
+          "classes": [
+            {"id": "only", "name": " ", "description": ""},
+            {"id": "other", "name": "其他", "description": ""}
+          ],
+          "instruction": "",
+          "history_turns": 0
+        }
+      },
+      {
+        "id": "ext",
+        "type": "parameter_extractor",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "model": {
+            "model_or_route": "@default/chat",
+            "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+          },
+          "query": "{{#start.query#}}",
+          "parameters": [
+            {
+              "name": "missing",
+              "type": "string",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": null,
+              "options": [],
+              "max_length": null
+            },
+            {
+              "name": "data",
+              "type": "object",
+              "label": "",
+              "description": "",
+              "required": false,
+              "default": null,
+              "options": [],
+              "max_length": null
+            }
+          ],
+          "instruction": ""
+        }
+      },
+      {
+        "id": "tpl",
+        "type": "template",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"template": ""}
+      },
+      {
+        "id": "var_1",
+        "type": "variable_assigner",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "items": [
+            {"variable": null, "op": "set", "value": {"value": "x"}},
+            {"variable": "Topic", "op": "set", "value": {"value": "x"}},
+            {"variable": "topic", "op": "clear", "value": {"value": "x"}},
+            {"variable": "topic", "op": "append", "value": null}
+          ]
+        }
+      },
+      {
+        "id": "answer",
+        "type": "answer",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"text": ""}
+      }
+    ],
+    "edges": [
+      {"source": "start", "source_handle": "out", "target": "agent"},
+      {"source": "agent", "source_handle": "out", "target": "llm"},
+      {"source": "llm", "source_handle": "out", "target": "kb"},
+      {"source": "kb", "source_handle": "out", "target": "if_1"},
+      {"source": "if_1", "source_handle": "a", "target": "cls"},
+      {"source": "if_1", "source_handle": "b", "target": "cls"},
+      {"source": "cls", "source_handle": "only", "target": "ext"},
+      {"source": "cls", "source_handle": "other", "target": "ext"},
+      {"source": "ext", "source_handle": "out", "target": "tpl"},
+      {"source": "tpl", "source_handle": "out", "target": "var_1"},
+      {"source": "var_1", "source_handle": "out", "target": "answer"}
+    ],
+    "limits": {"max_node_executions": 0, "timeout_seconds": 601, "max_run_tokens": 400000},
+    "layout": {}
+  },
+  "expected": {
+    "shape": "custom",
+    "issues": [
+      {"code": "FIELD_INVALID", "level": "error", "node_id": null, "path": "/conversation_variables/0/default"},
+      {"code": "NAME_DUPLICATE", "level": "error", "node_id": null, "path": "/conversation_variables/1/name"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": null, "path": "/conversation_variables/2/name"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": null, "path": "/conversation_variables/3/name"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": null, "path": "/limits/max_node_executions"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": null, "path": "/limits/timeout_seconds"},
+      {"code": "HANDLE_RESERVED", "level": "error", "node_id": "start", "path": "/config/inputs/0/name"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "start", "path": "/config/inputs/1/options"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "start", "path": "/config/inputs/2/type"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "start", "path": "/config/inputs/3/default"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "start", "path": "/config/inputs/4/default"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "start", "path": "/config/inputs/5/max_length"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "agent", "path": "/config/context"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "agent", "path": "/config/fallback_models/0"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "agent", "path": "/config/history_turns"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "agent", "path": "/config/knowledge/kb_ids"},
+      {
+        "code": "FIELD_REQUIRED",
+        "level": "error",
+        "node_id": "agent",
+        "path": "/config/knowledge/no_hit_policy/text"
+      },
+      {
+        "code": "FIELD_INVALID",
+        "level": "error",
+        "node_id": "agent",
+        "path": "/config/limits/max_output_tokens"
+      },
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "agent", "path": "/config/limits/max_steps"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "agent", "path": "/config/limits/max_tool_calls"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "agent", "path": "/config/model/model_or_route"},
+      {
+        "code": "FIELD_INVALID",
+        "level": "error",
+        "node_id": "agent",
+        "path": "/config/model/params/temperature"
+      },
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "agent", "path": "/config/query"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "llm", "path": "/config/max_output_tokens"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "llm", "path": "/config/model/params/top_p"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "llm", "path": "/config/prompt"},
+      {
+        "code": "HANDLE_RESERVED",
+        "level": "error",
+        "node_id": "llm",
+        "path": "/config/response_format/fields/0/name"
+      },
+      {
+        "code": "FIELD_INVALID",
+        "level": "error",
+        "node_id": "llm",
+        "path": "/config/response_format/fields/1/type"
+      },
+      {
+        "code": "NAME_DUPLICATE",
+        "level": "error",
+        "node_id": "llm",
+        "path": "/config/response_format/fields/2/name"
+      },
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "kb", "path": "/config/kb_ids"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "if_1", "path": "/config/cases/0/condition/items"},
+      {
+        "code": "FIELD_REQUIRED",
+        "level": "error",
+        "node_id": "if_1",
+        "path": "/config/cases/1/condition/items/0/left"
+      },
+      {
+        "code": "FIELD_REQUIRED",
+        "level": "error",
+        "node_id": "if_1",
+        "path": "/config/cases/1/condition/items/0/op"
+      },
+      {
+        "code": "FIELD_INVALID",
+        "level": "error",
+        "node_id": "if_1",
+        "path": "/config/cases/1/condition/items/1/right"
+      },
+      {
+        "code": "FIELD_REQUIRED",
+        "level": "error",
+        "node_id": "if_1",
+        "path": "/config/cases/1/condition/items/2/right"
+      },
+      {
+        "code": "FIELD_REQUIRED",
+        "level": "error",
+        "node_id": "if_1",
+        "path": "/config/cases/1/condition/items/3/right"
+      },
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "cls", "path": "/config/classes/0/name"},
+      {"code": "HANDLE_RESERVED", "level": "error", "node_id": "ext", "path": "/config/parameters/0/name"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "ext", "path": "/config/parameters/1/type"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "tpl", "path": "/config/template"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "var_1", "path": "/config/items/0/variable"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "var_1", "path": "/config/items/1/variable"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "var_1", "path": "/config/items/2/value"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "var_1", "path": "/config/items/3/value"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "answer", "path": "/config/text"}
+    ],
+    "variables": {
+      "start": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["conv", "topic"], "type": "string", "source": "conv", "trusted": false},
+        {"ref": ["conv", "Bad-Name"], "type": "string", "source": "conv", "trusted": false}
+      ],
+      "agent": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["conv", "topic"], "type": "string", "source": "conv", "trusted": false},
+        {"ref": ["conv", "Bad-Name"], "type": "string", "source": "conv", "trusted": false},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["start", "count"], "type": "number", "source": "start", "trusted": false},
+        {"ref": ["start", "tags"], "type": "object", "source": "start", "trusted": false},
+        {"ref": ["start", "code"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "level"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "size"], "type": "string", "source": "start", "trusted": false}
+      ],
+      "llm": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["conv", "topic"], "type": "string", "source": "conv", "trusted": false},
+        {"ref": ["conv", "Bad-Name"], "type": "string", "source": "conv", "trusted": false},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["start", "count"], "type": "number", "source": "start", "trusted": false},
+        {"ref": ["start", "tags"], "type": "object", "source": "start", "trusted": false},
+        {"ref": ["start", "code"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "level"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "size"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["agent", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["agent", "citations"], "type": "array[object]", "source": "node", "trusted": false}
+      ],
+      "kb": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["conv", "topic"], "type": "string", "source": "conv", "trusted": false},
+        {"ref": ["conv", "Bad-Name"], "type": "string", "source": "conv", "trusted": false},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["start", "count"], "type": "number", "source": "start", "trusted": false},
+        {"ref": ["start", "tags"], "type": "object", "source": "start", "trusted": false},
+        {"ref": ["start", "code"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "level"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "size"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["agent", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["agent", "citations"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["llm", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["llm", "score"], "type": "file", "source": "node", "trusted": false}
+      ],
+      "if_1": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["conv", "topic"], "type": "string", "source": "conv", "trusted": false},
+        {"ref": ["conv", "Bad-Name"], "type": "string", "source": "conv", "trusted": false},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["start", "count"], "type": "number", "source": "start", "trusted": false},
+        {"ref": ["start", "tags"], "type": "object", "source": "start", "trusted": false},
+        {"ref": ["start", "code"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "level"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "size"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["agent", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["agent", "citations"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["kb", "result"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["llm", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["llm", "score"], "type": "file", "source": "node", "trusted": false}
+      ],
+      "cls": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["conv", "topic"], "type": "string", "source": "conv", "trusted": false},
+        {"ref": ["conv", "Bad-Name"], "type": "string", "source": "conv", "trusted": false},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["start", "count"], "type": "number", "source": "start", "trusted": false},
+        {"ref": ["start", "tags"], "type": "object", "source": "start", "trusted": false},
+        {"ref": ["start", "code"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "level"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "size"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["agent", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["agent", "citations"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["kb", "result"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["llm", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["llm", "score"], "type": "file", "source": "node", "trusted": false}
+      ],
+      "ext": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["conv", "topic"], "type": "string", "source": "conv", "trusted": false},
+        {"ref": ["conv", "Bad-Name"], "type": "string", "source": "conv", "trusted": false},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["start", "count"], "type": "number", "source": "start", "trusted": false},
+        {"ref": ["start", "tags"], "type": "object", "source": "start", "trusted": false},
+        {"ref": ["start", "code"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "level"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "size"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["agent", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["agent", "citations"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["cls", "class_id"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["cls", "class_name"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["kb", "result"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["llm", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["llm", "score"], "type": "file", "source": "node", "trusted": false}
+      ],
+      "tpl": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["conv", "topic"], "type": "string", "source": "conv", "trusted": false},
+        {"ref": ["conv", "Bad-Name"], "type": "string", "source": "conv", "trusted": false},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["start", "count"], "type": "number", "source": "start", "trusted": false},
+        {"ref": ["start", "tags"], "type": "object", "source": "start", "trusted": false},
+        {"ref": ["start", "code"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "level"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "size"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["agent", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["agent", "citations"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["cls", "class_id"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["cls", "class_name"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["ext", "missing"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["ext", "data"], "type": "object", "source": "node", "trusted": false},
+        {"ref": ["kb", "result"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["llm", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["llm", "score"], "type": "file", "source": "node", "trusted": false}
+      ],
+      "var_1": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["conv", "topic"], "type": "string", "source": "conv", "trusted": false},
+        {"ref": ["conv", "Bad-Name"], "type": "string", "source": "conv", "trusted": false},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["start", "count"], "type": "number", "source": "start", "trusted": false},
+        {"ref": ["start", "tags"], "type": "object", "source": "start", "trusted": false},
+        {"ref": ["start", "code"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "level"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "size"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["agent", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["agent", "citations"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["cls", "class_id"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["cls", "class_name"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["ext", "missing"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["ext", "data"], "type": "object", "source": "node", "trusted": false},
+        {"ref": ["kb", "result"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["llm", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["llm", "score"], "type": "file", "source": "node", "trusted": false},
+        {"ref": ["tpl", "output"], "type": "string", "source": "node", "trusted": false}
+      ],
+      "answer": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["conv", "topic"], "type": "string", "source": "conv", "trusted": false},
+        {"ref": ["conv", "Bad-Name"], "type": "string", "source": "conv", "trusted": false},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["start", "count"], "type": "number", "source": "start", "trusted": false},
+        {"ref": ["start", "tags"], "type": "object", "source": "start", "trusted": false},
+        {"ref": ["start", "code"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "level"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "size"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["agent", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["agent", "citations"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["cls", "class_id"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["cls", "class_name"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["ext", "missing"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["ext", "data"], "type": "object", "source": "node", "trusted": false},
+        {"ref": ["kb", "result"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["llm", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["llm", "score"], "type": "file", "source": "node", "trusted": false},
+        {"ref": ["tpl", "output"], "type": "string", "source": "node", "trusted": false}
+      ]
+    }
+  }
+}

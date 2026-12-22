@@ -3,7 +3,7 @@
 admin_service.py 已超过 500 行，修改、启停、删除、换 Key、引用、测试都写在 admin/ 下：
 供应商、凭据、节点在 provider_ops.py，公共件在 manage_base.py，PATCH 转列与校验在 updates.py，
 连通测试在 connectivity.py，节点健康检查在 health.py。写操作写审计（和业务同一事务），
-目录快照缓存由 ModelHubManageStore 写完后失效。
+目录快照缓存由 ModelHubManageStore 写完后失效。删除模型、路由时一并删掉它的 IAM 授权行。
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from app.model_hub.admin.provider_ops import ProviderOps
 from app.model_hub.admin.references import references_out
 from app.model_hub.domain.references import ReferenceQuery
 from app.model_hub.domain.snapshots import ModelSnapshot
+from app.model_hub.resources import delete_model_grants
 from app.model_hub.schemas import ModelOut, ModelRouteOut
 from app.model_hub.schemas.manage import ModelUpdateIn, ReferencesOut, RouteTestOut, RouteUpdateIn
 
@@ -89,11 +90,16 @@ class ModelHubManagement(ProviderOps):
         if refs:
             raise errors.resource_in_use(len(refs))
         await self._store().delete_model(model_id)
+        removed = await delete_model_grants(self._deps.audit_session, model_id)
         await self._audit(
             actor,
             "model_hub.model.delete",
             resource=(_MODEL, model_id),
-            summary={"provider_id": current.provider_id, "model_name": current.model_name},
+            summary={
+                "provider_id": current.provider_id,
+                "model_name": current.model_name,
+                "grants_removed": removed,
+            },
         )
 
     async def model_references(self, model_id: str) -> ReferencesOut:
@@ -154,11 +160,12 @@ class ModelHubManagement(ProviderOps):
         if refs:
             raise errors.resource_in_use(len(refs))
         await self._store().delete_route(route_id)
+        removed = await delete_model_grants(self._deps.audit_session, route_id)
         await self._audit(
             actor,
             "model_hub.route.delete",
             resource=(_ROUTE, route_id),
-            summary={"alias": current.alias},
+            summary={"alias": current.alias, "grants_removed": removed},
         )
 
     async def route_references(self, route_id: str) -> ReferencesOut:

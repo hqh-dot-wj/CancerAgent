@@ -1,0 +1,38 @@
+"""运行框架：智能体节点按配置里的版本号选实现（docs/design/agent-v1.md 第 15 节）。
+
+版本号就是智能体节点的 config.harness，快照的 harness.agent 同值（app.agent.dsl.AGENT_HARNESS）。
+M2 只有 agent-loop/1；要改行为就新增 agent-loop/2 并在这里登记，已发布的版本仍按自己的版本跑。
+
+同包的公共部分，调模型和检索的节点都用：
+- prompting：消息的组装顺序、资料区和工具结果的标记、历史截断；
+- calls：请求组装、计量归属、流式转发、用量累计、网关错误到运行错误码的对照；
+- structured：按字段声明生成 JSON Schema，在本地校验模型的输出；
+- references：检索、引用和资料区条目。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from types import MappingProxyType
+from typing import Protocol
+
+from app.agent.dsl import AGENT_HARNESS
+from app.runtime.engine.context import NodeContext, NodeOutcome, PlannedNode
+from app.runtime.harness.agent_loop_v1 import AgentLoopV1
+
+__all__ = ["HARNESSES", "AgentHarnessRunner", "AgentLoopV1", "harness_for"]
+
+
+class AgentHarnessRunner(Protocol):
+    async def run(self, node: PlannedNode, ctx: NodeContext) -> NodeOutcome: ...
+
+
+HARNESSES: Mapping[str, AgentHarnessRunner] = MappingProxyType({AGENT_HARNESS: AgentLoopV1()})
+
+
+def harness_for(version: str) -> AgentHarnessRunner:
+    """快照里的版本当前代码不认识，说明快照来自更新的平台版本，是程序错误。"""
+    try:
+        return HARNESSES[version]
+    except KeyError:
+        raise RuntimeError(f"不认识的运行框架版本：{version}") from None

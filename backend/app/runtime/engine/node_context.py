@@ -1,0 +1,195 @@
+"""引擎里的 NodeContext（docs/design/agent-v1.md 第 14.4 节；协议在 engine/context.py）。
+
+每个步骤一个实例，整次运行共用的东西放在 RunScope 里：变量池、上限计数、取消标记、事件出口、
+回复节点的排序。执行器不碰数据库，步骤和状态由引擎写。
+
+协议之外多一个 answer_stream()：提前开始的回复节点从这里拿到 S 的分接口（engine/streaming.py）。
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from app.agent.dsl import NS_CONV, ConstValue, NodeType, Ref, ValueOrRef, VarType
+from app.agent.enums import AgentKind
+from app.runtime.engine.context import (
+    HistoryTurn,
+    NodeExecutionError,
+    PlannedNode,
+    RunCancelledError,
+    RunMeta,
+    RuntimeModelHub,
+    RuntimeRetrieval,
+    StepUsage,
+)
+from app.runtime.engine.events import DeltaData, EventModel, RunEventName
+from app.runtime.engine.pool import VariablePool, value_matches
+from app.runtime.engine.publisher import EventPublisher
+from app.runtime.engine.render import RENDER_MAX_CHARS, render_template
+from app.runtime.engine.streaming import AnswerSequencer, AnswerStream, TextTap
+from app.runtime.enums import RunErrorCode
+
+__all__ = ["EngineNodeContext", "MissedQuery", "RunBudget", "RunScope", "add_usage"]
+
+TRUNCATED_WARNING = f"模板渲染结果超过 {RENDER_MAX_CHARS} 字符，已截断"
+
+# 没检索到内容的查询：(知识库 ID, 查询)，运行结束后再上报
+MissedQuery = tuple[tuple[str, ...], str]
+
+
+def add_usage(total: StepUsage, extra: StepUsage) -> StepUsage:
+    models = tuple(dict.fromkeys((*total.models, *extra.models)))
+    return StepUsage(
+        input_tokens=total.input_tokens + extra.input_tokens,
+        output_tokens=total.output_tokens + extra.output_tokens,
+        cost_cny=total.cost_cny + extra.cost_cny,
+        models=models,
+    )
+
+
+@dataclass
+class RunBudget:
+    """整次运行共用的计数和信号（第 14.10 节）：token、截止时刻、取消标记、未命中的查询。"""
+
+    max_tokens: int
+    deadline: float  # time.monotonic() 的截止时刻
+    clock: Callable[[], float] = time.monotonic
+    used: StepUsage = field(default_factory=StepUsage)
+    cancelled: bool = False
+    missed: list[MissedQuery] = field(default_factory=list)
+
+    @property
+    def total_tokens(self) -> int:
+        return self.used.input_tokens + self.used.output_tokens
+
+    def charge(self, usage: StepUsage) -> None:
+        self.used = add_usage(self.used, usage)
+        if self.total_tokens > self.max_tokens:
+            raise NodeExecutionError(
+                RunErrorCode.TOKEN_LIMIT_EXCEEDED, f"超过整次运行的 token 上限 {self.max_tokens}"
+            )
+
+    def remaining(self) -> float:
+        return max(0.0, self.deadline - self.clock())
+
+
+@dataclass(frozen=True, slots=True)
+class RunScope:
+    """一次运行里各个步骤共用的东西。"""
+
+    meta: RunMeta
+    pool: VariablePool
+    budget: RunBudget
+    history: tuple[HistoryTurn, ...]
+    publisher: EventPublisher
+    sequencer: AnswerSequencer
+    model_hub: RuntimeModelHub
+    retrieval: RuntimeRetrieval
+    conversation_types: Mapping[str, VarType]
+
+
+class EngineNodeContext:
+    """一个步骤的 NodeContext。warnings、charged 由引擎在步骤结束时收进 detail 和 usage。"""
+
+    def __init__(
+        self,
+        scope: RunScope,
+        node: PlannedNode,
+        *,
+        step_id: str,
+        tap: TextTap | None = None,
+        stream: AnswerStream | None = None,
+    ) -> None:
+        self._scope = scope
+        self._node = node
+        self._step_id = step_id
+        self._tap = tap
+        self._stream = stream
+        self.warnings: list[str] = []
+        self.charged = StepUsage()
+
+    @property
+    def meta(self) -> RunMeta:
+        return self._scope.meta
+
+    @property
+    def step_id(self) -> str:
+        return self._step_id
+
+    @property
+    def attempt(self) -> int:
+        # 重试在 M2.4 随错误策略放开，之前每个步骤都只跑一次
+        return 1
+
+    @property
+    def model_hub(self) -> RuntimeModelHub:
+        return self._scope.model_hub
+
+    @property
+    def retrieval(self) -> RuntimeRetrieval:
+        return self._scope.retrieval
+
+    def resolve(self, value: Ref | ValueOrRef) -> Any:
+        if isinstance(value, ConstValue):
+            return value.value
+        return self._scope.pool.get(value.namespace, value.name)
+
+    def render(self, template: str) -> str:
+        rendered = render_template(template, self._scope.pool.get)
+        if rendered.truncated:
+            self.warnings.append(TRUNCATED_WARNING)
+        return rendered.text
+
+    def history(self, turns: int) -> tuple[HistoryTurn, ...]:
+        if turns <= 0 or self._scope.meta.kind != AgentKind.CHAT:
+            return ()
+        return self._scope.history[-turns:]
+
+    def streams_text(self) -> bool:
+        return self._tap is not None
+
+    def stream_text(self, text: str) -> None:
+        if self._tap is not None:
+            self._tap.write(text)
+
+    def assign_conversation(self, name: str, value: Any) -> None:
+        var_type = self._scope.conversation_types.get(name)
+        if var_type is None:
+            raise NodeExecutionError(RunErrorCode.OUTPUT_INVALID, f"会话变量 {name} 没有声明")
+        if not value_matches(value, var_type):
+            message = f"会话变量 {name} 的类型应为 {var_type.value}"
+            raise NodeExecutionError(RunErrorCode.OUTPUT_INVALID, message)
+        self._scope.pool.put(NS_CONV, name, value)
+
+    async def emit(self, event: RunEventName, data: EventModel) -> None:
+        # 回复节点的文本按回复节点的顺序推送：排在前面的没结束，后面的先缓冲
+        if (
+            event == RunEventName.DELTA
+            and self._node.type == NodeType.ANSWER
+            and isinstance(data, DeltaData)
+        ):
+            await self._scope.sequencer.write(self._node.id, data.text)
+            return
+        await self._scope.publisher.publish(event, data)
+
+    def check_cancelled(self) -> None:
+        if self._scope.budget.cancelled:
+            raise RunCancelledError
+
+    def remaining_seconds(self) -> float:
+        # M2.1 的节点没有自己的超时，只受整次运行剩余时间的限制
+        return self._scope.budget.remaining()
+
+    def charge_tokens(self, usage: StepUsage) -> None:
+        self.charged = add_usage(self.charged, usage)
+        self._scope.budget.charge(usage)
+
+    def report_missed_query(self, kb_ids: tuple[str, ...], query: str) -> None:
+        if not self._scope.meta.debug:
+            self._scope.budget.missed.append((tuple(kb_ids), query))
+
+    def answer_stream(self) -> AnswerStream | None:
+        return self._stream

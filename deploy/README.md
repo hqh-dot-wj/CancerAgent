@@ -7,6 +7,15 @@
 - `gvisor/`：gVisor（runsc）沙箱运行时配置
 - `egress/`：出口代理（Squid / Envoy）及域名白名单与内网禁止策略配置
 
+## Worker 与队列
+
+- api、worker、beat 共用 `backend/Dockerfile` 的镜像，worker 和 beat 换启动命令：
+  - worker：`celery -A worker.celery_app:celery_app worker`；
+  - beat：`celery -A worker.celery_app:celery_app beat`，全局只起一个。
+- worker 不带 `-Q` 时消费 `backend/worker/celery_app.py` 里 `TASK_QUEUES` 的全部队列：`default`、`ingest-parse`、`ingest-embed`、`ingest-ocr`、`runtime`。
+- 按队列拆开扩容时用 `-Q` 指定，每个队列都要有 worker 消费。任务型智能体的运行在 `runtime` 队列，没人消费时运行一直停在 `queued`。
+- Windows 上开发 worker 加 `--pool=solo`。
+
 ## 身份认证与审计的部署要点
 
 - **初始化**：

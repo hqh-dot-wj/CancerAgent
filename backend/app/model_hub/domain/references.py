@@ -13,7 +13,7 @@ __all__ = ["ExternalReference", "ReferenceKind", "ReferenceQuery"]
 
 
 class ReferenceKind(StrEnum):
-    """引用方的类别：前三项是模型中心内部，后三项来自知识库与配置。"""
+    """引用方的类别：前三项是模型中心内部，其余来自知识库、配置和智能体。"""
 
     ROUTE = "route"
     EMBEDDING_SPACE = "embedding_space"
@@ -21,6 +21,7 @@ class ReferenceKind(StrEnum):
     KNOWLEDGE_BASE = "knowledge_base"
     SPACE_MIGRATION = "space_migration"
     CONFIG = "config"
+    AGENT = "agent"
 
 
 @dataclass(frozen=True, slots=True)
