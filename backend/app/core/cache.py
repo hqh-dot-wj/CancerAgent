@@ -19,7 +19,7 @@ class AsyncCacheRedisLike(Protocol):
 
 
 class CacheClient:
-    """带命名空间隔离、orjson 序列化与 singleflight 防击穿的异步缓存客户端。"""
+    """带命名空间隔离、JSON 序列化与 singleflight 防击穿的异步缓存客户端。"""
 
     def __init__(self, client: AsyncCacheRedisLike, *, namespace: str = "cache") -> None:
         self._client = client

@@ -2,7 +2,7 @@
 
 设计原则：
 - 业务模块 service.py 始终只处理纯领域对象，与具体传输协议完全解耦；
-- 默认使用 orjson 处理 application/json；
+- 默认用 `app.core.utils.json_util`（标准库 json）处理 application/json；
 - 当内部 RPC（如 platform <-> executor）或客户端显式声明 application/protobuf
   （或 application/x-protobuf）时，无缝切换为 Protobuf 二进制编解码。
 """
@@ -41,7 +41,7 @@ class Codec(Protocol):
 
 
 class JsonCodec:
-    """基于 orjson 的 JSON 编解码器（兼容 dict、Pydantic BaseModel 与 Protobuf Message）。"""
+    """JSON 编解码器（兼容 dict、Pydantic BaseModel 与 Protobuf Message）。"""
 
     media_type = JSON_MEDIA_TYPE
     aliases = ("application/problem+json", "text/json")

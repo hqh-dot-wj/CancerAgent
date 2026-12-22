@@ -9,7 +9,6 @@ dependencies = [
   "pydantic>=2.10.0",
   "pydantic-settings>=2.8.0",
   "httpx>=0.28.0",
-  "orjson>=3.10.0",
   "protobuf>=7.35.0,<8.0.0",
 ]
 

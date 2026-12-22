@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+import json
+from typing import Any, NoReturn
 
-import orjson
 from fastapi import Request, Response
 from google.protobuf import json_format
 from google.protobuf.message import DecodeError as ProtobufDecodeError
@@ -15,6 +15,12 @@ from app.errors import ExecutorError
 JSON_MEDIA_TYPE = "application/json"
 PROTOBUF_MEDIA_TYPE = "application/protobuf"
 PROTOBUF_MIME_SET = frozenset({PROTOBUF_MEDIA_TYPE, "application/x-protobuf"})
+# 标准库 json（orjson 3.13.0 有未修复的越界读写，见 backend/app/core/utils/json_util.py）
+_JSON_SEPARATORS = (",", ":")
+
+
+def _reject_constant(name: str) -> NoReturn:
+    raise ValueError(f"非标准的 JSON 字面量：{name}")
 
 
 def wants_protobuf(accept_header: str | None) -> bool:
@@ -47,7 +53,7 @@ async def decode_proto_request[T: ProtobufMessage](request: Request, message_cls
 
     if content_type.lower() == JSON_MEDIA_TYPE:
         try:
-            data = orjson.loads(raw)
+            data = json.loads(raw, parse_constant=_reject_constant)
             json_format.ParseDict(data, msg, ignore_unknown_fields=False)
         except Exception as exc:
             raise ExecutorError(
@@ -86,8 +92,9 @@ def encode_proto_response(
         preserving_proto_field_name=True,
         always_print_fields_with_no_presence=True,
     )
+    body = json.dumps(as_dict, ensure_ascii=False, separators=_JSON_SEPARATORS)
     return Response(
-        content=orjson.dumps(as_dict),
+        content=body.encode("utf-8"),
         status_code=status_code,
         media_type=JSON_MEDIA_TYPE,
         headers={"Vary": "Accept"},

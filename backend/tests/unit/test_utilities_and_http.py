@@ -46,7 +46,7 @@ class _DemoSchema(BaseSchema):
 
 
 @pytest.mark.unit
-def test_uuid7_monotonic_orjson_schema_and_text_utils() -> None:
+def test_uuid7_monotonic_json_schema_and_text_utils() -> None:
     generated = [uuid7() for _ in range(50)]
     assert all(u.version == 7 for u in generated)
     assert generated == sorted(generated)
