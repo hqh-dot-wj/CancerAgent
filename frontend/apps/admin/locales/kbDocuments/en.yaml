@@ -217,3 +217,4 @@ kbDocuments:
     MODEL_UPSTREAM_MODEL_NOT_FOUND: model no longer offered by the provider
     DOC_PARSE_JOB_UNSUPPORTED: model cannot parse documents
     OCR_ROUTE_MISSING: no OCR model configured
+    PARSE_MODE_LOCAL: parse mode is local only

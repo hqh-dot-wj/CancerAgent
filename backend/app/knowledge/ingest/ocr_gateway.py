@@ -24,7 +24,6 @@ from app.model_hub.domain import (
 )
 
 __all__ = [
-    "NO_ROUTE_REASON",
     "REJECTION_CODES",
     "GatewayRejectedError",
     "is_retryable_ocr_error",
@@ -42,8 +41,6 @@ REJECTION_CODES = frozenset(
         "MODEL_ROUTE_DISABLED",  # 路由别名已停用
     }
 )
-# 知识库和配置里都没有 OCR 路由（解析之后被改掉了），同样按「OCR 不可用」收尾
-NO_ROUTE_REASON = "OCR_ROUTE_MISSING"
 _RETRYABLE_STATUS = frozenset({429, 503, 504})
 _RETRYABLE_CODES = frozenset({"MODEL_CREDENTIAL_EXHAUSTED"})
 _UNCONFIRMED = "提交 OCR 作业后没有收到上游确认，为免重复扣费没有自动重提，可手动重试"

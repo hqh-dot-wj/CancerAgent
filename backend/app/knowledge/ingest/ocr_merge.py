@@ -14,7 +14,7 @@ from typing import Any
 from app.knowledge.ingest.figures.crops import FigureRegion, dump_regions, load_regions
 from app.knowledge.ingest.parsing import Block, BlockKind, ParsedDocument, dump_blocks, load_blocks
 from app.knowledge.ingest.parsing.ir import MAX_HEADING_LEVEL
-from app.knowledge.ingest.parsing.planner import skipped_pages_warning
+from app.knowledge.ingest.parsing.planner import rejected_warning, skipped_pages_warning
 from app.knowledge.ingest.parsing.plugins import pdf
 from app.knowledge.ingest.parsing.slides import is_ordinal_heading
 from app.model_hub.domain import LayoutKind, ParsedLayoutBlock
@@ -22,7 +22,6 @@ from app.model_hub.domain import LayoutKind, ParsedLayoutBlock
 __all__ = [
     "OCR_JOB_MAX_BYTES",
     "REGIONS_KEY",
-    "REJECTED_WARNING",
     "JobOutput",
     "JobPiece",
     "OcrJobTooLargeError",
@@ -40,12 +39,10 @@ __all__ = [
     "ocr_report",
     "page_groups",
     "piece_builder",
-    "rejected_warning",
 ]
 
 # 单个作业的原始字节上限：base64 之后约 40 MiB，低于网关 50 MiB 的上限，留出表单开销
 OCR_JOB_MAX_BYTES = 30 * 1024 * 1024
-REJECTED_WARNING = "ocr_rejected"
 REGIONS_KEY = "figure_regions"  # ocr/{n}.json 的 report 里记图片区域的键
 
 type JobPiece = tuple[tuple[int, ...], bytes]
@@ -215,10 +212,6 @@ def _lifted(block: Block, top: int) -> Block:
 
 def has_text(doc: ParsedDocument) -> bool:
     return any(block.text.strip() for block in doc.blocks)
-
-
-def rejected_warning(reason: str) -> str:
-    return f"{REJECTED_WARNING}:{reason}"
 
 
 def fallback_document(local: ParsedDocument, reason: str) -> ParsedDocument:

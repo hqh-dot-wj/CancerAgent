@@ -76,7 +76,7 @@ _PARSE_DETAILS: Mapping[DocumentErrorCode, str] = {
     DocumentErrorCode.PARSE_FAILED: "文件解析失败",
 }
 _DECISION_DETAILS: Mapping[DocumentErrorCode, str] = {
-    DocumentErrorCode.OCR_REQUIRED: "文件里没有可提取的文字，知识库设置为不调用 OCR",
+    DocumentErrorCode.OCR_REQUIRED: "文件里没有可提取的文字，解析模式为仅本地",
     DocumentErrorCode.OCR_UNAVAILABLE: "需要 OCR，但没有配置 OCR 模型",
 }
 

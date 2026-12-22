@@ -18,6 +18,7 @@ from app.core.config import Settings
 from app.core.errors import AppError
 from app.iam.permissions import Level
 from app.knowledge import task_names
+from app.knowledge.api.bases import MODEL_DEFAULTS_PATH
 from app.knowledge.bases_service import ensure_kb_writable, lock_kb
 from app.knowledge.enums import DocumentStatus, KnowledgeBaseStatus
 from app.knowledge.tables import DocumentTable, KnowledgeBaseTable
@@ -174,6 +175,25 @@ async def test_detail_reports_my_actions_and_hides_deleting(kapp: KnowledgeTestA
     owner_client = await kapp.login(owner)
     hidden = await owner_client.get(kb_url(deleting))
     assert hidden.status_code == HTTPStatus.NOT_FOUND
+
+
+async def test_model_defaults_follow_the_config(
+    pg_session_factory: Factory, test_settings: Settings
+) -> None:
+    """只要求登录；路径排在 /{kb_id} 前面，不会被当成知识库 id 而 404。"""
+    routes = {
+        "knowledge_ocr_default_route": "",
+        "knowledge_rerank_default_route": "@rerank",
+        "knowledge_figure_default_route": "",
+    }
+    harness = build_k2b_app(pg_session_factory, test_settings.model_copy(update=routes))
+    try:
+        client = await harness.login(await create_user(harness.factory, "nobody"))
+        response = await client.get(KB_COLLECTION_URL + MODEL_DEFAULTS_PATH)
+        assert response.status_code == HTTPStatus.OK, response.text
+        assert response.json() == {"ocr": False, "rerank": True, "figure": False}
+    finally:
+        await harness.aclose()
 
 
 # ---------------------------------------------------------------- 修改

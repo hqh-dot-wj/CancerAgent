@@ -52,7 +52,7 @@ knowledge:
     ENCRYPTED_FILE: 文件已加密
     PARSE_FAILED: 解析失败
     EMPTY_DOCUMENT: 没有可用的文字
-    OCR_REQUIRED: 需要 OCR，但知识库没有开启外发解析
+    OCR_REQUIRED: 需要 OCR
     OCR_UNAVAILABLE: OCR 服务不可用
     OCR_FAILED: OCR 失败
     OCR_TIMEOUT: OCR 超时

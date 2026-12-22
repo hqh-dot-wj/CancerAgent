@@ -13,6 +13,7 @@ import {
   KB_NAME_MAX_LENGTH,
   kbTextErrors,
 } from '../bases/kbForm';
+import { useDefaultModelPlaceholder } from '../modelDefaults';
 import { kbAllows, type KnowledgeTabProps } from '../tabs';
 import NumberFields from './NumberFields.vue';
 import { CHUNK_FIELDS, chunkRange, RETRIEVAL_FIELDS } from './numberFields';
@@ -46,6 +47,7 @@ const baseline = shallowRef(props.kb);
 const form = ref(settingsFormOf(props.kb));
 const errors = reactive(noErrors());
 const saving = ref(false);
+const rerankPlaceholder = useDefaultModelPlaceholder('rerank');
 
 const editable = computed(() => kbAllows(props.kb, 'edit'));
 const patch = computed(() => settingsPatch(form.value, baseline.value));
@@ -175,7 +177,7 @@ async function save(): Promise<void> {
         <ModelTargetSelect
           v-model="form.rerank_model_or_route"
           category="rerank"
-          :placeholder="t('kbBases.modelDefault')"
+          :placeholder="rerankPlaceholder"
           :aria-label="t('kbBases.fields.rerankModel')"
         />
       </ElFormItem>

@@ -1,6 +1,6 @@
-"""知识库接口（K2）：列表、新建、详情、修改、删除、整库重建。
+"""知识库接口（K2）：列表、新建、平台默认模型、详情、修改、删除、整库重建。
 
-路径相对 /api/admin/v1/knowledge-bases。守卫：列表只要求登录、按管理列表口径过滤；
+路径相对 /api/admin/v1/knowledge-bases。守卫：列表、平台默认模型只要求登录，列表按管理列表口径过滤；
 新建要 knowledge.create；其余按知识库的资源动作（view / edit / delete）：
 一个动作也没有 404，缺所需动作 403（并记拒绝审计）。路径里的 kb_id 不是合法 UUID 时也是 404。
 
@@ -15,13 +15,14 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Depends, Query, Response
 
 from app.core.pagination import CursorPage
-from app.iam.deps import IamStoreDep, require_permission
+from app.iam.deps import IamStoreDep, current_principal, require_permission
 from app.iam.permissions import ResourceType
 from app.iam.resource_deps import AuthorizedResource, require_resource
 from app.knowledge import bases_service
 from app.knowledge.bases_service import KnowledgeContextDep
-from app.knowledge.deps import ModelHubPortDep, TaskQueueDep
+from app.knowledge.deps import KnowledgeSettingsDep, ModelHubPortDep, TaskQueueDep
 from app.knowledge.schemas.bases import (
+    KbModelDefaultsOut,
     KnowledgeBaseCreateIn,
     KnowledgeBaseOut,
     KnowledgeBaseUpdateIn,
@@ -35,6 +36,8 @@ QUERY_MAX_LENGTH = 128
 # 集合接口的路径：空串，最终路径不带尾斜杠。挂载时前缀要在 include 时给
 # （router.py 就是这样做的），否则 FastAPI 报「前缀和路径不能同时为空」
 COLLECTION_PATH = ""
+# 要排在 /{kb_id} 之前：同一方法的路由按定义顺序匹配，排在后面会被当成知识库 id
+MODEL_DEFAULTS_PATH = "/model-defaults"
 
 router = APIRouter()
 
@@ -77,6 +80,16 @@ async def create_knowledge_base_endpoint(
 ) -> KnowledgeBaseOut:
     """新建人是所有者；向量空间不存在时 400 EMBEDDING_SPACE_NOT_FOUND。"""
     return await bases_service.create_knowledge_base(ctx, data, model_hub=model_hub)
+
+
+@router.get(
+    MODEL_DEFAULTS_PATH,
+    response_model=KbModelDefaultsOut,
+    dependencies=[Depends(current_principal)],
+)
+async def get_model_defaults_endpoint(*, settings: KnowledgeSettingsDep) -> KbModelDefaultsOut:
+    """平台有没有配默认的 OCR、重排、图片理解模型，只要求登录；选择框据此写「默认」或「未配置」。"""
+    return bases_service.model_defaults(settings)
 
 
 @router.get("/{kb_id}", response_model=KnowledgeBaseOut)

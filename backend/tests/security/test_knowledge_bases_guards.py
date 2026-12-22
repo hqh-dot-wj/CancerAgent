@@ -11,7 +11,7 @@ from http import HTTPStatus
 import pytest
 
 from app.core.config import Settings
-from app.knowledge.api.bases import COLLECTION_PATH
+from app.knowledge.api.bases import COLLECTION_PATH, MODEL_DEFAULTS_PATH
 from tests.helpers.iam_app import IamTestApp
 from tests.helpers.knowledge_bases_guards import (
     KB_ID,
@@ -32,10 +32,11 @@ DELETE = RouteCase("DELETE", "/{kb_id}", "delete")
 KB_ROUTES = (VIEW, UPDATE, REINDEX, DELETE)
 
 DOCUMENT = "/{kb_id}/documents/{document_id}"
-# K2b 的全部接口 → 守卫标签。列表只要求登录，可见性在 SQL 里过滤
+# K2b 的全部接口 → 守卫标签。列表、平台默认模型只要求登录，列表的可见性在 SQL 里过滤
 EXPECTED_GUARDS = {
     ("GET", COLLECTION_PATH): "authenticated",
     ("POST", COLLECTION_PATH): "permission:knowledge.create",
+    ("GET", MODEL_DEFAULTS_PATH): "authenticated",
     ("GET", "/{kb_id}"): "resource:knowledge_base:view",
     ("PATCH", "/{kb_id}"): "resource:knowledge_base:edit",
     ("DELETE", "/{kb_id}"): "resource:knowledge_base:delete",
@@ -82,6 +83,8 @@ async def test_anonymous_requests_are_401(harness: IamTestApp) -> None:
     for method in ("GET", "POST"):
         response = await anonymous.request(method, RouteCase(method, COLLECTION_PATH, "").url())
         assert response.status_code == HTTPStatus.UNAUTHORIZED
+    defaults = await anonymous.get(RouteCase("GET", MODEL_DEFAULTS_PATH, "").url())
+    assert defaults.status_code == HTTPStatus.UNAUTHORIZED
     for case in KB_ROUTES:
         response = await anonymous.request(case.method, case.url())
         assert response.status_code == HTTPStatus.UNAUTHORIZED, case

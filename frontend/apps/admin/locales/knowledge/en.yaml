@@ -53,7 +53,7 @@ knowledge:
     ENCRYPTED_FILE: File is encrypted
     PARSE_FAILED: Parsing failed
     EMPTY_DOCUMENT: No usable text
-    OCR_REQUIRED: Needs OCR, but external parsing is off for this knowledge base
+    OCR_REQUIRED: Needs OCR
     OCR_UNAVAILABLE: OCR service unavailable
     OCR_FAILED: OCR failed
     OCR_TIMEOUT: OCR timed out

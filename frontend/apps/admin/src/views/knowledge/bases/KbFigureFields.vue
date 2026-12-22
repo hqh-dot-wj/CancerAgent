@@ -3,6 +3,7 @@ import { ElFormItem, ElInputNumber, ElSwitch } from 'element-plus';
 import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ModelTargetSelect from '@/components/model/ModelTargetSelect.vue';
+import { useDefaultModelPlaceholder } from '../modelDefaults';
 import { FIGURE_MAX_DEFAULT, FIGURE_MAX_LOWER, FIGURE_MAX_UPPER, type FigureMode } from './kbForm';
 
 /**
@@ -28,6 +29,7 @@ const figureModel = defineModel<string | null>('figureModel', { required: true }
 const figureMax = defineModel<number>('figureMax', { required: true });
 
 const { t } = useI18n();
+const modelPlaceholder = useDefaultModelPlaceholder('figure');
 
 const describing = computed({
   get: () => figureMode.value === 'describe',
@@ -70,7 +72,7 @@ function updateMax(value: number | null | undefined): void {
           v-model="figureModel"
           category="llm"
           capability="vision"
-          :placeholder="t('kbBases.modelDefault')"
+          :placeholder="modelPlaceholder"
           :aria-label="t('kbBases.fields.figureModel')"
           :disabled="disabled"
         />

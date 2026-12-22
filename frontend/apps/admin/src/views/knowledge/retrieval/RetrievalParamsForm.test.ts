@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type KnowledgeBaseOut, listDocumentTags } from '@/api/knowledge';
+import { getModelDefaults, type KnowledgeBaseOut, listDocumentTags } from '@/api/knowledge';
 import { hitTest, type HitTestOut, type RetrievalTraceOut } from '@/api/knowledgeRetrieval';
 import type { ModelRouteOut } from '@/api/modelHub';
 import { findByText, flush, mount, typeInto, unmountAll } from '@/testing';
@@ -8,6 +8,7 @@ import HitTestTab from './HitTestTab.vue';
 vi.mock('@/api/knowledge', async (original) => ({
   ...(await original<typeof import('@/api/knowledge')>()),
   listDocumentTags: vi.fn(),
+  getModelDefaults: vi.fn(),
 }));
 
 vi.mock('@/api/knowledgeRetrieval', async (original) => ({
@@ -74,6 +75,10 @@ function dropdownItem(text: string): HTMLElement | undefined {
   );
 }
 
+function placeholderOf(label: string): string {
+  return selectOf(label)?.querySelector('.el-select__placeholder')?.textContent?.trim() ?? '';
+}
+
 function rewriteSwitch(): HTMLElement {
   return document
     .querySelector('input[name="rewrite_query"]')
@@ -95,6 +100,7 @@ describe('retrieval parameters', () => {
         { tag: '财务', count: 12 },
         { tag: '制度', count: 3 },
       ]);
+    vi.mocked(getModelDefaults).mockResolvedValue({ ocr: true, rerank: true, figure: true });
   });
 
   afterEach(unmountAll);
@@ -118,6 +124,23 @@ describe('retrieval parameters', () => {
     selectOf('标签').click();
     await flush();
     expect(listDocumentTags).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the rerank model of the knowledge base, else the platform default if there is one', async () => {
+    mount(HitTestTab, { kb: kb(EDIT) });
+    await flush();
+    expect(placeholderOf('重排模型')).toBe('默认');
+    unmountAll();
+
+    vi.mocked(getModelDefaults).mockResolvedValue({ ocr: true, rerank: false, figure: true });
+    mount(HitTestTab, { kb: kb(EDIT) });
+    await flush();
+    expect(placeholderOf('重排模型')).toBe('未配置');
+    unmountAll();
+
+    mount(HitTestTab, { kb: kb(EDIT, { rerank_model_or_route: '@rerank' }) });
+    await flush();
+    expect(placeholderOf('重排模型')).toBe('@rerank');
   });
 
   it('keeps rewriting off without a rewrite model and says so next to the switch', async () => {

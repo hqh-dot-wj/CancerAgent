@@ -8,6 +8,7 @@ import { problemMessage } from '@/api/problem';
 import HiddenSubmit from '@/components/common/HiddenSubmit.vue';
 import ModelTargetSelect from '@/components/model/ModelTargetSelect.vue';
 import SpaceSelect from '@/components/model/SpaceSelect.vue';
+import { useDefaultModelPlaceholder } from '../modelDefaults';
 import KbFigureFields from './KbFigureFields.vue';
 import KbParseFields from './KbParseFields.vue';
 import {
@@ -39,6 +40,7 @@ const form = reactive(emptyCreateForm());
 const errors = reactive(noErrors());
 const formError = ref('');
 const submitting = ref(false);
+const rerankPlaceholder = useDefaultModelPlaceholder('rerank');
 
 const filled = computed(() => form.name.trim() !== '' && form.spaceId !== null);
 
@@ -138,7 +140,7 @@ function reset(): void {
         <ModelTargetSelect
           v-model="form.rerankModel"
           category="rerank"
-          :placeholder="t('kbBases.modelDefault')"
+          :placeholder="rerankPlaceholder"
           :aria-label="t('kbBases.fields.rerankModel')"
         />
       </ElFormItem>

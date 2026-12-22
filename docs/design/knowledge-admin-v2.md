@@ -787,3 +787,18 @@ K-Q2 在第二步合并之后开工：做 K-Q 的 B 部分（chunk 阶段改调 
 - **已有文档要重新处理才生效**：PDF 标题和 docx 题注要重新解析；清洗和分段规则重新分块就生效。分段变了，段落的 `content_sha` 也会变。手改过的文档重建时可能出现 `manual_overridden`，按 `content_sha` 继承的启停和关联问题也可能丢一部分。
 - **已知误认**：日期开头的短行（如「12.31 前完成申报」）可能被当成「1.1」级标题。
 - 测试依赖：`pyyaml` 已显式加进 backend 的 dev 依赖。
+
+### 12.11 研报 PDF 走查后的修复（2026-12-22）
+
+用一份 35 页、PPT 导出的研报 PDF 在本地真实后端上走了一遍管理后台，修了这几处：
+
+- **幻灯片式 PDF**：每页一段、各带页标题，见 knowledge-figures-v1.md 第 8.4 节。
+- **命中卡片**：先显示命中的那一块（`HitOut.matched_chunks`），见第 5.5 节。
+- **平台没配默认模型时写「未配置」**：
+  - 原来没配 `KNOWLEDGE_OCR_DEFAULT_ROUTE`、`KNOWLEDGE_RERANK_DEFAULT_ROUTE`，库上也没选时，选择框照样写「默认」，结果扫描页一直没识别、命中测试一直「未重排」。
+  - 新增 `GET /knowledge-bases/model-defaults`，返回三个默认模型配没配。新建弹窗、设置页、命中测试参数面板据此写「默认」或「未配置」。
+- **跳过 OCR 时写明原因**（knowledge-v1.md 第 4.4 节）：
+  - 原来只写「第…页未识别」，现在后面跟一条「OCR 不可用：解析模式为仅本地」或「OCR 不可用：未配置 OCR 模型」；
+  - auto 模式没有 OCR 路由、所有页都要 OCR 时，失败码从 `OCR_REQUIRED` 改成 `OCR_UNAVAILABLE`；
+  - `OCR_REQUIRED` 的文案原来是「需要 OCR，但知识库没有开启外发解析」，可仅本地模式和外发开关无关，改成「需要 OCR」，原因看 `error_detail`；
+  - 已经处理过的文档要重新解析，警告才会带上原因。

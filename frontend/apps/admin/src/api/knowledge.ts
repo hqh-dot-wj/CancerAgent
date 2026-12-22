@@ -21,6 +21,8 @@ export type ReindexQueuedOut = Schemas['ReindexQueuedOut'];
 export type TermOut = Schemas['TermOut'];
 /** knowledge_base.last_eval 的摘要；没评测过时 KnowledgeBaseOut.last_eval 为空 */
 export type KbLastEvalOut = Schemas['KbLastEvalOut'];
+/** 平台配没配知识库的默认 OCR、重排、图片理解模型：知识库上不选时用它，没配就不用 */
+export type KbModelDefaultsOut = Schemas['KbModelDefaultsOut'];
 /** 本库最近 days 天的模型调用合计，by_purpose 按用途（UsagePurpose 的值，空为未标注）拆开 */
 export type KbUsageOut = Schemas['KbUsageOut'];
 export type KbUsagePurposeOut = Schemas['KbUsagePurposeOut'];
@@ -59,6 +61,11 @@ export async function listKnowledgeBases(
 /** 没有 view（也没有 manage_any）时后端返回 404 */
 export function getKnowledgeBase(kbId: string, signal?: AbortSignal): Promise<KnowledgeBaseOut> {
   return api.request<KnowledgeBaseOut>(kbPath(kbId), { signal });
+}
+
+/** 只要求登录 */
+export function getModelDefaults(signal?: AbortSignal): Promise<KbModelDefaultsOut> {
+  return api.request<KbModelDefaultsOut>(`${KNOWLEDGE_PATH}/model-defaults`, { signal });
 }
 
 /** 要 knowledge.create；创建人成为所有者 */

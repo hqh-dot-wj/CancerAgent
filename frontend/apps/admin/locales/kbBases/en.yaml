@@ -8,6 +8,7 @@ kbBases:
   empty: No knowledge bases
   migrating: Switching model
   modelDefault: Default
+  modelUnset: Not configured
   queryModelUnset: Not set
   fields:
     name: Name

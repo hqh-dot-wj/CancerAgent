@@ -397,7 +397,20 @@ async def test_local_mode_skips_ocr_pages(
     await run_parse_stage(harness.ctx, document_id)
     row = await document(harness.factory, document_id)
     assert row.stage == DocumentStage.CHUNK.value
-    assert row.parse_report["warnings"] == ["ocr_skipped_pages:2"]
+    assert row.parse_report["warnings"] == ["ocr_skipped_pages:2", "ocr_rejected:PARSE_MODE_LOCAL"]
+    assert harness.queue.names() == [task_names.CHUNK_DOCUMENT]
+
+
+async def test_auto_mode_without_ocr_route_skips_pages_and_says_why(
+    harness: IngestHarness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_plugin(monkeypatch, ScannedPdf())
+    kb_id = await create_kb(harness)
+    _, document_id = await seed_upload(harness, b"%PDF-1.7", kb_id=kb_id, name="扫描件.pdf")
+    await run_parse_stage(harness.ctx, document_id)
+    row = await document(harness.factory, document_id)
+    assert row.stage == DocumentStage.CHUNK.value
+    assert row.parse_report["warnings"] == ["ocr_skipped_pages:2", "ocr_rejected:OCR_ROUTE_MISSING"]
     assert harness.queue.names() == [task_names.CHUNK_DOCUMENT]
 
 

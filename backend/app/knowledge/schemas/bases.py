@@ -22,6 +22,7 @@ from app.knowledge.tables import (
 
 __all__ = [
     "KbLastEvalOut",
+    "KbModelDefaultsOut",
     "KnowledgeBaseCreateIn",
     "KnowledgeBaseOut",
     "KnowledgeBaseUpdateIn",
@@ -238,6 +239,17 @@ class KnowledgeBaseOut(BaseSchema):
             updated_at=row.updated_at,
             my_actions=sorted(actions),
         )
+
+
+class KbModelDefaultsOut(BaseSchema):
+    """平台配没配知识库的默认模型（配置项 KNOWLEDGE_*_DEFAULT_ROUTE），知识库上不选模型时用它。
+
+    没配时：要 OCR 的页跳过（全要 OCR 时整份失败）；不重排；开图片理解要在库上选视觉模型。
+    """
+
+    ocr: bool
+    rerank: bool
+    figure: bool
 
 
 class ReindexIn(BaseSchema):

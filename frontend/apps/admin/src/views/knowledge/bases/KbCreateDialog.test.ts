@@ -1,6 +1,6 @@
 import { ProblemDetailError } from '@agent-platform/api-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createKnowledgeBase, type KnowledgeBaseOut } from '@/api/knowledge';
+import { createKnowledgeBase, getModelDefaults, type KnowledgeBaseOut } from '@/api/knowledge';
 import type { EmbeddingSpaceOut, ModelOut } from '@/api/modelHub';
 import { findByText, flush, mount, typeInto, unmountAll } from '@/testing';
 import KbCreateDialog from './KbCreateDialog.vue';
@@ -8,6 +8,7 @@ import KbCreateDialog from './KbCreateDialog.vue';
 vi.mock('@/api/knowledge', async (original) => ({
   ...(await original<typeof import('@/api/knowledge')>()),
   createKnowledgeBase: vi.fn(),
+  getModelDefaults: vi.fn(),
 }));
 
 vi.mock('@/api/modelHub', async (original) => ({
@@ -102,6 +103,16 @@ async function fillWithFigures(): Promise<void> {
   await toggle('figure_mode');
 }
 
+function placeholderOf(label: string): string {
+  return (
+    document
+      .querySelector(`[aria-label="${label}"]`)
+      ?.closest('.el-select__wrapper')
+      ?.querySelector('.el-select__placeholder')
+      ?.textContent?.trim() ?? ''
+  );
+}
+
 function payload(): unknown {
   return vi.mocked(createKnowledgeBase).mock.calls[0]?.[0];
 }
@@ -109,6 +120,7 @@ function payload(): unknown {
 describe('KbCreateDialog', () => {
   beforeEach(() => {
     vi.mocked(createKnowledgeBase).mockReset();
+    vi.mocked(getModelDefaults).mockResolvedValue({ ocr: true, rerank: true, figure: true });
   });
 
   afterEach(unmountAll);
@@ -146,6 +158,17 @@ describe('KbCreateDialog', () => {
     });
     expect(onCreated).toHaveBeenCalledWith(created);
     expect(props.modelValue).toBe(false);
+  });
+
+  it('says 未配置 for models the platform has no default for', async () => {
+    vi.mocked(getModelDefaults).mockResolvedValue({ ocr: false, rerank: false, figure: true });
+    open();
+    await flush();
+    await toggle('allow_external_parse');
+    await toggle('figure_mode');
+    expect(placeholderOf('OCR 模型')).toBe('未配置');
+    expect(placeholderOf('重排模型')).toBe('未配置');
+    expect(placeholderOf('视觉模型')).toBe('默认');
   });
 
   it('shows the OCR model and the consequence only next to the external parse switch', async () => {

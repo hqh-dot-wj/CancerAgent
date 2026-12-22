@@ -478,16 +478,18 @@ def decide(*, mode: ParseMode, parsed: ParsedDocument, ocr_available: bool,
 
 `ocr_available` 的含义：知识库或配置里有 OCR 路由。是否允许外发由网关按驻留级别把关，不在这里判断。
 
+有页要 OCR 却不调时，解析计划写明原因（2026-12-22）：仅本地模式记 `PARSE_MODE_LOCAL`，没有 OCR 路由记 `OCR_ROUTE_MISSING`。只跳过其中几页时，警告是 `ocr_skipped_pages:…` 加 `ocr_rejected:<原因码>`，和下面网关拒绝时一样，界面上显示成「第 3、7 页未识别」「OCR 不可用：解析模式为仅本地」两条。
+
 提交时被网关拒绝、且原因是驻留级别或路由下没有可用候选（例如外发开关关着、路由里只有云端模型）时，由 OCR 阶段（K5）按「OCR 不可用」收尾：auto 模式且 `local.json` 里有文字时，退回本地结果，加警告 `ocr_skipped_pages:…` 和 `ocr_rejected:<原因码>`，进入分块；其余情况（ocr 模式、图片、全是扫描页）以 `OCR_UNAVAILABLE` 失败。
 
-- 原因码：`MODEL_DATA_SOVEREIGNTY_VIOLATION`（驻留越界）、`DOC_PARSE_JOB_UNSUPPORTED`（路由下没有支持作业的候选）、`MODEL_NOT_FOUND_OR_DISABLED`、`MODEL_ROUTE_DISABLED`（规划阶段就不可用，这两个是普通 `AppError`）、`OCR_ROUTE_MISSING`（解析之后路由被删）。
+- 原因码：`MODEL_DATA_SOVEREIGNTY_VIOLATION`（驻留越界）、`DOC_PARSE_JOB_UNSUPPORTED`（路由下没有支持作业的候选）、`MODEL_NOT_FOUND_OR_DISABLED`、`MODEL_ROUTE_DISABLED`（规划阶段就不可用，这两个是普通 `AppError`）、`OCR_ROUTE_MISSING`（没有 OCR 路由：解析时就没有的由解析计划记，解析之后被删的由 OCR 阶段记）；解析计划还会记 `PARSE_MODE_LOCAL`（仅本地模式）。
 - 「auto 模式」按解析时的计划判断：`parse_report.ocr_whole_file` 为 false，就是 PDF 的部分页送 OCR，不看之后改过的 `parse_mode`。
 - 退回本地时 parse_report 里 `pages_ocr=0`、`ocr_model=null`。
 
 | 模式 | 规则 |
 | --- | --- |
-| local | 从不调 OCR。所有页都需要 OCR 时，报 `OCR_REQUIRED`；只有部分页需要时，给出警告 `ocr_skipped_pages:…` |
-| auto | 有页需要 OCR 时：OCR 可用就只送这些页，不可用就按 local 处理 |
+| local | 从不调 OCR。所有页都需要 OCR（或本地没有文字）时，报 `OCR_REQUIRED`；只有部分页需要时，给出警告 `ocr_skipped_pages:…` 和 `ocr_rejected:PARSE_MODE_LOCAL` |
+| auto | 有页需要 OCR 时：有 OCR 路由就只送这些页。没有时跳过这些页，警告 `ocr_skipped_pages:…` 和 `ocr_rejected:OCR_ROUTE_MISSING`；所有页都需要 OCR（或本地没有文字）时报 `OCR_UNAVAILABLE` |
 | ocr | PDF 和图片整份送 OCR；OCR 不可用时报 `OCR_UNAVAILABLE`。其他格式照常在本地解析 |
 | 图片 | 不论模式，都整份送 OCR；OCR 不可用时报 `OCR_UNAVAILABLE` |
 
@@ -1139,6 +1141,7 @@ WHERE kb.id = :kb AND kb.space_id = :from AND kb.pending_space_id = :to
 | --- | --- | --- | --- | --- |
 | GET | `` | 登录；按 `visible_condition`（管理列表口径）过滤 | q（匹配名称）、cursor、limit | `CursorPage[KnowledgeBaseOut]` |
 | POST | `` | `knowledge.create` | `KnowledgeBaseCreateIn{name, description?, space_id, parse_mode?, allow_external_parse?, ocr_model_or_route?, rerank_model_or_route?, figure_mode?, figure_model_or_route?, figure_max_per_document?, chunk_policy?, retrieval_defaults?, access_controlled?}` | 201 `KnowledgeBaseOut` |
+| GET | `/model-defaults` | 登录 | — | `KbModelDefaultsOut{ocr, rerank, figure}`：配置项 `KNOWLEDGE_*_DEFAULT_ROUTE` 配没配。路径要排在 `/{kb_id}` 之前 |
 | GET | `/{kb_id}` | view | — | `KnowledgeBaseOut` |
 | PATCH | `/{kb_id}` | edit | `KnowledgeBaseUpdateIn`：除 space_id 外的可改字段 | `KnowledgeBaseOut` |
 | DELETE | `/{kb_id}` | delete | — | 202 |

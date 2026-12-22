@@ -3,6 +3,7 @@ import { ElFormItem, ElRadioButton, ElRadioGroup, ElSwitch } from 'element-plus'
 import { useI18n } from 'vue-i18n';
 import type { ParseMode } from '@/api/knowledge';
 import ModelTargetSelect from '@/components/model/ModelTargetSelect.vue';
+import { useDefaultModelPlaceholder } from '../modelDefaults';
 import { PARSE_MODES } from './kbForm';
 
 /**
@@ -18,6 +19,7 @@ const allowExternal = defineModel<boolean>('allowExternal', { required: true });
 const ocrModel = defineModel<string | null>('ocrModel', { required: true });
 
 const { t } = useI18n();
+const ocrPlaceholder = useDefaultModelPlaceholder('ocr');
 </script>
 
 <template>
@@ -43,7 +45,7 @@ const { t } = useI18n();
     <ModelTargetSelect
       v-model="ocrModel"
       category="ocr_doc"
-      :placeholder="t('kbBases.modelDefault')"
+      :placeholder="ocrPlaceholder"
       :aria-label="t('kbBases.fields.ocrModel')"
       :disabled="disabled"
     />

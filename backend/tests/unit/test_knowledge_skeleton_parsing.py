@@ -157,19 +157,21 @@ def test_decide_auto_sends_only_scanned_pages() -> None:
     assert decision.needs_ocr
 
 
-def test_decide_auto_without_ocr_falls_back_to_local() -> None:
+def test_decide_auto_without_ocr_route_skips_pages_and_says_why() -> None:
     partial = _decide(ParseMode.AUTO, _pdf(5, (2, 4)), ocr=False)
     assert partial.ocr_pages == ()
     assert partial.error_code is None
-    assert partial.warnings == ("ocr_skipped_pages:2,4",)
+    assert partial.warnings == ("ocr_skipped_pages:2,4", "ocr_rejected:OCR_ROUTE_MISSING")
     scanned = _decide(ParseMode.AUTO, _pdf(2, (1, 2)), ocr=False)
-    assert scanned.error_code is DocumentErrorCode.OCR_REQUIRED
+    assert scanned.error_code is DocumentErrorCode.OCR_UNAVAILABLE
 
 
 def test_decide_local_never_calls_ocr() -> None:
     decision = _decide(ParseMode.LOCAL, _pdf(3, (1,)))
     assert not decision.needs_ocr
-    assert decision.warnings == ("ocr_skipped_pages:1",)
+    assert decision.warnings == ("ocr_skipped_pages:1", "ocr_rejected:PARSE_MODE_LOCAL")
+    scanned = _decide(ParseMode.LOCAL, _pdf(2, (1, 2)))
+    assert scanned.error_code is DocumentErrorCode.OCR_REQUIRED
     clean = _decide(ParseMode.LOCAL, _pdf(3, ()))
     assert clean == _decide(ParseMode.AUTO, _pdf(3, ()))
 

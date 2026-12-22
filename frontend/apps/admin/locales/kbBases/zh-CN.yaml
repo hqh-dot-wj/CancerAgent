@@ -7,6 +7,7 @@ kbBases:
   empty: 暂无知识库
   migrating: 换模型中
   modelDefault: 默认
+  modelUnset: 未配置
   queryModelUnset: 未设置
   fields:
     name: 名称

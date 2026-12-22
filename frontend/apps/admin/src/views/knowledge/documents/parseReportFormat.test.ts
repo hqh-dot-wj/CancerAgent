@@ -269,6 +269,13 @@ describe('warningText', () => {
     expect(warningText('ocr_rejected:MODEL_NOT_FOUND_OR_DISABLED', translator)).toBe(
       'OCR 不可用：模型已停用或已删除',
     );
+    // 解析时就跳过的页，原因是仅本地模式或没有 OCR 模型
+    expect(warningText('ocr_rejected:PARSE_MODE_LOCAL', translator)).toBe(
+      'OCR 不可用：解析模式为仅本地',
+    );
+    expect(warningText('ocr_rejected:OCR_ROUTE_MISSING', translator)).toBe(
+      'OCR 不可用：未配置 OCR 模型',
+    );
   });
 
   it('shows unknown or malformed codes as they are', () => {

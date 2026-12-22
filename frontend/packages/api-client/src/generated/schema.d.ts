@@ -503,6 +503,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/knowledge-bases/model-defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Model Defaults Endpoint
+         * @description 平台有没有配默认的 OCR、重排、图片理解模型，只要求登录；选择框据此写「默认」或「未配置」。
+         */
+        get: operations["get_model_defaults_endpoint_api_admin_v1_knowledge_bases_model_defaults_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/knowledge-bases/{kb_id}": {
         parameters: {
             query?: never;
@@ -3503,6 +3523,20 @@ export interface components {
             space_id: number;
             /** Vector Recall At 5 */
             vector_recall_at_5?: number | null;
+        };
+        /**
+         * KbModelDefaultsOut
+         * @description 平台配没配知识库的默认模型（配置项 KNOWLEDGE_*_DEFAULT_ROUTE），知识库上不选模型时用它。
+         *
+         *     没配时：要 OCR 的页跳过（全要 OCR 时整份失败）；不重排；开图片理解要在库上选视觉模型。
+         */
+        KbModelDefaultsOut: {
+            /** Figure */
+            figure: boolean;
+            /** Ocr */
+            ocr: boolean;
+            /** Rerank */
+            rerank: boolean;
         };
         /** KbUsageOut */
         KbUsageOut: {
@@ -6695,6 +6729,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_model_defaults_endpoint_api_admin_v1_knowledge_bases_model_defaults_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbModelDefaultsOut"];
                 };
             };
         };

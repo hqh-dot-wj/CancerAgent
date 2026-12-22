@@ -3504,6 +3504,30 @@
         "title": "KbLastEvalOut",
         "type": "object"
       },
+      "KbModelDefaultsOut": {
+        "description": "平台配没配知识库的默认模型（配置项 KNOWLEDGE_*_DEFAULT_ROUTE），知识库上不选模型时用它。\n\n没配时：要 OCR 的页跳过（全要 OCR 时整份失败）；不重排；开图片理解要在库上选视觉模型。",
+        "properties": {
+          "figure": {
+            "title": "Figure",
+            "type": "boolean"
+          },
+          "ocr": {
+            "title": "Ocr",
+            "type": "boolean"
+          },
+          "rerank": {
+            "title": "Rerank",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ocr",
+          "rerank",
+          "figure"
+        ],
+        "title": "KbModelDefaultsOut",
+        "type": "object"
+      },
       "KbUsageOut": {
         "properties": {
           "by_purpose": {
@@ -11382,6 +11406,28 @@
           }
         },
         "summary": "Create Knowledge Base Endpoint",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/admin/v1/knowledge-bases/model-defaults": {
+      "get": {
+        "description": "平台有没有配默认的 OCR、重排、图片理解模型，只要求登录；选择框据此写「默认」或「未配置」。",
+        "operationId": "get_model_defaults_endpoint_api_admin_v1_knowledge_bases_model_defaults_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KbModelDefaultsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Model Defaults Endpoint",
         "tags": [
           "knowledge"
         ]

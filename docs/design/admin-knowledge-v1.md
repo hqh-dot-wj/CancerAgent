@@ -176,7 +176,7 @@
   - 解析报告（`parse_report`）：只展示总页数、本地页数、OCR 页数、OCR 模型与花费、图片统计、图片识别模型与花费、警告列表；没有就不显示这一块。每行最后一格占满剩下的列（`reportItems.ts`），免得 ElDescriptions 把下一格压窄塞进上一行。
     - 图片：只在有 `figures` 且 `found > 0` 时出现一行，如「14 处 · 待识别 3 · 已过滤 10 · 未取到 1（占位图 1）」，为 0 的部分不显示，只有「未取到」展开原因。跑过图片识别（有 `described`）时「待识别」换成「已识别 / 识别失败 / 未识别」，装饰图并进「已过滤」；
     - 模型与花费：OCR 看 `ocr_model`、`ocr_cost_cny`，图片识别看 `figures.model`、`figures.cost_cny`；只在有模型或花费不为 0 时出现，金额最多 6 位小数，单位「元」。图片识别有模型、花费为 0 表示这一轮全部沿用了旧描述。不显示 tokens；
-    - 警告：已知告警码（`figures_not_described`、`figures_unreadable`、`figures_failed`、`figures_rejected`、`ocr_skipped_pages`、`ocr_rejected`）翻成文案，其余原样显示。
+    - 警告：已知告警码（`figures_not_described`、`figures_unreadable`、`figures_failed`、`figures_rejected`、`ocr_skipped_pages`、`ocr_rejected`）翻成文案，其余原样显示。跳过的页后面跟一条原因，如「OCR 不可用：未配置 OCR 模型」。
   - 段落列表：游标分页，每段显示标题路径、页码、正文（超过 6 行折叠）。
 
 v2 扩展见 [knowledge-v2.md](knowledge-v2.md) 第 2.1、2.2、5.3、5.4 节。
@@ -373,6 +373,7 @@ v2 扩展见 [knowledge-v2.md](knowledge-v2.md) 第 2.3、5.2 节。
 - 知识库（FK1）：
   - 新建时显式提交「允许外发解析」，默认关，所以后端配置 `KNOWLEDGE_DEFAULT_ALLOW_EXTERNAL_PARSE` 在界面上不起作用。
   - OCR 模型只在开关打开时出现。
+  - OCR、重排、视觉模型不选时用平台默认。选择框的占位：平台配了写「默认」，没配写「未配置」（`GET model-defaults`，全应用查一次，没查到时照旧写「默认」）。新建弹窗、设置页、命中测试的参数面板都这样（2026-12-22）。
   - 「全部重建」在含分块策略的保存成功之后才出现。
   - 设置表单关掉浏览器原生校验：分块次序（chunk_min < chunk_max ≤ paragraph_max）用随其他项变化的 min、max 表达，提交前再检查一次。
 - 文档（FK2）：

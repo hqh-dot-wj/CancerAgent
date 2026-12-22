@@ -292,6 +292,7 @@ const REJECT_REASONS: ReadonlySet<string> = new Set([
   'MODEL_UPSTREAM_MODEL_NOT_FOUND',
   'DOC_PARSE_JOB_UNSUPPORTED',
   'OCR_ROUTE_MISSING',
+  'PARSE_MODE_LOCAL',
 ]);
 
 function reasonParams(arg: string, i18n: Translator): Record<string, unknown> | undefined {

@@ -4,6 +4,7 @@ import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { KnowledgeBaseOut } from '@/api/knowledge';
 import { ModelTargetSelect, useModelCatalog } from '@/components/model';
+import { useModelDefaultsStore } from '../modelDefaults';
 import { kbAllows } from '../tabs';
 import {
   defaultValue,
@@ -28,11 +29,19 @@ const overrides = defineModel<RetrievalOverrides>({ required: true });
 
 const { t } = useI18n();
 const catalog = useModelCatalog();
+const defaults = useModelDefaultsStore();
+void defaults.load();
 const editable = computed(() => kbAllows(props.kb, 'edit'));
 
+/** 库上选了重排模型就写它；没选时看平台配没配默认 */
 const rerankPlaceholder = computed(
   () =>
-    catalog.targetLabel(props.kb.rerank_model_or_route) || t('kbRetrieval.params.systemDefault'),
+    catalog.targetLabel(props.kb.rerank_model_or_route) ||
+    t(
+      defaults.configured('rerank')
+        ? 'kbRetrieval.params.systemDefault'
+        : 'kbRetrieval.params.notConfigured',
+    ),
 );
 const queryPlaceholder = computed(
   () => catalog.targetLabel(props.kb.query_model_or_route) || t('kbRetrieval.params.notConfigured'),

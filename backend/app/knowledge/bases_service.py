@@ -45,6 +45,7 @@ from app.knowledge.figure_settings import figure_create_error, figure_update_err
 from app.knowledge.paging import name_filter, newest_first_page, time_cursor
 from app.knowledge.ports import ModelHubPort, TaskQueue
 from app.knowledge.schemas.bases import (
+    KbModelDefaultsOut,
     KnowledgeBaseCreateIn,
     KnowledgeBaseOut,
     KnowledgeBaseUpdateIn,
@@ -215,6 +216,14 @@ def restart_values(stage: DocumentStage) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------- 知识库接口
+
+
+def model_defaults(settings: Settings) -> KbModelDefaultsOut:
+    return KbModelDefaultsOut(
+        ocr=bool(settings.knowledge_ocr_default_route),
+        rerank=bool(settings.knowledge_rerank_default_route),
+        figure=bool(settings.knowledge_figure_default_route),
+    )
 
 
 async def list_knowledge_bases(

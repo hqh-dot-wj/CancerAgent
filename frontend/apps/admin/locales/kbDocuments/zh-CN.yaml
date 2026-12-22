@@ -217,3 +217,4 @@ kbDocuments:
     MODEL_UPSTREAM_MODEL_NOT_FOUND: 供应商已没有这个模型
     DOC_PARSE_JOB_UNSUPPORTED: 模型不支持文档解析
     OCR_ROUTE_MISSING: 未配置 OCR 模型
+    PARSE_MODE_LOCAL: 解析模式为仅本地

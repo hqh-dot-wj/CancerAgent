@@ -38,12 +38,7 @@ from app.knowledge.enums import DocumentStage
 from app.knowledge.errors import DocumentErrorCode
 from app.knowledge.ingest.figure_store import next_stage_after
 from app.knowledge.ingest.ocr_figures import OcrFigureSource, merge_with_figures
-from app.knowledge.ingest.ocr_gateway import (
-    NO_ROUTE_REASON,
-    GatewayRejectedError,
-    poll_job,
-    submit_job,
-)
+from app.knowledge.ingest.ocr_gateway import GatewayRejectedError, poll_job, submit_job
 from app.knowledge.ingest.ocr_lease import commit_state, save_state, wait_and_poll
 from app.knowledge.ingest.ocr_merge import (
     OCR_JOB_MAX_BYTES,
@@ -71,6 +66,7 @@ from app.knowledge.ingest.parsing import (
     load_blocks,
     render_markdown,
 )
+from app.knowledge.ingest.parsing.planner import NO_ROUTE_REASON
 from app.knowledge.ingest.stages import (
     StageClaim,
     StageFailure,
