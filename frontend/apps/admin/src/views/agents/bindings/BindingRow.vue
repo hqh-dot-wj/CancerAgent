@@ -9,7 +9,8 @@ import type { StatusTone } from '@/components/common/types';
 import { confirmLevel, toolUsable } from './bindingForm';
 
 /**
- * 绑定列表的一行：勾选框、工具名（别名在旁边）、启用的操作数、是否需要确认、工具的状态，有 edit 时加编辑、删除。
+ * 绑定列表的一行：勾选框、工具名（别名在旁边）、启用的操作数、是否需要确认、工具的状态，
+ * 函数工具的绑定缺必填配置时标「缺配置」（executor-v1.md 10.4），有 edit 时加编辑、删除。
  * 工具停用、已吊销或绑定已删除时不能勾上，已勾上的可以取消；勾满 10 个后没勾的也不能再勾。
  */
 defineOptions({ name: 'BindingRow' });
@@ -46,6 +47,7 @@ const usable = computed(() => props.binding !== null && toolUsable(props.binding
 const checkDisabled = computed(
   () => props.disabled || (!props.checked && (!usable.value || props.full)),
 );
+const configMissing = computed(() => (props.binding?.function_config?.missing.length ?? 0) > 0);
 const confirmText = computed(() => {
   const level = props.binding ? confirmLevel(props.binding) : 'none';
   if (level === 'none') {
@@ -84,6 +86,11 @@ const status = computed<Status | null>(() => {
         {{ t('agentTools.bindings.operations', { count: binding.operations.length }) }}
       </span>
       <StatusTag v-if="confirmText" tone="warning" :label="confirmText" />
+      <StatusTag
+        v-if="configMissing"
+        tone="warning"
+        :label="t('agentTools.bindings.configMissing')"
+      />
       <StatusTag v-if="status" :tone="status.tone" :label="status.label" />
     </span>
     <span v-if="editable && binding" class="binding-row__actions">

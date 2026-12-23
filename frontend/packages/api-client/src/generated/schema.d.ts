@@ -2623,6 +2623,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/tools/functions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Function Tool Endpoint
+         * @description 建出工具和草稿，草稿里是默认代码（10.2）；同一事务里写全员「使用」的默认授权和审计。
+         *     还没发布，没有操作，不能调用。
+         */
+        post: operations["create_function_tool_endpoint_api_admin_v1_tools_functions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/tools/test-connection": {
         parameters: {
             query?: never;
@@ -2748,6 +2769,181 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/tools/{tool_id}/function": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Function Draft Endpoint
+         * @description 草稿，含代码。
+         */
+        get: operations["get_function_draft_endpoint_api_admin_v1_tools__tool_id__function_get"];
+        /**
+         * Update Function Draft Endpoint
+         * @description 整份替换草稿，不影响线上。三份 schema 按 10.3、10.4 的规则校验，不合规 400
+         *     FUNCTION_SCHEMA_INVALID，issues 带 JSON Pointer；第一次发布后改操作名 400
+         *     FUNCTION_OPERATION_IMMUTABLE。If-Match 是草稿的 etag。
+         */
+        put: operations["update_function_draft_endpoint_api_admin_v1_tools__tool_id__function_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/function/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Analyze Function Endpoint
+         * @description 在断网的沙箱里导入代码、读 main 的签名，按类型注解生成 schema 草稿（10.3）。
+         *     导入就出错（语法错误等）400 FUNCTION_ANALYZE_FAILED；入口不对 400 FUNCTION_SIGNATURE_MISMATCH。
+         *     不保存，生成的结果只填进编辑器。
+         */
+        post: operations["analyze_function_endpoint_api_admin_v1_tools__tool_id__function_analyze_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/function/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Function Config Endpoint
+         * @description 工具级的配置和密钥（10.4），只给 shared 的工具；per_binding 的 400
+         *     CREDENTIAL_MODE_MISMATCH，值填在绑定上。按当前版本的 config_schema 校验，还没发布时按草稿的。
+         *     If-Match 是工具的 etag。
+         */
+        put: operations["update_function_config_endpoint_api_admin_v1_tools__tool_id__function_config_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/function/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish Function Endpoint
+         * @description 校验草稿、在沙箱里 analyze 核对签名，再建版本、指为当前版本、写操作的定义和 outbox
+         *     （10.2）。所有绑定马上改用新版本。If-Match 是草稿的 etag：发布的就是看到的那份。
+         *     草稿和当前版本完全相同时不建新版本，原样返回当前版本，重试不会多出版本。
+         */
+        post: operations["publish_function_endpoint_api_admin_v1_tools__tool_id__function_publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/function/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Function Endpoint
+         * @description 在真实的沙箱里跑一次草稿或当前版本（10.6），资源限制、出网规则和正式调用一样。
+         *     参数按 input_schema、配置按 config_schema 校验；config、secrets 只覆盖这一次，不保存。
+         *     用户代码出错、超时照常 200，结果里带错误码。成功失败都记审计，摘要里不放参数和输出。
+         */
+        post: operations["test_function_endpoint_api_admin_v1_tools__tool_id__function_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/function/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Function Versions Endpoint
+         * @description 新的在前，不含代码。
+         */
+        get: operations["list_function_versions_endpoint_api_admin_v1_tools__tool_id__function_versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/function/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Function Version Endpoint
+         * @description 某个版本，含代码。
+         */
+        get: operations["get_function_version_endpoint_api_admin_v1_tools__tool_id__function_versions__version_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/function/versions/{version_id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate Function Version Endpoint
+         * @description 回滚：当前版本指回这个版本，操作的定义跟着换，写 outbox（10.2）。所有绑定马上改用它。
+         *     已经是当前版本的原样返回。
+         */
+        post: operations["activate_function_version_endpoint_api_admin_v1_tools__tool_id__function_versions__version_id__activate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/tools/{tool_id}/operations": {
         parameters: {
             query?: never;
@@ -2788,6 +2984,7 @@ export interface paths {
         /**
          * Update Operation Endpoint
          * @description 改副作用标记或启停，记审计；改了副作用以后 side_effect_source 变成 admin。
+         *     函数工具的操作随发布生效，不在这里改（409 TOOL_TYPE_MISMATCH）。
          */
         patch: operations["update_operation_endpoint_api_admin_v1_tools__tool_id__operations__name__patch"];
         trace?: never;
@@ -2804,6 +3001,7 @@ export interface paths {
         /**
          * Approve Operation Endpoint
          * @description definition_hash 必须等于当前的 current_hash；通过后已复核定义换成当前定义（3.5）。
+         *     函数工具的操作发布时就已复核，不在这里复核（409 TOOL_TYPE_MISMATCH）。
          */
         post: operations["approve_operation_endpoint_api_admin_v1_tools__tool_id__operations__name__approve_post"];
         delete?: never;
@@ -3534,10 +3732,21 @@ export interface components {
         /**
          * BindingConfigOverrideIn
          * @description MCP 工具只有 credential 一项；不带凭据时传 {} 或不传。
+         *
+         *     per_binding 的函数工具用 config、secrets：config 整份替换（不传不改）；secrets 里给了值的
+         *     改掉，给 null 的清掉，没给的不动。
          */
         BindingConfigOverrideIn: {
+            /** Config */
+            config?: {
+                [key: string]: string | boolean | number;
+            } | null;
             /** Credential */
             credential?: components["schemas"]["BearerCredentialIn"] | components["schemas"]["HeadersCredentialIn"] | null;
+            /** Secrets */
+            secrets?: {
+                [key: string]: string | null;
+            } | null;
         };
         /** BindingCredentialOut */
         BindingCredentialOut: {
@@ -3618,6 +3827,7 @@ export interface components {
             /** Name */
             name: string;
             status: components["schemas"]["ToolStatus"];
+            type: components["schemas"]["ToolType"];
         };
         /**
          * CandidateOutcome
@@ -4216,6 +4426,33 @@ export interface components {
             has_more: boolean;
             /** Items */
             items: components["schemas"]["EvalRunBriefOut"][];
+            /**
+             * Next Cursor
+             * @description 下一页游标，无更多数据时为 null
+             */
+            next_cursor?: string | null;
+            /**
+             * Total
+             * @description 符合条件的总数，最多数到 10000
+             */
+            total?: number | null;
+            /**
+             * Total Capped
+             * @description 总数超过上限时为 true
+             * @default false
+             */
+            total_capped: boolean;
+        };
+        /** CursorPage[FunctionVersionItem] */
+        CursorPage_FunctionVersionItem_: {
+            /**
+             * Has More
+             * @description 是否还有更多记录
+             * @default false
+             */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["FunctionVersionItem"][];
             /**
              * Next Cursor
              * @description 下一页游标，无更多数据时为 null
@@ -5459,6 +5696,401 @@ export interface components {
          * @enum {string}
          */
         FigureMode: "off" | "describe";
+        /**
+         * FunctionAnalyzeIn
+         * @description POST /tools/{id}/function/analyze：分析编辑器里的代码，不用先保存。
+         */
+        FunctionAnalyzeIn: {
+            /** Source */
+            source: string;
+        };
+        /**
+         * FunctionAnalyzeOut
+         * @description 按签名和类型注解生成的草稿（10.3），只填进编辑器，由人确认后保存。
+         */
+        FunctionAnalyzeOut: {
+            /**
+             * Description
+             * @description docstring 的摘要；没写时为空
+             */
+            description: string | null;
+            /** Input Schema */
+            input_schema: {
+                [key: string]: unknown;
+            };
+            /**
+             * Warnings
+             * @description 认不出的注解、仅位置参数等，给人看
+             */
+            warnings: string[];
+        };
+        /**
+         * FunctionConfigIn
+         * @description PUT /tools/{id}/function/config：工具级的配置和密钥（shared 的工具）。
+         *
+         *     config 整份替换；secrets 里给了值的改掉，给 null 的清掉，没给的不动。按当前版本的
+         *     config_schema 校验，还没发布时按草稿的。密钥短于 8 个字符，400 SECRET_TOO_SHORT。
+         */
+        FunctionConfigIn: {
+            /** Config */
+            config?: {
+                [key: string]: string | boolean | number;
+            };
+            /** Secrets */
+            secrets?: {
+                [key: string]: string | null;
+            };
+        };
+        /**
+         * FunctionConfigOut
+         * @description 一份配置：工具级的（shared），或者绑定上的（per_binding）。
+         */
+        FunctionConfigOut: {
+            /**
+             * Config
+             * @description 非密钥配置的值
+             */
+            config: {
+                [key: string]: unknown;
+            };
+            /**
+             * Config Schema
+             * @description 当前版本的 config_schema；还没发布时取草稿的
+             */
+            config_schema: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Missing
+             * @description 必填但还没有值的配置项；不为空时调用报 TOOL_UNAVAILABLE
+             */
+            missing: string[];
+            /**
+             * Secret Hints
+             * @description 已经填了的密钥，每项一个脱敏提示
+             */
+            secret_hints: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * FunctionCreateIn
+         * @description POST /tools/functions：建出工具和草稿，草稿里是默认代码（10.2）。还没发布，不能调用。
+         */
+        FunctionCreateIn: {
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name: string;
+        };
+        /**
+         * FunctionDraftIn
+         * @description PUT /tools/{id}/function：整份替换草稿，带 If-Match。不影响线上。
+         *
+         *     第一次发布以后改操作名，400 FUNCTION_OPERATION_IMMUTABLE。allowed_domains 的规则见 6.3。
+         */
+        FunctionDraftIn: {
+            /** Allowed Domains */
+            allowed_domains?: string[];
+            /** Config Schema */
+            config_schema: {
+                [key: string]: unknown;
+            };
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Input Schema */
+            input_schema: {
+                [key: string]: unknown;
+            };
+            /**
+             * Memory Mb
+             * @default 256
+             * @enum {integer}
+             */
+            memory_mb: 256 | 512 | 1024;
+            /** Operation */
+            operation: string;
+            /** Output Schema */
+            output_schema?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Side Effect
+             * @default true
+             */
+            side_effect: boolean;
+            /** Source */
+            source: string;
+        };
+        /**
+         * FunctionDraftOut
+         * @description 草稿，含代码。etag 和响应头的 ETag 相同，改草稿时放进 If-Match。
+         */
+        FunctionDraftOut: {
+            /** Allowed Domains */
+            allowed_domains: string[];
+            /** Config Schema */
+            config_schema: {
+                [key: string]: unknown;
+            };
+            /** Current Version Id */
+            current_version_id: string | null;
+            /** Current Version Number */
+            current_version_number: number | null;
+            /** Description */
+            description: string;
+            /** Etag */
+            etag: string;
+            /** Input Schema */
+            input_schema: {
+                [key: string]: unknown;
+            };
+            /** Memory Mb */
+            memory_mb: number;
+            /** Operation */
+            operation: string;
+            /**
+             * Operation Locked
+             * @description 发布过以后操作名不能再改
+             */
+            operation_locked: boolean;
+            /** Output Schema */
+            output_schema: {
+                [key: string]: unknown;
+            } | null;
+            /** Side Effect */
+            side_effect: boolean;
+            /** Source */
+            source: string;
+            /** Tool Id */
+            tool_id: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By */
+            updated_by: string;
+        };
+        /**
+         * FunctionPublishIn
+         * @description POST /tools/{id}/function/publish：校验草稿、在沙箱里 analyze 核对签名，再建版本。
+         */
+        FunctionPublishIn: {
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * FunctionSchemaProblem
+         * @description 函数工具的 400。带 issues 的：FUNCTION_SCHEMA_INVALID、FUNCTION_SIGNATURE_MISMATCH、
+         *     FUNCTION_ANALYZE_FAILED、FUNCTION_ARGUMENTS_INVALID、FUNCTION_CONFIG_INVALID，路径相对请求体
+         *     （发布时相对草稿）。
+         *
+         *     SECRET_TOO_SHORT、FUNCTION_OPERATION_IMMUTABLE 等只有标准成员。
+         */
+        FunctionSchemaProblem: {
+            /**
+             * Code
+             * @description 平台内部机器可读错误码
+             */
+            code?: string | null;
+            /**
+             * Detail
+             * @description 具体错误说明
+             */
+            detail?: string | null;
+            /**
+             * Instance
+             * @description 出错请求路径
+             */
+            instance?: string | null;
+            /**
+             * Issues
+             * @description FUNCTION_SCHEMA_INVALID、FUNCTION_SIGNATURE_MISMATCH、FUNCTION_ANALYZE_FAILED、FUNCTION_ARGUMENTS_INVALID、FUNCTION_CONFIG_INVALID 带，最多 20 项
+             */
+            issues?: components["schemas"]["SchemaIssueOut"][] | null;
+            /**
+             * Request Id
+             * @description 便于日志检索的链路请求 ID
+             */
+            request_id?: string | null;
+            /**
+             * Status
+             * @description HTTP 状态码
+             */
+            status: number;
+            /**
+             * Title
+             * @description 简短可读的错误标题
+             */
+            title: string;
+            /**
+             * Type
+             * @description 问题类型 URI
+             * @default about:blank
+             */
+            type: string;
+        };
+        /**
+         * FunctionTestIn
+         * @description POST /tools/{id}/function/test：在真实的沙箱里跑一次（10.6）。
+         *
+         *     config、secrets 只在这一次覆盖工具级的值，不保存。target 是 current 而还没发布过时，
+         *     409 FUNCTION_NOT_PUBLISHED。
+         */
+        FunctionTestIn: {
+            /** Arguments */
+            arguments?: {
+                [key: string]: unknown;
+            };
+            /** Config */
+            config?: {
+                [key: string]: string | boolean | number;
+            } | null;
+            /** Secrets */
+            secrets?: {
+                [key: string]: string;
+            } | null;
+            /**
+             * Target
+             * @default draft
+             * @enum {string}
+             */
+            target: "draft" | "current";
+        };
+        /** FunctionTestOut */
+        FunctionTestOut: {
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /**
+             * Error Code
+             * @description executor 的错误码（5.7）
+             */
+            error_code: string | null;
+            /** Error Message */
+            error_message: string | null;
+            /** Output */
+            output: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Output Issues
+             * @description 按 output_schema 校验出的问题；没有 output_schema 或校验通过时为空
+             */
+            output_issues: components["schemas"]["SchemaIssueOut"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "succeeded" | "failed" | "timeout";
+            stderr: components["schemas"]["StreamTextOut"];
+            stdout: components["schemas"]["StreamTextOut"];
+            /** Traceback */
+            traceback: string | null;
+        };
+        /**
+         * FunctionToolOut
+         * @description ToolOut.function：函数工具的摘要。
+         */
+        FunctionToolOut: {
+            /** @description 工具级的配置；per_binding 的工具为空 */
+            config: components["schemas"]["FunctionConfigOut"] | null;
+            /**
+             * Current Version Id
+             * @description 还没发布过时为空，不能调用
+             */
+            current_version_id: string | null;
+            /** Current Version Number */
+            current_version_number: number | null;
+            /**
+             * Operation
+             * @description 当前版本的操作名；还没发布时为空
+             */
+            operation: string | null;
+        };
+        /**
+         * FunctionVersionItem
+         * @description 版本列表的一行，不含代码。
+         */
+        FunctionVersionItem: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /**
+             * Current
+             * @description 是不是当前版本
+             */
+            current: boolean;
+            /** Id */
+            id: string;
+            /** Memory Mb */
+            memory_mb: number;
+            /** Note */
+            note: string | null;
+            /** Number */
+            number: number;
+            /** Operation */
+            operation: string;
+            /** Side Effect */
+            side_effect: boolean;
+        };
+        /**
+         * FunctionVersionOut
+         * @description 某个版本，含代码。
+         */
+        FunctionVersionOut: {
+            /** Allowed Domains */
+            allowed_domains: string[];
+            /** Config Schema */
+            config_schema: {
+                [key: string]: unknown;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /**
+             * Current
+             * @description 是不是当前版本
+             */
+            current: boolean;
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Input Schema */
+            input_schema: {
+                [key: string]: unknown;
+            };
+            /** Memory Mb */
+            memory_mb: number;
+            /** Note */
+            note: string | null;
+            /** Number */
+            number: number;
+            /** Operation */
+            operation: string;
+            /** Output Schema */
+            output_schema: {
+                [key: string]: unknown;
+            } | null;
+            /** Side Effect */
+            side_effect: boolean;
+            /** Source */
+            source: string;
+            /** Source Sha256 */
+            source_sha256: string;
+        };
         /**
          * GrantIn
          * @description 新增或修改一个主体的授权；全员的 subject_id 固定为 '*'。
@@ -8714,6 +9346,16 @@ export interface components {
             /** Sys */
             sys: components["schemas"]["RunVariableOut"][];
         };
+        /** SchemaIssueOut */
+        SchemaIssueOut: {
+            /** Message */
+            message: string;
+            /**
+             * Path
+             * @description JSON Pointer，如 /input_schema/properties/text/type
+             */
+            path: string;
+        };
         /**
          * ServerInfoOut
          * @description 服务自报的信息，只用于显示。
@@ -8834,6 +9476,18 @@ export interface components {
              * @default 0
              */
             output: number;
+        };
+        /**
+         * StreamTextOut
+         * @description 脱敏、截断后的 stdout 或 stderr。
+         */
+        StreamTextOut: {
+            /** Text */
+            text: string;
+            /** Total Bytes */
+            total_bytes: number;
+            /** Truncated */
+            truncated: boolean;
         };
         /**
          * SubflowConfig
@@ -9080,6 +9734,8 @@ export interface components {
             credential: components["schemas"]["BindingCredentialOut"];
             /** Etag */
             etag: string;
+            /** @description 只有 per_binding 的函数工具有：绑定上的配置和密钥提示 */
+            function_config?: components["schemas"]["FunctionConfigOut"] | null;
             /** Id */
             id: string;
             /** Operations */
@@ -9268,6 +9924,8 @@ export interface components {
             description: string | null;
             /** Etag */
             etag: string;
+            /** @description 只有函数工具有：当前版本和工具级的配置（executor-v1.md 10.4） */
+            function?: components["schemas"]["FunctionToolOut"] | null;
             /** Id */
             id: string;
             /** Last Call Error */
@@ -9424,6 +10082,8 @@ export interface components {
             description: string | null;
             /** Etag */
             etag: string;
+            /** @description 只有函数工具有：当前版本和工具级的配置（executor-v1.md 10.4） */
+            function?: components["schemas"]["FunctionToolOut"] | null;
             /** Id */
             id: string;
             /** Last Call Error */
@@ -9576,10 +10236,10 @@ export interface components {
         };
         /**
          * ToolType
-         * @description M3 加 function（函数包），M4 加 skill（技能包）。
+         * @description function 是函数工具（M3.2，executor-v1.md 第 10 节）；M4 加 skill（技能包）。
          * @enum {string}
          */
-        ToolType: "mcp";
+        ToolType: "mcp" | "function";
         /**
          * ToolUpdateIn
          * @description 不传的字段不改；description 传 null 清空，其余字段不能传 null。
@@ -9680,7 +10340,7 @@ export interface components {
          *     绑定列表里不可用的操作也用它说明原因（BindingOperationOut.unavailable_code）。
          * @enum {string}
          */
-        ToolhubIssueCode: "TOOL_BINDING_NOT_FOUND" | "TOOL_REVOKED" | "TOOL_DISABLED" | "TOOL_NOT_USABLE" | "CREDENTIAL_NOT_FOUND" | "TOOL_OPERATION_NOT_FOUND" | "TOOL_OPERATION_REMOVED" | "TOOL_OPERATION_PENDING_REVIEW" | "HTTP_TARGET_NOT_ALLOWED" | "CREDENTIAL_ORIGIN_MISMATCH";
+        ToolhubIssueCode: "TOOL_BINDING_NOT_FOUND" | "TOOL_REVOKED" | "TOOL_DISABLED" | "TOOL_NOT_USABLE" | "CREDENTIAL_NOT_FOUND" | "TOOL_OPERATION_NOT_FOUND" | "TOOL_OPERATION_REMOVED" | "TOOL_OPERATION_PENDING_REVIEW" | "HTTP_TARGET_NOT_ALLOWED" | "CREDENTIAL_ORIGIN_MISMATCH" | "FUNCTION_CONFIG_MISSING";
         /**
          * ToolhubReferenceOut
          * @description 被当前线上版本引用的一处（7.3 的 ToolhubReference，可直接 model_validate 数据类）。
@@ -11249,13 +11909,13 @@ export interface operations {
                     "application/json": components["schemas"]["ToolBindingOut"];
                 };
             };
-            /** @description TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED */
+            /** @description TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED、FUNCTION_CONFIG_INVALID、SECRET_TOO_SHORT */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
+                    "application/json": components["schemas"]["FunctionSchemaProblem"];
                 };
             };
             /** @description TOOL_NOT_USABLE */
@@ -11372,13 +12032,13 @@ export interface operations {
                     "application/json": components["schemas"]["ToolBindingOut"];
                 };
             };
-            /** @description TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED */
+            /** @description TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED、FUNCTION_CONFIG_INVALID、SECRET_TOO_SHORT */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProblemDetail"];
+                    "application/json": components["schemas"]["FunctionSchemaProblem"];
                 };
             };
             /** @description TOOL_BINDING_NOT_FOUND */
@@ -16836,6 +17496,51 @@ export interface operations {
             };
         };
     };
+    create_function_tool_endpoint_api_admin_v1_tools_functions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 同一个人、同样的请求体只建一次，重复请求回放第一次的结果 */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FunctionCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolOut"];
+                };
+            };
+            /** @description TOOL_NAME_DUPLICATE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     test_connection_endpoint_api_admin_v1_tools_test_connection_post: {
         parameters: {
             query?: never;
@@ -17142,6 +17847,15 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description TOOL_TYPE_MISMATCH */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description ETAG_MISMATCH */
             412: {
                 headers: {
@@ -17250,6 +17964,607 @@ export interface operations {
                 };
             };
             /** @description TOOL_REVOKED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_function_draft_endpoint_api_admin_v1_tools__tool_id__function_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunctionDraftOut"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_TYPE_MISMATCH */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_function_draft_endpoint_api_admin_v1_tools__tool_id__function_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 上次拿到的 etag；不带 428，和当前的不一致 412 */
+                "If-Match"?: string | null;
+            };
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FunctionDraftIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunctionDraftOut"];
+                };
+            };
+            /** @description FUNCTION_OPERATION_IMMUTABLE */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunctionSchemaProblem"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_TYPE_MISMATCH */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description ETAG_MISMATCH */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description PRECONDITION_REQUIRED */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    analyze_function_endpoint_api_admin_v1_tools__tool_id__function_analyze_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FunctionAnalyzeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunctionAnalyzeOut"];
+                };
+            };
+            /** @description FUNCTION_ANALYZE_FAILED、FUNCTION_SIGNATURE_MISMATCH */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunctionSchemaProblem"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_TYPE_MISMATCH */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description EXECUTOR_UNAVAILABLE */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    update_function_config_endpoint_api_admin_v1_tools__tool_id__function_config_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 上次拿到的 etag；不带 428，和当前的不一致 412 */
+                "If-Match"?: string | null;
+            };
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FunctionConfigIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolOut"];
+                };
+            };
+            /** @description FUNCTION_CONFIG_INVALID、SECRET_TOO_SHORT、CREDENTIAL_MODE_MISMATCH */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunctionSchemaProblem"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_TYPE_MISMATCH */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description ETAG_MISMATCH */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description PRECONDITION_REQUIRED */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    publish_function_endpoint_api_admin_v1_tools__tool_id__function_publish_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 上次拿到的 etag；不带 428，和当前的不一致 412 */
+                "If-Match"?: string | null;
+            };
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FunctionPublishIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunctionVersionOut"];
+                };
+            };
+            /** @description FUNCTION_SCHEMA_INVALID、FUNCTION_SIGNATURE_MISMATCH、FUNCTION_ANALYZE_FAILED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunctionSchemaProblem"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_TYPE_MISMATCH、TOOL_REVOKED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description ETAG_MISMATCH */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description PRECONDITION_REQUIRED */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description EXECUTOR_UNAVAILABLE */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    test_function_endpoint_api_admin_v1_tools__tool_id__function_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FunctionTestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunctionTestOut"];
+                };
+            };
+            /** @description FUNCTION_ARGUMENTS_INVALID、FUNCTION_CONFIG_INVALID、SECRET_TOO_SHORT */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunctionSchemaProblem"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_TYPE_MISMATCH、FUNCTION_NOT_PUBLISHED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description EXECUTOR_UNAVAILABLE */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_function_versions_endpoint_api_admin_v1_tools__tool_id__function_versions_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPage_FunctionVersionItem_"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_TYPE_MISMATCH */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_function_version_endpoint_api_admin_v1_tools__tool_id__function_versions__version_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunctionVersionOut"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND、FUNCTION_VERSION_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_TYPE_MISMATCH */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    activate_function_version_endpoint_api_admin_v1_tools__tool_id__function_versions__version_id__activate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolOut"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND、FUNCTION_VERSION_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_TYPE_MISMATCH、TOOL_REVOKED */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17384,6 +18699,15 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description TOOL_TYPE_MISMATCH */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -17429,7 +18753,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description OPERATION_CHANGED */
+            /** @description OPERATION_CHANGED、TOOL_TYPE_MISMATCH */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17511,6 +18835,15 @@ export interface operations {
             };
             /** @description TOOL_NOT_FOUND */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_TYPE_MISMATCH */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

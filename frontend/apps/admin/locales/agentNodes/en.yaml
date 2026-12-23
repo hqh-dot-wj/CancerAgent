@@ -241,7 +241,6 @@ agentNodes:
   code:
     languages:
       python3: Python
-    expand: Expand
     inputName: Parameter
     inputValue: Value
     outputName: Output name

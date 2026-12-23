@@ -11,6 +11,7 @@ agentTools:
     confirmSome: 部分需确认
     empty: 暂无工具
     missing: 已删除
+    configMissing: 缺配置
     status:
       disabled: 已停用
       revoked: 已吊销
@@ -25,6 +26,7 @@ agentTools:
     credential: 凭据
     token: 令牌
     replaceCredential: 更换凭据
+    config: 配置
     sideEffect: 有副作用
     needsConfirm: 需确认
     noTools: 暂无可用的工具
@@ -37,6 +39,7 @@ agentTools:
     TOOL_OPERATION_PENDING_REVIEW: 待复核
     TOOL_OPERATION_REMOVED: 已移除
     CREDENTIAL_NOT_FOUND: 缺凭据
+    FUNCTION_CONFIG_MISSING: 缺配置
     unavailable: 不可用
   credentials:
     manage: 管理凭据

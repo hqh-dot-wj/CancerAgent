@@ -246,7 +246,6 @@ agentNodes:
   code:
     languages:
       python3: Python
-    expand: 放大
     inputName: 参数名
     inputValue: 取值
     outputName: 输出名

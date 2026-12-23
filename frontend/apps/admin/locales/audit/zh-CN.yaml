@@ -135,6 +135,12 @@ audit:
         disable: 停用工具
         delete: 删除工具
         sync: 同步工具
+      function:
+        update: 修改函数代码
+        publish: 发布函数
+        activate: 切换函数版本
+        test: 试运行函数
+        config: 修改函数配置
       operation:
         approve: 复核通过工具操作
         update: 修改工具操作

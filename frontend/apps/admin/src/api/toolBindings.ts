@@ -1,7 +1,7 @@
 import type { components, operations } from '@agent-platform/api-client';
 import type { CursorPage } from '@/composables/useCursorList';
 import { agentPath } from './agents';
-import { api } from './client';
+import { api, requestWithMeta } from './client';
 import { toCursorPage } from './page';
 
 type Schemas = components['schemas'];
@@ -11,7 +11,9 @@ type Schemas = components['schemas'];
  * admin-agent-v1.md 4.4「工具绑定」「HTTP 凭据」）。接口归 toolhub，挂在 /agents/{id}/… 下：
  * - 列表要智能体 view，增删改要 edit；新建绑定还要对工具有 use（没有时 403 TOOL_NOT_USABLE）；
  * - 修改带 If-Match（取列表项的 etag），412 是被别人改过；新建带 Idempotency-Key（弹窗打开时生成一次）；
- * - 删除时线上版本还在用：409 TOOL_BINDING_IN_USE、CREDENTIAL_IN_USE，扩展成员 references 列出引用。
+ * - 删除时线上版本还在用：409 TOOL_BINDING_IN_USE、CREDENTIAL_IN_USE，扩展成员 references 列出引用；
+ * - 新建、修改走 requestWithMeta 保留扩展成员：函数工具的配置不合规时 400 FUNCTION_CONFIG_INVALID 带
+ *   issues（路径相对请求体，如 /config_override/config/base_url），用 schemaIssues(error) 取。
  * 错误码的文案在 locales/tools 的 errors 下。
  */
 
@@ -71,29 +73,31 @@ export function listToolBindings(agentId: string, signal?: AbortSignal): Promise
   return api.request<ToolBindingOut[]>(bindingPath(agentId), { signal });
 }
 
-export function createToolBinding(
+export async function createToolBinding(
   agentId: string,
   body: ToolBindingCreateIn,
   idempotencyKey: string,
 ): Promise<ToolBindingOut> {
-  return api.request<ToolBindingOut>(bindingPath(agentId), {
+  const { data } = await requestWithMeta<ToolBindingOut>(bindingPath(agentId), {
     method: 'POST',
     body,
     idempotencyKey,
   });
+  return data;
 }
 
 /** 别名和工具创建后不能改；etag 取列表项的 */
-export function updateToolBinding(
+export async function updateToolBinding(
   agentId: string,
   binding: Pick<ToolBindingOut, 'id' | 'etag'>,
   body: ToolBindingUpdateIn,
 ): Promise<ToolBindingOut> {
-  return api.request<ToolBindingOut>(bindingPath(agentId, binding.id), {
+  const { data } = await requestWithMeta<ToolBindingOut>(bindingPath(agentId, binding.id), {
     method: 'PATCH',
     body,
     ifMatch: binding.etag,
   });
+  return data;
 }
 
 export async function deleteToolBinding(agentId: string, bindingId: string): Promise<void> {

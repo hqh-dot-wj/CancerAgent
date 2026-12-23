@@ -5,8 +5,12 @@ tools:
   search: 名称
   statusFilter: 状态
   register: 注册
+  createFunction: 新建函数工具
   empty: 暂无工具
   problemWithDetail: '{message}：{detail}'
+  types:
+    mcp: MCP
+    function: 函数
   state:
     ok: 正常
     disabled: 已停用
@@ -18,6 +22,7 @@ tools:
     revoked: 已吊销
   columns:
     name: 名称
+    type: 类型
     origin: 地址
     status: 状态
     operations: 操作数
@@ -39,6 +44,10 @@ tools:
     saved: 已保存
     connectionReplaced: 已更换并同步
     approved: 已通过
+    created: 已新建
+    published: 已发布 v{version}
+    publishedSame: 和当前版本相同，没有新建版本
+    activated: 已设为当前版本
   confirm:
     disableTitle: 停用「{name}」
     disableInUse: 停用后，用到它的 {n} 个智能体运行时会失败
@@ -111,10 +120,14 @@ tools:
       settings: 设置
       grants: 授权
       references: 引用
+      code: 代码
+      versions: 版本
     readings:
       operations: 操作
       pending: 待复核
       lastSynced: 最近同步
+      version: 当前版本
+    unpublished: 未发布
   operations:
     columns:
       name: 名称
@@ -160,6 +173,9 @@ tools:
     toPerBindingTitle: 改成每个智能体自带
     toPerBindingInUse: 绑定了它的 {n} 个智能体补上凭据之前都不能调用
     toPerBindingPlain: 之后绑定它时都要自带凭据
+    toSharedFunctionConfirm: 改用工具上的配置，各智能体绑定上填的密钥会被清掉
+    toPerBindingFunctionInUse: 绑定了它的 {n} 个智能体补上必填的配置之前都不能调用
+    toPerBindingFunctionPlain: 之后在各智能体的绑定上填配置
   connection:
     title: 连接
     replace: 更换
@@ -213,6 +229,87 @@ tools:
       created: 已新建
       saved: 已保存
       deleted: 已删除
+  function:
+    createTitle: 新建函数工具
+    create: 新建
+    version: v{version}
+    fields:
+      source: 代码
+      operation: 操作名
+      description: 说明
+      input_schema: 参数 schema
+      output_schema: 输出 schema
+      config_schema: 配置 schema
+      allowed_domains: 允许的域名
+      memory_mb: 内存
+      side_effect: 有副作用
+    domainPlaceholder: api.example.com
+    memory: '{n} MB'
+    actions:
+      save: 保存
+      analyze: 从代码生成
+      test: 试运行
+      publish: 发布
+    jsonInvalid: 不是合法的 JSON
+    jsonNotObject: 要是 JSON 对象
+    issue: '{path}：{message}'
+    publish:
+      note: 发布说明
+      unchanged: 和当前版本相同
+      sideEffectOn: 有
+      sideEffectOff: 没有
+    test:
+      title: 试运行
+      targets:
+        draft: 草稿
+        current: 当前版本
+      arguments: 参数
+      config: 配置
+      run: 运行
+      realRun: 会真实执行，包括对外的写操作
+      status:
+        succeeded: 成功
+        failed: 失败
+        timeout: 超时
+      output: 输出
+      outputIssues: 输出校验
+      error: 错误
+      stdout: 标准输出
+      stderr: 标准错误
+      traceback: 错误堆栈
+      truncated: 已截断
+      errorCodes:
+        CODE_ERROR: 代码抛出了异常
+        TIMEOUT: 运行超时
+        MEMORY_LIMIT: 内存超出上限
+        RESOURCE_LIMIT: 超出资源限制
+        OUTPUT_TOO_LARGE: 输出太大
+        OUTPUT_INVALID: 返回值不是合法的对象
+        SANDBOX_BUSY: 沙箱繁忙
+        SANDBOX_ERROR: 沙箱暂时不可用
+        RUNNER_ERROR: 运行器出错
+        ISOLATION_UNAVAILABLE: 隔离环境不可用
+        EXECUTOR_ERROR: 执行服务出错
+    versions:
+      columns:
+        number: 版本号
+        note: 说明
+        createdBy: 发布人
+        createdAt: 发布时间
+        actions: 操作
+      current: 当前
+      view: 查看代码
+      activate: 设为当前
+      activateTitle: 设为当前版本
+      activateConfirm: 所有绑定马上改用 v{version}
+      empty: 暂无版本
+    config:
+      title: 配置
+      perBinding: 配置填在各智能体的绑定上
+      empty: 暂无配置项
+      save: 保存
+      missing: 未填写
+      secretTooShort: 至少 {min} 个字符
 errors:
   TOOL_NOT_FOUND: 工具不存在
   TOOL_OPERATION_NOT_FOUND: 操作不存在
@@ -241,3 +338,14 @@ errors:
   EGRESS_RULE_INVALID: 规则不合规
   MCP_CONNECT_FAILED: 连不上 MCP 服务
   TOOLHUB_UNINITIALIZED: 工具中心尚未完成初始化
+  TOOL_TYPE_MISMATCH: 这类工具不支持这个操作
+  FUNCTION_SCHEMA_INVALID: schema 不合规
+  FUNCTION_SIGNATURE_MISMATCH: 代码的签名和参数 schema 对不上
+  FUNCTION_OPERATION_IMMUTABLE: 发布过以后操作名不能再改
+  FUNCTION_ANALYZE_FAILED: 代码分析失败
+  FUNCTION_ARGUMENTS_INVALID: 参数不符合参数 schema
+  FUNCTION_CONFIG_INVALID: 配置不符合配置 schema
+  SECRET_TOO_SHORT: 密钥太短
+  FUNCTION_VERSION_NOT_FOUND: 版本不存在
+  FUNCTION_NOT_PUBLISHED: 还没有发布过
+  EXECUTOR_UNAVAILABLE: 执行服务暂时不可用

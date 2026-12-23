@@ -10,6 +10,7 @@ import PageHeader from '@/components/common/PageHeader.vue';
 import { useCursorList } from '@/composables/useCursorList';
 import { useDebounced } from '@/composables/useDebounced';
 import { ROUTE_NAMES } from '@/router/routes';
+import FunctionCreateDialog from './function/FunctionCreateDialog.vue';
 import { TOOL_SEARCH_MAX_LENGTH } from './list/toolForm';
 import ToolRegisterDialog from './list/ToolRegisterDialog.vue';
 import ToolTable from './list/ToolTable.vue';
@@ -17,8 +18,9 @@ import { useToolActions } from './list/useToolActions';
 import { TOOL_STATUSES } from './toolStatus';
 
 /**
- * 工具列表（/tools/list，要 tool.read；toolhub-v1.md 12.2）：按名称、状态筛选，游标翻页。
- * 有 tool.manage 时页头有「注册」，行内有同步、停用或启用、删除；注册成功后跳到详情页。
+ * 工具列表（/tools/list，要 tool.read；toolhub-v1.md 12.2、executor-v1.md 11.3）：按名称、状态筛选，游标翻页。
+ * 有 tool.manage 时页头有「注册」（MCP 服务）和「新建函数工具」，行内有同步、停用或启用、删除；
+ * 注册成功后跳到详情页，新建的函数工具跳到详情的「代码」页签。
  */
 defineOptions({ name: 'ToolListView' });
 
@@ -39,11 +41,20 @@ const manageable = computed(() => has('tool.manage'));
 const filtered = computed(() => q.value !== '' || status.value !== '');
 const actions = useToolActions(() => list.reload());
 const registering = ref(false);
+const creatingFunction = ref(false);
 
 watch([q, status], () => void list.reset());
 
 function openRegistered(tool: ToolOut): void {
   void router.push({ name: ROUTE_NAMES.toolDetail, params: { toolId: tool.id } });
+}
+
+function openCreated(tool: ToolOut): void {
+  void router.push({
+    name: ROUTE_NAMES.toolDetail,
+    params: { toolId: tool.id },
+    query: { tab: 'code' },
+  });
 }
 </script>
 
@@ -52,6 +63,7 @@ function openRegistered(tool: ToolOut): void {
     <PageHeader :title="t('menus.toolList')">
       <template #actions>
         <Can perm="tool.manage">
+          <ElButton @click="creatingFunction = true">{{ t('tools.createFunction') }}</ElButton>
           <ElButton type="primary" @click="registering = true">{{ t('tools.register') }}</ElButton>
         </Can>
       </template>
@@ -93,5 +105,6 @@ function openRegistered(tool: ToolOut): void {
       @remove="actions.remove"
     />
     <ToolRegisterDialog v-if="manageable" v-model="registering" @registered="openRegistered" />
+    <FunctionCreateDialog v-if="manageable" v-model="creatingFunction" @created="openCreated" />
   </div>
 </template>

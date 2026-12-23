@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import openapiText from '../../../../../../../docs/api/openapi.json?raw';
+import { CONFIG_SCHEMA, functionConfig } from '@/views/tools/function/functionFixtures';
 import {
   aliasValid,
   BINDING_ALIAS_MAX_LENGTH,
+  bindingConfigItems,
   bindingFormOf,
   bindingFormReady,
   bindingRows,
@@ -171,6 +173,30 @@ describe('binding form', () => {
       require_confirmation: false,
       config_override: { credential: { token: 'new' } },
     });
+  });
+
+  it('fills config instead of a credential on per-binding function tools', () => {
+    const tool = {
+      ...binding('b1').tool,
+      type: 'function' as const,
+      credential_mode: 'per_binding' as const,
+    };
+    expect(credentialShape(tool)).toBeNull();
+    const existing = binding('b1', {
+      tool,
+      function_config: functionConfig({ config: { retries: 5 }, missing: ['base_url'] }),
+    });
+    const items = bindingConfigItems(existing);
+    expect(items.map((item) => item.name)).toEqual(Object.keys(CONFIG_SCHEMA.properties));
+    const form = bindingFormOf(existing);
+    expect(form.config.values).toEqual({ base_url: '', retries: 5, verbose: false });
+    expect(updatePayload(form, items)).toEqual({
+      enabled_operations: ['run'],
+      require_confirmation: false,
+      config_override: { config: { retries: 5, verbose: false }, secrets: {} },
+    });
+    expect(bindingConfigItems(binding('b2'))).toEqual([]);
+    expect(updatePayload(bindingFormOf(binding('b2')))).not.toHaveProperty('config_override');
   });
 
   it('lists bindable operations plus enabled ones that are no longer bindable', () => {

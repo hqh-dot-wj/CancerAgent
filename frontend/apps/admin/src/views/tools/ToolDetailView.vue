@@ -16,14 +16,17 @@ import ReferencesTab from './detail/ReferencesTab.vue';
 import SettingsTab from './detail/SettingsTab.vue';
 import { TAB_I18N, useToolTab, visibleTabs } from './detail/tabs';
 import ToolHeader from './detail/ToolHeader.vue';
+import CodeTab from './function/CodeTab.vue';
+import VersionsTab from './function/VersionsTab.vue';
 import { showToolProblem } from './problems';
 
 const HTTP_NOT_FOUND = 404;
 
 /**
- * 工具详情（/tools/:toolId?tab=…，要 tool.read；toolhub-v1.md 12.4）：页头与读数、四个页签
- * （操作、设置、授权、引用），页签第一次打开才挂载。不存在或无权访问时接口 404，整页换成「不存在」。
- * 页头、页签改了工具（同步、启停、复核、保存设置、更换连接）时重新拉。
+ * 工具详情（/tools/:toolId?tab=…，要 tool.read；toolhub-v1.md 12.4、executor-v1.md 11.3）：页头与读数、页签
+ * （MCP 工具是操作、设置、授权、引用，函数工具是代码、版本、设置、授权、引用），页签第一次打开才挂载。
+ * 不存在或无权访问时接口 404，整页换成「不存在」。
+ * 页头、页签改了工具（同步、启停、复核、保存设置、更换连接、发布、回滚）时重新拉。
  */
 defineOptions({ name: 'ToolDetailView' });
 
@@ -89,6 +92,8 @@ watch(
       <ElTabs v-if="active" :model-value="active" @update:model-value="select">
         <ElTabPane v-for="tab in tabs" :key="tab" :name="tab" :label="t(TAB_I18N[tab])" lazy>
           <OperationsTab v-if="tab === 'operations'" :tool="tool" @changed="reload" />
+          <CodeTab v-else-if="tab === 'code'" :tool="tool" @changed="reload" />
+          <VersionsTab v-else-if="tab === 'versions'" :tool="tool" @changed="reload" />
           <SettingsTab v-else-if="tab === 'settings'" :tool="tool" @changed="reload" />
           <ResourceGrantPanel
             v-else-if="tab === 'grants'"

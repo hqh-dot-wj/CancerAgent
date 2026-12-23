@@ -37,6 +37,7 @@ common:
   empty: 暂无数据
   loadFailed: 加载失败
   retry: 重试
+  expand: 放大
   noFeature: 暂无可用功能
 auth:
   username: 用户名

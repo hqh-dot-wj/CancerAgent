@@ -5,8 +5,12 @@ tools:
   search: Name
   statusFilter: Status
   register: Register
+  createFunction: New function tool
   empty: No tools
   problemWithDetail: '{message}: {detail}'
+  types:
+    mcp: MCP
+    function: Function
   state:
     ok: Normal
     disabled: Disabled
@@ -18,6 +22,7 @@ tools:
     revoked: Revoked
   columns:
     name: Name
+    type: Type
     origin: Address
     status: Status
     operations: Operations
@@ -39,6 +44,10 @@ tools:
     saved: Saved
     connectionReplaced: Connection replaced and synced
     approved: Approved
+    created: Created
+    published: Published v{version}
+    publishedSame: Same as the current version, no new version
+    activated: Made current
   confirm:
     disableTitle: Disable "{name}"
     disableInUse: Runs of the {n} agents that use it will fail
@@ -111,10 +120,14 @@ tools:
       settings: Settings
       grants: Access
       references: References
+      code: Code
+      versions: Versions
     readings:
       operations: Operations
       pending: To review
       lastSynced: Last synced
+      version: Current version
+    unpublished: Unpublished
   operations:
     columns:
       name: Name
@@ -160,6 +173,9 @@ tools:
     toPerBindingTitle: Require per-agent credentials
     toPerBindingInUse: The {n} agents bound to it cannot call it until they add credentials
     toPerBindingPlain: New bindings will have to bring their own credentials
+    toSharedFunctionConfirm: The tool's config will be used; secrets filled in on agents' bindings will be cleared
+    toPerBindingFunctionInUse: The {n} agents bound to it cannot call it until they fill in the required config
+    toPerBindingFunctionPlain: Config will be filled in on each agent's binding
   connection:
     title: Connection
     replace: Replace
@@ -213,6 +229,87 @@ tools:
       created: Created
       saved: Saved
       deleted: Deleted
+  function:
+    createTitle: New function tool
+    create: Create
+    version: v{version}
+    fields:
+      source: Code
+      operation: Operation name
+      description: Description
+      input_schema: Parameter schema
+      output_schema: Output schema
+      config_schema: Config schema
+      allowed_domains: Allowed domains
+      memory_mb: Memory
+      side_effect: Has side effects
+    domainPlaceholder: api.example.com
+    memory: '{n} MB'
+    actions:
+      save: Save
+      analyze: Generate from code
+      test: Test run
+      publish: Publish
+    jsonInvalid: Not valid JSON
+    jsonNotObject: Must be a JSON object
+    issue: '{path}: {message}'
+    publish:
+      note: Release note
+      unchanged: Same as the current version
+      sideEffectOn: 'Yes'
+      sideEffectOff: 'No'
+    test:
+      title: Test run
+      targets:
+        draft: Draft
+        current: Current version
+      arguments: Arguments
+      config: Config
+      run: Run
+      realRun: Runs for real, including writes to external systems
+      status:
+        succeeded: Succeeded
+        failed: Failed
+        timeout: Timed out
+      output: Output
+      outputIssues: Output check
+      error: Error
+      stdout: Standard output
+      stderr: Standard error
+      traceback: Traceback
+      truncated: Truncated
+      errorCodes:
+        CODE_ERROR: The code raised an exception
+        TIMEOUT: Timed out
+        MEMORY_LIMIT: Out of memory
+        RESOURCE_LIMIT: Resource limit exceeded
+        OUTPUT_TOO_LARGE: Output too large
+        OUTPUT_INVALID: The return value is not a valid object
+        SANDBOX_BUSY: The sandbox is busy
+        SANDBOX_ERROR: The sandbox is temporarily unavailable
+        RUNNER_ERROR: The runner failed
+        ISOLATION_UNAVAILABLE: Isolation unavailable
+        EXECUTOR_ERROR: The execution service failed
+    versions:
+      columns:
+        number: Version
+        note: Note
+        createdBy: Published by
+        createdAt: Published at
+        actions: Actions
+      current: Current
+      view: View code
+      activate: Make current
+      activateTitle: Make this the current version
+      activateConfirm: All bindings switch to v{version} right away
+      empty: No versions
+    config:
+      title: Config
+      perBinding: Config is filled in on each agent's binding
+      empty: No config items
+      save: Save
+      missing: Not filled in
+      secretTooShort: At least {min} characters
 errors:
   TOOL_NOT_FOUND: Tool not found
   TOOL_OPERATION_NOT_FOUND: Operation not found
@@ -241,3 +338,14 @@ errors:
   EGRESS_RULE_INVALID: Invalid rule
   MCP_CONNECT_FAILED: Could not connect to the MCP server
   TOOLHUB_UNINITIALIZED: The tool hub is not initialized yet
+  TOOL_TYPE_MISMATCH: This kind of tool does not support the operation
+  FUNCTION_SCHEMA_INVALID: Invalid schema
+  FUNCTION_SIGNATURE_MISMATCH: The code signature does not match the parameter schema
+  FUNCTION_OPERATION_IMMUTABLE: The operation name cannot change after the first release
+  FUNCTION_ANALYZE_FAILED: Code analysis failed
+  FUNCTION_ARGUMENTS_INVALID: The arguments do not match the parameter schema
+  FUNCTION_CONFIG_INVALID: The config does not match the config schema
+  SECRET_TOO_SHORT: Secret too short
+  FUNCTION_VERSION_NOT_FOUND: Version not found
+  FUNCTION_NOT_PUBLISHED: Not published yet
+  EXECUTOR_UNAVAILABLE: The execution service is temporarily unavailable

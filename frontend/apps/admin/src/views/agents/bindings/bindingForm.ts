@@ -7,19 +7,29 @@ import type {
   ToolOperationOut,
   ToolUsableItem,
 } from '@/api/toolBindings';
+import {
+  type ConfigDraft,
+  configDraftOf,
+  type ConfigItem,
+  configItems,
+  configPayload,
+} from '@/views/tools/function/configForm';
 
 /**
  * 「添加工具」「编辑工具」弹窗的规则（admin-agent-v1.md 第 4.4 节「工具绑定」，toolhub-v1.md 第 7、9.2 节）：
  * - 启用的操作 1–50 项；有副作用的一律要确认，「需要确认」开关只管没有副作用的；
  * - 别名可选（不填时后端按工具名生成），保存后不能改；
  * - 工具设成每个绑定自带凭据（per_binding）时必须带凭据：bearer 填令牌，headers 按工具的请求头名逐个填；
- *   共用凭据（shared）的不能带。
+ *   共用凭据（shared）的不能带；
+ * - per_binding 的函数工具（executor-v1.md 10.4）不带凭据，改在绑定上填配置和密钥：按 function_config 里的
+ *   config_schema，非密钥的整份替换，密钥只改新填了的。可用的工具列表里没有 config_schema，
+ *   所以新建时填不了，建好后再填。
  * 纯函数，不依赖 Vue。
  */
 
 export type BindingTool = Pick<
   ToolUsableItem,
-  'id' | 'name' | 'status' | 'credential_mode' | 'auth_kind' | 'auth_header_names'
+  'id' | 'name' | 'type' | 'status' | 'credential_mode' | 'auth_kind' | 'auth_header_names'
 >;
 export type UnavailableCode = NonNullable<BindingOperationOut['unavailable_code']>;
 
@@ -54,7 +64,7 @@ export type CredentialShape =
   { readonly kind: 'token' } | { readonly kind: 'headers'; readonly names: readonly string[] };
 
 export function credentialShape(tool: BindingTool | null | undefined): CredentialShape | null {
-  if (tool?.credential_mode !== 'per_binding') {
+  if (tool?.credential_mode !== 'per_binding' || tool.type === 'function') {
     return null;
   }
   if (tool.auth_kind === 'bearer') {
@@ -101,6 +111,8 @@ export interface BindingForm {
   credential: CredentialDraft;
   /** 编辑时：要更换凭据 */
   replaceCredential: boolean;
+  /** per_binding 的函数工具：绑定上的配置和这次新填的密钥 */
+  config: ConfigDraft;
 }
 
 export function emptyBindingForm(): BindingForm {
@@ -111,10 +123,16 @@ export function emptyBindingForm(): BindingForm {
     requireConfirmation: false,
     credential: emptyCredential(),
     replaceCredential: false,
+    config: configDraftOf([]),
   };
 }
 
-/** 编辑：从绑定取出现有的设置，凭据不回填（只写不读） */
+/** 绑定上要填的配置项：只有 per_binding 的函数工具有 */
+export function bindingConfigItems(binding: ToolBindingOut | null | undefined): ConfigItem[] {
+  return configItems(binding?.function_config?.config_schema);
+}
+
+/** 编辑：从绑定取出现有的设置，凭据、密钥不回填（只写不读） */
 export function bindingFormOf(binding: ToolBindingOut): BindingForm {
   return {
     ...emptyBindingForm(),
@@ -122,6 +140,7 @@ export function bindingFormOf(binding: ToolBindingOut): BindingForm {
     operations: binding.operations.map((item) => item.operation),
     alias: binding.alias,
     requireConfirmation: binding.require_confirmation,
+    config: configDraftOf(bindingConfigItems(binding), binding.function_config?.config),
   };
 }
 
@@ -145,14 +164,20 @@ export function createPayload(form: BindingForm): ToolBindingCreateIn {
   };
 }
 
-export function updatePayload(form: BindingForm): ToolBindingUpdateIn {
+/** items 是绑定上的配置项（bindingConfigItems），有时带上 config、secrets */
+export function updatePayload(
+  form: BindingForm,
+  items: readonly ConfigItem[] = [],
+): ToolBindingUpdateIn {
   const shape = credentialShape(form.tool);
   const credential =
     shape && form.replaceCredential ? { credential: credentialOf(shape, form.credential) } : null;
+  const config = items.length > 0 ? configPayload(items, form.config) : null;
   return {
     enabled_operations: [...form.operations],
     require_confirmation: form.requireConfirmation,
     ...(credential ? { config_override: credential } : {}),
+    ...(config ? { config_override: config } : {}),
   };
 }
 
@@ -216,6 +241,7 @@ const STATUS_CODES: ReadonlySet<string> = new Set<UnavailableCode>([
   'TOOL_OPERATION_PENDING_REVIEW',
   'TOOL_OPERATION_REMOVED',
   'CREDENTIAL_NOT_FOUND',
+  'FUNCTION_CONFIG_MISSING',
 ]);
 
 /** 操作不可用的状态短词的文案键 */

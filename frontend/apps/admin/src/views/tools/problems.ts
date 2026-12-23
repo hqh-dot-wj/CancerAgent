@@ -5,7 +5,8 @@ import { i18n } from '@/plugins/i18n';
 
 /**
  * 工具中心的接口错误怎么显示。有文案的错误码默认只显示文案（describeProblem 的规则），
- * 下面这些的 detail 是要紧的原因（脱敏后的连接失败原因、哪个请求头、哪条规则不合规），接在文案后面。
+ * 下面这些的 detail 是要紧的原因（脱敏后的连接失败原因、哪个请求头、哪条规则不合规、
+ * 函数代码导入时的「异常类型：消息」、哪几项密钥太短），接在文案后面。
  */
 const DETAIL_CODES: ReadonlySet<string> = new Set([
   'MCP_CONNECT_FAILED',
@@ -14,6 +15,8 @@ const DETAIL_CODES: ReadonlySet<string> = new Set([
   'EGRESS_RULE_INVALID',
   'CREDENTIAL_MODE_MISMATCH',
   'CREDENTIAL_KIND_MISMATCH',
+  'FUNCTION_ANALYZE_FAILED',
+  'SECRET_TOO_SHORT',
 ]);
 const HTTP_SERVER_ERROR = 500;
 

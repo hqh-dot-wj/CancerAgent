@@ -5,29 +5,47 @@ import type { ToolOut } from '@/api/tools';
 import { ROUTE_NAMES } from '@/router/routes';
 
 /**
- * 工具详情页的页签（docs/design/toolhub-v1.md 12.4）：操作、设置、授权、引用。
- * 能进详情页的人（tool.read）都能看操作、设置、引用；授权页签要这个工具的 grant 动作或 tool.manage。
+ * 工具详情页的页签（docs/design/toolhub-v1.md 12.4，executor-v1.md 11.3）：
+ * - MCP 工具：操作、设置、授权、引用；
+ * - 函数工具：代码、版本、设置、授权、引用。代码要 tool.manage（代码里可能有业务逻辑），其余同 MCP 工具。
+ * 能进详情页的人（tool.read）都能看操作、版本、设置、引用；授权页签要这个工具的 grant 动作或 tool.manage。
  */
-export const TOOL_TABS = ['operations', 'settings', 'grants', 'references'] as const;
+export const TOOL_TABS = [
+  'operations',
+  'code',
+  'versions',
+  'settings',
+  'grants',
+  'references',
+] as const;
 
 export type ToolTab = (typeof TOOL_TABS)[number];
 
 export const DEFAULT_TAB: ToolTab = 'operations';
 
+const MCP_TABS: readonly ToolTab[] = ['operations', 'settings', 'grants', 'references'];
+const FUNCTION_TABS: readonly ToolTab[] = ['code', 'versions', 'settings', 'grants', 'references'];
+
 /** 页签名的文案键 */
 export const TAB_I18N: Readonly<Record<ToolTab, string>> = {
   operations: 'tools.detail.tabs.operations',
+  code: 'tools.detail.tabs.code',
+  versions: 'tools.detail.tabs.versions',
   settings: 'tools.detail.tabs.settings',
   grants: 'tools.detail.tabs.grants',
   references: 'tools.detail.tabs.references',
 };
 
-export function visibleTabs(tool: Pick<ToolOut, 'my_actions'>, manageable: boolean): ToolTab[] {
+export function visibleTabs(
+  tool: Pick<ToolOut, 'my_actions' | 'type'>,
+  manageable: boolean,
+): ToolTab[] {
   const grantable = manageable || can(tool.my_actions, 'grant');
-  return TOOL_TABS.filter((tab) => tab !== 'grants' || grantable);
+  const tabs = tool.type === 'function' ? FUNCTION_TABS : MCP_TABS;
+  return tabs.filter((tab) => (tab !== 'grants' || grantable) && (tab !== 'code' || manageable));
 }
 
-/** 查询参数 ?tab= 转成能显示的页签；不认识或看不到时用默认页签 */
+/** 查询参数 ?tab= 转成能显示的页签；不认识或看不到时用默认页签，函数工具没有它时用第一个 */
 export function resolveTab(value: unknown, visible: readonly ToolTab[]): ToolTab | undefined {
   const match = visible.find((tab) => tab === value);
   return match ?? (visible.includes(DEFAULT_TAB) ? DEFAULT_TAB : visible[0]);

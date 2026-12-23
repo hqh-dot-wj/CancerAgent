@@ -11,6 +11,7 @@ agentTools:
     confirmSome: Partly needs confirmation
     empty: No tools
     missing: Deleted
+    configMissing: Config missing
     status:
       disabled: Disabled
       revoked: Revoked
@@ -25,6 +26,7 @@ agentTools:
     credential: Credential
     token: Token
     replaceCredential: Replace credential
+    config: Config
     sideEffect: Side effects
     needsConfirm: Needs confirmation
     noTools: No usable tools
@@ -37,6 +39,7 @@ agentTools:
     TOOL_OPERATION_PENDING_REVIEW: Pending review
     TOOL_OPERATION_REMOVED: Removed
     CREDENTIAL_NOT_FOUND: No credential
+    FUNCTION_CONFIG_MISSING: Config missing
     unavailable: Unavailable
   credentials:
     manage: Manage credentials

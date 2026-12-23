@@ -46,6 +46,7 @@ export function binding(id: string, extra: Partial<ToolBindingOut> = {}): ToolBi
     tool: {
       id: `tool_${id}`,
       name: `工具${id}`,
+      type: 'mcp',
       status: 'enabled',
       credential_mode: 'shared',
       auth_kind: 'none',

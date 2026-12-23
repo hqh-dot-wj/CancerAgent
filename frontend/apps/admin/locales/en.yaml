@@ -37,6 +37,7 @@ common:
   empty: No data
   loadFailed: Failed to load
   retry: Retry
+  expand: Expand
   noFeature: No features available
 auth:
   username: Username

@@ -23,6 +23,8 @@ import {
   TOOL_DESCRIPTION_MAX_LENGTH,
   TOOL_NAME_MAX_LENGTH,
 } from '../list/toolForm';
+import { configItems } from '../function/configForm';
+import FunctionConfigCard from '../function/FunctionConfigCard.vue';
 import { showToolProblem, toolProblemText } from '../problems';
 import { agentsBound } from '../toolStatus';
 import ConnectionCard from './ConnectionCard.vue';
@@ -37,9 +39,10 @@ import {
 } from './settingsForm';
 
 /**
- * 设置页签（toolhub-v1.md 9.2、12.4）：名称、说明、凭据范围、超时、并发上限、限流，下面是连接卡片。
+ * 设置页签（toolhub-v1.md 9.2、12.4，executor-v1.md 11.3）：名称、说明、凭据范围、超时、并发上限、限流，
+ * 下面是连接卡片；函数工具换成配置卡片，凭据范围管的是配置和密钥填在工具上还是各绑定上。
  * 「保存」只提交改了的字段（带 If-Match，412 是被别人改过）；改凭据范围要先确认：改成共用会清掉各绑定自带的
- * 凭据，改成自带时写出受影响的智能体数。没有 tool.manage 时只读。
+ * 凭据（函数工具是密钥），改成自带时写出受影响的智能体数（函数工具只在有必填配置时）。没有 tool.manage 时只读。
  */
 defineOptions({ name: 'ToolSettingsTab' });
 
@@ -62,6 +65,9 @@ const form = ref(settingsFormOf(props.tool));
 const errors = reactive({ name: '', description: '' });
 const saving = ref(false);
 const patch = computed(() => settingsPatch(form.value, baseline.value));
+const isFunction = computed(() => props.tool.type === 'function');
+/** MCP 工具认证方式是 none 时没有可以自带的凭据；函数工具自带的是配置 */
+const perBindingOk = computed(() => isFunction.value || perBindingAllowed(props.tool.auth.kind));
 const dirty = computed(() => Object.keys(patch.value).length > 0);
 const canSave = computed(() => editable.value && dirty.value && form.value.name.trim() !== '');
 
@@ -80,11 +86,29 @@ watch(
   },
 );
 
+/** 改成每个智能体自带：MCP 工具的绑定都要补凭据；函数工具的绑定只在有必填的配置时要补 */
+function perBindingConfirm(n: number): { message: string; danger: boolean } {
+  if (!isFunction.value) {
+    return n > 0
+      ? { message: t('tools.settings.toPerBindingInUse', { n }), danger: true }
+      : { message: t('tools.settings.toPerBindingPlain'), danger: false };
+  }
+  const schema = props.tool.function?.config?.config_schema;
+  const required = configItems(schema).some((item) => item.required);
+  return n > 0 && required
+    ? { message: t('tools.settings.toPerBindingFunctionInUse', { n }), danger: true }
+    : { message: t('tools.settings.toPerBindingFunctionPlain'), danger: false };
+}
+
 async function confirmMode(mode: CredentialMode): Promise<boolean> {
   if (mode === 'shared') {
     return confirmed({
       title: t('tools.settings.toSharedTitle'),
-      message: t('tools.settings.toSharedConfirm'),
+      message: t(
+        isFunction.value
+          ? 'tools.settings.toSharedFunctionConfirm'
+          : 'tools.settings.toSharedConfirm',
+      ),
       confirmText: t('common.confirm'),
       danger: true,
     });
@@ -92,10 +116,8 @@ async function confirmMode(mode: CredentialMode): Promise<boolean> {
   const n = agentsBound(await listToolReferences(props.tool.id));
   return confirmed({
     title: t('tools.settings.toPerBindingTitle'),
-    message:
-      n > 0 ? t('tools.settings.toPerBindingInUse', { n }) : t('tools.settings.toPerBindingPlain'),
     confirmText: t('common.confirm'),
-    danger: n > 0,
+    ...perBindingConfirm(n),
   });
 }
 
@@ -162,7 +184,7 @@ async function save(): Promise<void> {
             v-for="mode in CREDENTIAL_MODES"
             :key="mode"
             :value="mode"
-            :disabled="mode === 'per_binding' && !perBindingAllowed(tool.auth.kind)"
+            :disabled="mode === 'per_binding' && !perBindingOk"
           >
             {{ t(`tools.form.credentialModes.${mode}`) }}
           </ElRadio>
@@ -216,7 +238,13 @@ async function save(): Promise<void> {
         </ElButton>
       </div>
     </ElForm>
-    <ConnectionCard :tool="tool" :editable="editable" @changed="emit('changed')" />
+    <FunctionConfigCard
+      v-if="isFunction"
+      :tool="tool"
+      :editable="editable"
+      @changed="emit('changed')"
+    />
+    <ConnectionCard v-else :tool="tool" :editable="editable" @changed="emit('changed')" />
   </div>
 </template>
 

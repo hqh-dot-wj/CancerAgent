@@ -12,8 +12,9 @@ import ToolStateTag from '../ToolStateTag.vue';
 import type { ToolRef } from './useToolActions';
 
 /**
- * 工具列表（toolhub-v1.md 12.2）：名称链接到详情；地址只显示源；待复核大于 0 时是数字徽标。
- * manageable 时出现行操作：同步、停用或启用（已吊销的没有）、删除。空态在 creatable 时附「注册」。
+ * 工具列表（toolhub-v1.md 12.2、executor-v1.md 11.3）：名称链接到详情；类型是 MCP 或函数；地址只显示源
+ * （函数工具没有地址，留空）；待复核大于 0 时是数字徽标。
+ * manageable 时出现行操作：同步（函数工具没有）、停用或启用（已吊销的没有）、删除。空态在 creatable 时附「注册」。
  */
 defineOptions({ name: 'ToolTable' });
 
@@ -55,9 +56,15 @@ function detailRoute(toolId: string): RouteLocationRaw {
       </template>
     </ElTableColumn>
     <!-- @vue-generic {ToolListItem} -->
+    <ElTableColumn :label="t('tools.columns.type')" width="90">
+      <template #default="{ row }">{{ row.type ? t(`tools.types.${row.type}`) : '' }}</template>
+    </ElTableColumn>
+    <!-- @vue-generic {ToolListItem} -->
     <ElTableColumn :label="t('tools.columns.origin')" min-width="220" show-overflow-tooltip>
       <template #default="{ row }">
-        <code class="tool-table__origin">{{ row.server_origin || EMPTY_VALUE }}</code>
+        <code v-if="row.type !== 'function'" class="tool-table__origin">
+          {{ row.server_origin || EMPTY_VALUE }}
+        </code>
       </template>
     </ElTableColumn>
     <!-- @vue-generic {ToolListItem} -->
@@ -93,7 +100,7 @@ function detailRoute(toolId: string): RouteLocationRaw {
       <template #default="{ row }">
         <div v-if="row.id" class="tool-table__actions">
           <ElButton
-            v-if="row.status !== 'revoked'"
+            v-if="row.status !== 'revoked' && row.type !== 'function'"
             link
             type="primary"
             :disabled="busy.has(row.id)"

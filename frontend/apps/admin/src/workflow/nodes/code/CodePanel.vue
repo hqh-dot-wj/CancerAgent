@@ -2,18 +2,19 @@
 import { ElForm, ElInputNumber } from 'element-plus';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import CodeField from '@/components/code/CodeField.vue';
 import { configOp } from '../../controls/fieldPath';
 import IssueFormItem from '../../controls/IssueFormItem.vue';
 import type { GraphOp } from '../../dsl/graph';
 import type { NodePanelEmits, NodePanelProps } from '../spec';
 import {
+  CODE_MAX_LENGTH,
   CODE_TIMEOUT_DEFAULT_SECONDS,
   CODE_TIMEOUT_MAX_SECONDS,
   CODE_TIMEOUT_MIN_SECONDS,
   timeoutMsOf,
   timeoutSeconds,
 } from './code';
-import CodeField from './CodeField.vue';
 import CodeInputs from './CodeInputs.vue';
 import CodeOutputs from './CodeOutputs.vue';
 
@@ -61,6 +62,8 @@ function setTimeoutSeconds(seconds: number | null | undefined): void {
       <CodeField
         :model-value="config?.code ?? ''"
         :label="t('agentNodes.fields.code')"
+        language="python"
+        :max-length="CODE_MAX_LENGTH"
         @update:model-value="setCode"
       />
     </IssueFormItem>

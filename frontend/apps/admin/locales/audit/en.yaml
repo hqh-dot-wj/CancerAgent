@@ -135,6 +135,12 @@ audit:
         disable: Disable tool
         delete: Delete tool
         sync: Sync tool
+      function:
+        update: Update function code
+        publish: Publish function
+        activate: Switch function version
+        test: Test-run function
+        config: Update function config
       operation:
         approve: Approve tool operation
         update: Update tool operation

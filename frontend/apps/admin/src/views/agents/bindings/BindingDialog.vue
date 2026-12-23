@@ -13,6 +13,7 @@ import {
 import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { problemMessage, showProblem } from '@/api/problem';
+import { schemaIssues } from '@/api/toolFunctions';
 import {
   createToolBinding,
   listToolOperations,
@@ -24,10 +25,18 @@ import {
 import HiddenSubmit from '@/components/common/HiddenSubmit.vue';
 import { useLatestLoad } from '@/composables/useLatestLoad';
 import { newIdempotencyKey } from '@/views/agents/list/agentForm';
+import ConfigFields from '@/views/tools/function/ConfigFields.vue';
+import {
+  type ConfigEdit,
+  configErrors,
+  configIssueErrors,
+  withConfigEdit,
+} from '@/views/tools/function/configForm';
 import BindingCredentialFields from './BindingCredentialFields.vue';
 import {
   aliasValid,
   BINDING_ALIAS_MAX_LENGTH,
+  bindingConfigItems,
   bindingFormOf,
   bindingFormReady,
   createPayload,
@@ -45,10 +54,15 @@ import BindingToolSelect from './BindingToolSelect.vue';
  * 「添加工具」「编辑工具」（admin-agent-v1.md 第 4.4 节「工具绑定」，toolhub-v1.md 第 7、9.2 节）：
  * 先选工具，再勾启用的操作（GET /tools/{id}/operations）；别名可选，保存后不能改；「需要确认」只管没有副作用的操作；
  * 工具设成每个绑定自带凭据时按认证方式填凭据，编辑时显示脱敏提示，点「更换凭据」才填新的。
+ * 每个绑定自带配置的函数工具（executor-v1.md 10.4）在编辑时按 config_schema 填配置和密钥（密钥只写，显示提示，
+ * 缺的必填项标「未填写」）；新建时还拿不到 config_schema，建好后有缺的必填项就留在弹窗里转成编辑，接着填。
  * 新建的 Idempotency-Key 在打开时生成一次；别名重复挂到别名下，其余错误（含 409 TOOL_BINDING_IN_USE）
- * 按错误码文案显示在表单底部。
+ * 按错误码文案显示在表单底部；配置不合规（400 FUNCTION_CONFIG_INVALID）时 issues 另外标到对应的配置项上。
  */
 defineOptions({ name: 'BindingDialog' });
+
+/** 请求体里配置所在的路径，接口 issues 的 path 以它开头 */
+const CONFIG_OVERRIDE_PATH = '/config_override';
 
 const visible = defineModel<boolean>({ required: true });
 
@@ -66,12 +80,17 @@ const bindable = shallowRef<readonly ToolOperationOut[]>([]);
 const operationsLoad = useLatestLoad({ onError: showProblem });
 const aliasError = ref('');
 const formError = ref('');
+const configIssues = ref<Record<string, string>>({});
 const submitting = ref(false);
+/** 这次新建出来、还要接着填配置的绑定 */
+const created = shallowRef<ToolBindingOut | null>(null);
 let idempotencyKey = '';
 
-const editing = computed(() => props.binding !== null);
+const current = computed(() => created.value ?? props.binding);
+const editing = computed(() => current.value !== null);
 const shape = computed(() => credentialShape(form.tool));
-const rows = computed(() => operationRows(bindable.value, props.binding?.operations));
+const configItems = computed(() => bindingConfigItems(current.value));
+const rows = computed(() => operationRows(bindable.value, current.value?.operations));
 const ready = computed(() => bindingFormReady(form, editing.value));
 const credentialShown = computed(() => !editing.value || form.replaceCredential);
 const title = computed(() =>
@@ -99,6 +118,8 @@ function loadOperations(toolId: string): void {
 
 function start(): void {
   idempotencyKey = newIdempotencyKey();
+  created.value = null;
+  configIssues.value = {};
   Object.assign(form, props.binding ? bindingFormOf(props.binding) : emptyBindingForm());
   bindable.value = [];
   if (form.tool) {
@@ -120,9 +141,27 @@ function setAlias(value: string): void {
 }
 
 function save(): Promise<ToolBindingOut> {
-  return props.binding
-    ? updateToolBinding(props.agentId, props.binding, updatePayload(form))
+  const binding = current.value;
+  return binding
+    ? updateToolBinding(props.agentId, binding, updatePayload(form, configItems.value))
     : createToolBinding(props.agentId, createPayload(form), idempotencyKey);
+}
+
+/** 刚建好、还缺必填配置的函数工具绑定：留在弹窗里转成编辑 */
+function keepEditing(saved: ToolBindingOut): boolean {
+  if (current.value !== null || (saved.function_config?.missing.length ?? 0) === 0) {
+    return false;
+  }
+  created.value = saved;
+  Object.assign(form, bindingFormOf(saved));
+  return true;
+}
+
+function editConfig(change: ConfigEdit): void {
+  form.config = withConfigEdit(form.config, change);
+  if (configIssues.value[change.name]) {
+    configIssues.value = { ...configIssues.value, [change.name]: '' };
+  }
 }
 
 async function submit(): Promise<void> {
@@ -133,16 +172,23 @@ async function submit(): Promise<void> {
     aliasError.value = t('agentTools.dialog.aliasInvalid');
     return;
   }
+  configIssues.value = configErrors(configItems.value, form.config);
+  if (Object.keys(configIssues.value).length > 0) {
+    return;
+  }
   submitting.value = true;
   formError.value = '';
   try {
     const saved = await save();
-    visible.value = false;
+    if (!keepEditing(saved)) {
+      visible.value = false;
+    }
     emit('saved', saved);
   } catch (failure) {
     if (problemCode(failure) === 'BINDING_ALIAS_DUPLICATE') {
       aliasError.value = problemMessage(failure);
     } else {
+      configIssues.value = configIssueErrors(schemaIssues(failure), CONFIG_OVERRIDE_PATH).byName;
       formError.value = problemMessage(failure);
     }
   } finally {
@@ -155,6 +201,8 @@ function reset(): void {
   bindable.value = [];
   aliasError.value = '';
   formError.value = '';
+  configIssues.value = {};
+  created.value = null;
 }
 </script>
 
@@ -200,13 +248,24 @@ function reset(): void {
       <template v-if="shape">
         <ElFormItem v-if="!credentialShown" :label="t('agentTools.dialog.credential')">
           <div class="binding-dialog__credential">
-            <span class="binding-dialog__hint">{{ binding?.credential.hint ?? '' }}</span>
+            <span class="binding-dialog__hint">{{ current?.credential.hint ?? '' }}</span>
             <ElButton link type="primary" @click="form.replaceCredential = true">
               {{ t('agentTools.dialog.replaceCredential') }}
             </ElButton>
           </div>
         </ElFormItem>
         <BindingCredentialFields v-else v-model="form.credential" :shape="shape" />
+      </template>
+      <template v-if="configItems.length > 0">
+        <h4 class="binding-dialog__section">{{ t('agentTools.dialog.config') }}</h4>
+        <ConfigFields
+          :draft="form.config"
+          :items="configItems"
+          :hints="current?.function_config?.secret_hints"
+          :missing="current?.function_config?.missing"
+          :errors="configIssues"
+          @edit="editConfig"
+        />
       </template>
       <ElAlert v-if="formError" type="error" :title="formError" :closable="false" show-icon />
       <HiddenSubmit />
@@ -223,6 +282,13 @@ function reset(): void {
 <style scoped lang="scss">
 .binding-dialog {
   &__tool {
+    color: var(--ap-text-primary);
+  }
+
+  &__section {
+    margin: 0 0 8px;
+    font-size: 14px;
+    font-weight: 600;
     color: var(--ap-text-primary);
   }
 

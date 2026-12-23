@@ -14,6 +14,18 @@ describe('toolProblemText', () => {
     expect(toolProblemText(toolProblem('MCP_CONNECT_FAILED', 502))).toBe('连不上 MCP 服务');
   });
 
+  it('appends the reason to function analysis and secret errors', () => {
+    expect(
+      toolProblemText(toolProblem('FUNCTION_ANALYZE_FAILED', 400, 'SyntaxError：第 3 行')),
+    ).toBe('代码分析失败：SyntaxError：第 3 行');
+    expect(toolProblemText(toolProblem('SECRET_TOO_SHORT', 400, '至少 8 个字符：api_key'))).toBe(
+      '密钥太短：至少 8 个字符：api_key',
+    );
+    expect(toolProblemText(toolProblem('EXECUTOR_UNAVAILABLE', 503, '连接被拒绝'))).toBe(
+      '执行服务暂时不可用',
+    );
+  });
+
   it('adds the request id to server errors', () => {
     const error = new ProblemDetailError({
       type: 'about:blank',

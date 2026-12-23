@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { python } from '@codemirror/lang-python';
 import {
   bracketMatching,
   defaultHighlightStyle,
@@ -23,31 +22,35 @@ import {
   externalChange,
   maxLengthFilter,
   minimalChange,
-} from '../../controls/templateExtensions';
-import { CODE_MAX_LENGTH } from './code';
+} from '@/workflow/controls/templateExtensions';
+import { type CodeMark, marksEffect, marksExtension } from './issueMarks';
+import { type CodeLanguage, LANGUAGES } from './languages';
 
 /**
- * Python 代码编辑器（executor-v1.md 11.1，CodeMirror 6）：行号、语法高亮、括号匹配、Tab 缩进 4 个空格。
- * 值就是代码原文，不检查语法；超过 65536 个字符的输入整笔不接受（同模板编辑器的事务过滤）。
- * 外部改了值（另一个编辑器、撤销、服务端返回）时只换不同的那一段，不回传、不进编辑器自己的撤销历史。
- * 只读跟着所在 ElForm 的 disabled。large 时撑满父元素的高度（放大编辑的弹窗里）。
+ * 代码编辑器（CodeMirror 6；executor-v1.md 11.1、11.3）：行号、语法高亮、括号匹配、Tab 缩进
+ * （Python 4 个空格，JSON 2 个），按 Esc 再按 Tab 离开编辑器。代码节点、函数工具的代码和 schema 共用。
+ * - 值就是原文，不检查语法；超过 maxLength 个字符的输入整笔不接受；
+ * - 外部改了值（另一个编辑器、服务端返回）时只换不同的那一段，不回传、不进编辑器自己的撤销历史；
+ * - JSON 模式下 marks 按 JSON Pointer 标出问题（波浪下划线，悬停看说明），外部改值后重新定位；
+ * - 只读跟着所在 ElForm 的 disabled；large 时撑满父元素的高度（放大编辑的弹窗里）。
  */
 defineOptions({ name: 'CodeEditor' });
 
 const props = withDefaults(
   defineProps<{
     modelValue: string;
+    maxLength: number;
+    language?: CodeLanguage;
     ariaLabel?: string;
     /** 不给时跟着所在 ElForm 的 disabled，同 Element Plus 的控件 */
     disabled?: boolean;
     large?: boolean;
+    marks?: readonly CodeMark[];
   }>(),
-  { ariaLabel: undefined, disabled: undefined, large: false },
+  { language: 'python', ariaLabel: undefined, disabled: undefined, large: false, marks: () => [] },
 );
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
-
-const INDENT = '    ';
 
 const host = ref<HTMLElement>();
 const view = shallowRef<EditorView>();
@@ -62,6 +65,7 @@ function onUpdate(update: ViewUpdate): void {
 }
 
 function extensions(): Extension[] {
+  const setup = LANGUAGES[props.language];
   return [
     lineNumbers(),
     highlightActiveLineGutter(),
@@ -69,11 +73,12 @@ function extensions(): Extension[] {
     indentOnInput(),
     bracketMatching(),
     syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-    python(),
-    indentUnit.of(INDENT),
-    EditorState.tabSize.of(INDENT.length),
+    setup.extension(),
+    indentUnit.of(setup.indent),
+    EditorState.tabSize.of(setup.indent.length),
     keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-    maxLengthFilter(CODE_MAX_LENGTH),
+    maxLengthFilter(props.maxLength),
+    marksExtension(),
     editable.of(editableState(isDisabled.value)),
     EditorView.contentAttributes.of({
       'aria-label': props.ariaLabel ?? '',
@@ -83,12 +88,22 @@ function extensions(): Extension[] {
   ];
 }
 
+function syncMarks(): void {
+  const current = view.value;
+  if (current && props.language === 'json') {
+    current.dispatch({ effects: marksEffect(current.state, props.marks) });
+  }
+}
+
 onMounted(() => {
   view.value = new EditorView({
     parent: host.value,
     doc: props.modelValue,
     extensions: extensions(),
   });
+  if (props.marks.length > 0) {
+    syncMarks();
+  }
 });
 
 onBeforeUnmount(() => {
@@ -106,9 +121,12 @@ watch(
         annotations: [externalChange.of(true), Transaction.addToHistory.of(false)],
         filter: false,
       });
+      syncMarks();
     }
   },
 );
+
+watch(() => props.marks, syncMarks);
 
 watch(isDisabled, (disabled) => {
   view.value?.dispatch({ effects: editable.reconfigure(editableState(disabled)) });
@@ -168,6 +186,12 @@ defineExpose({ focus: () => view.value?.focus() });
     color: var(--el-text-color-placeholder);
     background: var(--el-fill-color-light);
     border-right: 1px solid var(--el-border-color-lighter);
+  }
+
+  :deep(.cm-issue) {
+    text-decoration: underline wavy var(--el-color-danger);
+    text-underline-offset: 3px;
+    background: var(--el-color-danger-light-9);
   }
 }
 
