@@ -38,17 +38,20 @@ try {
   if ($Target -in @('all', 'store')) {
     Invoke-Step 'store/backend: ruff check' { uv run --directory store/backend ruff check . }
     Invoke-Step 'store/backend: ruff format --check' { uv run --directory store/backend ruff format --check . }
-    Invoke-Step 'store/backend: mypy' { uv run --directory store/backend mypy app }
+    Invoke-Step 'store/backend: mypy' { uv run --directory store/backend mypy app scripts }
     Invoke-Step 'store/backend: pytest' { uv run --directory store/backend pytest }
     Invoke-Step 'store/web: lint (eslint + stylelint)' { pnpm --dir store/web lint }
     Invoke-Step 'store/web: format:check' { pnpm --dir store/web format:check }
     Invoke-Step 'store/web: typecheck' { pnpm --dir store/web typecheck }
+    Invoke-Step 'store/web: test' { pnpm --dir store/web test }
     Invoke-Step 'store/web: build' { pnpm --dir store/web build }
   }
 
   if ($Target -in @('all', 'openapi')) {
     Invoke-Step 'openapi: export schema from backend' { uv run --directory backend python scripts/export_openapi.py }
     Invoke-Step 'openapi: generate frontend api-client types' { pnpm --dir frontend gen:api }
+    Invoke-Step 'openapi: export schema from store/backend' { uv run --directory store/backend python -m scripts.export_openapi }
+    Invoke-Step 'openapi: generate store/web types' { pnpm --dir store/web gen:api }
   }
 
   if ($Target -in @('all', 'frontend')) {

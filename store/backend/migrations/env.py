@@ -11,7 +11,7 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from app.database import StoreBase
+from app.tables import StoreBase
 
 config = context.config
 if config.config_file_name is not None:
@@ -59,7 +59,8 @@ async def _run_async_migrations() -> None:
 
 
 def run_migrations_online() -> None:
-    asyncio.run(_run_async_migrations())
+    # psycopg 的 async 在 Windows 上要 Selector 事件循环
+    asyncio.run(_run_async_migrations(), loop_factory=asyncio.SelectorEventLoop)
 
 
 if context.is_offline_mode():

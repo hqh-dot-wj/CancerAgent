@@ -1,0 +1,4975 @@
+{
+  "components": {
+    "schemas": {
+      "AccountKind": {
+        "description": "两类账号，一个账号不能同时是两者。",
+        "enum": [
+          "staff",
+          "publisher"
+        ],
+        "title": "AccountKind",
+        "type": "string"
+      },
+      "AccountLinkAccept": {
+        "properties": {
+          "password": {
+            "format": "password",
+            "maxLength": 128,
+            "minLength": 12,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          },
+          "totp_code": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{6}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totp Code"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "AccountLinkAccept",
+        "type": "object"
+      },
+      "AccountLinkOut": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/LinkPurpose"
+          },
+          "totp": {
+            "$ref": "#/components/schemas/LinkTotp",
+            "description": "setup：要绑定新的验证器，仓库人员第一次绑定或者重新绑定；verify：绑定过，要填验证码"
+          }
+        },
+        "required": [
+          "email",
+          "display_name",
+          "purpose",
+          "totp",
+          "expires_at"
+        ],
+        "title": "AccountLinkOut",
+        "type": "object"
+      },
+      "AccountOut": {
+        "description": "管理员看的账号列表。",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MyPublisherOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "staff_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaffRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/ActiveStatus"
+          },
+          "totp_enabled": {
+            "title": "Totp Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "display_name",
+          "kind",
+          "staff_role",
+          "status",
+          "totp_enabled",
+          "publisher",
+          "created_at"
+        ],
+        "title": "AccountOut",
+        "type": "object"
+      },
+      "AccountRef": {
+        "description": "操作人。账号删掉了，或者是后台任务，display_name 为空。",
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name"
+        ],
+        "title": "AccountRef",
+        "type": "object"
+      },
+      "ActiveStatus": {
+        "description": "账号、发布者的状态。",
+        "enum": [
+          "active",
+          "disabled"
+        ],
+        "title": "ActiveStatus",
+        "type": "string"
+      },
+      "ApproveRequest": {
+        "description": "checklist 少一项就 400 CHECKLIST_INCOMPLETE。",
+        "properties": {
+          "checklist": {
+            "items": {
+              "$ref": "#/components/schemas/ChecklistItem"
+            },
+            "maxItems": 6,
+            "title": "Checklist",
+            "type": "array"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          }
+        },
+        "required": [
+          "checklist"
+        ],
+        "title": "ApproveRequest",
+        "type": "object"
+      },
+      "Body_upload_package_store_api_v1_packages_uploads_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_package_store_api_v1_packages_uploads_post",
+        "type": "object"
+      },
+      "ChangesOut": {
+        "description": "和上一个已发布版本比；base_version 为空说明没有，两个列表都是空的。",
+        "properties": {
+          "base_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Version"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FileChangeOut"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/PermissionChangeOut"
+            },
+            "title": "Permissions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "base_version",
+          "permissions",
+          "files"
+        ],
+        "title": "ChangesOut",
+        "type": "object"
+      },
+      "CheckReportOut": {
+        "properties": {
+          "checker": {
+            "title": "Checker",
+            "type": "string"
+          },
+          "checker_version": {
+            "title": "Checker Version",
+            "type": "string"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "title": "Finished At",
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckResult"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "checker",
+          "checker_version",
+          "result",
+          "findings",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "CheckReportOut",
+        "type": "object"
+      },
+      "CheckResult": {
+        "description": "一个检查器的结论。error 是检查器出错、超时或没跑，算不通过。",
+        "enum": [
+          "passed",
+          "warning",
+          "failed",
+          "error"
+        ],
+        "title": "CheckResult",
+        "type": "string"
+      },
+      "ChecklistItem": {
+        "description": "通过之前要逐项勾选的审核清单（4.7），文案在 store-web。",
+        "enum": [
+          "all_files_read",
+          "no_hostile_instructions",
+          "code_matches_description",
+          "domains_declared",
+          "no_hardcoded_secrets",
+          "side_effects_declared"
+        ],
+        "title": "ChecklistItem",
+        "type": "string"
+      },
+      "ClaimOut": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/AccountRef"
+          },
+          "until": {
+            "format": "date-time",
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account",
+          "until"
+        ],
+        "title": "ClaimOut",
+        "type": "object"
+      },
+      "CursorPage_AccountOut_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AccountOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，没有更多时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "CursorPage[AccountOut]",
+        "type": "object"
+      },
+      "CursorPage_PackageListItem_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PackageListItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，没有更多时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "CursorPage[PackageListItem]",
+        "type": "object"
+      },
+      "CursorPage_PublisherOut_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublisherOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，没有更多时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "CursorPage[PublisherOut]",
+        "type": "object"
+      },
+      "CursorPage_ReviewQueueItem_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewQueueItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，没有更多时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "CursorPage[ReviewQueueItem]",
+        "type": "object"
+      },
+      "DiffLine": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/DiffLineKind"
+          },
+          "new_line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Line"
+          },
+          "old_line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Line"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "old_line",
+          "new_line",
+          "text"
+        ],
+        "title": "DiffLine",
+        "type": "object"
+      },
+      "DiffLineKind": {
+        "enum": [
+          "context",
+          "added",
+          "removed"
+        ],
+        "title": "DiffLineKind",
+        "type": "string"
+      },
+      "FileChangeKind": {
+        "enum": [
+          "added",
+          "modified",
+          "removed"
+        ],
+        "title": "FileChangeKind",
+        "type": "string"
+      },
+      "FileChangeOut": {
+        "properties": {
+          "after_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Size"
+          },
+          "before_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Size"
+          },
+          "change": {
+            "$ref": "#/components/schemas/FileChangeKind"
+          },
+          "is_text": {
+            "title": "Is Text",
+            "type": "boolean"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "change",
+          "is_text",
+          "before_size",
+          "after_size"
+        ],
+        "title": "FileChangeOut",
+        "type": "object"
+      },
+      "FileContentOut": {
+        "description": "text 为空：是二进制文件。truncated：文件太大，只给了开头一段。",
+        "properties": {
+          "is_text": {
+            "title": "Is Text",
+            "type": "boolean"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "size",
+          "is_text",
+          "text",
+          "truncated"
+        ],
+        "title": "FileContentOut",
+        "type": "object"
+      },
+      "FileDiffOut": {
+        "description": "lines 是改动的行和上下各 3 行。too_large：行数太多，没有比较，lines 为空。",
+        "properties": {
+          "base_version": {
+            "title": "Base Version",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/DiffLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "too_large": {
+            "title": "Too Large",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "base_version",
+          "lines",
+          "too_large"
+        ],
+        "title": "FileDiffOut",
+        "type": "object"
+      },
+      "FileOut": {
+        "properties": {
+          "is_text": {
+            "title": "Is Text",
+            "type": "boolean"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "size",
+          "is_text"
+        ],
+        "title": "FileOut",
+        "type": "object"
+      },
+      "Finding": {
+        "properties": {
+          "file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "包内路径；整个包的问题为空",
+            "title": "File"
+          },
+          "level": {
+            "$ref": "#/components/schemas/FindingLevel"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "message": {
+            "maxLength": 1000,
+            "title": "Message",
+            "type": "string"
+          },
+          "rule": {
+            "description": "规则名，或 rules/ 的错误码",
+            "maxLength": 100,
+            "title": "Rule",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule",
+          "level",
+          "message"
+        ],
+        "title": "Finding",
+        "type": "object"
+      },
+      "FindingLevel": {
+        "enum": [
+          "error",
+          "warning",
+          "info"
+        ],
+        "title": "FindingLevel",
+        "type": "string"
+      },
+      "HealthResponse": {
+        "properties": {
+          "service": {
+            "title": "Service",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "service",
+          "version"
+        ],
+        "title": "HealthResponse",
+        "type": "object"
+      },
+      "InvitationAccept": {
+        "properties": {
+          "display_name": {
+            "maxLength": 64,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "password": {
+            "format": "password",
+            "maxLength": 128,
+            "minLength": 12,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "display_name",
+          "password"
+        ],
+        "title": "InvitationAccept",
+        "type": "object"
+      },
+      "InvitationCreate": {
+        "description": "仓库管理员只能邀请 owner。",
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/MemberRole"
+          }
+        },
+        "required": [
+          "email",
+          "role"
+        ],
+        "title": "InvitationCreate",
+        "type": "object"
+      },
+      "InvitationCreatedOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/MemberRole"
+          },
+          "url": {
+            "description": "邀请链接，只在这里出现一次",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "role",
+          "created_at",
+          "expires_at",
+          "url"
+        ],
+        "title": "InvitationCreatedOut",
+        "type": "object"
+      },
+      "InvitationInfoOut": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "publisher": {
+            "$ref": "#/components/schemas/PublisherRef"
+          },
+          "role": {
+            "$ref": "#/components/schemas/MemberRole"
+          }
+        },
+        "required": [
+          "publisher",
+          "email",
+          "role",
+          "expires_at"
+        ],
+        "title": "InvitationInfoOut",
+        "type": "object"
+      },
+      "InvitationOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/MemberRole"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "role",
+          "created_at",
+          "expires_at"
+        ],
+        "title": "InvitationOut",
+        "type": "object"
+      },
+      "IssueOut": {
+        "description": "包的一处问题（docs/api/agentpkg/README.md）。",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "path": {
+            "description": "包内路径；清单里的位置是 manifest.json# 加 JSON Pointer",
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "path",
+          "message"
+        ],
+        "title": "IssueOut",
+        "type": "object"
+      },
+      "LinkPurpose": {
+        "description": "一次性链接：仓库人员第一次设置密码，或者重置密码。",
+        "enum": [
+          "setup",
+          "reset"
+        ],
+        "title": "LinkPurpose",
+        "type": "string"
+      },
+      "LinkTotp": {
+        "description": "打开设置密码的链接时，TOTP 要做什么。",
+        "enum": [
+          "none",
+          "setup",
+          "verify"
+        ],
+        "title": "LinkTotp",
+        "type": "string"
+      },
+      "LoginRequest": {
+        "description": "第一次不带 totp_code；返回 401 TOTP_REQUIRED 时，让用户填验证码再提交一次。",
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "format": "password",
+            "maxLength": 128,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          },
+          "totp_code": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{6}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totp Code"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "LoginRequest",
+        "type": "object"
+      },
+      "MeOut": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MyPublisherOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "发布者账号所属的发布者，被移除后为空"
+          },
+          "staff_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaffRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "totp_enabled": {
+            "title": "Totp Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "display_name",
+          "kind",
+          "staff_role",
+          "totp_enabled",
+          "publisher"
+        ],
+        "title": "MeOut",
+        "type": "object"
+      },
+      "MemberOut": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/MemberRole"
+          }
+        },
+        "required": [
+          "account_id",
+          "email",
+          "display_name",
+          "role",
+          "created_at"
+        ],
+        "title": "MemberOut",
+        "type": "object"
+      },
+      "MemberRole": {
+        "enum": [
+          "owner",
+          "member"
+        ],
+        "title": "MemberRole",
+        "type": "string"
+      },
+      "MembersOut": {
+        "properties": {
+          "invitations": {
+            "description": "还没接受、没过期的邀请",
+            "items": {
+              "$ref": "#/components/schemas/InvitationOut"
+            },
+            "title": "Invitations",
+            "type": "array"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/MemberOut"
+            },
+            "title": "Members",
+            "type": "array"
+          }
+        },
+        "required": [
+          "members",
+          "invitations"
+        ],
+        "title": "MembersOut",
+        "type": "object"
+      },
+      "MyPublisherOut": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/MemberRole"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ActiveStatus"
+          }
+        },
+        "required": [
+          "name",
+          "display_name",
+          "status",
+          "role"
+        ],
+        "title": "MyPublisherOut",
+        "type": "object"
+      },
+      "NamespaceClaim": {
+        "properties": {
+          "namespace": {
+            "maxLength": 100,
+            "title": "Namespace",
+            "type": "string"
+          }
+        },
+        "required": [
+          "namespace"
+        ],
+        "title": "NamespaceClaim",
+        "type": "object"
+      },
+      "NamespaceOut": {
+        "properties": {
+          "claimed_at": {
+            "format": "date-time",
+            "title": "Claimed At",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "申领的到期时间，验证通过以后为空",
+            "title": "Expires At"
+          },
+          "last_checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checked At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "最近一次验证没通过的原因",
+            "title": "Last Error"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "record_name": {
+            "description": "要加 TXT 记录的主机名",
+            "title": "Record Name",
+            "type": "string"
+          },
+          "record_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "TXT 记录的值，验证通过或者收回以后为空",
+            "title": "Record Value"
+          },
+          "status": {
+            "$ref": "#/components/schemas/NamespaceStatus"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          },
+          "verifying": {
+            "description": "验证任务还没跑完",
+            "title": "Verifying",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "record_name",
+          "record_value",
+          "verifying",
+          "claimed_at",
+          "expires_at",
+          "verified_at",
+          "last_checked_at",
+          "last_error"
+        ],
+        "title": "NamespaceOut",
+        "type": "object"
+      },
+      "NamespaceStatus": {
+        "enum": [
+          "pending",
+          "verified",
+          "revoked"
+        ],
+        "title": "NamespaceStatus",
+        "type": "string"
+      },
+      "PackageDetail": {
+        "description": "versions 按上传时间倒序；同一个版本号驳回后重新上传的，只列最近一次。",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "publisher": {
+            "$ref": "#/components/schemas/PublisherRef"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/PackageType"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/VersionBrief"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "display_name",
+          "summary",
+          "publisher",
+          "created_at",
+          "versions"
+        ],
+        "title": "PackageDetail",
+        "type": "object"
+      },
+      "PackageListItem": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VersionBrief"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "最近一次上传的版本"
+          },
+          "publisher": {
+            "$ref": "#/components/schemas/PublisherRef"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/PackageType"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "display_name",
+          "summary",
+          "publisher",
+          "latest",
+          "updated_at"
+        ],
+        "title": "PackageListItem",
+        "type": "object"
+      },
+      "PackageProblem": {
+        "description": "上传被拒绝时另带 issues。",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance"
+          },
+          "issues": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/IssueOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issues"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "default": "about:blank",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "status"
+        ],
+        "title": "PackageProblem",
+        "type": "object"
+      },
+      "PackageRef": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "description": "命名空间/名称",
+            "maxLength": 165,
+            "title": "Id",
+            "type": "string"
+          },
+          "publisher": {
+            "$ref": "#/components/schemas/PublisherRef"
+          },
+          "type": {
+            "$ref": "#/components/schemas/PackageType"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "display_name",
+          "publisher"
+        ],
+        "title": "PackageRef",
+        "type": "object"
+      },
+      "PackageType": {
+        "enum": [
+          "function",
+          "skill"
+        ],
+        "title": "PackageType",
+        "type": "string"
+      },
+      "PermissionChangeOut": {
+        "description": "name 是域名、操作、配置项或依赖的名字；before、after 只有等级、布尔、数字的变化才有。",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "change": {
+            "enum": [
+              "added",
+              "removed",
+              "changed"
+            ],
+            "title": "Change",
+            "type": "string"
+          },
+          "expanded": {
+            "title": "Expanded",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "risk",
+              "network",
+              "subprocess",
+              "timeout",
+              "memory",
+              "action",
+              "secret",
+              "runtime"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "kind",
+          "change",
+          "name",
+          "before",
+          "after",
+          "expanded"
+        ],
+        "title": "PermissionChangeOut",
+        "type": "object"
+      },
+      "ProblemDetail": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "default": "about:blank",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "status"
+        ],
+        "title": "ProblemDetail",
+        "type": "object"
+      },
+      "PublisherCreate": {
+        "properties": {
+          "display_name": {
+            "maxLength": 64,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_email": {
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Owner Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "display_name",
+          "owner_email"
+        ],
+        "title": "PublisherCreate",
+        "type": "object"
+      },
+      "PublisherCreatedOut": {
+        "properties": {
+          "invitation": {
+            "$ref": "#/components/schemas/InvitationCreatedOut"
+          },
+          "publisher": {
+            "$ref": "#/components/schemas/PublisherOut"
+          }
+        },
+        "required": [
+          "publisher",
+          "invitation"
+        ],
+        "title": "PublisherCreatedOut",
+        "type": "object"
+      },
+      "PublisherOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "is_new": {
+            "description": "还没有版本通过过人工审核",
+            "title": "Is New",
+            "type": "boolean"
+          },
+          "member_count": {
+            "title": "Member Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "namespaces": {
+            "description": "已认证的命名空间",
+            "items": {
+              "type": "string"
+            },
+            "title": "Namespaces",
+            "type": "array"
+          },
+          "package_count": {
+            "title": "Package Count",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ActiveStatus"
+          }
+        },
+        "required": [
+          "name",
+          "display_name",
+          "status",
+          "member_count",
+          "package_count",
+          "namespaces",
+          "is_new",
+          "created_at"
+        ],
+        "title": "PublisherOut",
+        "type": "object"
+      },
+      "PublisherRef": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "display_name"
+        ],
+        "title": "PublisherRef",
+        "type": "object"
+      },
+      "PublisherUpdate": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActiveStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "PublisherUpdate",
+        "type": "object"
+      },
+      "ReadinessResponse": {
+        "properties": {
+          "checks": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Checks",
+            "type": "object"
+          },
+          "service": {
+            "title": "Service",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "service",
+          "checks"
+        ],
+        "title": "ReadinessResponse",
+        "type": "object"
+      },
+      "RejectRequest": {
+        "properties": {
+          "comment": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Comment",
+            "type": "string"
+          }
+        },
+        "required": [
+          "comment"
+        ],
+        "title": "RejectRequest",
+        "type": "object"
+      },
+      "ReviewDecision": {
+        "enum": [
+          "approve",
+          "reject"
+        ],
+        "title": "ReviewDecision",
+        "type": "string"
+      },
+      "ReviewOut": {
+        "description": "同一个版本号以前驳回过的审核也列出来，version_id 说明是哪一次上传。",
+        "properties": {
+          "checklist": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Checklist",
+            "type": "array"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/ReviewDecision"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "reviewer": {
+            "$ref": "#/components/schemas/AccountRef"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version_id",
+          "reviewer",
+          "decision",
+          "comment",
+          "checklist",
+          "created_at"
+        ],
+        "title": "ReviewOut",
+        "type": "object"
+      },
+      "ReviewQueueItem": {
+        "properties": {
+          "claim": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClaimOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "package": {
+            "$ref": "#/components/schemas/PackageRef"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewReason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/RiskLevel"
+          },
+          "uploaded_at": {
+            "format": "date-time",
+            "title": "Uploaded At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version_id",
+          "version",
+          "package",
+          "risk",
+          "reasons",
+          "uploaded_at",
+          "claim"
+        ],
+        "title": "ReviewQueueItem",
+        "type": "object"
+      },
+      "ReviewReason": {
+        "description": "要人工审核的原因（4.5 第 3 步）。policy 是策略为 all。",
+        "enum": [
+          "policy",
+          "new_publisher",
+          "publisher_disabled",
+          "previously_rejected",
+          "high_risk",
+          "permissions_expanded",
+          "check_warning",
+          "wildcard_domain",
+          "sampled"
+        ],
+        "title": "ReviewReason",
+        "type": "string"
+      },
+      "RevocationOut": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/RevokeReason"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "新的元数据发布以后才有",
+            "title": "Revoked At"
+          },
+          "revoked_by": {
+            "$ref": "#/components/schemas/AccountRef"
+          }
+        },
+        "required": [
+          "reason",
+          "note",
+          "revoked_by",
+          "revoked_at"
+        ],
+        "title": "RevocationOut",
+        "type": "object"
+      },
+      "RevokeOut": {
+        "properties": {
+          "rejected": {
+            "description": "还没走完流程、直接驳回的版本数",
+            "title": "Rejected",
+            "type": "integer"
+          },
+          "versions": {
+            "description": "提交吊销的版本数",
+            "title": "Versions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "versions",
+          "rejected"
+        ],
+        "title": "RevokeOut",
+        "type": "object"
+      },
+      "RevokeReason": {
+        "enum": [
+          "malicious",
+          "vulnerability",
+          "policy",
+          "legal",
+          "other"
+        ],
+        "title": "RevokeReason",
+        "type": "string"
+      },
+      "RevokeRequest": {
+        "description": "note 会显示在平台的工具页上。",
+        "properties": {
+          "note": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/RevokeReason"
+          }
+        },
+        "required": [
+          "reason",
+          "note"
+        ],
+        "title": "RevokeRequest",
+        "type": "object"
+      },
+      "RiskLevel": {
+        "enum": [
+          "L0",
+          "L1",
+          "L2",
+          "L3"
+        ],
+        "title": "RiskLevel",
+        "type": "string"
+      },
+      "SigningRoleOut": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "key_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Key Ids",
+            "type": "array"
+          },
+          "role": {
+            "$ref": "#/components/schemas/TufRole"
+          },
+          "signed_at": {
+            "format": "date-time",
+            "title": "Signed At",
+            "type": "string"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "role",
+          "version",
+          "signed_at",
+          "expires_at",
+          "key_ids",
+          "threshold"
+        ],
+        "title": "SigningRoleOut",
+        "type": "object"
+      },
+      "SigningStatusOut": {
+        "description": "roles 为空：还没做过 root 仪式，或者第一次元数据还没发布。",
+        "properties": {
+          "busy": {
+            "description": "有发布或重签的任务在排队或运行",
+            "title": "Busy",
+            "type": "boolean"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "最近一次任务失败的原因，成功以后清空",
+            "title": "Last Error"
+          },
+          "pending_changes": {
+            "description": "等着发布的变动：签名中的版本，等着撤回、恢复、吊销的",
+            "title": "Pending Changes",
+            "type": "integer"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/SigningRoleOut"
+            },
+            "title": "Roles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "roles",
+          "pending_changes",
+          "busy",
+          "last_error"
+        ],
+        "title": "SigningStatusOut",
+        "type": "object"
+      },
+      "StaffRole": {
+        "enum": [
+          "admin",
+          "reviewer"
+        ],
+        "title": "StaffRole",
+        "type": "string"
+      },
+      "TotpConfirmRequest": {
+        "properties": {
+          "totp_code": {
+            "pattern": "^[0-9]{6}$",
+            "title": "Totp Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "totp_code"
+        ],
+        "title": "TotpConfirmRequest",
+        "type": "object"
+      },
+      "TotpSecretOut": {
+        "properties": {
+          "otpauth_uri": {
+            "description": "otpauth:// 地址，页面据此生成二维码",
+            "title": "Otpauth Uri",
+            "type": "string"
+          },
+          "secret": {
+            "description": "手动输入用的 Base32 密钥",
+            "title": "Secret",
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "otpauth_uri"
+        ],
+        "title": "TotpSecretOut",
+        "type": "object"
+      },
+      "TotpStartRequest": {
+        "description": "绑定、换绑都要再输一次密码；已经绑定的还要当前的验证码。",
+        "properties": {
+          "password": {
+            "format": "password",
+            "maxLength": 128,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          },
+          "totp_code": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{6}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totp Code"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "TotpStartRequest",
+        "type": "object"
+      },
+      "TufRole": {
+        "enum": [
+          "root",
+          "targets",
+          "snapshot",
+          "timestamp"
+        ],
+        "title": "TufRole",
+        "type": "string"
+      },
+      "UploadOut": {
+        "properties": {
+          "package": {
+            "$ref": "#/components/schemas/PackageRef"
+          },
+          "version": {
+            "$ref": "#/components/schemas/VersionBrief"
+          }
+        },
+        "required": [
+          "package",
+          "version"
+        ],
+        "title": "UploadOut",
+        "type": "object"
+      },
+      "VersionBrief": {
+        "description": "pending_status 不为空：撤回、恢复或者吊销已经提交，等新的元数据发布出去。",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "pending_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VersionStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "结构检查通过以后才有"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VersionStatus"
+          },
+          "uploaded_by": {
+            "$ref": "#/components/schemas/AccountRef"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "status",
+          "pending_status",
+          "risk",
+          "size",
+          "sha256",
+          "uploaded_by",
+          "created_at",
+          "published_at"
+        ],
+        "title": "VersionBrief",
+        "type": "object"
+      },
+      "VersionDetail": {
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/CheckReportOut"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "claim": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClaimOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "没人认领，或者认领过期时为空"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "manifest": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "清单原样；结构检查通过以后才有",
+            "title": "Manifest"
+          },
+          "package": {
+            "$ref": "#/components/schemas/PackageRef"
+          },
+          "pending_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VersionStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "permissions": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "权限摘要（3.6）",
+            "title": "Permissions"
+          },
+          "permissions_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Permissions Sha256"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "review_reasons": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewReason"
+            },
+            "title": "Review Reasons",
+            "type": "array"
+          },
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewOut"
+            },
+            "title": "Reviews",
+            "type": "array"
+          },
+          "revocation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RevocationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "结构检查通过以后才有"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VersionStatus"
+          },
+          "uploaded_by": {
+            "$ref": "#/components/schemas/AccountRef"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          },
+          "withdrawn_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn At"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "status",
+          "pending_status",
+          "risk",
+          "size",
+          "sha256",
+          "uploaded_by",
+          "created_at",
+          "published_at",
+          "package",
+          "manifest",
+          "permissions",
+          "permissions_sha256",
+          "review_reasons",
+          "checks",
+          "reviews",
+          "claim",
+          "withdrawn_at",
+          "revocation"
+        ],
+        "title": "VersionDetail",
+        "type": "object"
+      },
+      "VersionStatus": {
+        "description": "版本的状态（4.5）。",
+        "enum": [
+          "checking",
+          "rejected",
+          "in_review",
+          "signing",
+          "published",
+          "withdrawn",
+          "revoked"
+        ],
+        "title": "VersionStatus",
+        "type": "string"
+      }
+    }
+  },
+  "info": {
+    "description": "工具与技能仓库服务（发布、审核、TUF 签名索引、吊销）",
+    "title": "Agent Platform Store API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/store/api/v1/account-links/{token}": {
+      "get": {
+        "description": "设置密码、重置密码的链接；用过、过期、不存在一律 404 LINK_INVALID。",
+        "operationId": "get_account_link_store_api_v1_account_links__token__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountLinkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Get Account Link",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/store/api/v1/account-links/{token}/accept": {
+      "post": {
+        "operationId": "accept_account_link_store_api_v1_account_links__token__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountLinkAccept"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Accept Account Link",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/store/api/v1/account-links/{token}/totp": {
+      "post": {
+        "description": "AccountLinkOut.totp 是 setup 时先调这个，拿到密钥再提交密码。",
+        "operationId": "start_link_totp_store_api_v1_account_links__token__totp_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TotpSecretOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Start Link Totp",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/store/api/v1/admin/accounts": {
+      "get": {
+        "operationId": "list_accounts_store_api_v1_admin_accounts_get",
+        "parameters": [
+          {
+            "description": "邮箱或显示名",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "邮箱或显示名",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AccountKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ActiveStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "description": "上一页返回的 next_cursor",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "上一页返回的 next_cursor",
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_AccountOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "List Accounts",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/store/api/v1/admin/accounts/{account_id}/disable": {
+      "post": {
+        "operationId": "disable_account_store_api_v1_admin_accounts__account_id__disable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Disable Account",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/store/api/v1/admin/accounts/{account_id}/enable": {
+      "post": {
+        "operationId": "enable_account_store_api_v1_admin_accounts__account_id__enable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Enable Account",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/store/api/v1/admin/signing": {
+      "get": {
+        "operationId": "get_signing_store_api_v1_admin_signing_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SigningStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Get Signing",
+        "tags": [
+          "signing"
+        ]
+      }
+    },
+    "/store/api/v1/admin/signing/resign": {
+      "post": {
+        "operationId": "resign_store_api_v1_admin_signing_resign_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SigningStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Resign",
+        "tags": [
+          "signing"
+        ]
+      }
+    },
+    "/store/api/v1/auth/login": {
+      "post": {
+        "operationId": "login_store_api_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Login",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/store/api/v1/auth/logout": {
+      "post": {
+        "operationId": "logout_store_api_v1_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Logout",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/store/api/v1/auth/totp": {
+      "post": {
+        "description": "绑定或者换绑两步验证：生成新的密钥，确认之前旧的继续有效。",
+        "operationId": "start_totp_store_api_v1_auth_totp_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TotpSecretOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Start Totp",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/store/api/v1/auth/totp/confirm": {
+      "post": {
+        "operationId": "confirm_totp_store_api_v1_auth_totp_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Confirm Totp",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/store/api/v1/healthz": {
+      "get": {
+        "operationId": "healthz_store_api_v1_healthz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Healthz",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/store/api/v1/invitations/{token}": {
+      "get": {
+        "operationId": "get_invitation_store_api_v1_invitations__token__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationInfoOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Get Invitation",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/store/api/v1/invitations/{token}/accept": {
+      "post": {
+        "operationId": "accept_invitation_store_api_v1_invitations__token__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationAccept"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Accept Invitation",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/store/api/v1/livez": {
+      "get": {
+        "operationId": "livez_store_api_v1_livez_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Livez",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/store/api/v1/me": {
+      "get": {
+        "operationId": "get_me_store_api_v1_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Get Me",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/store/api/v1/namespaces/{namespace}": {
+      "delete": {
+        "description": "收回命名空间：以后传不了它下面的包，已经发布的不受影响。",
+        "operationId": "revoke_namespace_store_api_v1_namespaces__namespace__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "title": "Namespace",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamespaceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Revoke Namespace",
+        "tags": [
+          "publishers"
+        ]
+      }
+    },
+    "/store/api/v1/namespaces/{namespace}/verify": {
+      "post": {
+        "description": "申领它的发布者的 owner 才能调，别人 404。",
+        "operationId": "verify_namespace_store_api_v1_namespaces__namespace__verify_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "title": "Namespace",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamespaceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Verify Namespace",
+        "tags": [
+          "publishers"
+        ]
+      }
+    },
+    "/store/api/v1/packages": {
+      "get": {
+        "description": "发布者账号只列自己的包，仓库人员列全部。",
+        "operationId": "list_packages_store_api_v1_packages_get",
+        "parameters": [
+          {
+            "description": "包 ID 或显示名",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "包 ID 或显示名",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "发布者的 name，仓库人员用",
+            "in": "query",
+            "name": "publisher",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "发布者的 name，仓库人员用",
+              "title": "Publisher"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PackageType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
+          },
+          {
+            "description": "最近一次上传的版本的状态",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/VersionStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "最近一次上传的版本的状态",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "上一页返回的 next_cursor",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "上一页返回的 next_cursor",
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_PackageListItem_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "List Packages",
+        "tags": [
+          "packages"
+        ]
+      }
+    },
+    "/store/api/v1/packages/uploads": {
+      "post": {
+        "operationId": "upload_package_store_api_v1_packages_uploads_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_package_store_api_v1_packages_uploads_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageProblem"
+                }
+              }
+            },
+            "description": "包不合规，issues 逐条列出"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Upload Package",
+        "tags": [
+          "packages"
+        ]
+      }
+    },
+    "/store/api/v1/packages/{namespace}/{name}": {
+      "get": {
+        "operationId": "get_package_store_api_v1_packages__namespace___name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Get Package",
+        "tags": [
+          "packages"
+        ]
+      }
+    },
+    "/store/api/v1/packages/{namespace}/{name}/revoke": {
+      "post": {
+        "description": "吊销一个包的全部版本；还没走完流程的直接驳回。",
+        "operationId": "revoke_package_store_api_v1_packages__namespace___name__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Revoke Package",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/store/api/v1/packages/{namespace}/{name}/versions/{version}": {
+      "get": {
+        "operationId": "get_version_store_api_v1_packages__namespace___name__versions__version__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Get Version",
+        "tags": [
+          "packages"
+        ]
+      }
+    },
+    "/store/api/v1/packages/{namespace}/{name}/versions/{version}/changes": {
+      "get": {
+        "operationId": "get_changes_store_api_v1_packages__namespace___name__versions__version__changes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Get Changes",
+        "tags": [
+          "packages"
+        ]
+      }
+    },
+    "/store/api/v1/packages/{namespace}/{name}/versions/{version}/diff": {
+      "get": {
+        "description": "一个文本文件和上一个已发布版本的差异；没有上一个版本时 404 NO_BASE_VERSION。",
+        "operationId": "get_file_diff_store_api_v1_packages__namespace___name__versions__version__diff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          },
+          {
+            "description": "包内路径",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "包内路径",
+              "maxLength": 1024,
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileDiffOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Get File Diff",
+        "tags": [
+          "packages"
+        ]
+      }
+    },
+    "/store/api/v1/packages/{namespace}/{name}/versions/{version}/file": {
+      "get": {
+        "operationId": "get_file_store_api_v1_packages__namespace___name__versions__version__file_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          },
+          {
+            "description": "包内路径",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "包内路径",
+              "maxLength": 1024,
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "description": "太大的文本也给全文",
+            "in": "query",
+            "name": "full",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "太大的文本也给全文",
+              "title": "Full",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileContentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Get File",
+        "tags": [
+          "packages"
+        ]
+      }
+    },
+    "/store/api/v1/packages/{namespace}/{name}/versions/{version}/files": {
+      "get": {
+        "operationId": "list_files_store_api_v1_packages__namespace___name__versions__version__files_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FileOut"
+                  },
+                  "title": "Response List Files Store Api V1 Packages  Namespace   Name  Versions  Version  Files Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "List Files",
+        "tags": [
+          "packages"
+        ]
+      }
+    },
+    "/store/api/v1/packages/{namespace}/{name}/versions/{version}/restore": {
+      "post": {
+        "operationId": "restore_version_store_api_v1_packages__namespace___name__versions__version__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionBrief"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Restore Version",
+        "tags": [
+          "packages"
+        ]
+      }
+    },
+    "/store/api/v1/packages/{namespace}/{name}/versions/{version}/revoke": {
+      "post": {
+        "operationId": "revoke_version_store_api_v1_packages__namespace___name__versions__version__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Revoke Version",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/store/api/v1/packages/{namespace}/{name}/versions/{version}/withdraw": {
+      "post": {
+        "operationId": "withdraw_version_store_api_v1_packages__namespace___name__versions__version__withdraw_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionBrief"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Withdraw Version",
+        "tags": [
+          "packages"
+        ]
+      }
+    },
+    "/store/api/v1/publishers": {
+      "get": {
+        "operationId": "list_publishers_store_api_v1_publishers_get",
+        "parameters": [
+          {
+            "description": "名称或显示名",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "名称或显示名",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ActiveStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "description": "上一页返回的 next_cursor",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "上一页返回的 next_cursor",
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_PublisherOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "List Publishers",
+        "tags": [
+          "publishers"
+        ]
+      },
+      "post": {
+        "operationId": "create_publisher_store_api_v1_publishers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublisherCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublisherCreatedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Create Publisher",
+        "tags": [
+          "publishers"
+        ]
+      }
+    },
+    "/store/api/v1/publishers/{name}": {
+      "get": {
+        "operationId": "get_publisher_store_api_v1_publishers__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublisherOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Get Publisher",
+        "tags": [
+          "publishers"
+        ]
+      },
+      "patch": {
+        "operationId": "update_publisher_store_api_v1_publishers__name__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublisherUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublisherOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Update Publisher",
+        "tags": [
+          "publishers"
+        ]
+      }
+    },
+    "/store/api/v1/publishers/{name}/invitations": {
+      "post": {
+        "operationId": "create_invitation_store_api_v1_publishers__name__invitations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationCreatedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Create Invitation",
+        "tags": [
+          "publishers"
+        ]
+      }
+    },
+    "/store/api/v1/publishers/{name}/invitations/{invitation_id}": {
+      "delete": {
+        "description": "作废还没接受的邀请。",
+        "operationId": "delete_invitation_store_api_v1_publishers__name__invitations__invitation_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "invitation_id",
+            "required": true,
+            "schema": {
+              "title": "Invitation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Delete Invitation",
+        "tags": [
+          "publishers"
+        ]
+      }
+    },
+    "/store/api/v1/publishers/{name}/members": {
+      "get": {
+        "operationId": "list_members_store_api_v1_publishers__name__members_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "List Members",
+        "tags": [
+          "publishers"
+        ]
+      }
+    },
+    "/store/api/v1/publishers/{name}/members/{account_id}": {
+      "delete": {
+        "operationId": "remove_member_store_api_v1_publishers__name__members__account_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Remove Member",
+        "tags": [
+          "publishers"
+        ]
+      }
+    },
+    "/store/api/v1/publishers/{name}/namespaces": {
+      "get": {
+        "operationId": "list_namespaces_store_api_v1_publishers__name__namespaces_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NamespaceOut"
+                  },
+                  "title": "Response List Namespaces Store Api V1 Publishers  Name  Namespaces Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "List Namespaces",
+        "tags": [
+          "publishers"
+        ]
+      },
+      "post": {
+        "description": "owner 申领后要验证 DNS；仓库管理员分配的直接生效，保留的命名空间只能这样给。",
+        "operationId": "claim_namespace_store_api_v1_publishers__name__namespaces_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NamespaceClaim"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamespaceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Claim Namespace",
+        "tags": [
+          "publishers"
+        ]
+      }
+    },
+    "/store/api/v1/publishers/{name}/revoke": {
+      "post": {
+        "description": "吊销一个发布者的全部包，同时停用这个发布者。",
+        "operationId": "revoke_publisher_store_api_v1_publishers__name__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Revoke Publisher",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/store/api/v1/readyz": {
+      "get": {
+        "operationId": "readyz_store_api_v1_readyz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Readyz",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/store/api/v1/reviews": {
+      "get": {
+        "description": "待审核的版本，先上传的在前。",
+        "operationId": "list_reviews_store_api_v1_reviews_get",
+        "parameters": [
+          {
+            "description": "上一页返回的 next_cursor",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "上一页返回的 next_cursor",
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_ReviewQueueItem_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "List Reviews",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/store/api/v1/reviews/{version_id}/approve": {
+      "post": {
+        "operationId": "approve_version_store_api_v1_reviews__version_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionBrief"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Approve Version",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/store/api/v1/reviews/{version_id}/claim": {
+      "post": {
+        "description": "认领；自己已经认领的，重新计时。",
+        "operationId": "claim_review_store_api_v1_reviews__version_id__claim_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewQueueItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Claim Review",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/store/api/v1/reviews/{version_id}/recheck": {
+      "post": {
+        "description": "重新跑自动检查：待审核的、检查没通过的都可以。",
+        "operationId": "recheck_version_store_api_v1_reviews__version_id__recheck_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionBrief"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Recheck Version",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/store/api/v1/reviews/{version_id}/reject": {
+      "post": {
+        "operationId": "reject_version_store_api_v1_reviews__version_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionBrief"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "problem+json 错误"
+          }
+        },
+        "summary": "Reject Version",
+        "tags": [
+          "reviews"
+        ]
+      }
+    }
+  }
+}

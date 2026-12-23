@@ -33,6 +33,8 @@ class StoreDatabaseManager:
             pool_size=settings.db_pool_size,
             max_overflow=settings.db_max_overflow,
             pool_pre_ping=True,
+            # 报错时不带绑定的参数：里面有密码、令牌的哈希，异常会原样写进日志
+            hide_parameters=True,
         )
         self.session_factory: async_sessionmaker[AsyncSession] = async_sessionmaker(
             bind=self.engine,

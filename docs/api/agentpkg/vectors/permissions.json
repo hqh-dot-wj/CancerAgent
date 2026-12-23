@@ -1,0 +1,513 @@
+{
+  "cases": [
+    {
+      "name": "same",
+      "old": {
+        "type": "function",
+        "risk": "L1",
+        "network": [
+          "a.example.com"
+        ],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "read_item",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [],
+        "runtime": [
+          "httpx>=0.27"
+        ]
+      },
+      "new": {
+        "type": "function",
+        "risk": "L1",
+        "network": [
+          "a.example.com"
+        ],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "read_item",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [],
+        "runtime": [
+          "httpx>=0.27"
+        ]
+      },
+      "changes": [],
+      "expanded": false
+    },
+    {
+      "name": "network-added-and-removed",
+      "old": {
+        "type": "function",
+        "risk": "L1",
+        "network": [
+          "a.example.com"
+        ],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "read_item",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [],
+        "runtime": [
+          "httpx>=0.27"
+        ]
+      },
+      "new": {
+        "type": "function",
+        "risk": "L1",
+        "network": [
+          "b.example.com"
+        ],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "read_item",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [],
+        "runtime": [
+          "httpx>=0.27"
+        ]
+      },
+      "changes": [
+        {
+          "kind": "network",
+          "change": "removed",
+          "name": "a.example.com",
+          "before": null,
+          "after": null,
+          "expanded": false
+        },
+        {
+          "kind": "network",
+          "change": "added",
+          "name": "b.example.com",
+          "before": null,
+          "after": null,
+          "expanded": true
+        }
+      ],
+      "expanded": true
+    },
+    {
+      "name": "limits-larger",
+      "old": {
+        "type": "function",
+        "risk": "L1",
+        "network": [
+          "a.example.com"
+        ],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "read_item",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [],
+        "runtime": [
+          "httpx>=0.27"
+        ]
+      },
+      "new": {
+        "type": "function",
+        "risk": "L1",
+        "network": [
+          "a.example.com"
+        ],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 60,
+          "memoryMb": 512
+        },
+        "actions": [
+          {
+            "name": "read_item",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [],
+        "runtime": [
+          "httpx>=0.27"
+        ]
+      },
+      "changes": [
+        {
+          "kind": "timeout",
+          "change": "changed",
+          "name": null,
+          "before": 30,
+          "after": 60,
+          "expanded": true
+        },
+        {
+          "kind": "memory",
+          "change": "changed",
+          "name": null,
+          "before": 256,
+          "after": 512,
+          "expanded": true
+        }
+      ],
+      "expanded": true
+    },
+    {
+      "name": "limits-smaller",
+      "old": {
+        "type": "function",
+        "risk": "L1",
+        "network": [
+          "a.example.com"
+        ],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "read_item",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [],
+        "runtime": [
+          "httpx>=0.27"
+        ]
+      },
+      "new": {
+        "type": "function",
+        "risk": "L1",
+        "network": [
+          "a.example.com"
+        ],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 10,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "read_item",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [],
+        "runtime": [
+          "httpx>=0.27"
+        ]
+      },
+      "changes": [
+        {
+          "kind": "timeout",
+          "change": "changed",
+          "name": null,
+          "before": 30,
+          "after": 10,
+          "expanded": false
+        }
+      ],
+      "expanded": false
+    },
+    {
+      "name": "action-gains-side-effect",
+      "old": {
+        "type": "function",
+        "risk": "L1",
+        "network": [
+          "a.example.com"
+        ],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "read_item",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [],
+        "runtime": [
+          "httpx>=0.27"
+        ]
+      },
+      "new": {
+        "type": "function",
+        "risk": "L2",
+        "network": [
+          "a.example.com"
+        ],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "read_item",
+            "sideEffect": true
+          }
+        ],
+        "secrets": [],
+        "runtime": [
+          "httpx>=0.27"
+        ]
+      },
+      "changes": [
+        {
+          "kind": "risk",
+          "change": "changed",
+          "name": null,
+          "before": "L1",
+          "after": "L2",
+          "expanded": true
+        },
+        {
+          "kind": "action",
+          "change": "changed",
+          "name": "read_item",
+          "before": false,
+          "after": true,
+          "expanded": true
+        }
+      ],
+      "expanded": true
+    },
+    {
+      "name": "action-added-without-side-effect",
+      "old": {
+        "type": "function",
+        "risk": "L1",
+        "network": [
+          "a.example.com"
+        ],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "read_item",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [],
+        "runtime": [
+          "httpx>=0.27"
+        ]
+      },
+      "new": {
+        "type": "function",
+        "risk": "L1",
+        "network": [
+          "a.example.com"
+        ],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "list_items",
+            "sideEffect": false
+          },
+          {
+            "name": "read_item",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [],
+        "runtime": [
+          "httpx>=0.27"
+        ]
+      },
+      "changes": [
+        {
+          "kind": "action",
+          "change": "added",
+          "name": "list_items",
+          "before": null,
+          "after": false,
+          "expanded": false
+        }
+      ],
+      "expanded": false
+    },
+    {
+      "name": "subprocess-enabled",
+      "old": {
+        "type": "function",
+        "risk": "L1",
+        "network": [
+          "a.example.com"
+        ],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "read_item",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [],
+        "runtime": [
+          "httpx>=0.27"
+        ]
+      },
+      "new": {
+        "type": "function",
+        "risk": "L3",
+        "network": [
+          "a.example.com"
+        ],
+        "subprocess": true,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "read_item",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [],
+        "runtime": [
+          "httpx>=0.27"
+        ]
+      },
+      "changes": [
+        {
+          "kind": "risk",
+          "change": "changed",
+          "name": null,
+          "before": "L1",
+          "after": "L3",
+          "expanded": true
+        },
+        {
+          "kind": "subprocess",
+          "change": "changed",
+          "name": null,
+          "before": false,
+          "after": true,
+          "expanded": true
+        }
+      ],
+      "expanded": true
+    },
+    {
+      "name": "secret-and-runtime",
+      "old": {
+        "type": "function",
+        "risk": "L1",
+        "network": [
+          "a.example.com"
+        ],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "read_item",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [],
+        "runtime": [
+          "httpx>=0.27"
+        ]
+      },
+      "new": {
+        "type": "function",
+        "risk": "L1",
+        "network": [
+          "a.example.com"
+        ],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "read_item",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [
+          "api_key"
+        ],
+        "runtime": [
+          "httpx>=0.28"
+        ]
+      },
+      "changes": [
+        {
+          "kind": "secret",
+          "change": "added",
+          "name": "api_key",
+          "before": null,
+          "after": null,
+          "expanded": false
+        },
+        {
+          "kind": "runtime",
+          "change": "removed",
+          "name": "httpx>=0.27",
+          "before": null,
+          "after": null,
+          "expanded": false
+        },
+        {
+          "kind": "runtime",
+          "change": "added",
+          "name": "httpx>=0.28",
+          "before": null,
+          "after": null,
+          "expanded": false
+        }
+      ],
+      "expanded": false
+    }
+  ]
+}

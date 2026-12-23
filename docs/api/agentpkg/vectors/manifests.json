@@ -1,0 +1,1880 @@
+{
+  "cases": [
+    {
+      "name": "function-l0",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ]
+      },
+      "issues": [],
+      "risk": "L0",
+      "permissions": {
+        "type": "function",
+        "risk": "L0",
+        "network": [],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "count_words",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [],
+        "runtime": []
+      },
+      "permissionsSha256": "6fb3807a9b2d5c29a00bb05e8548831dcb748945da6b2bd5110d4f7f2192411c"
+    },
+    {
+      "name": "function-l1-network-sorted",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ],
+        "permissions": {
+          "network": [
+            "b.example.com",
+            "a.example.com"
+          ]
+        }
+      },
+      "issues": [],
+      "risk": "L1",
+      "permissions": {
+        "type": "function",
+        "risk": "L1",
+        "network": [
+          "a.example.com",
+          "b.example.com"
+        ],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "count_words",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [],
+        "runtime": []
+      },
+      "permissionsSha256": "2652a2d81dcec933debd7b0a0705da18167dca65ed69d4f6358db1a837757442"
+    },
+    {
+      "name": "side-effect-defaults-to-true",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "issues": [],
+      "risk": "L2",
+      "permissions": {
+        "type": "function",
+        "risk": "L2",
+        "network": [],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "count_words",
+            "sideEffect": true
+          }
+        ],
+        "secrets": [],
+        "runtime": []
+      },
+      "permissionsSha256": "611fd95a327330ff29a2c540410ef112eba5a02bb41b27857c70fe9a3cc04fe2"
+    },
+    {
+      "name": "skill-l2",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/douyin-publisher",
+        "version": "1.2.0",
+        "type": "skill",
+        "displayName": "抖音作品发布",
+        "summary": "通过抖音开放平台接口发布视频作品",
+        "license": "Apache-2.0",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13",
+          "requires": [
+            "httpx>=0.27"
+          ]
+        },
+        "config": {
+          "type": "object",
+          "required": [
+            "client_key",
+            "client_secret"
+          ],
+          "properties": {
+            "client_key": {
+              "type": "string",
+              "title": "Client Key"
+            },
+            "client_secret": {
+              "type": "string",
+              "title": "Client Secret",
+              "x-secret": true
+            }
+          }
+        },
+        "permissions": {
+          "network": [
+            "open.douyin.com"
+          ],
+          "limits": {
+            "timeoutSeconds": 120,
+            "memoryMb": 512
+          }
+        },
+        "skill": {
+          "name": "douyin-publisher",
+          "scripts": [
+            {
+              "name": "publish",
+              "path": "scripts/publish.py",
+              "description": "发布一条视频作品"
+            },
+            {
+              "name": "check_video",
+              "path": "scripts/check_video.py",
+              "sideEffect": false
+            }
+          ]
+        }
+      },
+      "issues": [],
+      "risk": "L2",
+      "permissions": {
+        "type": "skill",
+        "risk": "L2",
+        "network": [
+          "open.douyin.com"
+        ],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 120,
+          "memoryMb": 512
+        },
+        "actions": [
+          {
+            "name": "check_video",
+            "sideEffect": false
+          },
+          {
+            "name": "publish",
+            "sideEffect": true
+          }
+        ],
+        "secrets": [
+          "client_secret"
+        ],
+        "runtime": [
+          "httpx>=0.27"
+        ]
+      },
+      "permissionsSha256": "4fab05cea51bc262fafe57ed9d6817d115c27b82239e9e0435a712beddc3c802"
+    },
+    {
+      "name": "l3-many-domains",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ],
+        "permissions": {
+          "network": [
+            "h0.example.com",
+            "h1.example.com",
+            "h2.example.com",
+            "h3.example.com",
+            "h4.example.com",
+            "h5.example.com",
+            "h6.example.com",
+            "h7.example.com",
+            "h8.example.com",
+            "h9.example.com",
+            "h10.example.com"
+          ]
+        }
+      },
+      "issues": [],
+      "risk": "L3",
+      "permissions": {
+        "type": "function",
+        "risk": "L3",
+        "network": [
+          "h0.example.com",
+          "h1.example.com",
+          "h10.example.com",
+          "h2.example.com",
+          "h3.example.com",
+          "h4.example.com",
+          "h5.example.com",
+          "h6.example.com",
+          "h7.example.com",
+          "h8.example.com",
+          "h9.example.com"
+        ],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "count_words",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [],
+        "runtime": []
+      },
+      "permissionsSha256": "5c5163db1cb0442db8d6ab3a9cfe07c82410ff4849268df6c5c0f8d0de4456bb"
+    },
+    {
+      "name": "l3-subprocess",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ],
+        "permissions": {
+          "subprocess": true
+        }
+      },
+      "issues": [],
+      "risk": "L3",
+      "permissions": {
+        "type": "function",
+        "risk": "L3",
+        "network": [],
+        "subprocess": true,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "count_words",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [],
+        "runtime": []
+      },
+      "permissionsSha256": "5b6404e20b894272b8fb58d145bead64a3e26efa63b3e6a4b6d87bdec2026dfd"
+    },
+    {
+      "name": "skill-without-scripts",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/douyin-publisher",
+        "version": "1.2.0",
+        "type": "skill",
+        "displayName": "抖音作品发布",
+        "summary": "通过抖音开放平台接口发布视频作品",
+        "license": "Apache-2.0",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "skill": {
+          "name": "douyin-publisher"
+        }
+      },
+      "issues": [],
+      "risk": "L0",
+      "permissions": {
+        "type": "skill",
+        "risk": "L0",
+        "network": [],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [],
+        "secrets": [],
+        "runtime": []
+      },
+      "permissionsSha256": "a6d909348b9e9c9a60020ed46a7bf54d4344e0912c1a8ae785fe4f33dbe219a1"
+    },
+    {
+      "name": "schema-text-with-line-breaks",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "default": "第一行\n\t第二行"
+                },
+                "separator": {
+                  "type": "string",
+                  "enum": [
+                    ",",
+                    "\t",
+                    "\n"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ]
+      },
+      "issues": [],
+      "risk": "L0",
+      "permissions": {
+        "type": "function",
+        "risk": "L0",
+        "network": [],
+        "subprocess": false,
+        "limits": {
+          "timeoutSeconds": 30,
+          "memoryMb": 256
+        },
+        "actions": [
+          {
+            "name": "count_words",
+            "sideEffect": false
+          }
+        ],
+        "secrets": [],
+        "runtime": []
+      },
+      "permissionsSha256": "6fb3807a9b2d5c29a00bb05e8548831dcb748945da6b2bd5110d4f7f2192411c"
+    },
+    {
+      "name": "unknown-field",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ],
+        "author": "someone"
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/author"
+        }
+      ]
+    },
+    {
+      "name": "missing-license",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ]
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/license"
+        }
+      ]
+    },
+    {
+      "name": "version-with-build",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0+build.1",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ]
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/version"
+        }
+      ]
+    },
+    {
+      "name": "version-not-semver",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ]
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/version"
+        }
+      ]
+    },
+    {
+      "name": "id-uppercase",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.Example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ]
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/id"
+        }
+      ]
+    },
+    {
+      "name": "id-single-segment-namespace",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ]
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/id"
+        }
+      ]
+    },
+    {
+      "name": "id-namespace-too-long",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ]
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/id"
+        }
+      ]
+    },
+    {
+      "name": "license-not-spdx",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "My Own License",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ]
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/license"
+        }
+      ]
+    },
+    {
+      "name": "platform-not-pep440",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": "latest",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ]
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/platform"
+        }
+      ]
+    },
+    {
+      "name": "homepage-http",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ],
+        "homepage": "http://example.com"
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/homepage"
+        }
+      ]
+    },
+    {
+      "name": "display-name-invisible",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本​工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ]
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/displayName"
+        }
+      ]
+    },
+    {
+      "name": "display-name-blank-filler",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "ㅤ",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ]
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/displayName"
+        }
+      ]
+    },
+    {
+      "name": "requires-with-url",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13",
+          "requires": [
+            "demo @ https://example.com/demo-1.0-py3-none-any.whl"
+          ]
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ]
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/runtime/requires/0"
+        }
+      ]
+    },
+    {
+      "name": "requires-with-marker",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13",
+          "requires": [
+            "httpx; python_version < '3.14'"
+          ]
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ]
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/runtime/requires/0"
+        }
+      ]
+    },
+    {
+      "name": "requires-duplicate-distribution",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13",
+          "requires": [
+            "httpx>=0.27",
+            "HTTPX<1"
+          ]
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ]
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/runtime/requires/1"
+        }
+      ]
+    },
+    {
+      "name": "network-ip",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ],
+        "permissions": {
+          "network": [
+            "192.0.2.10"
+          ]
+        }
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/permissions/network/0"
+        }
+      ]
+    },
+    {
+      "name": "network-not-canonical",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ],
+        "permissions": {
+          "network": [
+            "API.example.com"
+          ]
+        }
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/permissions/network/0"
+        }
+      ]
+    },
+    {
+      "name": "memory-not-a-tier",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ],
+        "permissions": {
+          "limits": {
+            "memoryMb": 300
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/permissions/limits/memoryMb"
+        }
+      ]
+    },
+    {
+      "name": "operations-missing",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        }
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/operations"
+        }
+      ]
+    },
+    {
+      "name": "function-with-skill",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ],
+        "skill": {
+          "name": "text-tools"
+        }
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/skill"
+        }
+      ]
+    },
+    {
+      "name": "operation-duplicate",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          },
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ]
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/operations/1/name"
+        }
+      ]
+    },
+    {
+      "name": "operation-entry-without-function",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ]
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/operations/0/entry"
+        }
+      ]
+    },
+    {
+      "name": "input-schema-open",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {}
+            },
+            "sideEffect": false
+          }
+        ]
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/operations/0/inputSchema/additionalProperties"
+        }
+      ]
+    },
+    {
+      "name": "input-schema-with-ref",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "$ref": "#/x"
+                }
+              },
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ]
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/operations/0/inputSchema/properties/text/$ref"
+        }
+      ]
+    },
+    {
+      "name": "input-schema-invisible-property",
+      "raw": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"te\\u200bxt\": {\"type\": \"string\"}}, \"additionalProperties\": false}, \"sideEffect\": false}]}",
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/operations/0/inputSchema/properties/te\\u200bxt"
+        }
+      ]
+    },
+    {
+      "name": "output-schema-invisible-enum",
+      "raw": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false, \"outputSchema\": {\"type\": \"object\", \"properties\": {\"unit\": {\"type\": \"string\", \"enum\": [\"word\", \"li\\u200bne\"]}}, \"additionalProperties\": false}}]}",
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/operations/0/outputSchema/properties/unit/enum/1"
+        }
+      ]
+    },
+    {
+      "name": "secret-with-default",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ],
+        "config": {
+          "type": "object",
+          "properties": {
+            "api_key": {
+              "type": "string",
+              "x-secret": true,
+              "default": "test-value"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/config/properties/api_key/default"
+        }
+      ]
+    },
+    {
+      "name": "config-invisible-default",
+      "raw": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}], \"config\": {\"type\": \"object\", \"properties\": {\"prefix\": {\"type\": \"string\", \"default\": \"a\\u200b\"}}}}",
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/config/properties/prefix/default"
+        }
+      ]
+    },
+    {
+      "name": "config-reserved-name",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ],
+        "config": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/config/properties/path"
+        }
+      ]
+    },
+    {
+      "name": "config-reserved-prefix",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/text-tools",
+        "version": "1.0.0",
+        "type": "function",
+        "displayName": "文本工具",
+        "summary": "统计字数、拆分段落",
+        "license": "MIT",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13"
+        },
+        "operations": [
+          {
+            "name": "count_words",
+            "entry": "text_tools.count:count_words",
+            "description": "统计一段文本的字数",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "sideEffect": false
+          }
+        ],
+        "config": {
+          "type": "object",
+          "properties": {
+            "agentpkg_workspace": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/config/properties/agentpkg_workspace"
+        }
+      ]
+    },
+    {
+      "name": "skill-name-differs-from-id",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/douyin-publisher",
+        "version": "1.2.0",
+        "type": "skill",
+        "displayName": "抖音作品发布",
+        "summary": "通过抖音开放平台接口发布视频作品",
+        "license": "Apache-2.0",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13",
+          "requires": [
+            "httpx>=0.27"
+          ]
+        },
+        "config": {
+          "type": "object",
+          "required": [
+            "client_key",
+            "client_secret"
+          ],
+          "properties": {
+            "client_key": {
+              "type": "string",
+              "title": "Client Key"
+            },
+            "client_secret": {
+              "type": "string",
+              "title": "Client Secret",
+              "x-secret": true
+            }
+          }
+        },
+        "permissions": {
+          "network": [
+            "open.douyin.com"
+          ],
+          "limits": {
+            "timeoutSeconds": 120,
+            "memoryMb": 512
+          }
+        },
+        "skill": {
+          "name": "other-skill"
+        }
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/skill/name"
+        }
+      ]
+    },
+    {
+      "name": "script-outside-scripts",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "com.example/douyin-publisher",
+        "version": "1.2.0",
+        "type": "skill",
+        "displayName": "抖音作品发布",
+        "summary": "通过抖音开放平台接口发布视频作品",
+        "license": "Apache-2.0",
+        "platform": ">=0.1,<2",
+        "runtime": {
+          "base": "python-3.13",
+          "requires": [
+            "httpx>=0.27"
+          ]
+        },
+        "config": {
+          "type": "object",
+          "required": [
+            "client_key",
+            "client_secret"
+          ],
+          "properties": {
+            "client_key": {
+              "type": "string",
+              "title": "Client Key"
+            },
+            "client_secret": {
+              "type": "string",
+              "title": "Client Secret",
+              "x-secret": true
+            }
+          }
+        },
+        "permissions": {
+          "network": [
+            "open.douyin.com"
+          ],
+          "limits": {
+            "timeoutSeconds": 120,
+            "memoryMb": 512
+          }
+        },
+        "skill": {
+          "name": "douyin-publisher",
+          "scripts": [
+            {
+              "name": "publish",
+              "path": "publish.py"
+            }
+          ]
+        }
+      },
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/skill/scripts/0/path"
+        }
+      ]
+    },
+    {
+      "name": "raw-duplicate-key",
+      "raw": "{\"schemaVersion\": 1, \"schemaVersion\": 1}",
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#"
+        }
+      ]
+    },
+    {
+      "name": "raw-nan",
+      "raw": "{\"schemaVersion\": NaN}",
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#"
+        }
+      ]
+    },
+    {
+      "name": "raw-not-json",
+      "raw": "not json",
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#"
+        }
+      ]
+    },
+    {
+      "name": "raw-not-object",
+      "raw": "[]",
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#"
+        }
+      ]
+    }
+  ]
+}

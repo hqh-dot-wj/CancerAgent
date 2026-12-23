@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextvars
 import json
 import logging
+import re
 import sys
 import time
 import uuid
@@ -14,6 +15,17 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="")
 access_logger = logging.getLogger("store.access")
+# 设置密码、接受邀请的链接，令牌在路径里：拿到它就能登录，不能写进日志
+TOKEN_PATH = re.compile(r"^(/store/api/v1/(?:account-links|invitations)/)[^/]+")
+
+
+def loggable_path(path: str) -> str:
+    return TOKEN_PATH.sub(r"\1***", path)
+
+
+def common_headers(request_id: str) -> dict[str, str]:
+    """每个响应都带的头。"""
+    return {"x-request-id": request_id, "x-content-type-options": "nosniff"}
 
 
 class JsonFormatter(logging.Formatter):
@@ -44,6 +56,10 @@ def configure_logging(level: str = "INFO", *, json_output: bool = False) -> None
 
 
 class RequestContextMiddleware:
+    """请求 ID 用完不还原：每个请求跑在自己的上下文里，串不到别的请求。没处理的异常由最外层的
+    ServerErrorMiddleware 写 500，那时这里已经退出，日志和响应还要用它。
+    """
+
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
@@ -58,7 +74,7 @@ class RequestContextMiddleware:
             "",
         )
         req_id = incoming[:64] if incoming and incoming.isascii() else uuid.uuid4().hex
-        token = request_id_var.set(req_id)
+        request_id_var.set(req_id)
         start = time.perf_counter()
         status_code = 500
 
@@ -66,10 +82,11 @@ class RequestContextMiddleware:
             nonlocal status_code
             if message["type"] == "http.response.start":
                 status_code = int(message["status"])
-                resp_headers = list(message.get("headers", []))
-                resp_headers.append((b"x-request-id", req_id.encode("ascii")))
-                resp_headers.append((b"x-content-type-options", b"nosniff"))
-                message["headers"] = resp_headers
+                added = common_headers(req_id).items()
+                message["headers"] = [
+                    *message.get("headers", []),
+                    *((name.encode("ascii"), value.encode("ascii")) for name, value in added),
+                ]
             await send(message)
 
         try:
@@ -80,8 +97,7 @@ class RequestContextMiddleware:
                 access_logger.info(
                     "%s %s -> %s (%.1fms)",
                     scope.get("method", "GET"),
-                    path,
+                    loggable_path(path),
                     status_code,
                     (time.perf_counter() - start) * 1000.0,
                 )
-            request_id_var.reset(token)

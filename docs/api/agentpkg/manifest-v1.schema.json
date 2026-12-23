@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agent-platform.internal/schemas/agentpkg/manifest-v1.schema.json",
+  "title": "包清单 manifest.json，v1",
+  "description": "结构见 docs/design/store-v1.md 3.2–3.4。跨字段的规则、域名、SPDX、PEP 440、PEP 508 和内嵌的 JSON Schema 由语义规则检查（3.7）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "version",
+    "type",
+    "displayName",
+    "summary",
+    "license",
+    "platform",
+    "runtime"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "id": { "$ref": "#/$defs/packageId" },
+    "version": { "$ref": "#/$defs/version" },
+    "type": { "enum": ["function", "skill"] },
+    "displayName": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "license": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "homepage": { "type": "string", "pattern": "^https://[^\\s]+$", "maxLength": 500 },
+    "platform": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["base"],
+      "properties": {
+        "base": { "enum": ["python-3.13"] },
+        "requires": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    },
+    "config": {
+      "type": "object",
+      "description": "和函数工具的 config_schema 同一套规则（executor-v1.md 10.4），细节由语义规则检查"
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "network": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 255 }
+        },
+        "subprocess": { "type": "boolean" },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "timeoutSeconds": { "type": "integer", "minimum": 1, "maximum": 300 },
+            "memoryMb": { "enum": [256, 512, 1024] }
+          }
+        }
+      }
+    },
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": { "$ref": "#/$defs/operation" }
+    },
+    "skill": { "$ref": "#/$defs/skill" }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["type"], "properties": { "type": { "const": "function" } } },
+      "then": { "required": ["operations"], "properties": { "skill": false } }
+    },
+    {
+      "if": { "required": ["type"], "properties": { "type": { "const": "skill" } } },
+      "then": { "required": ["skill"], "properties": { "operations": false } }
+    }
+  ],
+  "$defs": {
+    "packageId": {
+      "type": "string",
+      "maxLength": 165,
+      "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?){1,7}/[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "命名空间/名称。命名空间不超过 100 个字符、名称不超过 64 个，由语义规则检查"
+    },
+    "version": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?$",
+      "description": "SemVer 2.0，不带构建信息"
+    },
+    "actionName": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "entry", "description", "inputSchema"],
+      "properties": {
+        "name": { "$ref": "#/$defs/actionName" },
+        "entry": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "description": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "inputSchema": { "type": "object" },
+        "outputSchema": { "type": "object" },
+        "sideEffect": { "type": "boolean" }
+      }
+    },
+    "skill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "scripts": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/script" }
+        }
+      }
+    },
+    "script": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "path"],
+      "properties": {
+        "name": { "$ref": "#/$defs/actionName" },
+        "path": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^scripts/([^/]+/)*[^/]+\\.py$"
+        },
+        "sideEffect": { "type": "boolean" },
+        "description": { "type": "string", "minLength": 1, "maxLength": 200 }
+      }
+    }
+  }
+}

@@ -5,19 +5,23 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, Response, status
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from app.api import api_router
 from app.config import StoreSettings, get_settings
 from app.database import StoreDatabaseManager
 from app.errors import register_error_handlers
 from app.middleware import RequestContextMiddleware, configure_logging
+from app.storage import PackageStorage, S3PackageStorage
+
+logger = logging.getLogger(__name__)
 
 ReadinessCheckFn = Callable[[], Awaitable[dict[str, Any]]]
 
@@ -39,6 +43,7 @@ def create_app(
     settings: StoreSettings | None = None,
     validate_settings_on_startup: bool = True,
     readiness_checks: dict[str, ReadinessCheckFn] | None = None,
+    storage: PackageStorage | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
@@ -52,10 +57,15 @@ def create_app(
             )
             db_mgr = StoreDatabaseManager(active)
             app_instance.state.db = db_mgr
+            package_storage = storage if storage is not None else S3PackageStorage(active)
+            app_instance.state.storage = package_storage
             app_instance.state.readiness_checks = (
                 dict(readiness_checks)
                 if readiness_checks is not None
-                else {"postgres": db_mgr.check_health}
+                else {
+                    "postgres": db_mgr.check_health,
+                    "storage": package_storage.check_health,
+                }
             )
         else:
             app_instance.state.readiness_checks = (
@@ -74,17 +84,9 @@ def create_app(
         description="工具与技能仓库服务（发布、审核、TUF 签名索引、吊销）",
         lifespan=lifespan,
     )
-    if settings is not None:
-        application.add_middleware(
-            CORSMiddleware,
-            allow_origins=settings.cors_origin_list(),
-            allow_credentials=True,
-            allow_methods=["*"],
-            allow_headers=["*"],
-            expose_headers=["X-Request-ID"],
-        )
     application.add_middleware(RequestContextMiddleware)
     register_error_handlers(application)
+    application.include_router(api_router)
 
     @application.get("/store/api/v1/livez", response_model=HealthResponse, tags=["system"])
     async def livez() -> HealthResponse:
@@ -115,9 +117,11 @@ def create_app(
         for name, fn in checks.items():
             try:
                 results[name] = await fn()
-            except Exception as exc:
+            except Exception:
+                # 这个接口不用登录。异常文本可能带主机、端口、桶名：只进日志，不进响应
                 all_ok = False
-                results[name] = {"status": "error", "error": str(exc)}
+                logger.warning("就绪检查失败：%s", name, exc_info=True)
+                results[name] = {"status": "error"}
 
         payload = ReadinessResponse(
             status="ready" if all_ok else "not_ready",

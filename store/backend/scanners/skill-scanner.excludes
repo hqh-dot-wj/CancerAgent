@@ -1,0 +1,11 @@
+# skill-scanner 声明了、但离线扫描用不到的依赖：LLM 评审的客户端、它自带的 HTTP 服务和终端界面。
+# 不装它们，镜像小 400 多 MB，也没有办法误开 LLM 评审
+anthropic
+fastapi
+litellm
+openai
+pyjwt
+python-dotenv
+python-multipart
+textual
+uvicorn

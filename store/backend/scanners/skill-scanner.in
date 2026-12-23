@@ -1,0 +1,4 @@
+# Cisco skill-scanner 装在自己的虚拟环境里（../Dockerfile.checker）。换版本时改这里和
+# app/checker/checks/skill_scan.py 的 TOOL，核对命令行参数和输出格式，再在这个目录里重新生成锁文件：
+#   uv pip compile skill-scanner.in --excludes skill-scanner.excludes --universal --python-version 3.13 --generate-hashes --no-annotate -o skill-scanner.lock
+cisco-ai-skill-scanner==2.3.4

@@ -1,0 +1,1041 @@
+{
+  "cases": [
+    {
+      "name": "function-ok",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "name": "skill-ok",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/douyin-publisher\", \"version\": \"1.2.0\", \"type\": \"skill\", \"displayName\": \"抖音作品发布\", \"summary\": \"通过抖音开放平台接口发布视频作品\", \"license\": \"Apache-2.0\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\", \"requires\": [\"httpx>=0.27\"]}, \"config\": {\"type\": \"object\", \"required\": [\"client_key\", \"client_secret\"], \"properties\": {\"client_key\": {\"type\": \"string\", \"title\": \"Client Key\"}, \"client_secret\": {\"type\": \"string\", \"title\": \"Client Secret\", \"x-secret\": true}}}, \"permissions\": {\"network\": [\"open.douyin.com\"], \"limits\": {\"timeoutSeconds\": 120, \"memoryMb\": 512}}, \"skill\": {\"name\": \"douyin-publisher\", \"scripts\": [{\"name\": \"publish\", \"path\": \"scripts/publish.py\", \"description\": \"发布一条视频作品\"}, {\"name\": \"check_video\", \"path\": \"scripts/check_video.py\", \"sideEffect\": false}]}}"
+        },
+        {
+          "path": "skills/douyin-publisher/SKILL.md",
+          "text": "---\nname: douyin-publisher\ndescription: 发布抖音视频作品时使用\n---\n# 用法\n"
+        },
+        {
+          "path": "skills/douyin-publisher/scripts/publish.py",
+          "text": "print('ok')\n"
+        },
+        {
+          "path": "skills/douyin-publisher/scripts/check_video.py",
+          "text": "print('ok')\n"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "name": "directories-ok",
+      "entries": [
+        {
+          "path": "src/",
+          "directory": true
+        },
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "name": "office-hyperlink-ok",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/douyin-publisher\", \"version\": \"1.2.0\", \"type\": \"skill\", \"displayName\": \"抖音作品发布\", \"summary\": \"通过抖音开放平台接口发布视频作品\", \"license\": \"Apache-2.0\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\", \"requires\": [\"httpx>=0.27\"]}, \"config\": {\"type\": \"object\", \"required\": [\"client_key\", \"client_secret\"], \"properties\": {\"client_key\": {\"type\": \"string\", \"title\": \"Client Key\"}, \"client_secret\": {\"type\": \"string\", \"title\": \"Client Secret\", \"x-secret\": true}}}, \"permissions\": {\"network\": [\"open.douyin.com\"], \"limits\": {\"timeoutSeconds\": 120, \"memoryMb\": 512}}, \"skill\": {\"name\": \"douyin-publisher\", \"scripts\": [{\"name\": \"publish\", \"path\": \"scripts/publish.py\", \"description\": \"发布一条视频作品\"}, {\"name\": \"check_video\", \"path\": \"scripts/check_video.py\", \"sideEffect\": false}]}}"
+        },
+        {
+          "path": "skills/douyin-publisher/SKILL.md",
+          "text": "---\nname: douyin-publisher\ndescription: 发布抖音视频作品时使用\n---\n# 用法\n"
+        },
+        {
+          "path": "skills/douyin-publisher/scripts/publish.py",
+          "text": "print('ok')\n"
+        },
+        {
+          "path": "skills/douyin-publisher/scripts/check_video.py",
+          "text": "print('ok')\n"
+        },
+        {
+          "path": "skills/douyin-publisher/assets/report.docx",
+          "base64": "UEsDBBQAAAAIAAAAIQB5bjPX6AAAAK0BAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbH1QyU7DMBD9FWuuKHHggBCK0wPLETiUDxjZk8SqN3nc0v49Tlt6QIXjzFv1+tXeO7GjzDYGBbdtB4KCjsaGScHn+rV5AMEFg0EXAyk4EMNq6NeHRCyqNrCCuZT0KCXrmTxyGxOFiowxeyz1zJNMqDc4kbzrunupYygUSlMWDxj6Zxpx64p42df3qUcmxyCeTsQlSwGm5KzGUnG5C+ZXSnNOaKvyyOHZJr6pBJBXExbk74Cz7r0Ok60h8YG5vKGvLPkVs5Em6q2vyvZ/mys94zhaTRf94pZy1MRcF/euvSAebfjpL49zD99QSwMEFAAAAAgAAAAhAJv9N+qtAAAAKQEAAAsAAABfcmVscy8ucmVsc43POw7CMAwG4KtE3mlaBoRQ0y4IqSsqB7ASN61oHkrCo7cnAwNFDIy2f3+W6/ZpZnanECdnBVRFCYysdGqyWsClP232wGJCq3B2lgQsFKFt6jPNmPJKHCcfWTZsFDCm5A+cRzmSwVg4TzZPBhcMplwGzT3KK2ri27Lc8fBpwNpknRIQOlUB6xdP/9huGCZJRydvhmz6ceIrkWUMmpKAhwuKq3e7yCzwpuarF5sXUEsDBBQAAAAIAAAAIQCAR3ZPCgAAAAgAAAARAAAAd29yZC9kb2N1bWVudC54bWyzSc0tKKnUtwMAUEsDBBQAAAAIAAAAIQAcL+zmwAAAADsBAAAcAAAAd29yZC9fcmVscy9zZXR0aW5ncy54bWwucmVsc43PwWrDMAwG4Fcxui9OdxhjxOmlG/SwS2kfwNhKYupIxtJK+/YzlMEKO+wofv7vR8P2umZzwSqJycGm68EgBY6JZgen48fTKxhRT9FnJnRwQ4HtOBwwe20VWVIR0wwSB4tqebNWwoKrl44LUksmrqvXdtbZFh/Ofkb73Pcvtv424NE0++ig7uMGzPFW8D82T1MKuOPwtSLpHxN2aVLNic4N9XVGvbPS3MhBOkVR+5N9cmyz71fFSj6DHQf78PT4DVBLAQIUAxQAAAAIAAAAIQB5bjPX6AAAAK0BAAATAAAAAAAAAAAAAAAAAAAAAABbQ29udGVudF9UeXBlc10ueG1sUEsBAhQDFAAAAAgAAAAhAJv9N+qtAAAAKQEAAAsAAAAAAAAAAAAAAAAAGQEAAF9yZWxzLy5yZWxzUEsBAhQDFAAAAAgAAAAhAIBHdk8KAAAACAAAABEAAAAAAAAAAAAAAAAA7wEAAHdvcmQvZG9jdW1lbnQueG1sUEsBAhQDFAAAAAgAAAAhABwv7ObAAAAAOwEAABwAAAAAAAAAAAAAAAAAKAIAAHdvcmQvX3JlbHMvc2V0dGluZ3MueG1sLnJlbHNQSwUGAAAAAAQABAADAQAAIgMAAAAA"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "name": "not-a-zip",
+      "entries": [],
+      "tamper": "not-a-zip",
+      "issues": [
+        {
+          "code": "PACKAGE_ARCHIVE_INVALID",
+          "path": ""
+        }
+      ]
+    },
+    {
+      "name": "trailing-data",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        }
+      ],
+      "tamper": "trailing-data",
+      "issues": [
+        {
+          "code": "PACKAGE_ARCHIVE_INVALID",
+          "path": ""
+        }
+      ]
+    },
+    {
+      "name": "local-name-mismatch",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        }
+      ],
+      "tamper": "local-name-mismatch",
+      "issues": [
+        {
+          "code": "PACKAGE_ARCHIVE_INVALID",
+          "path": ""
+        }
+      ]
+    },
+    {
+      "name": "duplicate-entry",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        }
+      ],
+      "tamper": "duplicate-entry",
+      "issues": [
+        {
+          "code": "PACKAGE_ARCHIVE_INVALID",
+          "path": ""
+        }
+      ]
+    },
+    {
+      "name": "encrypted",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        }
+      ],
+      "tamper": "encrypted-flag",
+      "issues": [
+        {
+          "code": "PACKAGE_ARCHIVE_INVALID",
+          "path": ""
+        }
+      ]
+    },
+    {
+      "name": "zip64-locator",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        }
+      ],
+      "tamper": "zip64-locator",
+      "issues": [
+        {
+          "code": "PACKAGE_ARCHIVE_INVALID",
+          "path": ""
+        }
+      ]
+    },
+    {
+      "name": "declared-size-too-large",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        }
+      ],
+      "tamper": "declared-size",
+      "issues": [
+        {
+          "code": "PACKAGE_ARCHIVE_INVALID",
+          "path": ""
+        }
+      ]
+    },
+    {
+      "name": "ratio-too-high",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "src/text_tools/data.txt",
+          "fill": {
+            "byte": 32,
+            "count": 4194304
+          }
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_TOO_LARGE",
+          "path": "src/text_tools/data.txt"
+        }
+      ]
+    },
+    {
+      "name": "parent-segment",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "src/../outside.py",
+          "text": ""
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_PATH_INVALID",
+          "path": "src/../outside.py"
+        }
+      ]
+    },
+    {
+      "name": "absolute-path",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "/outside.py",
+          "text": ""
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_PATH_INVALID",
+          "path": "/outside.py"
+        }
+      ]
+    },
+    {
+      "name": "backslash",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "src\\outside.py",
+          "text": ""
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_PATH_INVALID",
+          "path": "src\\outside.py"
+        }
+      ]
+    },
+    {
+      "name": "not-nfc",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "src/café.txt",
+          "text": ""
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_PATH_INVALID",
+          "path": "src/café.txt"
+        }
+      ]
+    },
+    {
+      "name": "too-deep",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "src/a/b/c/d/e/f/g/h.py",
+          "text": ""
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_PATH_INVALID",
+          "path": "src/a/b/c/d/e/f/g/h.py"
+        }
+      ]
+    },
+    {
+      "name": "empty-segment",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "src//text_tools/extra.py",
+          "text": "VALUE = 1\n"
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_PATH_INVALID",
+          "path": "src//text_tools/extra.py"
+        }
+      ]
+    },
+    {
+      "name": "drive-letter",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "C:/extra.py",
+          "text": "VALUE = 1\n"
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_PATH_INVALID",
+          "path": "C:/extra.py"
+        }
+      ]
+    },
+    {
+      "name": "control-character",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "src/ex\u0001tra.py",
+          "text": "VALUE = 1\n"
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_PATH_INVALID",
+          "path": "src/ex\\u0001tra.py"
+        }
+      ]
+    },
+    {
+      "name": "segment-too-long",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "src/text_tools/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.py",
+          "text": "VALUE = 1\n"
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_PATH_INVALID",
+          "path": "src/text_tools/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.py"
+        }
+      ]
+    },
+    {
+      "name": "case-insensitive-duplicate",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "src/text_tools/COUNT.py",
+          "text": ""
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_PATH_DUPLICATE",
+          "path": "src/text_tools/COUNT.py"
+        }
+      ]
+    },
+    {
+      "name": "file-and-directory",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "src/text_tools/count.py/extra.py",
+          "text": "VALUE = 1\n"
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_PATH_DUPLICATE",
+          "path": "src/text_tools/count.py"
+        }
+      ]
+    },
+    {
+      "name": "symlink",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "src/text_tools/link.py",
+          "text": "count.py",
+          "mode": "120777"
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_ENTRY_TYPE_NOT_ALLOWED",
+          "path": "src/text_tools/link.py"
+        }
+      ]
+    },
+    {
+      "name": "elf-header",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "src/text_tools/data.txt",
+          "base64": "f0VMRgIBAQA="
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_FILE_TYPE_NOT_ALLOWED",
+          "path": "src/text_tools/data.txt"
+        }
+      ]
+    },
+    {
+      "name": "shared-library",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "src/text_tools/native.so",
+          "text": "x"
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_FILE_TYPE_NOT_ALLOWED",
+          "path": "src/text_tools/native.so"
+        }
+      ]
+    },
+    {
+      "name": "nested-archive",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "src/text_tools/inner.zip",
+          "base64": "UEsDBAoAAAAAAA=="
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_FILE_TYPE_NOT_ALLOWED",
+          "path": "src/text_tools/inner.zip"
+        }
+      ]
+    },
+    {
+      "name": "pycache",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "src/__pycache__/count.txt",
+          "text": "x"
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_FILE_TYPE_NOT_ALLOWED",
+          "path": "src/__pycache__/count.txt"
+        }
+      ]
+    },
+    {
+      "name": "binary-outside-assets",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/douyin-publisher\", \"version\": \"1.2.0\", \"type\": \"skill\", \"displayName\": \"抖音作品发布\", \"summary\": \"通过抖音开放平台接口发布视频作品\", \"license\": \"Apache-2.0\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\", \"requires\": [\"httpx>=0.27\"]}, \"config\": {\"type\": \"object\", \"required\": [\"client_key\", \"client_secret\"], \"properties\": {\"client_key\": {\"type\": \"string\", \"title\": \"Client Key\"}, \"client_secret\": {\"type\": \"string\", \"title\": \"Client Secret\", \"x-secret\": true}}}, \"permissions\": {\"network\": [\"open.douyin.com\"], \"limits\": {\"timeoutSeconds\": 120, \"memoryMb\": 512}}, \"skill\": {\"name\": \"douyin-publisher\", \"scripts\": [{\"name\": \"publish\", \"path\": \"scripts/publish.py\", \"description\": \"发布一条视频作品\"}, {\"name\": \"check_video\", \"path\": \"scripts/check_video.py\", \"sideEffect\": false}]}}"
+        },
+        {
+          "path": "skills/douyin-publisher/SKILL.md",
+          "text": "---\nname: douyin-publisher\ndescription: 发布抖音视频作品时使用\n---\n# 用法\n"
+        },
+        {
+          "path": "skills/douyin-publisher/scripts/publish.py",
+          "text": "print('ok')\n"
+        },
+        {
+          "path": "skills/douyin-publisher/scripts/check_video.py",
+          "text": "print('ok')\n"
+        },
+        {
+          "path": "skills/douyin-publisher/references/logo.png",
+          "base64": "iVBORw0KGgo="
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_FILE_TYPE_NOT_ALLOWED",
+          "path": "skills/douyin-publisher/references/logo.png"
+        }
+      ]
+    },
+    {
+      "name": "office-external-template",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/douyin-publisher\", \"version\": \"1.2.0\", \"type\": \"skill\", \"displayName\": \"抖音作品发布\", \"summary\": \"通过抖音开放平台接口发布视频作品\", \"license\": \"Apache-2.0\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\", \"requires\": [\"httpx>=0.27\"]}, \"config\": {\"type\": \"object\", \"required\": [\"client_key\", \"client_secret\"], \"properties\": {\"client_key\": {\"type\": \"string\", \"title\": \"Client Key\"}, \"client_secret\": {\"type\": \"string\", \"title\": \"Client Secret\", \"x-secret\": true}}}, \"permissions\": {\"network\": [\"open.douyin.com\"], \"limits\": {\"timeoutSeconds\": 120, \"memoryMb\": 512}}, \"skill\": {\"name\": \"douyin-publisher\", \"scripts\": [{\"name\": \"publish\", \"path\": \"scripts/publish.py\", \"description\": \"发布一条视频作品\"}, {\"name\": \"check_video\", \"path\": \"scripts/check_video.py\", \"sideEffect\": false}]}}"
+        },
+        {
+          "path": "skills/douyin-publisher/SKILL.md",
+          "text": "---\nname: douyin-publisher\ndescription: 发布抖音视频作品时使用\n---\n# 用法\n"
+        },
+        {
+          "path": "skills/douyin-publisher/scripts/publish.py",
+          "text": "print('ok')\n"
+        },
+        {
+          "path": "skills/douyin-publisher/scripts/check_video.py",
+          "text": "print('ok')\n"
+        },
+        {
+          "path": "skills/douyin-publisher/assets/report.docx",
+          "base64": "UEsDBBQAAAAIAAAAIQB5bjPX6AAAAK0BAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbH1QyU7DMBD9FWuuKHHggBCK0wPLETiUDxjZk8SqN3nc0v49Tlt6QIXjzFv1+tXeO7GjzDYGBbdtB4KCjsaGScHn+rV5AMEFg0EXAyk4EMNq6NeHRCyqNrCCuZT0KCXrmTxyGxOFiowxeyz1zJNMqDc4kbzrunupYygUSlMWDxj6Zxpx64p42df3qUcmxyCeTsQlSwGm5KzGUnG5C+ZXSnNOaKvyyOHZJr6pBJBXExbk74Cz7r0Ok60h8YG5vKGvLPkVs5Em6q2vyvZ/mys94zhaTRf94pZy1MRcF/euvSAebfjpL49zD99QSwMEFAAAAAgAAAAhAJv9N+qtAAAAKQEAAAsAAABfcmVscy8ucmVsc43POw7CMAwG4KtE3mlaBoRQ0y4IqSsqB7ASN61oHkrCo7cnAwNFDIy2f3+W6/ZpZnanECdnBVRFCYysdGqyWsClP232wGJCq3B2lgQsFKFt6jPNmPJKHCcfWTZsFDCm5A+cRzmSwVg4TzZPBhcMplwGzT3KK2ri27Lc8fBpwNpknRIQOlUB6xdP/9huGCZJRydvhmz6ceIrkWUMmpKAhwuKq3e7yCzwpuarF5sXUEsDBBQAAAAIAAAAIQCAR3ZPCgAAAAgAAAARAAAAd29yZC9kb2N1bWVudC54bWyzSc0tKKnUtwMAUEsDBBQAAAAIAAAAIQDwbbBizAAAAFIBAAAcAAAAd29yZC9fcmVscy9zZXR0aW5ncy54bWwucmVsc42Qz0rEQAzGX2XI3U7Xg4i03YsKe/Ai9QHCTPqH7UyGSZTu2xtQwQUPHnJIvny/L6Q77mlzH1Rl5dzDoWnBUQ4c1zz38DY+39yDE8UcceNMPVxI4Dh0r7ShmkWWtYgzRpYeFtXy4L2EhRJKw4WyKRPXhGptnX3BcMaZ/G3b3vn6mwHXTHeKPdRTPIAbL4X+w+ZpWgM9cnhPlPWPCI+qaP44Uio2J2NjnUm/6GJ4/VaksVKzF67aRNb9Z/eFo13ztCvVjBv4ofNXvxg+AVBLAQIUAxQAAAAIAAAAIQB5bjPX6AAAAK0BAAATAAAAAAAAAAAAAAAAAAAAAABbQ29udGVudF9UeXBlc10ueG1sUEsBAhQDFAAAAAgAAAAhAJv9N+qtAAAAKQEAAAsAAAAAAAAAAAAAAAAAGQEAAF9yZWxzLy5yZWxzUEsBAhQDFAAAAAgAAAAhAIBHdk8KAAAACAAAABEAAAAAAAAAAAAAAAAA7wEAAHdvcmQvZG9jdW1lbnQueG1sUEsBAhQDFAAAAAgAAAAhAPBtsGLMAAAAUgEAABwAAAAAAAAAAAAAAAAAKAIAAHdvcmQvX3JlbHMvc2V0dGluZ3MueG1sLnJlbHNQSwUGAAAAAAQABAADAQAALgMAAAAA"
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_FILE_TYPE_NOT_ALLOWED",
+          "path": "skills/douyin-publisher/assets/report.docx"
+        }
+      ]
+    },
+    {
+      "name": "text-not-utf8",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "src/text_tools/data.txt",
+          "base64": "gIGC"
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_TEXT_NOT_UTF8",
+          "path": "src/text_tools/data.txt"
+        }
+      ]
+    },
+    {
+      "name": "text-with-nul",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "src/text_tools/data.txt",
+          "text": "a\u0000b\n"
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_TEXT_NOT_UTF8",
+          "path": "src/text_tools/data.txt"
+        }
+      ]
+    },
+    {
+      "name": "unexpected-root-file",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "setup.py",
+          "text": ""
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_UNEXPECTED_FILE",
+          "path": "setup.py"
+        }
+      ]
+    },
+    {
+      "name": "function-with-skills-directory",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "skills/x/SKILL.md",
+          "text": "x"
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_UNEXPECTED_FILE",
+          "path": "skills"
+        }
+      ]
+    },
+    {
+      "name": "manifest-missing",
+      "entries": [
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_FILE_MISSING",
+          "path": "manifest.json"
+        }
+      ]
+    },
+    {
+      "name": "entry-module-missing",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_FILE_MISSING",
+          "path": "src/text_tools/count.py"
+        }
+      ]
+    },
+    {
+      "name": "script-missing",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/douyin-publisher\", \"version\": \"1.2.0\", \"type\": \"skill\", \"displayName\": \"抖音作品发布\", \"summary\": \"通过抖音开放平台接口发布视频作品\", \"license\": \"Apache-2.0\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\", \"requires\": [\"httpx>=0.27\"]}, \"config\": {\"type\": \"object\", \"required\": [\"client_key\", \"client_secret\"], \"properties\": {\"client_key\": {\"type\": \"string\", \"title\": \"Client Key\"}, \"client_secret\": {\"type\": \"string\", \"title\": \"Client Secret\", \"x-secret\": true}}}, \"permissions\": {\"network\": [\"open.douyin.com\"], \"limits\": {\"timeoutSeconds\": 120, \"memoryMb\": 512}}, \"skill\": {\"name\": \"douyin-publisher\", \"scripts\": [{\"name\": \"publish\", \"path\": \"scripts/publish.py\", \"description\": \"发布一条视频作品\"}, {\"name\": \"check_video\", \"path\": \"scripts/check_video.py\", \"sideEffect\": false}]}}"
+        },
+        {
+          "path": "skills/douyin-publisher/SKILL.md",
+          "text": "---\nname: douyin-publisher\ndescription: 发布抖音视频作品时使用\n---\n# 用法\n"
+        },
+        {
+          "path": "skills/douyin-publisher/scripts/publish.py",
+          "text": "print('ok')\n"
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_FILE_MISSING",
+          "path": "skills/douyin-publisher/scripts/check_video.py"
+        }
+      ]
+    },
+    {
+      "name": "skill-directory-missing",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/douyin-publisher\", \"version\": \"1.2.0\", \"type\": \"skill\", \"displayName\": \"抖音作品发布\", \"summary\": \"通过抖音开放平台接口发布视频作品\", \"license\": \"Apache-2.0\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\", \"requires\": [\"httpx>=0.27\"]}, \"config\": {\"type\": \"object\", \"required\": [\"client_key\", \"client_secret\"], \"properties\": {\"client_key\": {\"type\": \"string\", \"title\": \"Client Key\"}, \"client_secret\": {\"type\": \"string\", \"title\": \"Client Secret\", \"x-secret\": true}}}, \"permissions\": {\"network\": [\"open.douyin.com\"], \"limits\": {\"timeoutSeconds\": 120, \"memoryMb\": 512}}, \"skill\": {\"name\": \"douyin-publisher\", \"scripts\": [{\"name\": \"publish\", \"path\": \"scripts/publish.py\", \"description\": \"发布一条视频作品\"}, {\"name\": \"check_video\", \"path\": \"scripts/check_video.py\", \"sideEffect\": false}]}}"
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_FILE_MISSING",
+          "path": "skills/douyin-publisher/SKILL.md"
+        }
+      ]
+    },
+    {
+      "name": "two-skill-directories",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/douyin-publisher\", \"version\": \"1.2.0\", \"type\": \"skill\", \"displayName\": \"抖音作品发布\", \"summary\": \"通过抖音开放平台接口发布视频作品\", \"license\": \"Apache-2.0\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\", \"requires\": [\"httpx>=0.27\"]}, \"config\": {\"type\": \"object\", \"required\": [\"client_key\", \"client_secret\"], \"properties\": {\"client_key\": {\"type\": \"string\", \"title\": \"Client Key\"}, \"client_secret\": {\"type\": \"string\", \"title\": \"Client Secret\", \"x-secret\": true}}}, \"permissions\": {\"network\": [\"open.douyin.com\"], \"limits\": {\"timeoutSeconds\": 120, \"memoryMb\": 512}}, \"skill\": {\"name\": \"douyin-publisher\", \"scripts\": [{\"name\": \"publish\", \"path\": \"scripts/publish.py\", \"description\": \"发布一条视频作品\"}, {\"name\": \"check_video\", \"path\": \"scripts/check_video.py\", \"sideEffect\": false}]}}"
+        },
+        {
+          "path": "skills/douyin-publisher/SKILL.md",
+          "text": "---\nname: douyin-publisher\ndescription: 发布抖音视频作品时使用\n---\n# 用法\n"
+        },
+        {
+          "path": "skills/douyin-publisher/scripts/publish.py",
+          "text": "print('ok')\n"
+        },
+        {
+          "path": "skills/douyin-publisher/scripts/check_video.py",
+          "text": "print('ok')\n"
+        },
+        {
+          "path": "skills/other-skill/notes.md",
+          "text": "# 说明\n"
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_UNEXPECTED_FILE",
+          "path": "skills"
+        }
+      ]
+    },
+    {
+      "name": "skill-directory-name-differs",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/douyin-publisher\", \"version\": \"1.2.0\", \"type\": \"skill\", \"displayName\": \"抖音作品发布\", \"summary\": \"通过抖音开放平台接口发布视频作品\", \"license\": \"Apache-2.0\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\", \"requires\": [\"httpx>=0.27\"]}, \"config\": {\"type\": \"object\", \"required\": [\"client_key\", \"client_secret\"], \"properties\": {\"client_key\": {\"type\": \"string\", \"title\": \"Client Key\"}, \"client_secret\": {\"type\": \"string\", \"title\": \"Client Secret\", \"x-secret\": true}}}, \"permissions\": {\"network\": [\"open.douyin.com\"], \"limits\": {\"timeoutSeconds\": 120, \"memoryMb\": 512}}, \"skill\": {\"name\": \"douyin-publisher\", \"scripts\": [{\"name\": \"publish\", \"path\": \"scripts/publish.py\", \"description\": \"发布一条视频作品\"}, {\"name\": \"check_video\", \"path\": \"scripts/check_video.py\", \"sideEffect\": false}]}}"
+        },
+        {
+          "path": "skills/other-skill/SKILL.md",
+          "text": "---\nname: other-skill\ndescription: 发布抖音视频作品时使用\n---\n# 用法\n"
+        },
+        {
+          "path": "skills/other-skill/scripts/publish.py",
+          "text": "print('ok')\n"
+        },
+        {
+          "path": "skills/other-skill/scripts/check_video.py",
+          "text": "print('ok')\n"
+        }
+      ],
+      "issues": [
+        {
+          "code": "MANIFEST_INVALID",
+          "path": "manifest.json#/skill/name"
+        }
+      ]
+    },
+    {
+      "name": "icon-not-png",
+      "entries": [
+        {
+          "path": "manifest.json",
+          "text": "{\"schemaVersion\": 1, \"id\": \"com.example/text-tools\", \"version\": \"1.0.0\", \"type\": \"function\", \"displayName\": \"文本工具\", \"summary\": \"统计字数、拆分段落\", \"license\": \"MIT\", \"platform\": \">=0.1,<2\", \"runtime\": {\"base\": \"python-3.13\"}, \"operations\": [{\"name\": \"count_words\", \"entry\": \"text_tools.count:count_words\", \"description\": \"统计一段文本的字数\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}}, \"required\": [\"text\"], \"additionalProperties\": false}, \"sideEffect\": false}]}"
+        },
+        {
+          "path": "src/text_tools/__init__.py",
+          "text": ""
+        },
+        {
+          "path": "src/text_tools/count.py",
+          "text": "def count_words(text: str) -> dict:\n    return {'count': len(text)}\n"
+        },
+        {
+          "path": "icon.png",
+          "text": "not a png"
+        }
+      ],
+      "issues": [
+        {
+          "code": "PACKAGE_ICON_INVALID",
+          "path": "icon.png"
+        }
+      ]
+    }
+  ]
+}

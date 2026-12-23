@@ -1,1 +1,1 @@
-"""TUF 签名元数据（root/targets/snapshot/timestamp）与吊销列表管理。"""
+"""签名器、元数据更新、目录、吊销清单和重签（docs/design/store-v1.md 第 5 节）。"""

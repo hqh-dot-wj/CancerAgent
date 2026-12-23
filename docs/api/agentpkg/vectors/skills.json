@@ -1,0 +1,170 @@
+{
+  "cases": [
+    {
+      "name": "minimal",
+      "directory": "douyin-publisher",
+      "content": "---\nname: douyin-publisher\ndescription: 发布抖音视频作品时使用\n---\n# 用法\n",
+      "issues": []
+    },
+    {
+      "name": "all-keys",
+      "directory": "douyin-publisher",
+      "content": "---\nname: douyin-publisher\ndescription: 发布抖音视频作品时使用\nlicense: Apache-2.0\ncompatibility: 需要网络\nmetadata:\n  author: example\n  revision: '3'\nallowed-tools: Read Write\n---\n正文\n",
+      "issues": []
+    },
+    {
+      "name": "no-frontmatter",
+      "directory": "douyin-publisher",
+      "content": "# 用法\n",
+      "issues": [
+        {
+          "code": "SKILL_INVALID",
+          "path": "skills/douyin-publisher/SKILL.md"
+        }
+      ]
+    },
+    {
+      "name": "frontmatter-not-closed",
+      "directory": "douyin-publisher",
+      "content": "---\nname: douyin-publisher\ndescription: 发布抖音视频作品时使用\n# 用法\n",
+      "issues": [
+        {
+          "code": "SKILL_INVALID",
+          "path": "skills/douyin-publisher/SKILL.md"
+        }
+      ]
+    },
+    {
+      "name": "unknown-key",
+      "directory": "douyin-publisher",
+      "content": "---\nname: douyin-publisher\ndescription: 发布抖音视频作品时使用\nversion: 1\n---\n正文\n",
+      "issues": [
+        {
+          "code": "SKILL_INVALID",
+          "path": "skills/douyin-publisher/SKILL.md"
+        }
+      ]
+    },
+    {
+      "name": "missing-description",
+      "directory": "douyin-publisher",
+      "content": "---\nname: douyin-publisher\n---\n正文\n",
+      "issues": [
+        {
+          "code": "SKILL_INVALID",
+          "path": "skills/douyin-publisher/SKILL.md"
+        }
+      ]
+    },
+    {
+      "name": "name-differs-from-directory",
+      "directory": "other-skill",
+      "content": "---\nname: douyin-publisher\ndescription: 发布抖音视频作品时使用\n---\n正文\n",
+      "issues": [
+        {
+          "code": "SKILL_INVALID",
+          "path": "skills/other-skill/SKILL.md"
+        }
+      ]
+    },
+    {
+      "name": "name-double-hyphen",
+      "directory": "douyin--publisher",
+      "content": "---\nname: douyin--publisher\ndescription: x\n---\n正文\n",
+      "issues": [
+        {
+          "code": "SKILL_INVALID",
+          "path": "skills/douyin--publisher/SKILL.md"
+        }
+      ]
+    },
+    {
+      "name": "description-too-long",
+      "directory": "douyin-publisher",
+      "content": "---\nname: douyin-publisher\ndescription: 长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长长\n---\n正文\n",
+      "issues": [
+        {
+          "code": "SKILL_INVALID",
+          "path": "skills/douyin-publisher/SKILL.md"
+        }
+      ]
+    },
+    {
+      "name": "metadata-not-strings",
+      "directory": "douyin-publisher",
+      "content": "---\nname: douyin-publisher\ndescription: 发布抖音视频作品时使用\nmetadata:\n  revision: 3\n---\n正文\n",
+      "issues": [
+        {
+          "code": "SKILL_INVALID",
+          "path": "skills/douyin-publisher/SKILL.md"
+        }
+      ]
+    },
+    {
+      "name": "frontmatter-not-mapping",
+      "directory": "douyin-publisher",
+      "content": "---\n- a\n- b\n---\n正文\n",
+      "issues": [
+        {
+          "code": "SKILL_INVALID",
+          "path": "skills/douyin-publisher/SKILL.md"
+        }
+      ]
+    },
+    {
+      "name": "frontmatter-alias",
+      "directory": "douyin-publisher",
+      "content": "---\nname: &n douyin-publisher\ndescription: *n\n---\n正文\n",
+      "issues": [
+        {
+          "code": "SKILL_INVALID",
+          "path": "skills/douyin-publisher/SKILL.md"
+        }
+      ]
+    },
+    {
+      "name": "frontmatter-duplicate-key",
+      "directory": "douyin-publisher",
+      "content": "---\nname: douyin-publisher\ndescription: 发布视频作品\nlicense: MIT\nlicense: Apache-2.0\n---\n\n正文\n",
+      "issues": [
+        {
+          "code": "SKILL_INVALID",
+          "path": "skills/douyin-publisher/SKILL.md"
+        }
+      ]
+    },
+    {
+      "name": "frontmatter-merge-key",
+      "directory": "douyin-publisher",
+      "content": "---\nname: douyin-publisher\ndescription: 发布视频作品\nmetadata:\n  <<: {a: b}\n---\n\n正文\n",
+      "issues": [
+        {
+          "code": "SKILL_INVALID",
+          "path": "skills/douyin-publisher/SKILL.md"
+        }
+      ]
+    },
+    {
+      "name": "frontmatter-tag",
+      "directory": "douyin-publisher",
+      "content": "---\nname: douyin-publisher\ndescription: 发布视频作品\nlicense: !!str MIT\n---\n\n正文\n",
+      "issues": [
+        {
+          "code": "SKILL_INVALID",
+          "path": "skills/douyin-publisher/SKILL.md"
+        }
+      ]
+    },
+    {
+      "name": "allowed-tools-not-string",
+      "directory": "douyin-publisher",
+      "content": "---\nname: douyin-publisher\ndescription: 发布视频作品\nallowed-tools:\n  - Read\n---\n\n正文\n",
+      "issues": [
+        {
+          "code": "SKILL_INVALID",
+          "path": "skills/douyin-publisher/SKILL.md"
+        }
+      ]
+    }
+  ]
+}

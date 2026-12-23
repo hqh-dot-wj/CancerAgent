@@ -167,6 +167,38 @@ services:
       start_period: 10s
       start_interval: 1s
 
+  # 仓库的自动检查（docs/design/store-v1.md 4.6），可选：加 --profile store 才起。
+  # 起了以后在 store/backend/.env 里设 STORE_CHECKER_URL=http://localhost:8003；不起时 store-worker
+  # 在本机起进程检查，没装的外部扫描器由 STORE_CHECKER_SKIP 跳过。
+  # 先 make export-runtimes 导出运行环境清单，文件不在时起不来。
+  # 这里没有断网：端口要发布给本机的 store-worker。生产要放在不能出网的内部网络里，见 deploy/README.md。
+  store-checker:
+    profiles: ["store"]
+    build:
+      context: ../../store/backend
+      dockerfile: Dockerfile.checker
+    image: agent-platform/store-checker:dev
+    restart: unless-stopped
+    environment:
+      STORE_APP_ENV: dev
+      STORE_RUNTIMES_FILE: /etc/store/runtime.json
+    volumes:
+      - type: bind
+        source: ../../store/backend/.local/runtime.json
+        target: /etc/store/runtime.json
+        read_only: true
+        bind:
+          create_host_path: false
+    # 超时的检查整组杀掉以后，孤儿进程要由 1 号进程来收
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:8003:8003"
+
 volumes:
   pg_data:
   redis_data:

@@ -1,0 +1,4 @@
+# GuardDog 装在自己的虚拟环境里（../Dockerfile.checker）。换版本时改这里和 app/checker/checks/guarddog.py
+# 的 TOOL，核对命令行参数和输出格式，再在这个目录里重新生成锁文件：
+#   uv pip compile guarddog.in --universal --python-version 3.13 --generate-hashes --no-annotate -o guarddog.lock
+guarddog==3.2.0

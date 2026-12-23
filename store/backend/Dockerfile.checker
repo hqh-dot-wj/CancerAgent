@@ -1,0 +1,92 @@
+# syntax=docker/dockerfile:1.7
+# store-checker：仓库的自动检查（docs/design/store-v1.md 4.1、4.6），和 store-api 同一套代码。
+# 构建上下文是 store/backend/，要 BuildKit（ADD --checksum、RUN --mount、RUN --network）：
+#   docker build -f store/backend/Dockerfile.checker -t agent-platform/store-checker:dev store/backend
+#
+# 三个外部扫描器的版本和校验和都钉死，运行时不联网、不更新：
+# - gitleaks：官方发布的二进制，按 SHA-256 校验；
+# - GuardDog、skill-scanner：两边的依赖有冲突，各装一个虚拟环境，按 scanners/*.lock 里的哈希装，只装 wheel。
+# 版本要和 app/checker/checks/ 里的一致，tests/unit/test_checker_image.py 会比对。
+#
+# 这个进程要解析不受信的包，部署时：
+# - 放在内部网络里，没有出网，只有 store-worker 连得到；不给数据库、对象存储的地址和任何密钥；
+# - 根文件系统只读，/tmp 挂 tmpfs（每次检查的临时文件都在里面）；去掉全部 capability，no-new-privileges；
+# - 加 --init：超时的检查整组杀掉以后，孤儿进程要由 1 号进程来收；
+# - 内核要支持 Landlock（5.13 以上）：GuardDog 靠它把自己关在扫描目录里，没有就报错，检查不会通过。
+
+FROM ghcr.io/astral-sh/uv:0.11@sha256:77280f2f771df71f90786c314fe1bbc1e023feac652969bbf139c280babf2eb7 AS uv
+
+FROM scratch AS gitleaks-amd64
+ADD --checksum=sha256:551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb \
+    https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+    /gitleaks.tar.gz
+
+FROM scratch AS gitleaks-arm64
+ADD --checksum=sha256:e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080 \
+    https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_arm64.tar.gz \
+    /gitleaks.tar.gz
+
+FROM gitleaks-${TARGETARCH} AS gitleaks
+
+FROM python:3.13-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534 AS builder
+
+COPY --from=uv /uv /uvx /bin/
+
+WORKDIR /app
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy
+
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --group checker --no-install-project
+
+COPY app ./app
+
+FROM python:3.13-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534 AS scanners
+
+# 连不上 PyPI 的开发机可以换成镜像站；装哪些文件由锁文件里的哈希决定
+ARG PIP_INDEX_URL=https://pypi.org/simple
+
+RUN --mount=type=bind,source=scanners/guarddog.lock,target=/tmp/guarddog.lock \
+    --mount=type=bind,source=scanners/skill-scanner.lock,target=/tmp/skill-scanner.lock \
+    set -eu; \
+    for name in guarddog skill-scanner; do \
+      python -m venv --without-pip "/opt/$name"; \
+      PIP_INDEX_URL="${PIP_INDEX_URL}" python -m pip --python "/opt/$name/bin/python" install \
+        --no-cache-dir --disable-pip-version-check --no-deps --only-binary=:all: --require-hashes \
+        -r "/tmp/$name.lock"; \
+    done
+
+RUN --mount=type=bind,from=gitleaks,source=/gitleaks.tar.gz,target=/tmp/gitleaks.tar.gz \
+    mkdir /opt/gitleaks \
+    && tar -xzf /tmp/gitleaks.tar.gz -C /opt/gitleaks --no-same-owner gitleaks LICENSE
+
+FROM python:3.13-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534 AS runtime
+
+RUN groupadd --system checker \
+    && useradd --system --gid checker --home-dir /nonexistent --no-create-home \
+        --shell /usr/sbin/nologin checker
+WORKDIR /app
+
+# 代码、依赖和扫描器归 root 所有，checker 用户只读
+COPY --from=scanners /opt /opt
+COPY --from=builder /app /app
+RUN ln -s /opt/gitleaks/gitleaks /opt/guarddog/bin/guarddog /opt/skill-scanner/bin/skill-scanner \
+      /usr/local/bin/
+
+ENV PATH="/app/.venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+USER checker
+# 断网跑一遍示例包，八项都要跑得起来，不然构建失败
+RUN --network=none \
+    --mount=type=tmpfs,target=/tmp \
+    --mount=type=bind,source=scanners/check_image.py,target=/mnt/check_image.py \
+    PYTHONPATH=/app python /mnt/check_image.py
+
+EXPOSE 8003
+
+HEALTHCHECK --interval=15s --timeout=3s --retries=3 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/healthz', timeout=2)"
+
+CMD ["uvicorn", "--factory", "app.checker.service:create_app", "--host", "0.0.0.0", "--port", "8003"]
