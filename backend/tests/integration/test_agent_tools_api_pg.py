@@ -31,6 +31,7 @@ from app.toolhub.service import (
     HttpCall,
     HttpCallResult,
     OperationDescriptor,
+    SkillDescriptor,
     ToolCallContext,
     ToolCallResult,
 )
@@ -68,6 +69,11 @@ class Toolhub:
     ) -> Mapping[str, tuple[OperationDescriptor, ...]]:
         self.asked.append(("describe", agent_id, None))
         return {key: self.bindings[key] for key in binding_ids if key in self.bindings}
+
+    async def describe_skills(
+        self, agent_id: str, binding_ids: Sequence[str]
+    ) -> Mapping[str, SkillDescriptor]:
+        return {}
 
     async def check_bindings(
         self, agent_id: str, refs: Sequence[Ref], principal: Principal

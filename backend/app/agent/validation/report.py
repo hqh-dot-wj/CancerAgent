@@ -44,6 +44,7 @@ class IssueCode(CodeEnum):
     FIELD_INVALID = auto()
     NAME_DUPLICATE = auto()
     HANDLE_RESERVED = auto()
+    HARNESS_UNSUPPORTED = auto()
     # 引用
     REF_NOT_FOUND = auto()
     REF_NOT_UPSTREAM = auto()
@@ -67,6 +68,9 @@ class IssueCode(CodeEnum):
     TOOL_ARGUMENT_MISSING = auto()
     TOOL_FUNCTIONS_TOO_MANY = auto()
     TOOL_OUTPUTS_CHANGED = auto()
+    FUNCTION_CONFIG_MISSING = auto()
+    PACKAGE_CONFIG_MISSING = auto()
+    SKILL_BINDING_INVALID = auto()
     HTTP_TARGET_NOT_ALLOWED = auto()
     CREDENTIAL_NOT_FOUND = auto()
     CREDENTIAL_ORIGIN_MISMATCH = auto()
@@ -109,6 +113,7 @@ ISSUE_MESSAGES: Mapping[IssueCode, str] = MappingProxyType(
         IssueCode.FIELD_INVALID: "填写的值不合法",
         IssueCode.NAME_DUPLICATE: "名字重复：{name}",
         IssueCode.HANDLE_RESERVED: "不能使用保留名：{name}",
+        IssueCode.HARNESS_UNSUPPORTED: "这个版本的运行框架不能带技能",
         IssueCode.REF_NOT_FOUND: "引用的变量不存在：{ref}",
         IssueCode.REF_NOT_UPSTREAM: "引用的节点不在上游：{ref}",
         IssueCode.REF_TYPE_MISMATCH: "引用的变量类型不符：{ref}",
@@ -130,6 +135,9 @@ ISSUE_MESSAGES: Mapping[IssueCode, str] = MappingProxyType(
         IssueCode.TOOL_ARGUMENT_MISSING: "缺少必填参数：{argument}",
         IssueCode.TOOL_FUNCTIONS_TOO_MANY: "暴露给模型的函数超过 {max} 个",
         IssueCode.TOOL_OUTPUTS_CHANGED: "操作的输出结构变了，请重新选择操作或刷新输出",
+        IssueCode.FUNCTION_CONFIG_MISSING: "函数工具必填的配置还没有填",
+        IssueCode.PACKAGE_CONFIG_MISSING: "工具必填的配置还没有填",
+        IssueCode.SKILL_BINDING_INVALID: "选的绑定不是技能",
         IssueCode.HTTP_TARGET_NOT_ALLOWED: "地址不在允许访问的范围内",
         IssueCode.CREDENTIAL_NOT_FOUND: "凭据不存在",
         IssueCode.CREDENTIAL_ORIGIN_MISMATCH: "凭据的目标地址和请求地址不一致",

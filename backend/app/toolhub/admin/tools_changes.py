@@ -9,9 +9,11 @@
 - 停用不查引用，响应带受影响的智能体数；删除时任一绑定被当前线上版本引用就 409 TOOL_IN_USE，
   否则连同绑定和授权行一起删；
 - 手动同步失败时另开事务记下失败（sync_status = failed，间隔翻倍），再返回 502；
-- 函数工具（executor-v1.md 10.4）：改设置、启停、删除同 MCP 工具；换连接、同步是 MCP 专有的，
+- 函数工具、技能（executor-v1.md 10.4）：改设置、启停、删除同 MCP 工具；换连接、同步是 MCP 专有的，
   409 TOOL_TYPE_MISMATCH。改成 per_binding 清掉工具级的配置和密钥（值改填在各绑定上），改成
-  shared 清掉各绑定上的；启用后不排定时同步。
+  shared 清掉各绑定上的；启用后不排定时同步；
+- 从仓库装的工具（store-v1.md 7.1、7.5）：timeout_ms 不能超过包的清单写的上限，超过 400
+  PACKAGE_TIMEOUT_EXCEEDED；删除时保留的版本随工具级联删，制品等提交以后再删，删不掉只记日志。
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ from app.core.telemetry import TelemetryManager
 from app.core.utils import utcnow
 from app.toolhub.admin.context import AdminContext, find_references, record_change, toolhub_event
 from app.toolhub.admin.function_config import clear_tool_config
+from app.toolhub.admin.package_storage import discard_archives
 from app.toolhub.admin.sync import SyncChanges, changed_payload, sync_metrics, write_listing
 from app.toolhub.admin.sync_runner import (
     OPERATIONS_CHANGED_TOPIC,
@@ -53,7 +56,7 @@ from app.toolhub.admin.tools_service import (
     tool_target,
 )
 from app.toolhub.admin.tools_views import tool_etag, tool_out
-from app.toolhub.enums import AuthKind, CredentialMode, ToolStatus, ToolType
+from app.toolhub.enums import AuthKind, CredentialMode, ToolSource, ToolStatus, ToolType
 from app.toolhub.errors import (
     credential_mode_mismatch,
     tool_in_use,
@@ -62,6 +65,8 @@ from app.toolhub.errors import (
     tool_revoked,
     tool_type_mismatch,
 )
+from app.toolhub.package_errors import package_timeout_exceeded
+from app.toolhub.packages.manifests import timeout_limit_ms
 from app.toolhub.repo.bindings import clear_binding_credentials
 from app.toolhub.repo.tools import (
     delete_tool,
@@ -107,7 +112,8 @@ _UPDATABLE = (
     "rate_limit_per_minute",
 )
 _NONE_PER_BINDING = "认证方式是 none 的工具只能用 shared"
-_MCP_ONLY = "函数工具没有连接，不能换连接、同步"
+_MCP_ONLY = "只有 MCP 工具有连接，才能换连接、同步"
+MS_PER_SECOND = 1000
 
 
 def _touch(tool: InstalledToolTable) -> None:
@@ -170,8 +176,8 @@ def _changed_fields(tool: InstalledToolTable, data: ToolUpdateIn) -> dict[str, t
 
 
 def _to_per_binding(tool: InstalledToolTable) -> dict[str, Any]:
-    """MCP 工具配 none 400；函数工具清掉工具级的配置和密钥，摘要里记清了哪几项。"""
-    if tool.type == ToolType.FUNCTION:
+    """MCP 工具配 none 400；函数工具、技能清掉工具级的配置和密钥，摘要里记清了哪几项。"""
+    if tool.type != ToolType.MCP:
         cleared = clear_tool_config(tool)
         return {"cleared_tool_config": cleared} if cleared else {}
     if tool.auth_kind == AuthKind.NONE.value:
@@ -179,10 +185,20 @@ def _to_per_binding(tool: InstalledToolTable) -> dict[str, Any]:
     return {}
 
 
+def _check_timeout(tool: InstalledToolTable, changes: dict[str, tuple[Any, Any]]) -> None:
+    """从仓库装的工具，超时只能在包规定的上限以内调。"""
+    if tool.source != ToolSource.STORE or "timeout_ms" not in changes:
+        return
+    limit = timeout_limit_ms(tool.manifest)
+    if changes["timeout_ms"][1] > limit:
+        raise package_timeout_exceeded(limit // MS_PER_SECOND)
+
+
 async def _check_update(
     ctx: AdminContext, tool: InstalledToolTable, changes: dict[str, tuple[Any, Any]]
 ) -> dict[str, Any]:
     """名字重复 409；改 credential_mode 时清掉对不上的凭据、配置，返回要并进审计摘要的几项。"""
+    _check_timeout(tool, changes)
     if "name" in changes and await is_name_taken(
         ctx.session, changes["name"][1], exclude_id=tool.id
     ):
@@ -340,6 +356,13 @@ async def disable_tool(ctx: AdminContext, tool_id: str) -> ToolDisabledOut:
     return ToolDisabledOut(**out.model_dump(), affected_agent_count=affected)
 
 
+async def _package_archives(ctx: AdminContext, tool: InstalledToolTable) -> list[str]:
+    """从仓库装的工具存着的制品，各个保留的版本都算；别的工具没有。"""
+    if tool.source != ToolSource.STORE:
+        return []
+    return [row.object_key for row in await ctx.stores.packages.list_versions(tool.id)]
+
+
 async def delete_tool_by_id(ctx: AdminContext, tool_id: str) -> None:
     tool = await _locked(ctx, tool_id)
     async with audited(ctx, toolhub_event(ctx, DELETE_ACTION, tool_target(tool), {})):
@@ -348,9 +371,12 @@ async def delete_tool_by_id(ctx: AdminContext, tool_id: str) -> None:
         references = await find_references(ctx, binding_ids=binding_ids) if bindings else []
         if references:
             raise tool_in_use(references)
+    archives = await _package_archives(ctx, tool)
+    package = {"package_id": tool.package_id, "version": tool.package_version} if archives else {}
     summary = {
         "name": tool.name,
         "server_origin": tool.server_origin,
+        **package,
         "affected_agent_count": len({row.agent_id for row in bindings}),
         "deleted_bindings": await delete_tool(ctx.session, tool),
         "deleted_grants": await delete_tool_grants(ctx.session, tool.id),
@@ -358,6 +384,9 @@ async def delete_tool_by_id(ctx: AdminContext, tool_id: str) -> None:
     payload = {**tool_changed_payload(tool), "deleted": True, "binding_ids": binding_ids}
     event = toolhub_event(ctx, DELETE_ACTION, tool_target(tool), summary)
     await record_change(ctx, event, topic=TOOL_CHANGED_TOPIC, payload=payload)
+    if archives:
+        await ctx.stores.commit()
+        await discard_archives(ctx, str(tool.package_id), archives)
 
 
 # ---------------------------------------------------------------- 手动同步

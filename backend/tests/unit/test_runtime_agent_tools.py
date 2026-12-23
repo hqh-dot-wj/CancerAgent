@@ -1,6 +1,7 @@
 """带工具的智能体节点：函数列表、一轮里的多个调用、确认暂停与恢复、失败的处理、上限和用量。
 
-对应 docs/design/agent-v1.md 第 7、15.1、26 节，架构文档 9.4。
+对应 docs/design/agent-v1.md 第 7、15.1、26 节，架构文档 9.4。技能的三个函数见
+test_runtime_harness_skills.py。
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from app.agent.dsl import NodeType
+from app.agent.dsl import AGENT_HARNESS, SKILL_HARNESS, NodeType
 from app.model_hub.domain import (
     CanonicalMessage,
     ChatRequest,
@@ -39,7 +40,7 @@ from app.runtime.engine.events import (
 )
 from app.runtime.enums import RunErrorCode
 from app.runtime.harness.calls import CallLog
-from app.runtime.harness.loop_state import LoopState, PendingCall
+from app.runtime.harness.loop_state import LoopState, PendingCall, message_state
 from app.runtime.harness.prompting import tool_result_block
 from app.runtime.nodes.agent import AgentExecutor
 from app.runtime.tool_calls import Invocation
@@ -49,6 +50,7 @@ from tests.helpers.runtime_fakes import FakeNodeContext, run_meta
 from tests.helpers.runtime_harness_fakes import node, routed_response
 from tests.helpers.runtime_tool_fakes import (
     RecordingToolhub,
+    StaleToolhub,
     failed_result,
     function_name,
     recorded,
@@ -69,6 +71,14 @@ BASE: dict[str, Any] = {
     "query": "{{#sys.query#}}",
     "tool_binding_ids": [BINDING],
 }
+
+
+@pytest.fixture(autouse=True, params=[AGENT_HARNESS, SKILL_HARNESS])
+def harness(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
+    """没绑技能时两个版本一样：每个用例对两个版本各跑一遍。"""
+    version: str = request.param
+    monkeypatch.setitem(BASE, "harness", version)
+    return version
 
 
 def _call(call_id: str, name: str, arguments: dict[str, Any] | str | None = None) -> ToolCallPart:
@@ -245,7 +255,7 @@ async def test_calls_run_in_order_and_their_results_go_back_to_the_model() -> No
     ctx = _ctx(hub, toolhub)
     outcome = await _run(ctx)
     assert outcome.status == "succeeded"
-    assert outcome.outputs == {"text": "我查一下。有两款。", "citations": []}
+    assert outcome.outputs["text"] == "我查一下。有两款。"
     assert [call[2] for call in toolhub.calls] == [{"q": "台灯"}, {"q": "台扇"}]
     assert [call[3].call_id for call in toolhub.calls] == ["c1", "c2"]
     second = hub.chat_calls[1]
@@ -354,6 +364,74 @@ async def test_arguments_that_are_not_json_objects_are_returned_without_calling(
         raw,
     ]
     assert _records(outcome) == [("c1", SEARCH_FN, "failed"), ("c2", REFUND_FN, "failed")]
+
+
+def _sent_again(request: ChatRequest) -> dict[str, Any]:
+    """再调一次模型时带的对话：和 resume_data 一样，编不出来就过不了 round_trip。"""
+    return round_trip({"messages": [message_state(message) for message in request.messages]})
+
+
+@pytest.mark.parametrize(
+    ("raw", "problem"),
+    [
+        (r'{"q": "a\u0000b"}', r"参数 q 里有 NUL 字符（\u0000），不能调用"),
+        (r'{"q": {"k": ["\ud83d"]}}', r"参数 q 里有孤立的代理字符（\ud83d），不能调用"),
+        ('{"q": "\ud83d"}', r"参数 q 里有孤立的代理字符（\ud83d），不能调用"),
+        ('{"a": ' * 100 + "1" + "}" * 100, "参数嵌套超过 64 层，不能调用"),
+    ],
+)
+async def test_arguments_that_cannot_be_stored_go_back_to_the_model(raw: str, problem: str) -> None:
+    """不调用、不请用户确认；说明交得回去，后面还能照常暂停。"""
+    hub = _hub(
+        _turn(_call("c1", SEARCH_FN, raw), _call("c2", REFUND_FN, raw)), _turn(_refund("c3"))
+    )
+    toolhub = _toolhub()
+    ctx = _ctx(hub, toolhub)
+    outcome = await _run(ctx)
+    assert outcome.status == "paused"
+    assert (toolhub.calls, [tool.arguments for tool in _pending_tools(outcome)]) == (
+        [],
+        [{"order_id": "o_1"}],
+    )
+    for part in _results(hub.chat_calls[1]):
+        assert part.is_error
+        assert f"调用失败（TOOL_ARGUMENTS_INVALID）：{problem}" in part.content
+    calls = ctx.emitted(RunEventName.TOOL_CALL)
+    # 事件和详情里是模型给的原文，存不下的字符除外
+    shown = raw.replace("\ud83d", "\ufffd")
+    assert [getattr(event, "arguments_preview", None) for event in calls[:2]] == [shown, shown]
+    assert _records(outcome)[:2] == [("c1", SEARCH_FN, "failed"), ("c2", REFUND_FN, "failed")]
+    assert _sent_again(hub.chat_calls[1])
+    assert round_trip(outcome.resume_data)
+    assert round_trip(outcome.detail)
+
+
+@pytest.mark.parametrize("failed", [False, True])
+async def test_results_that_cannot_be_stored_are_replaced(failed: bool) -> None:
+    """同一轮里有要确认的：结果跟着存进暂停的现场。"""
+    text = "找到\x00\ud83d"
+    result = failed_result("TOOL_FAILED", text=text, message=text) if failed else tool_result(text)
+    hub = _hub(_turn(_search("c1"), _refund("c2")), _answer("好"))
+    toolhub = _toolhub(**{SEARCH: result})
+    ctx = _ctx(hub, toolhub)
+    paused = await _run(ctx)
+    assert paused.status == "paused"
+    assert round_trip(paused.detail)
+    (reported,) = ctx.emitted(RunEventName.TOOL_RESULT)
+    assert isinstance(reported, ToolResultData)
+    assert "找到\ufffd\ufffd" in str(reported.result_preview)
+    await _resume(_ctx(hub, toolhub), paused, *_resolutions(paused, True))
+    assert "找到\ufffd\ufffd" in _results(hub.chat_calls[1])[0].content
+    assert _sent_again(hub.chat_calls[1])
+
+
+async def test_structured_results_that_cannot_be_stored_are_replaced() -> None:
+    hub = _hub(_turn(_search("c1")), _answer("好"))
+    ctx = _ctx(hub, _toolhub(**{SEARCH: tool_result("", data={"k\x00": ["\ud83d"]})}))
+    outcome = await _run(ctx)
+    content = tool_result_block(SEARCH_FN, '{"k\ufffd":["\ufffd"]}')
+    assert _results(hub.chat_calls[1])[0].content == content
+    assert round_trip(outcome.detail)
 
 
 async def test_confirmed_calls_are_validated_before_asking() -> None:
@@ -474,7 +552,10 @@ async def test_resume_settles_the_turn_and_continues_the_loop() -> None:
         (SEARCH, {"q": "订单"}),
         (REFUND, {"order_id": "o_1"}),
     ]
-    assert toolhub.calls[1][3].call_id == "c1"
+    assert [(call[3].call_id, call[3].confirmed) for call in toolhub.calls] == [
+        ("c2", False),
+        ("c1", True),
+    ]
     second = hub.chat_calls[1]
     assert second.tools == hub.chat_calls[0].tools
     results = _results(second)
@@ -578,6 +659,93 @@ async def test_resolutions_that_do_not_match_are_an_engine_error() -> None:
     hub, toolhub, paused, _ = await _mixed_pause()
     with pytest.raises(RuntimeError, match="个数"):
         await _resume(_ctx(hub, toolhub), paused, *_resolutions(paused, True, True)[:1])
+
+
+# ---------------------------------------------------------------- 取完函数列表以后，定义变了
+
+
+def _changed(*described: Any, now: Any) -> StaleToolhub:
+    """函数列表说 search 不用确认，调用按 now 把关；之后的描述按 described、最后按 now 给。"""
+    refund = operation(BINDING, REFUND, side_effect=True)
+    stale = [operation(BINDING, SEARCH), *described]
+    return StaleToolhub(
+        bindings={BINDING: (now, refund)},
+        stale_bindings=[{BINDING: () if item is None else (item, refund)} for item in stale],
+        results={(BINDING, SEARCH): tool_result("找到 2 条")},
+    )
+
+
+async def test_calls_that_now_need_confirmation_join_the_pause_at_the_end_of_the_turn() -> None:
+    now = replace(operation(BINDING, SEARCH, side_effect=True), title="查询并锁定")
+    toolhub = _changed(now=now)
+    hub = _hub(_turn(_search("c1"), _refund("c2"), _call("c3", "lookup")), _answer("好了。"))
+    ctx = _ctx(hub, toolhub)
+    paused = await _run(ctx)
+    assert paused.status == "paused"
+    assert (toolhub.unconfirmed, toolhub.calls) == ([(BINDING, SEARCH)], [])
+    # 卡片用现在的描述；c1 的 tool.call 已经发过，不再发，也没有 tool.result
+    tools = _pending_tools(paused)
+    assert [(tool.title, tool.side_effect, tool.arguments) for tool in tools] == [
+        ("查询并锁定", True, {"q": "订单"}),
+        (REFUND, True, {"order_id": "o_1"}),
+    ]
+    assert _tool_events(ctx) == [("tool.call", "c1", None), ("tool.call", "c2", None)]
+    assert _records(paused) == [("c1", SEARCH_FN, "pending"), ("c2", REFUND_FN, "pending")]
+
+    second = _ctx(hub, toolhub)
+    outcome = await _resume(second, paused, *_resolutions(paused, True, False))
+    assert outcome.outputs["text"] == "好了。"
+    assert [(call[1], call[3].confirmed) for call in toolhub.calls] == [(SEARCH, True)]
+    results = _results(hub.chat_calls[1])
+    assert [(part.tool_call_id, part.is_error) for part in results] == [
+        ("c1", False),
+        ("c2", True),
+        ("c3", True),
+    ]
+    assert _tool_events(second) == [
+        ("tool.result", "c1", "succeeded"),
+        ("tool.result", "c2", "rejected"),
+    ]
+
+
+async def test_later_calls_of_the_turn_still_run_before_the_pause() -> None:
+    now = operation(BINDING, SEARCH, side_effect=True)
+    toolhub = _changed(now=now)
+    toolhub.bindings[BINDING] = (now, operation(BINDING, REFUND))
+    toolhub.stale_bindings[0] = {BINDING: (operation(BINDING, SEARCH), operation(BINDING, REFUND))}
+    hub = _hub(_turn(_search("c1"), _refund("c2")))
+    paused = await _run(_ctx(hub, toolhub))
+    assert paused.status == "paused"
+    assert [call[1] for call in toolhub.calls] == [REFUND]
+    assert _records(paused) == [("c2", REFUND_FN, "succeeded"), ("c1", SEARCH_FN, "pending")]
+
+
+async def test_arguments_are_checked_again_against_the_new_definition() -> None:
+    """不合新的输入结构：交回模型改，不请用户确认。"""
+    schema = {"type": "object", "required": ["order_id"]}
+    now = operation(BINDING, SEARCH, side_effect=True, input_schema=schema)
+    toolhub = _changed(now=now)
+    hub = _hub(_turn(_search("c1")), _answer("我改一下"))
+    ctx = _ctx(hub, toolhub)
+    outcome = await _run(ctx)
+    assert (outcome.status, outcome.pending, toolhub.calls) == ("succeeded", (), [])
+    (part,) = _results(hub.chat_calls[1])
+    assert part.is_error
+    assert "TOOL_ARGUMENTS_INVALID" in part.content
+    assert "order_id" in part.content
+    assert _tool_events(ctx) == [("tool.call", "c1", None), ("tool.result", "c1", "failed")]
+    assert _records(outcome) == [("c1", SEARCH_FN, "failed")]
+
+
+async def test_operations_that_are_gone_by_then_fail_the_node() -> None:
+    toolhub = _changed(None, now=operation(BINDING, SEARCH, side_effect=True))
+    ctx = _ctx(_hub(_turn(_search("c1"), _refund("c2"))), toolhub)
+    outcome = await _run(ctx)
+    assert (outcome.status, outcome.pending) == ("failed", ())
+    assert outcome.error is not None
+    assert outcome.error.code is RunErrorCode.TOOL_UNAVAILABLE
+    assert _tool_events(ctx) == [("tool.call", "c1", None), ("tool.result", "c1", "failed")]
+    assert _records(outcome) == [("c1", SEARCH_FN, "failed")]
 
 
 # ---------------------------------------------------------------- 上限

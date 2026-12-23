@@ -30,15 +30,13 @@ from app.core.transport.generated.executor.v1.executor_pb2 import (
     StreamPreview,
 )
 from app.toolhub.execution.reading import ExecutionBase
-from app.toolhub.executor.client import ExecutorCaller
+from app.toolhub.executor.client import REQUEST_MAX_BYTES, ExecutorCaller, over_request_limit
 from app.toolhub.executor.errors import ExecutorCode, ExecutorFailure
 from app.toolhub.service import CodeCall, CodeCallResult, StreamText, ToolCallContext
 
 __all__ = ["ENTRY", "REQUEST_MAX_BYTES", "CodeRunner"]
 
 ENTRY = "main"
-# executor 的请求体上限（executor-v1.md 4.2）
-REQUEST_MAX_BYTES = 1024 * 1024
 _MS_PER_SECOND = 1000
 _NO_OUTPUT = StreamText(text="", truncated=False, total_bytes=0)
 _NO_TIME_LEFT = "运行的剩余时间不够执行代码"
@@ -55,12 +53,11 @@ def _reject_constant(name: str) -> Any:
 
 
 def _arguments_json(arguments: Mapping[str, Any]) -> bytes | None:
-    """按 main 的参数传的对象；转不成 JSON 时为 None。"""
+    """按 main 的参数传的对象；转不成 JSON、编不成 UTF-8 时为 None。"""
     try:
-        text = json.dumps(dict(arguments), ensure_ascii=False, allow_nan=False)
+        return json.dumps(dict(arguments), ensure_ascii=False, allow_nan=False).encode()
     except (TypeError, ValueError):
         return None
-    return text.encode()
 
 
 def _output_of(raw: bytes) -> dict[str, Any] | None:
@@ -158,7 +155,7 @@ class CodeRunner:
             arguments_json=arguments,
             limits=ExecutionLimits(timeout_ms=timeout_ms, memory_mb=call.memory_mb),
         )
-        if request.ByteSize() > REQUEST_MAX_BYTES:
+        if over_request_limit(request):
             return _failed(ExecutorCode.RESOURCE_LIMIT, _TOO_LARGE, 0)
         reply = await self._client.execute(request)
         measured_ms = self._elapsed_ms(started)

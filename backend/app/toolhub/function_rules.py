@@ -1,11 +1,12 @@
-"""函数工具的配置规则（docs/design/executor-v1.md 10.4），后台接口和调用共用。纯函数，不读库。
+"""函数工具和从仓库装的包的配置规则（docs/design/executor-v1.md 10.4，store-v1.md 7.6），后台接口
+和调用共用。纯函数，不读库。
 
 - config_schema 的 properties 里每项一个配置；标 x-secret: true 的是密钥。必填的是写在 required
   里、又没有 default 的项。密钥项不能有 default，由 admin 的 schema 校验挡住；
 - 值存在哪：shared 的工具在工具上（config、secret_hints），per_binding 的在绑定上
   （config_override、secret_hints）。密钥的值只在 secret_enc 的密文里，判断有没有填只看提示；
 - 能不能调用（toolhub-v1.md 2.7 加的两条）：发布过；必填的配置都有值。不满足时运行时复查和
-  调用都报 TOOL_UNAVAILABLE，配好后马上恢复，不用重新发布。
+  调用都报 TOOL_UNAVAILABLE，配好后马上恢复，不用重新发布。从仓库装的没有发布这一步，只看配置。
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from app.toolhub.enums import CredentialMode, ToolhubIssueCode
+from app.toolhub.enums import CredentialMode, ToolhubIssueCode, ToolSource
 from app.toolhub.tables import InstalledToolTable, ToolBindingTable
 
 SENSITIVE_KEYWORD = "x-secret"
@@ -70,13 +71,16 @@ def missing_config(
 
 
 def function_issue(tool: InstalledToolTable, binding: ToolBindingTable) -> ToolhubIssueCode | None:
-    """函数工具在工具、绑定这一层的两条：发布过；必填的配置都有值。
+    """函数工具、技能在工具、绑定这一层的两条：后台编写的要发布过；必填的配置都有值。
 
     没发布过的工具没有操作，绑定建不起来，这里按「操作不在绑定里」处理。
     """
-    if tool.current_version_id is None:
+    from_store = tool.source == ToolSource.STORE
+    if not from_store and tool.current_version_id is None:
         return ToolhubIssueCode.TOOL_OPERATION_NOT_FOUND
     config, secret_hints = config_owner_values(tool, binding)
-    if missing_config(tool.required_config, config, secret_hints):
-        return ToolhubIssueCode.FUNCTION_CONFIG_MISSING
-    return None
+    if not missing_config(tool.required_config, config, secret_hints):
+        return None
+    if from_store:
+        return ToolhubIssueCode.PACKAGE_CONFIG_MISSING
+    return ToolhubIssueCode.FUNCTION_CONFIG_MISSING

@@ -226,6 +226,7 @@ def worker_toolhub(resources: WorkerResources) -> ToolhubService:
             cipher=resources.cipher,
             grant_store_factory=SqlAlchemyIamStore,
             redis_mgr=resources.redis,
+            storage=resources.storage,
         )
     )
 

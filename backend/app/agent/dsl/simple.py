@@ -10,6 +10,7 @@ from typing import Literal
 from app.agent.dsl.graph import DSL_VERSION, Edge, Graph
 from app.agent.dsl.node_base import NodeType
 from app.agent.dsl.nodes import (
+    SKILL_HARNESS,
     AgentConfig,
     AgentNode,
     AnswerConfig,
@@ -91,13 +92,17 @@ def _default_tail(kind: AgentKind) -> AnyNode:
 
 
 def default_graph(kind: AgentKind) -> Graph:
-    """新建智能体时的默认草稿：简单形状，模型留空，发布前要选。"""
+    """新建智能体时的默认草稿：简单形状，模型留空，发布前要选；运行框架用能带技能的版本。"""
     if kind == AgentKind.CHAT:
         inputs: list[FieldDecl] = []
-        agent = AgentConfig(query=CHAT_DEFAULT_QUERY, history_turns=CHAT_DEFAULT_HISTORY_TURNS)
+        agent = AgentConfig(
+            harness=SKILL_HARNESS,
+            query=CHAT_DEFAULT_QUERY,
+            history_turns=CHAT_DEFAULT_HISTORY_TURNS,
+        )
     else:
         inputs = [FieldDecl(name=TASK_INPUT_NAME, type=VarType.STRING, required=True)]
-        agent = AgentConfig(query=TASK_DEFAULT_QUERY, history_turns=0)
+        agent = AgentConfig(harness=SKILL_HARNESS, query=TASK_DEFAULT_QUERY, history_turns=0)
     tail = _default_tail(kind)
     nodes: list[AnyNode] = [
         StartNode(id=START_NODE_ID, type=NodeType.START, config=StartConfig(inputs=inputs)),

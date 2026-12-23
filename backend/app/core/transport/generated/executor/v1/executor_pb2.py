@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1a\x65xecutor/v1/executor.proto\x12\x19\x61gentplatform.executor.v1\"8\n\x0f\x45xecutionLimits\x12\x12\n\ntimeout_ms\x18\x01 \x01(\r\x12\x11\n\tmemory_mb\x18\x02 \x01(\r\"\xbf\x03\n\x0e\x45xecuteRequest\x12\x12\n\nrequest_id\x18\x01 \x01(\t\x12\x0e\n\x06run_id\x18\x02 \x01(\t\x12\x36\n\x04kind\x18\x03 \x01(\x0e\x32(.agentplatform.executor.v1.ExecutionKind\x12\x37\n\tisolation\x18\x04 \x01(\x0e\x32$.agentplatform.executor.v1.Isolation\x12\x0e\n\x06source\x18\x05 \x01(\t\x12\r\n\x05\x65ntry\x18\x06 \x01(\t\x12\x16\n\x0e\x61rguments_json\x18\x07 \x01(\x0c\x12\x13\n\x0b\x63onfig_json\x18\x08 \x01(\x0c\x12G\n\x07secrets\x18\t \x03(\x0b\x32\x36.agentplatform.executor.v1.ExecuteRequest.SecretsEntry\x12\x17\n\x0f\x61llowed_domains\x18\n \x03(\t\x12:\n\x06limits\x18\x0b \x01(\x0b\x32*.agentplatform.executor.v1.ExecutionLimits\x1a.\n\x0cSecretsEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"E\n\rStreamPreview\x12\x0c\n\x04text\x18\x01 \x01(\t\x12\x11\n\ttruncated\x18\x02 \x01(\x08\x12\x13\n\x0btotal_bytes\x18\x03 \x01(\x04\"\x84\x01\n\tParameter\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x14\n\x0ckeyword_only\x18\x02 \x01(\x08\x12\x13\n\x0bhas_default\x18\x03 \x01(\x08\x12\x14\n\x0c\x64\x65\x66\x61ult_json\x18\x04 \x01(\x0c\x12\x13\n\x0bschema_json\x18\x05 \x01(\x0c\x12\x13\n\x0b\x64\x65scription\x18\x06 \x01(\t\"\xbc\x01\n\x08\x41nalysis\x12\r\n\x05\x66ound\x18\x01 \x01(\x08\x12\x10\n\x08is_async\x18\x02 \x01(\x08\x12\x38\n\nparameters\x18\x03 \x03(\x0b\x32$.agentplatform.executor.v1.Parameter\x12\x11\n\ttakes_ctx\x18\x04 \x01(\x08\x12\x14\n\x0chas_var_args\x18\x05 \x01(\x08\x12\x1b\n\x13has_positional_only\x18\x06 \x01(\x08\x12\x0f\n\x07summary\x18\x07 \x01(\t\"\xfa\x02\n\x0f\x45xecuteResponse\x12:\n\x06status\x18\x01 \x01(\x0e\x32*.agentplatform.executor.v1.ExecutionStatus\x12\x13\n\x0boutput_json\x18\x02 \x01(\x0c\x12\x12\n\nerror_code\x18\x03 \x01(\t\x12\x15\n\rerror_message\x18\x04 \x01(\t\x12\x17\n\x0f\x65rror_traceback\x18\x05 \x01(\t\x12\x38\n\x06stdout\x18\x06 \x01(\x0b\x32(.agentplatform.executor.v1.StreamPreview\x12\x38\n\x06stderr\x18\x07 \x01(\x0b\x32(.agentplatform.executor.v1.StreamPreview\x12\x13\n\x0b\x64uration_ms\x18\x08 \x01(\x04\x12\x35\n\x08\x61nalysis\x18\t \x01(\x0b\x32#.agentplatform.executor.v1.Analysis\x12\x12\n\nerror_type\x18\n \x01(\t\"\'\n\nPoolStatus\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\x0c\n\x04idle\x18\x02 \x01(\r\"\xa0\x01\n\x13HealthCheckResponse\x12\x0e\n\x06status\x18\x01 \x01(\t\x12\x0f\n\x07service\x18\x02 \x01(\t\x12\x0f\n\x07version\x18\x03 \x01(\t\x12\x0f\n\x07runtime\x18\x04 \x01(\t\x12\x10\n\x08problems\x18\x05 \x03(\t\x12\x34\n\x05pools\x18\x06 \x03(\x0b\x32%.agentplatform.executor.v1.PoolStatus*\x81\x01\n\rExecutionKind\x12\x1e\n\x1a\x45XECUTION_KIND_UNSPECIFIED\x10\x00\x12\x17\n\x13\x45XECUTION_KIND_CODE\x10\x01\x12\x1b\n\x17\x45XECUTION_KIND_FUNCTION\x10\x02\x12\x1a\n\x16\x45XECUTION_KIND_ANALYZE\x10\x03*T\n\tIsolation\x12\x19\n\x15ISOLATION_UNSPECIFIED\x10\x00\x12\x15\n\x11ISOLATION_SANDBOX\x10\x01\x12\x15\n\x11ISOLATION_MICROVM\x10\x02*p\n\x0f\x45xecutionStatus\x12 \n\x1c\x45XECUTION_STATUS_UNSPECIFIED\x10\x00\x12\x1e\n\x1a\x45XECUTION_STATUS_SUCCEEDED\x10\x01\x12\x1b\n\x17\x45XECUTION_STATUS_FAILED\x10\x02\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1a\x65xecutor/v1/executor.proto\x12\x19\x61gentplatform.executor.v1\"8\n\x0f\x45xecutionLimits\x12\x12\n\ntimeout_ms\x18\x01 \x01(\r\x12\x11\n\tmemory_mb\x18\x02 \x01(\r\"\xaa\x04\n\x0e\x45xecuteRequest\x12\x12\n\nrequest_id\x18\x01 \x01(\t\x12\x0e\n\x06run_id\x18\x02 \x01(\t\x12\x36\n\x04kind\x18\x03 \x01(\x0e\x32(.agentplatform.executor.v1.ExecutionKind\x12\x37\n\tisolation\x18\x04 \x01(\x0e\x32$.agentplatform.executor.v1.Isolation\x12\x0e\n\x06source\x18\x05 \x01(\t\x12\r\n\x05\x65ntry\x18\x06 \x01(\t\x12\x16\n\x0e\x61rguments_json\x18\x07 \x01(\x0c\x12\x13\n\x0b\x63onfig_json\x18\x08 \x01(\x0c\x12G\n\x07secrets\x18\t \x03(\x0b\x32\x36.agentplatform.executor.v1.ExecuteRequest.SecretsEntry\x12\x17\n\x0f\x61llowed_domains\x18\n \x03(\t\x12:\n\x06limits\x18\x0b \x01(\x0b\x32*.agentplatform.executor.v1.ExecutionLimits\x12\x0f\n\x07package\x18\x0c \x01(\x0c\x12\x16\n\x0epackage_sha256\x18\r \x01(\t\x12\x0e\n\x06script\x18\x0e \x01(\t\x12\x0c\n\x04\x61rgs\x18\x0f \x03(\t\x12\x11\n\tworkspace\x18\x10 \x01(\x0c\x12\x0f\n\x07runtime\x18\x11 \x01(\t\x1a.\n\x0cSecretsEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"E\n\rStreamPreview\x12\x0c\n\x04text\x18\x01 \x01(\t\x12\x11\n\ttruncated\x18\x02 \x01(\x08\x12\x13\n\x0btotal_bytes\x18\x03 \x01(\x04\"\x84\x01\n\tParameter\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x14\n\x0ckeyword_only\x18\x02 \x01(\x08\x12\x13\n\x0bhas_default\x18\x03 \x01(\x08\x12\x14\n\x0c\x64\x65\x66\x61ult_json\x18\x04 \x01(\x0c\x12\x13\n\x0bschema_json\x18\x05 \x01(\x0c\x12\x13\n\x0b\x64\x65scription\x18\x06 \x01(\t\"\xbc\x01\n\x08\x41nalysis\x12\r\n\x05\x66ound\x18\x01 \x01(\x08\x12\x10\n\x08is_async\x18\x02 \x01(\x08\x12\x38\n\nparameters\x18\x03 \x03(\x0b\x32$.agentplatform.executor.v1.Parameter\x12\x11\n\ttakes_ctx\x18\x04 \x01(\x08\x12\x14\n\x0chas_var_args\x18\x05 \x01(\x08\x12\x1b\n\x13has_positional_only\x18\x06 \x01(\x08\x12\x0f\n\x07summary\x18\x07 \x01(\t\";\n\x0fWorkspaceChange\x12\x0c\n\x04path\x18\x01 \x01(\t\x12\x0c\n\x04size\x18\x02 \x01(\x03\x12\x0c\n\x04kind\x18\x03 \x01(\t\"\xdd\x03\n\x0f\x45xecuteResponse\x12:\n\x06status\x18\x01 \x01(\x0e\x32*.agentplatform.executor.v1.ExecutionStatus\x12\x13\n\x0boutput_json\x18\x02 \x01(\x0c\x12\x12\n\nerror_code\x18\x03 \x01(\t\x12\x15\n\rerror_message\x18\x04 \x01(\t\x12\x17\n\x0f\x65rror_traceback\x18\x05 \x01(\t\x12\x38\n\x06stdout\x18\x06 \x01(\x0b\x32(.agentplatform.executor.v1.StreamPreview\x12\x38\n\x06stderr\x18\x07 \x01(\x0b\x32(.agentplatform.executor.v1.StreamPreview\x12\x13\n\x0b\x64uration_ms\x18\x08 \x01(\x04\x12\x35\n\x08\x61nalysis\x18\t \x01(\x0b\x32#.agentplatform.executor.v1.Analysis\x12\x12\n\nerror_type\x18\n \x01(\t\x12\x11\n\texit_code\x18\x0b \x01(\x05\x12\x11\n\tworkspace\x18\x0c \x01(\x0c\x12;\n\x07\x63hanges\x18\r \x03(\x0b\x32*.agentplatform.executor.v1.WorkspaceChange\"\'\n\nPoolStatus\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\x0c\n\x04idle\x18\x02 \x01(\r\"\xa0\x01\n\x13HealthCheckResponse\x12\x0e\n\x06status\x18\x01 \x01(\t\x12\x0f\n\x07service\x18\x02 \x01(\t\x12\x0f\n\x07version\x18\x03 \x01(\t\x12\x0f\n\x07runtime\x18\x04 \x01(\t\x12\x10\n\x08problems\x18\x05 \x03(\t\x12\x34\n\x05pools\x18\x06 \x03(\x0b\x32%.agentplatform.executor.v1.PoolStatus\"-\n\x0c\x44istribution\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0f\n\x07version\x18\x02 \x01(\t\"o\n\x07Runtime\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x16\n\x0epython_version\x18\x02 \x01(\t\x12>\n\rdistributions\x18\x03 \x03(\x0b\x32\'.agentplatform.executor.v1.Distribution\"L\n\x14ListRuntimesResponse\x12\x34\n\x08runtimes\x18\x01 \x03(\x0b\x32\".agentplatform.executor.v1.Runtime*\x9c\x01\n\rExecutionKind\x12\x1e\n\x1a\x45XECUTION_KIND_UNSPECIFIED\x10\x00\x12\x17\n\x13\x45XECUTION_KIND_CODE\x10\x01\x12\x1b\n\x17\x45XECUTION_KIND_FUNCTION\x10\x02\x12\x1a\n\x16\x45XECUTION_KIND_ANALYZE\x10\x03\x12\x19\n\x15\x45XECUTION_KIND_SCRIPT\x10\x04*T\n\tIsolation\x12\x19\n\x15ISOLATION_UNSPECIFIED\x10\x00\x12\x15\n\x11ISOLATION_SANDBOX\x10\x01\x12\x15\n\x11ISOLATION_MICROVM\x10\x02*p\n\x0f\x45xecutionStatus\x12 \n\x1c\x45XECUTION_STATUS_UNSPECIFIED\x10\x00\x12\x1e\n\x1a\x45XECUTION_STATUS_SUCCEEDED\x10\x01\x12\x1b\n\x17\x45XECUTION_STATUS_FAILED\x10\x02\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -33,28 +33,36 @@ if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
   _globals['_EXECUTEREQUEST_SECRETSENTRY']._loaded_options = None
   _globals['_EXECUTEREQUEST_SECRETSENTRY']._serialized_options = b'8\001'
-  _globals['_EXECUTIONKIND']._serialized_start=1548
-  _globals['_EXECUTIONKIND']._serialized_end=1677
-  _globals['_ISOLATION']._serialized_start=1679
-  _globals['_ISOLATION']._serialized_end=1763
-  _globals['_EXECUTIONSTATUS']._serialized_start=1765
-  _globals['_EXECUTIONSTATUS']._serialized_end=1877
+  _globals['_EXECUTIONKIND']._serialized_start=2053
+  _globals['_EXECUTIONKIND']._serialized_end=2209
+  _globals['_ISOLATION']._serialized_start=2211
+  _globals['_ISOLATION']._serialized_end=2295
+  _globals['_EXECUTIONSTATUS']._serialized_start=2297
+  _globals['_EXECUTIONSTATUS']._serialized_end=2409
   _globals['_EXECUTIONLIMITS']._serialized_start=57
   _globals['_EXECUTIONLIMITS']._serialized_end=113
   _globals['_EXECUTEREQUEST']._serialized_start=116
-  _globals['_EXECUTEREQUEST']._serialized_end=563
-  _globals['_EXECUTEREQUEST_SECRETSENTRY']._serialized_start=517
-  _globals['_EXECUTEREQUEST_SECRETSENTRY']._serialized_end=563
-  _globals['_STREAMPREVIEW']._serialized_start=565
-  _globals['_STREAMPREVIEW']._serialized_end=634
-  _globals['_PARAMETER']._serialized_start=637
-  _globals['_PARAMETER']._serialized_end=769
-  _globals['_ANALYSIS']._serialized_start=772
-  _globals['_ANALYSIS']._serialized_end=960
-  _globals['_EXECUTERESPONSE']._serialized_start=963
-  _globals['_EXECUTERESPONSE']._serialized_end=1341
-  _globals['_POOLSTATUS']._serialized_start=1343
-  _globals['_POOLSTATUS']._serialized_end=1382
-  _globals['_HEALTHCHECKRESPONSE']._serialized_start=1385
-  _globals['_HEALTHCHECKRESPONSE']._serialized_end=1545
+  _globals['_EXECUTEREQUEST']._serialized_end=670
+  _globals['_EXECUTEREQUEST_SECRETSENTRY']._serialized_start=624
+  _globals['_EXECUTEREQUEST_SECRETSENTRY']._serialized_end=670
+  _globals['_STREAMPREVIEW']._serialized_start=672
+  _globals['_STREAMPREVIEW']._serialized_end=741
+  _globals['_PARAMETER']._serialized_start=744
+  _globals['_PARAMETER']._serialized_end=876
+  _globals['_ANALYSIS']._serialized_start=879
+  _globals['_ANALYSIS']._serialized_end=1067
+  _globals['_WORKSPACECHANGE']._serialized_start=1069
+  _globals['_WORKSPACECHANGE']._serialized_end=1128
+  _globals['_EXECUTERESPONSE']._serialized_start=1131
+  _globals['_EXECUTERESPONSE']._serialized_end=1608
+  _globals['_POOLSTATUS']._serialized_start=1610
+  _globals['_POOLSTATUS']._serialized_end=1649
+  _globals['_HEALTHCHECKRESPONSE']._serialized_start=1652
+  _globals['_HEALTHCHECKRESPONSE']._serialized_end=1812
+  _globals['_DISTRIBUTION']._serialized_start=1814
+  _globals['_DISTRIBUTION']._serialized_end=1859
+  _globals['_RUNTIME']._serialized_start=1861
+  _globals['_RUNTIME']._serialized_end=1972
+  _globals['_LISTRUNTIMESRESPONSE']._serialized_start=1974
+  _globals['_LISTRUNTIMESRESPONSE']._serialized_end=2050
 # @@protoc_insertion_point(module_scope)

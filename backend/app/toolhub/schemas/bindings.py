@@ -7,9 +7,12 @@
   凭据加密后存进 secret_enc，config_override 列仍是 {}；响应里只有 credential: {configured, hint}；
 - 凭据和 credential_mode、auth_kind 对不上由服务层报 400（CREDENTIAL_MODE_MISMATCH、
   CREDENTIAL_KIND_MISMATCH），请求头名的语法和黑名单报 HEADER_NOT_ALLOWED；
-- per_binding 的函数工具（executor-v1.md 10.4）不带 credential，改带 config、secrets：
-  config 存进 config_override 列，secrets 加密后存进 secret_enc，提示进 secret_hints。按工具当前
-  版本的 config_schema 校验；密钥短于 8 个字符报 400 SECRET_TOO_SHORT。响应里是 function_config。
+- per_binding 的函数工具、技能（executor-v1.md 10.4，store-v1.md 7.6）不带 credential，改带
+  config、secrets：config 存进 config_override 列，secrets 加密后存进 secret_enc，提示进
+  secret_hints。按工具当前版本的 config_schema 校验；密钥短于 8 个字符报 400 SECRET_TOO_SHORT。
+  响应里是 function_config；
+- 技能整体绑定，不选操作；别的工具至少选一个。由服务层查：TOOL_TYPE_MISMATCH、
+  TOOL_OPERATIONS_REQUIRED。
 """
 
 from __future__ import annotations
@@ -43,7 +46,7 @@ from app.toolhub.tables import AUTH_HEADERS_MAX, BINDING_OPERATIONS_MAX
 
 EnabledOperations = Annotated[
     list[OperationName],
-    Field(min_length=1, max_length=BINDING_OPERATIONS_MAX),
+    Field(max_length=BINDING_OPERATIONS_MAX),
     AfterValidator(unique_items),
 ]
 
@@ -68,8 +71,8 @@ class HeadersCredentialIn(ToolhubInput):
 class BindingConfigOverrideIn(ToolhubInput):
     """MCP 工具只有 credential 一项；不带凭据时传 {} 或不传。
 
-    per_binding 的函数工具用 config、secrets：config 整份替换（不传不改）；secrets 里给了值的
-    改掉，给 null 的清掉，没给的不动。
+    per_binding 的函数工具、技能用 config、secrets：config 整份替换（不传不改）；secrets 里给了
+    值的改掉，给 null 的清掉，没给的不动。
     """
 
     credential: BearerCredentialIn | HeadersCredentialIn | None = None
@@ -84,7 +87,9 @@ class ToolBindingCreateIn(ToolhubInput):
 
     tool_id: ResourceId
     alias: Alias | None = None
-    enabled_operations: EnabledOperations
+    enabled_operations: EnabledOperations = Field(
+        default_factory=list, description="至少一个；技能整体绑定，不传"
+    )
     require_confirmation: bool = False
     config_override: BindingConfigOverrideIn = Field(default_factory=BindingConfigOverrideIn)
     rate_limit_per_minute: RateLimit | None = None
@@ -143,7 +148,8 @@ class BindingOperationOut(BaseSchema):
         default=None,
         description=(
             "不可用的原因：TOOL_DISABLED（工具或操作停用）、TOOL_REVOKED、"
-            "TOOL_OPERATION_PENDING_REVIEW、TOOL_OPERATION_REMOVED、CREDENTIAL_NOT_FOUND"
+            "TOOL_OPERATION_PENDING_REVIEW、TOOL_OPERATION_REMOVED、CREDENTIAL_NOT_FOUND、"
+            "FUNCTION_CONFIG_MISSING、PACKAGE_CONFIG_MISSING（必填的配置还没有值）"
         ),
     )
     timeout_ms: int
@@ -155,11 +161,13 @@ class ToolBindingOut(BaseSchema):
     id: str
     alias: str
     tool: BindingToolOut
-    operations: list[BindingOperationOut]
+    operations: list[BindingOperationOut] = Field(
+        description="启用的操作；技能是当前版本的全部脚本，function_name 都是 run_skill_script"
+    )
     require_confirmation: bool
     credential: BindingCredentialOut
     function_config: FunctionConfigOut | None = Field(
-        default=None, description="只有 per_binding 的函数工具有：绑定上的配置和密钥提示"
+        default=None, description="只有 per_binding 的函数工具、技能有：绑定上的配置和密钥提示"
     )
     rate_limit_per_minute: int | None
     created_at: datetime

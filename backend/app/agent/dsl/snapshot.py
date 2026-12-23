@@ -12,13 +12,15 @@ from pydantic import Field
 
 from app.agent.dsl.graph import Graph
 from app.agent.dsl.migrate import migrate_graph
-from app.agent.dsl.nodes.agent import AGENT_HARNESS, AgentHarness
+from app.agent.dsl.nodes.agent import AGENT_HARNESS, SKILL_HARNESS, AgentHarness, AgentNode
+from app.agent.dsl.nodes.skill import SkillNode
 from app.agent.dsl.types import DslModel
 from app.agent.enums import AgentKind
 
 
 class SnapshotHarness(DslModel):
-    """发布时各类节点用的运行框架版本。"""
+    """图里用到的最新的运行框架版本。每个智能体节点按自己配置里写的版本跑；
+    技能节点固定用 agent-loop/2。"""
 
     agent: AgentHarness = AGENT_HARNESS
 
@@ -76,6 +78,15 @@ class Snapshot(DslModel):
     )
     resources: SnapshotResources = Field(default_factory=SnapshotResources)
     published_by: str = Field(description="发布人的用户 ID；调试运行是调试人")
+
+
+def snapshot_harness(graph: Graph) -> SnapshotHarness:
+    newest = any(
+        isinstance(node, SkillNode)
+        or (isinstance(node, AgentNode) and node.config.harness == SKILL_HARNESS)
+        for node in graph.nodes
+    )
+    return SnapshotHarness(agent=SKILL_HARNESS if newest else AGENT_HARNESS)
 
 
 def load_snapshot(raw: Mapping[str, Any]) -> Snapshot:

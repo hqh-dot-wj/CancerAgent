@@ -32,6 +32,7 @@ from app.runtime.engine.pool import value_matches
 from app.runtime.engine.publisher import cut_utf8
 from app.runtime.enums import RunErrorCode
 from app.runtime.harness.calls import node_config
+from app.runtime.json_values import storable
 from app.toolhub.service import CodeCall, CodeCallResult, StreamText
 
 __all__ = ["DETAIL_TEXT_MAX_BYTES", "ERROR_MESSAGE_MAX_CHARS", "CodeExecutor"]
@@ -66,8 +67,9 @@ _MESSAGES: Mapping[RunErrorCode, str] = MappingProxyType(
 
 
 def _text(stream: StreamText) -> tuple[str, bool]:
-    text = cut_utf8(stream.text, DETAIL_TEXT_MAX_BYTES)
-    return text, stream.truncated or text != stream.text
+    whole = storable(stream.text)  # 换过字符的不算截断
+    text = cut_utf8(whole, DETAIL_TEXT_MAX_BYTES)
+    return text, stream.truncated or text != whole
 
 
 def _detail(result: CodeCallResult) -> dict[str, Any]:

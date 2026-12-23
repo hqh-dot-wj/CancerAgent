@@ -55,7 +55,7 @@ router = APIRouter()
 
 _NOT_FOUND = problem(HTTPStatus.NOT_FOUND, "TOOL_NOT_FOUND")
 _CONNECT_FAILED = problem(HTTPStatus.BAD_GATEWAY, "MCP_CONNECT_FAILED")
-# 换连接、同步是 MCP 专有的：用在函数工具上 409（executor-v1.md 10.4）
+# 换连接、同步是 MCP 专有的：用在函数工具、从仓库装的工具上 409（executor-v1.md 10.4）
 _MCP_ONLY = problem(HTTPStatus.CONFLICT, "TOOL_TYPE_MISMATCH")
 
 
@@ -135,7 +135,9 @@ async def get_tool_endpoint(
     TOOL_PATH,
     response_model=ToolOut,
     dependencies=[Depends(manage_guard)],
-    responses=problem(HTTPStatus.BAD_REQUEST, "CREDENTIAL_MODE_MISMATCH")
+    responses=problem(
+        HTTPStatus.BAD_REQUEST, "CREDENTIAL_MODE_MISMATCH", "PACKAGE_TIMEOUT_EXCEEDED"
+    )
     | _NOT_FOUND
     | problem(HTTPStatus.CONFLICT, "TOOL_NAME_DUPLICATE")
     | PRECONDITION_RESPONSES,
@@ -149,7 +151,8 @@ async def update_tool_endpoint(
     ctx: AdminContextDep,
     if_match: IfMatchHeader = None,
 ) -> ToolOut:
-    """改成 shared 清掉各绑定自带的凭据；改成 per_binding 时已有的绑定补上凭据前不能调用。"""
+    """改成 shared 清掉各绑定自带的凭据；改成 per_binding 时已有的绑定补上凭据前不能调用。
+    从仓库装的工具，timeout_ms 不能超过包的清单写的上限。"""
     out = await tools_changes.update_tool(ctx, tool_id, data, if_match=if_match)
     return _with_etag(response, out)
 
@@ -219,7 +222,8 @@ async def disable_tool_endpoint(
 async def delete_tool_endpoint(
     tool_id: str, *, principal: ToolManager, ctx: AdminContextDep
 ) -> Response:
-    """线上版本都没引用它的任何绑定时连同绑定、授权行一起删；否则 409 TOOL_IN_USE。"""
+    """线上版本都没引用它的任何绑定时连同绑定、授权行一起删；否则 409 TOOL_IN_USE。从仓库装的
+    同时删掉保留的版本和存着的包。"""
     await tools_changes.delete_tool_by_id(ctx, tool_id)
     return Response(status_code=HTTPStatus.NO_CONTENT)
 

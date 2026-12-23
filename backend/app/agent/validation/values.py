@@ -15,6 +15,7 @@ from typing import Any
 from app.agent.dsl.conditions import const_matches
 from app.agent.dsl.graph import Graph
 from app.agent.dsl.nodes import (
+    AGENT_HARNESS,
     LLM_JSON_FIELD_TYPES,
     LLM_JSON_RESERVED_NAMES,
     NODE_SPECS,
@@ -36,10 +37,12 @@ from app.agent.dsl.nodes import (
     NoHitFixedReply,
     ParameterExtractorConfig,
     QuestionClassifierConfig,
+    SkillConfig,
     StartConfig,
     TemplateConfig,
     VariableAssignerConfig,
 )
+from app.agent.dsl.nodes.skill import SKILL_BINDING_PATH, SKILL_INSTRUCTION_PATH
 from app.agent.dsl.types import NAME_RE, ModelSelection
 from app.agent.enums import AgentKind
 from app.agent.validation.code import code_values
@@ -62,7 +65,12 @@ from app.agent.validation.http import http_request_values
 from app.agent.validation.human_input import human_input_values
 from app.agent.validation.policy import policy_values
 from app.agent.validation.report import Issue, IssueCode
-from app.agent.validation.tools import agent_binding_values, tool_values
+from app.agent.validation.tools import (
+    BINDING_IDS_PATH,
+    SKILL_BINDING_IDS_PATH,
+    agent_binding_values,
+    tool_values,
+)
 
 __all__ = ["check_values"]
 
@@ -127,7 +135,10 @@ def _agent_values(config: AgentConfig, kind: AgentKind, found: Found) -> None:
         _knowledge_values(found, config.knowledge)
     _history(found, kind, config.history_turns)
     _agent_limits(found, config.limits)
-    agent_binding_values(found, config.tool_binding_ids)
+    agent_binding_values(found, BINDING_IDS_PATH, config.tool_binding_ids)
+    agent_binding_values(found, SKILL_BINDING_IDS_PATH, config.skill_binding_ids)
+    if config.skill_binding_ids and config.harness == AGENT_HARNESS:
+        found.report(IssueCode.HARNESS_UNSUPPORTED, "/config/harness")
 
 
 def _knowledge_values(found: Found, knowledge: AgentKnowledge) -> None:
@@ -165,6 +176,18 @@ def _llm_values(config: LlmConfig, kind: AgentKind, found: Found) -> None:
             allowed=LLM_JSON_FIELD_TYPES,
             reserved=LLM_JSON_RESERVED_NAMES,
         )
+
+
+def _skill_values(config: SkillConfig, kind: AgentKind, found: Found) -> None:
+    """结构化输出的字段规则同大模型节点；字段都在 data 里，不和别的输出重名，没有保留名。"""
+    require_text(found, SKILL_BINDING_PATH, config.skill_binding_id)
+    _model(found, config.model, ())
+    require_text(found, SKILL_INSTRUCTION_PATH, config.instruction)
+    _agent_limits(found, config.limits)
+    if config.output_schema is not None:
+        base, fields = "/config/output_schema/fields", config.output_schema.fields
+        require_items(found, base, fields)
+        check_fields(found, base, fields, allowed=LLM_JSON_FIELD_TYPES, reserved=frozenset())
 
 
 def _knowledge_retrieval_values(
@@ -257,6 +280,7 @@ _CONFIG_VALUES: Mapping[NodeType, Callable[[Any, AgentKind, Found], None]] = Map
         NodeType.AGGREGATOR: aggregator_values,
         NodeType.SUBFLOW: subflow_values,
         NodeType.CODE: code_values,
+        NodeType.SKILL: _skill_values,
     }
 )
 

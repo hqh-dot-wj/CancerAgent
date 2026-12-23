@@ -9,6 +9,7 @@
     "context": null,
     "knowledge": null,
     "tool_binding_ids": [],
+    "skill_binding_ids": [],
     "agent_tools": [],
     "history_turns": 0,
     "limits": {"max_steps": 8, "max_tool_calls": 10, "max_output_tokens": 2000}
@@ -84,5 +85,16 @@
     "inputs": [{"name": "arg1", "value": null}],
     "outputs": [{"name": "result", "type": "string"}],
     "timeout_ms": 30000
+  },
+  "skill": {
+    "skill_binding_id": "",
+    "model": {
+      "model_or_route": null,
+      "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+    },
+    "instruction": "",
+    "files": null,
+    "limits": {"max_steps": 8, "max_tool_calls": 20, "max_output_tokens": 2000},
+    "output_schema": null
   }
 }

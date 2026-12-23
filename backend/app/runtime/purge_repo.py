@@ -1,25 +1,39 @@
-"""运行清理的数据访问（docs/design/agent-v1.md 第 11.5、28.5 节），只给 tasks.py 的清理任务用。
+"""运行和产出文件清理的数据访问（docs/design/agent-v1.md 第 11.5、28.5 节，store-v1.md 10.5），
+只给 tasks.py 的清理任务用。
 
 - 顶层的调试运行、任务型运行过了保留期删除；每个智能体只留最近 N 次顶层的调试运行；
 - 子运行跟着父运行，不按自己的类型、时间、名额清理：父运行删掉以后，作为孤儿删除；
 - 还在跑、暂停中的不删；
-- 一条语句删一批，步骤随外键级联删除。函数只执行语句、不提交，事务由调用方管。
+- 一条语句删一批，步骤随外键级联删除。函数只执行语句、不提交，事务由调用方管；
+- 产出文件（run_file）分两步：先取一批要清的，对象删掉以后再改行。run_id 没有外键，运行删掉以后
+  行还在，靠它知道该删哪些对象。
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, and_, delete, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.agent.enums import AgentKind
 from app.runtime.enums import RunStatus
-from app.runtime.tables import RunTable
+from app.runtime.tables import RunFileTable, RunTable
 
-__all__ = ["delete_excess_debug_runs", "delete_expired_runs", "delete_orphan_child_runs"]
+__all__ = [
+    "PurgeableFile",
+    "delete_excess_debug_runs",
+    "delete_expired_runs",
+    "delete_file_rows",
+    "delete_orphan_child_runs",
+    "list_expired_files",
+    "list_orphan_files",
+    "mark_files_purged",
+]
 
 # 清理时不动：还可能有进程在写它们
 _BUSY = (RunStatus.RUNNING.value, RunStatus.PAUSED.value)
@@ -90,3 +104,57 @@ async def delete_orphan_child_runs(session: AsyncSession, *, limit: int) -> int:
         .limit(limit)
     )
     return await _delete(session, picked)
+
+
+# ---------------------------------------------------------------- 产出文件
+
+
+@dataclass(frozen=True, slots=True)
+class PurgeableFile:
+    """object_key 为空：对象之前已经删掉了，只剩这一行。"""
+
+    id: str
+    object_key: str | None
+
+
+async def list_expired_files(
+    session: AsyncSession, *, now: datetime, limit: int
+) -> list[PurgeableFile]:
+    """过了保留期、对象还没删的，最早到期的在前。"""
+    stmt = (
+        select(RunFileTable.id, RunFileTable.object_key)
+        .where(RunFileTable.purged_at.is_(None), RunFileTable.expires_at <= now)
+        .order_by(RunFileTable.expires_at)
+        .limit(limit)
+    )
+    rows = (await session.execute(stmt)).all()
+    return [PurgeableFile(row.id, row.object_key) for row in rows]
+
+
+async def list_orphan_files(session: AsyncSession, *, limit: int) -> list[PurgeableFile]:
+    """运行已经删掉的，不管到没到期、对象删了没有。"""
+    has_run = select(RunTable.id).where(RunTable.id == RunFileTable.run_id).exists()
+    stmt = (
+        select(RunFileTable.id, RunFileTable.object_key, RunFileTable.purged_at)
+        .where(~has_run)
+        .limit(limit)
+    )
+    rows = (await session.execute(stmt)).all()
+    return [PurgeableFile(row.id, None if row.purged_at else row.object_key) for row in rows]
+
+
+async def mark_files_purged(session: AsyncSession, file_ids: Sequence[str], now: datetime) -> None:
+    await session.execute(
+        update(RunFileTable)
+        .where(RunFileTable.id.in_(file_ids), RunFileTable.purged_at.is_(None))
+        .values(purged_at=now)
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def delete_file_rows(session: AsyncSession, file_ids: Sequence[str]) -> None:
+    await session.execute(
+        delete(RunFileTable)
+        .where(RunFileTable.id.in_(file_ids))
+        .execution_options(synchronize_session=False)
+    )

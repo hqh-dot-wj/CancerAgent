@@ -32,6 +32,7 @@ from app.toolhub.service import (
     HttpCall,
     HttpCallResult,
     OperationDescriptor,
+    SkillDescriptor,
     ToolCallContext,
     ToolCallResult,
 )
@@ -66,6 +67,11 @@ class Toolhub:
     async def describe_bindings(
         self, agent_id: str, binding_ids: Sequence[str]
     ) -> Mapping[str, tuple[OperationDescriptor, ...]]:
+        raise AssertionError("复查不取描述：操作清单在快照里")
+
+    async def describe_skills(
+        self, agent_id: str, binding_ids: Sequence[str]
+    ) -> Mapping[str, SkillDescriptor]:
         raise AssertionError("复查不取描述：操作清单在快照里")
 
     async def check_bindings(

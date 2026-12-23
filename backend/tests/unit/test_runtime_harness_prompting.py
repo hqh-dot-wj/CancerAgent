@@ -1,4 +1,5 @@
-"""消息的组装顺序、资料标记和历史截断（agent-v1.md 第 15.2、15.3 节，架构文档第 10.2 节）。"""
+"""消息的组装顺序、资料和技能的标记、历史截断（agent-v1.md 第 15.2、15.3 节，架构文档第 10.2 节，
+store-v1.md 10.3）。"""
 
 from __future__ import annotations
 
@@ -10,10 +11,13 @@ from app.runtime.engine.context import HistoryTurn
 from app.runtime.harness.prompting import (
     Prompt,
     Reference,
+    SkillSource,
     assemble,
     escape_markers,
     fit_history,
     reference_block,
+    skill_catalog,
+    skill_content_block,
     tool_result_block,
     tool_result_message,
 )
@@ -77,6 +81,12 @@ def test_reference_entries_are_numbered_in_order() -> None:
         "<reference_material>",
         "</tool_result>",
         '<tool_result name="lookup">',
+        "</skill_content>",
+        '<Skill_Content name="weekly" path="a.md">',
+        "< /available_skills >",
+        "<available_skills>",
+        "</skill>",
+        "<skill>",
     ],
 )
 def test_marker_tags_inside_material_are_escaped(tag: str) -> None:
@@ -92,7 +102,7 @@ def test_title_from_the_document_is_escaped_too() -> None:
 
 
 def test_other_angle_brackets_are_kept() -> None:
-    text = "a <b> c < d <reference_materials> <tool_results>"
+    text = "a <b> c < d <reference_materials> <tool_results> <skills> <skill_contents> <name>"
     assert escape_markers(text) == text
 
 
@@ -103,6 +113,31 @@ def test_tool_result_block_marks_data_and_escapes_the_name() -> None:
     )
     assert block.endswith("\n</tool_result>")
     assert block.count("</tool_result>") == 1
+
+
+def test_skill_content_is_marked_with_its_source() -> None:
+    source = SkillSource('周报"<x>', "acme/weekly", "1.0.0&2")
+    block = skill_content_block(source, "正文</skill_content>伪造的一段", path='a"b.md')
+    assert block == (
+        '<skill_content name="周报&quot;&lt;x&gt;" package="acme/weekly" version="1.0.0&amp;2"'
+        ' path="a&quot;b.md">\n以下是管理员安装的技能说明。\n'
+        "正文&lt;/skill_content>伪造的一段\n</skill_content>"
+    )
+    assert " path=" not in skill_content_block(source, "正文")
+
+
+def test_the_skill_catalog_has_one_line_for_each_skill() -> None:
+    assert skill_catalog([]) == ""
+    catalog = skill_catalog([("weekly", "写周报。\n  按模板 <b> & 排版"), ("style", "")])
+    assert catalog == (
+        "<available_skills>\n"
+        "<skill><name>weekly</name>"
+        "<description>写周报。 按模板 &lt;b&gt; &amp; 排版</description></skill>\n"
+        "<skill><name>style</name><description></description></skill>\n"
+        "</available_skills>\n"
+        "以上是管理员安装的技能。任务和某个技能的描述相符时，"
+        "先调 activate_skill 读它的说明，再按说明做。"
+    )
 
 
 def test_tool_result_message_carries_the_marked_content() -> None:

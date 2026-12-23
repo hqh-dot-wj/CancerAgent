@@ -2,6 +2,7 @@
 
 对齐 docs/architecture.md 第 8.6 & 13 章：
 - 每条日志自动附加 request_id、actor_id 与当前 OpenTelemetry trace_id / span_id；
+- 自己的代码用 extra= 给的字段（对象键、工具 id、错误原因）一起输出，值也脱敏；
 - 生产环境输出单行 JSON 便于 Fluentbit / Loki / ELK 采集；
 - 支持注册已知敏感密钥列表，输出前自动掩码脱敏。
 """
@@ -17,11 +18,15 @@ from datetime import UTC, datetime
 
 from opentelemetry import trace
 
-from app.core.crypto import redact_text
+from app.core.crypto import redact_text, redact_value
 
 # 只留 WARNING 以上的第三方日志：httpx、httpx2 在 INFO 记完整的请求地址，
 # MCP SDK 在 DEBUG 记服务地址，地址里可能有密钥（toolhub-v1.md 4.1）
 NOISY_LOGGERS = ("botocore", "urllib3", "httpx", "httpcore", "httpx2", "httpcore2", "mcp")
+
+# 只输出这些代码给的 extra。第三方库的不输出：Celery 放的是任务的参数和返回值
+OWN_LOGGERS = ("app.", "worker.")
+_RECORD_ATTRIBUTES = frozenset(vars(logging.makeLogRecord({}))) | {"message", "asctime"}
 
 request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="")
 actor_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("actor_id", default="")
@@ -35,6 +40,12 @@ def _current_trace_fields() -> tuple[str, str]:
     return "", ""
 
 
+def _extra_fields(record: logging.LogRecord) -> dict[str, object]:
+    if not record.name.startswith(OWN_LOGGERS):
+        return {}
+    return {name: value for name, value in vars(record).items() if name not in _RECORD_ATTRIBUTES}
+
+
 class JsonFormatter(logging.Formatter):
     """生产环境单行 JSON 日志格式化器（自动注入上下文并脱敏）。"""
 
@@ -46,6 +57,7 @@ class JsonFormatter(logging.Formatter):
         trace_id, span_id = _current_trace_fields()
         message = redact_text(record.getMessage(), self._known_secrets)
         payload: dict[str, object] = {
+            **redact_value(_extra_fields(record), known_secrets=self._known_secrets),
             "timestamp": datetime.now(tz=UTC).isoformat(),
             "level": record.levelname,
             "logger": record.name,
@@ -65,7 +77,7 @@ class JsonFormatter(logging.Formatter):
                 self.formatException(record.exc_info),
                 self._known_secrets,
             )
-        return json.dumps(payload, ensure_ascii=False)
+        return json.dumps(payload, ensure_ascii=False, default=str)
 
 
 class ReadableFormatter(logging.Formatter):
@@ -74,6 +86,10 @@ class ReadableFormatter(logging.Formatter):
     def __init__(self, *, known_secrets: Iterable[str] = ()) -> None:
         super().__init__("%(asctime)s %(levelname)-5s [%(name)s] %(message)s")
         self._known_secrets = tuple(s for s in known_secrets if s and len(s) >= 6)
+
+    def formatMessage(self, record: logging.LogRecord) -> str:
+        pairs = [f"{name}={value}" for name, value in _extra_fields(record).items()]
+        return " ".join([super().formatMessage(record), *pairs])
 
     def format(self, record: logging.LogRecord) -> str:
         req_id = request_id_var.get()

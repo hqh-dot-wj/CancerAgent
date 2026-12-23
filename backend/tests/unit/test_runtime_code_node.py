@@ -227,6 +227,15 @@ async def test_detail_keeps_the_first_8_kib_of_each_text() -> None:
     assert detail["traceback"] == traceback[:DETAIL_TEXT_MAX_BYTES]
 
 
+async def test_replaced_characters_do_not_count_as_a_cut() -> None:
+    ctx, _ = _ctx(code_result(GOOD, stdout="a\x00b", stderr="完整"))
+    outcome = await CodeExecutor().run(_node(), ctx)
+    assert outcome.detail is not None
+    detail = outcome.detail["code"]
+    assert (detail["stdout"], detail["stdout_truncated"]) == ("a\ufffdb", False)
+    assert (detail["stderr"], detail["stderr_truncated"]) == ("完整", False)
+
+
 async def test_no_tool_events_are_emitted() -> None:
     ctx, _ = _ctx(code_result(GOOD))
     await CodeExecutor().run(_node(), ctx)

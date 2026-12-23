@@ -1,8 +1,10 @@
 """工具中心的集成测试（真实 PostgreSQL，docs/design/toolhub-v1.md）。按功能分节，后续批次往里加：
 
-- 迁移 0011、0012：upgrade head 后八张表和 ORM 元数据无差异，约束、索引名一致，CHECK 表达式、
+- 迁移 0011–0014：upgrade head 后十五张表（最后两张是技能的工作区和运行产出的文件）和 ORM
+  元数据无差异，约束、索引名一致，CHECK 表达式、
   索引定义、列默认值和按元数据建的表逐条相同；枚举 CHECK 的取值和代码一致；外键的删除规则、
-  next_sync_at 的部分索引；降级删掉八张表和工具的授权行，别的授权不动，再升级不报错；
+  next_sync_at 的部分索引；降级删掉这些表和工具的授权行，别的授权不动，再升级不报错；
+  0013 单独降级只删从仓库装的工具，tool.install 只补给还带着 tool.manage 的内置管理员；
 - 约束：唯一约束、操作随工具级联删除、绑定的操作随绑定级联删除、有绑定的工具删不掉（RESTRICT），
   成对出现的列、复核状态、取值范围、正则都由 CHECK 挡住；
 - 默认授权：注册时授给全员「使用」，删除时删掉全部授权行；两个函数都不提交，跟着调用方的事务走；
@@ -50,20 +52,34 @@ from app.iam.permissions import EVERYONE, Level, ResourceType
 from app.iam.repo import SqlAlchemyIamStore
 from app.iam.resources import ResourceRef
 from app.iam.tables import ResourceGrantTable
+from app.runtime.tables import RunFileTable
 from app.toolhub.enums import (
     AuthKind,
     CredentialMode,
     EgressScheme,
     HttpCredentialKind,
+    PackageVersionStatus,
     ReviewStatus,
+    RevokeReason,
+    RiskLevel,
     SideEffectSource,
+    StoreSyncError,
+    StoreVersionStatus,
     SyncStatus,
     ToolSource,
     ToolStatus,
     ToolType,
 )
 from app.toolhub.function_tables import ToolFunctionDraftTable, ToolFunctionVersionTable
+from app.toolhub.package_tables import ToolPackageVersionTable
 from app.toolhub.resources import ToolResolver, delete_tool_grants, grant_everyone_use
+from app.toolhub.skill_tables import SkillWorkspaceTable
+from app.toolhub.store_tables import (
+    StorePackageTable,
+    StorePackageVersionTable,
+    StoreSyncStateTable,
+    StoreTrustedMetadataTable,
+)
 from app.toolhub.tables import (
     EgressRuleTable,
     HttpCredentialTable,
@@ -79,6 +95,7 @@ type Factory = async_sessionmaker[AsyncSession]
 
 MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "migrations"
 PREVIOUS_REVISION = "20261222_0010"
+FUNCTION_REVISION = "20261223_0012"
 TABLES = frozenset(
     {
         "installed_tool",
@@ -89,6 +106,13 @@ TABLES = frozenset(
         "egress_rule",
         ToolFunctionDraftTable.__tablename__,
         ToolFunctionVersionTable.__tablename__,
+        StoreSyncStateTable.__tablename__,
+        StoreTrustedMetadataTable.__tablename__,
+        StorePackageTable.__tablename__,
+        StorePackageVersionTable.__tablename__,
+        ToolPackageVersionTable.__tablename__,
+        SkillWorkspaceTable.__tablename__,
+        RunFileTable.__tablename__,
     }
 )
 ENUM_CHECKS: dict[str, type[StrEnum]] = {
@@ -102,6 +126,12 @@ ENUM_CHECKS: dict[str, type[StrEnum]] = {
     "ck_tool_operation_side_effect_source": SideEffectSource,
     "ck_http_credential_kind": HttpCredentialKind,
     "ck_egress_rule_scheme": EgressScheme,
+    "ck_store_sync_state_last_error_code": StoreSyncError,
+    "ck_store_package_version_status": StoreVersionStatus,
+    "ck_store_package_version_risk": RiskLevel,
+    "ck_store_package_version_revoked_reason": RevokeReason,
+    "ck_tool_package_version_status": PackageVersionStatus,
+    "ck_tool_package_version_risk": RiskLevel,
 }
 FOREIGN_KEYS = {
     "fk_tool_operation_tool_id_installed_tool": "CASCADE",
@@ -109,6 +139,7 @@ FOREIGN_KEYS = {
     "fk_tool_binding_operation_binding_id_tool_binding": "CASCADE",
     "fk_tool_function_draft_tool_id_installed_tool": "CASCADE",
     "fk_tool_function_version_tool_id_installed_tool": "CASCADE",
+    "fk_tool_package_version_tool_id_installed_tool": "CASCADE",
 }
 HASH = "a" * 64
 OTHER_HASH = "b" * 64
@@ -116,7 +147,7 @@ ACTOR = "usr_admin"
 DEFAULT_GRANT = {"subject_type": "everyone", "subject_id": "*", "level": 2}
 
 
-# ================================================================ 迁移 0011、0012
+# ================================================================ 迁移 0011–0014
 
 
 def _selector_run[T](original: Callable[..., T]) -> Callable[..., T]:
@@ -163,7 +194,7 @@ def engine(pg_url: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[Engine]:
 
 @pytest.fixture
 def metadata_engine(pg_url: str) -> Iterator[Engine]:
-    """按 ORM 元数据只建这八张表的空库，和迁移出来的逐条对比。"""
+    """按 ORM 元数据只建这些表的空库，和迁移出来的逐条对比。"""
     with _fresh_database(pg_url, "toolhub_metadata") as url, _sync_engine(url) as sync_engine:
         Base.metadata.create_all(sync_engine, tables=[Base.metadata.tables[n] for n in TABLES])
         yield sync_engine
@@ -319,6 +350,84 @@ def test_downgrade_drops_tables_and_tool_grants(alembic_config: Config, engine: 
     command.upgrade(alembic_config, "head")
     assert _our_tables(engine) == TABLES
     assert _schema_diff(engine) == []
+
+
+_STORE_TOOL_SQL = (
+    "INSERT INTO installed_tool (id, name, type, source, status, auth_kind, auth_header_names, "
+    "credential_mode, timeout_ms, max_concurrency, rate_limit_per_minute, sync_status, "
+    "sync_warnings, sync_failures, created_by, config, secret_hints, required_config, package_id, "
+    "package_version, sha256, manifest) VALUES (:id, :id, 'function', :source, 'disabled', 'none', "
+    "'[]', 'shared', 30000, 10, 120, 'ok', '[]', 0, 'usr_admin', '{}', '{}', '[]', :package_id, "
+    ":version, :sha256, CAST(:manifest AS jsonb))"
+)
+_STORE_TOOL = {
+    "id": "tool_store",
+    "source": "store",
+    "package_id": f"com.example/{'x' * 64}",
+    "version": "1.0.0",
+    "sha256": HASH,
+    "manifest": "{}",
+}
+_WRITTEN_TOOL = {
+    "id": "tool_written",
+    "source": "manual",
+    "package_id": None,
+    "version": None,
+    "sha256": None,
+    "manifest": None,
+}
+
+
+def _permissions(engine: Engine, role_id: str) -> set[str]:
+    sql = "SELECT permission FROM role_permission WHERE role_id = :role"
+    with engine.connect() as conn:
+        return set(conn.execute(text(sql), {"role": role_id}).scalars())
+
+
+def test_store_downgrade_removes_only_store_tools(alembic_config: Config, engine: Engine) -> None:
+    command.upgrade(alembic_config, "head")
+    with engine.begin() as conn:
+        conn.execute(text(_STORE_TOOL_SQL), [_STORE_TOOL, _WRITTEN_TOOL])
+        for tool in (_STORE_TOOL, _WRITTEN_TOOL):
+            conn.execute(
+                text(
+                    "INSERT INTO tool_binding (id, agent_id, tool_id, alias, created_by, "
+                    "require_confirmation, config_override, secret_hints) "
+                    "VALUES (:id, :agent, :tool, 'x', 'usr_admin', false, '{}', '{}')"
+                ),
+                {"id": f"bind_{tool['id']}", "agent": uuid.uuid4(), "tool": tool["id"]},
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO resource_grant (resource_type, resource_id, subject_type, "
+                    "subject_id, level) VALUES ('tool', :id, 'everyone', '*', 2)"
+                ),
+                {"id": tool["id"]},
+            )
+    command.downgrade(alembic_config, FUNCTION_REVISION)
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT id FROM installed_tool")).scalars().all() == [
+            "tool_written"
+        ]
+        assert conn.execute(text("SELECT tool_id FROM tool_binding")).scalars().all() == [
+            "tool_written"
+        ]
+    assert [row[1] for row in _grants(engine)] == ["tool_written"]
+    assert "tool.install" not in _permissions(engine, "role_admin")
+
+
+@pytest.mark.parametrize("keeps_manage", [True, False])
+def test_install_permission_follows_tool_manage(
+    alembic_config: Config, engine: Engine, *, keeps_manage: bool
+) -> None:
+    """管理员自己把「管理工具」从内置角色里去掉了的，升级不替他加上安装权。"""
+    command.upgrade(alembic_config, FUNCTION_REVISION)
+    if not keeps_manage:
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM role_permission WHERE permission = 'tool.manage'"))
+    command.upgrade(alembic_config, "head")
+    assert ("tool.install" in _permissions(engine, "role_admin")) is keeps_manage
+    assert "tool.install" not in _permissions(engine, "role_builder")
 
 
 # ================================================================ 种子数据（后续批次复用）
@@ -553,7 +662,10 @@ async def test_cascade_and_restrict(pg_session: AsyncSession) -> None:
 # 每条只违反一个约束（PostgreSQL 按名字的字母序检查，报第一个失败的）
 _REJECTED_UPDATES: list[tuple[str, str]] = [
     ("UPDATE installed_tool SET type = 'package'", "ck_installed_tool_type"),
-    ("UPDATE installed_tool SET source = 'store'", "ck_installed_tool_source"),
+    ("UPDATE installed_tool SET source = 'npm'", "ck_installed_tool_source"),
+    # 仓库来源的要带齐包的几列；后台注册的不能带，也不能是技能
+    ("UPDATE installed_tool SET source = 'store'", "ck_installed_tool_store_tool"),
+    ("UPDATE installed_tool SET package_id = 'com.example/x'", "ck_installed_tool_store_tool"),
     ("UPDATE installed_tool SET status = 'deleted'", "ck_installed_tool_status"),
     ("UPDATE installed_tool SET auth_kind = 'oauth'", "ck_installed_tool_auth_kind"),
     ("UPDATE installed_tool SET credential_mode = 'mixed'", "ck_installed_tool_credential_mode"),

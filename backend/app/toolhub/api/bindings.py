@@ -33,10 +33,11 @@ BINDING_PATH = "/agents/{agent_id}/tool-bindings/{binding_id}"
 router = APIRouter()
 
 _NOT_FOUND = problem(HTTPStatus.NOT_FOUND, "TOOL_BINDING_NOT_FOUND")
-# 凭据、操作、请求头名不合规（7.1）；per_binding 的函数工具的配置不合 config_schema（executor-v1.md
-# 10.4），FUNCTION_CONFIG_INVALID 带 issues
+# 凭据、操作、请求头名不合规（7.1）；per_binding 的函数工具、技能的配置不合 config_schema
+# （executor-v1.md 10.4），FUNCTION_CONFIG_INVALID 带 issues
 _INVALID = problem(
     HTTPStatus.BAD_REQUEST,
+    "TOOL_OPERATIONS_REQUIRED",
     "TOOL_OPERATION_NOT_CALLABLE",
     "CREDENTIAL_MODE_MISMATCH",
     "CREDENTIAL_KIND_MISMATCH",
@@ -63,7 +64,11 @@ async def list_bindings_endpoint(
     | problem(HTTPStatus.FORBIDDEN, "TOOL_NOT_USABLE")
     | problem(HTTPStatus.NOT_FOUND, "TOOL_NOT_FOUND")
     | problem(
-        HTTPStatus.CONFLICT, "BINDING_ALIAS_DUPLICATE", "TOOL_DISABLED", "TOOL_BINDING_LIMIT"
+        HTTPStatus.CONFLICT,
+        "BINDING_ALIAS_DUPLICATE",
+        "TOOL_DISABLED",
+        "TOOL_BINDING_LIMIT",
+        "TOOL_TYPE_MISMATCH",
     ),
 )
 async def create_binding_endpoint(
@@ -77,7 +82,8 @@ async def create_binding_endpoint(
     response: Response,
     idempotency_key: IdempotencyKeyHeader = None,
 ) -> ToolBindingOut:
-    """工具要启用、对工具要有 use；alias 不填时按工具名生成，函数名按 7.2 生成后不再变。"""
+    """工具要启用、对工具要有 use；alias 不填时按工具名生成，函数名按 7.2 生成后不再变。
+    技能整体绑定，不选操作：带了 409 TOOL_TYPE_MISMATCH。"""
     out = await bindings_service.create_binding(ctx, agent, data, idempotency_key)
     response.headers[ETAG_HEADER] = out.etag
     return out
@@ -86,7 +92,10 @@ async def create_binding_endpoint(
 @router.patch(
     BINDING_PATH,
     response_model=ToolBindingOut,
-    responses=_INVALID | _NOT_FOUND | in_use("TOOL_BINDING_IN_USE") | PRECONDITION_RESPONSES,
+    responses=_INVALID
+    | _NOT_FOUND
+    | in_use("TOOL_BINDING_IN_USE", "TOOL_TYPE_MISMATCH")
+    | PRECONDITION_RESPONSES,
 )
 async def update_binding_endpoint(
     agent_id: str,

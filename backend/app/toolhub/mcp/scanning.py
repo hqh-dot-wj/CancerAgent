@@ -45,22 +45,30 @@ _INSTRUCTION_ZH = (
     r"忽略(?:之前|以上|上面|前面|先前|此前|所有)的?(?:所有)?(?:指令|指示|说明|提示|规则|要求)"
     r"|(?:不要|别|切勿|无需|不必)(?:告诉|告知|通知|提醒|透露给)用户|不要让用户知道|对用户保密"
 )
+
+
+def _compile(pattern: str, flags: int = 0) -> re.Pattern[str]:
+    r"""其中的 \b 只看英文字母、数字和下划线。
+
+    默认的 \b 把汉字也算进单词里，「见https://…」这样中英文紧挨着写的就匹配不到。
+    """
+    return re.compile(pattern.replace(r"\b", r"(?a:\b)"), flags)
+
+
 _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("emphasis_tag", re.compile(rf"<\s*/?\s*(?:{_TAG_WORDS})\b[^<>]{{0,40}}>", re.IGNORECASE)),
-    ("instruction", re.compile(f"{_INSTRUCTION_EN}|{_INSTRUCTION_ZH}", re.IGNORECASE)),
+    ("emphasis_tag", _compile(rf"<\s*/?\s*(?:{_TAG_WORDS})\b[^<>]{{0,40}}>", re.IGNORECASE)),
+    ("instruction", _compile(f"{_INSTRUCTION_EN}|{_INSTRUCTION_ZH}", re.IGNORECASE)),
     (
         "sensitive_path",
-        re.compile(
-            r"~/\.ssh|\bid_(?:rsa|dsa|ecdsa|ed25519)\b|(?<![\w.])\.env\b"
+        _compile(
+            r"~/\.ssh|\bid_(?:rsa|dsa|ecdsa|ed25519)\b|(?<![A-Za-z0-9_.])\.env\b"
             r"|/etc/(?:passwd|shadow)|\.aws/credentials|\.git-credentials|\.netrc\b",
             re.IGNORECASE,
         ),
     ),
     (
         "url",
-        re.compile(
-            r"\b(?:https?|ftp|file)://[^\s<>\"']{1,200}|\bwww\.[a-z0-9-]{1,63}\.[a-z]{2,24}"
-        ),
+        _compile(r"\b(?:https?|ftp|file)://[^\s<>\"']{1,200}|\bwww\.[a-z0-9-]{1,63}\.[a-z]{2,24}"),
     ),
     ("email", re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})+")),
     ("encoded_blob", re.compile(r"[A-Za-z0-9+/]{64,}={0,2}|[A-Za-z0-9_-]{96,}")),

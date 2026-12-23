@@ -1,4 +1,8 @@
-"""智能体节点（docs/design/agent-v1.md 第 3.2、15 节）：运行框架 agent-loop/1。"""
+"""智能体节点（docs/design/agent-v1.md 第 3.2、15 节，store-v1.md 10.3）。
+
+运行框架有两个版本：agent-loop/1，以及能带技能的 agent-loop/2。已有的草稿和已发布的版本
+按自己写的版本跑。
+"""
 
 from __future__ import annotations
 
@@ -36,13 +40,19 @@ from app.agent.dsl.types import (
 from app.agent.enums import AgentKind
 from app.knowledge.schemas.common import RetrievalOptions
 
-AgentHarness = Literal["agent-loop/1"]
+AgentHarness = Literal["agent-loop/1", "agent-loop/2"]
+# 配置里没写 harness 时按它读。不能改成新版本：等于默认值的字段不进 graph_hash，改了以后
+# 已有的草稿、版本会换一个框架跑，哈希也对不上
 AGENT_HARNESS: AgentHarness = "agent-loop/1"
+# 能带技能的版本：新建的智能体节点显式写上它，技能节点固定用它
+SKILL_HARNESS: AgentHarness = "agent-loop/2"
 
 TOOL_BINDINGS_MAX = 10
 # 智能体当工具（第 28.1 节）
 AGENT_TOOLS_MAX = 10
 AGENT_TOOL_DESCRIPTION_MAX_LENGTH = 500
+# 一个智能体节点带的技能（store-v1.md 10.3）
+SKILL_BINDINGS_MAX = 5
 NO_HIT_TEXT_MAX_LENGTH = 2000
 MAX_STEPS_DEFAULT = 8
 MAX_STEPS_MAX = 20
@@ -53,6 +63,8 @@ AGENT_OUTPUTS = (
     OutputDecl("text", VarType.STRING),
     OutputDecl("citations", VarType.ARRAY_OBJECT),
 )
+# 技能的产出文件：agent-loop/2 才有，没绑技能时恒为空数组
+SKILL_FILES_OUTPUT = OutputDecl("files", VarType.ARRAY_FILE)
 
 
 class AgentLimits(DslModel):
@@ -106,7 +118,8 @@ class AgentTool(DslModel):
 
 
 class AgentConfig(DslModel):
-    """智能体节点的配置。工具绑定从 M2.3 起、智能体工具从 M2.4 起才能填。"""
+    """智能体节点的配置。工具绑定从 M2.3 起、智能体工具从 M2.4 起才能填；
+    技能从 M4 起，要用 agent-loop/2。"""
 
     harness: AgentHarness = AGENT_HARNESS
     model: ModelSelection = Field(default_factory=ModelSelection)
@@ -118,6 +131,9 @@ class AgentConfig(DslModel):
     context: Ref | None = Field(default=None, description="上游知识检索的 result，放进资料区")
     knowledge: AgentKnowledge | None = None
     tool_binding_ids: list[ResourceId] = Field(default_factory=list, max_length=TOOL_BINDINGS_MAX)
+    skill_binding_ids: list[ResourceId] = Field(
+        default_factory=list, max_length=SKILL_BINDINGS_MAX, description="技能的绑定"
+    )
     agent_tools: list[AgentTool] = Field(default_factory=list, max_length=AGENT_TOOLS_MAX)
     history_turns: int = Field(default=0, le=HISTORY_TURNS_MAX, description="只有对话型能大于 0")
     limits: AgentLimits = Field(default_factory=AgentLimits)
@@ -131,6 +147,8 @@ class AgentNode(NodeBase):
 
 
 def agent_outputs(config: AgentConfig, kind: AgentKind) -> tuple[OutputDecl, ...]:
+    if config.harness == SKILL_HARNESS:
+        return (*AGENT_OUTPUTS, SKILL_FILES_OUTPUT)
     return AGENT_OUTPUTS
 
 

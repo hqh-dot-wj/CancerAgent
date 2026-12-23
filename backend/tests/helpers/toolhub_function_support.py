@@ -52,6 +52,8 @@ from tests.helpers.toolhub_admin_seed import ADMIN_ID
 
 SECRET_VALUE = "test-secret-value-01"
 OTHER_SECRET_VALUE = "test-secret-value-02"
+# 平台的密钥环里没有这一版主密钥：用它加密的，平台解不开
+LOST_CIPHER = EnvelopeCipher(active_version=9, key_ring={9: "test-only-lost-master-key-0123"})
 SOURCE = '''def main(*, text: str, ctx) -> dict:
     """把文本转成大写。"""
     return {"result": text.upper()}
@@ -226,7 +228,8 @@ def published(
 def sealed(
     cipher: EnvelopeCipher, column: SecretColumn, row_id: str, values: dict[str, str]
 ) -> tuple[str, dict[str, str]]:
-    """(secret_enc, secret_hints)：工具级的用 TOOL_CREDENTIAL，绑定的用 BINDING_CREDENTIAL。"""
+    """(secret_enc, secret_hints)：工具级的用 TOOL_CREDENTIAL，绑定的用 BINDING_CREDENTIAL。
+    cipher 给 LOST_CIPHER 时，存着的密钥解不开，提示照样看得到。"""
     token = encrypt_secret(cipher, column, row_id, function_secrets_plaintext(values))
     return token, function_secret_hints(values)
 

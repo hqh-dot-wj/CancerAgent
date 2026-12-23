@@ -131,8 +131,8 @@ async def test_no_time_left_is_a_timeout_without_a_request(
 
 @pytest.mark.parametrize(
     "arguments",
-    [{"x": float("nan")}, {"x": float("inf")}, {"x": object()}, {"x": {1, 2}}],
-    ids=["nan", "inf", "object", "set"],
+    [{"x": float("nan")}, {"x": float("inf")}, {"x": object()}, {"x": {1, 2}}, {"x": "\ud800"}],
+    ids=["nan", "inf", "object", "set", "surrogate"],
 )
 async def test_arguments_must_be_json(test_settings: Settings, arguments: dict[str, Any]) -> None:
     harness, fake = _harness(test_settings)

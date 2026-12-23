@@ -7,14 +7,14 @@
 
 容器的一轮（M2.4）用另一个 RunScope：pool 是这一轮的那一层（pool.py 的 RoundPool），其余照旧共用。
 按错误策略重试时每次尝试一个实例，attempt 从 1 起。幂等键的节点路径（第 27.1、28.5 节）：
-主图里是节点 id，容器里是「容器 id/第几轮/节点 id」；智能体节点从第 2 次尝试起再加「@n」，
+主图里是节点 id，容器里是「容器 id/第几轮/节点 id」；智能体、技能节点从第 2 次尝试起再加「@n」，
 重试时模型重新决定调用，同一个调用 id 可能已经是另一次调用；工具、HTTP 请求节点的不变。
 """
 
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
@@ -29,12 +29,16 @@ from app.runtime.engine.context import (
     BodyRound,
     BodyRuns,
     ChildRuns,
+    FileValue,
     HistoryTurn,
+    InputFile,
     NoBodyRuns,
     NoChildRuns,
     NodeExecutionError,
+    NoRunFiles,
     PlannedNode,
     RunCancelledError,
+    RunFiles,
     RunMeta,
     RuntimeModelHub,
     RuntimeRetrieval,
@@ -55,7 +59,8 @@ from app.runtime.engine.publisher import EventPublisher
 from app.runtime.engine.render import RENDER_MAX_CHARS, render_template
 from app.runtime.engine.streaming import AnswerSequencer, AnswerStream, TextTap
 from app.runtime.enums import RunErrorCode
-from app.toolhub.service import ToolCallContext, ToolhubService
+from app.runtime.json_values import storable
+from app.toolhub.service import SkillOutputFile, ToolCallContext, ToolhubService
 
 __all__ = [
     "DEFAULT_PENDING_MAX_MINUTES",
@@ -69,6 +74,8 @@ __all__ = [
 ]
 
 TRUNCATED_WARNING = f"模板渲染结果超过 {RENDER_MAX_CHARS} 字符，已截断"
+# 由模型决定调用哪些工具的节点
+_MODEL_DRIVEN = frozenset({NodeType.AGENT, NodeType.SKILL})
 
 # 待处理项的默认时长，同设置 RUNTIME_PENDING_TIMEOUT_MINUTES、_MAX_MINUTES 的默认值
 DEFAULT_PENDING_MINUTES = 30
@@ -145,6 +152,8 @@ class RunScope:
     # 容器的一轮（engine/body.py）、子运行（engine/children.py），第 28.5 节
     bodies: BodyRuns = field(default_factory=NoBodyRuns)
     children: ChildRuns = field(default_factory=NoChildRuns)
+    # 技能的产出文件（engine/files.py）
+    files: RunFiles = field(default_factory=NoRunFiles)
 
 
 class EngineNodeContext:
@@ -188,8 +197,8 @@ class EngineNodeContext:
 
     @property
     def node_path(self) -> str:
-        """幂等键的节点路径；智能体节点从第 2 次尝试起加「@n」。"""
-        if self._node.type == NodeType.AGENT and self._attempt > 1:
+        """幂等键的节点路径；智能体、技能节点从第 2 次尝试起加「@n」。"""
+        if self._node.type in _MODEL_DRIVEN and self._attempt > 1:
             return f"{self._node_path}@{self._attempt}"
         return self._node_path
 
@@ -236,6 +245,7 @@ class EngineNodeContext:
             node_path=self.node_path,
             call_id=call_id,
             deadline=self._scope.budget.deadline,
+            attempt=self._attempt,
         )
 
     def resolve(self, value: Ref | ValueOrRef) -> Any:
@@ -259,7 +269,7 @@ class EngineNodeContext:
 
     def stream_text(self, text: str) -> None:
         if self._tap is not None:
-            self._tap.write(text)
+            self._tap.write(storable(text))
 
     def assign_conversation(self, name: str, value: Any) -> None:
         var_type = self._scope.conversation_types.get(name)
@@ -307,3 +317,9 @@ class EngineNodeContext:
         return await self._scope.children.call(
             self._scope.meta, call, remaining_seconds=self.remaining_seconds()
         )
+
+    async def save_output_files(self, files: Sequence[SkillOutputFile]) -> tuple[FileValue, ...]:
+        return await self._scope.files.save(self._scope.meta, self._step_id, files)
+
+    async def load_input_files(self, values: Sequence[Any]) -> tuple[InputFile, ...]:
+        return await self._scope.files.load(self._scope.meta, values)

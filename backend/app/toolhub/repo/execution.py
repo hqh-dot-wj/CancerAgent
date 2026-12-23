@@ -1,11 +1,13 @@
-"""执行侧的查询，以及调用后对工具的两种写（docs/design/toolhub-v1.md 8.2–8.6、3.4、4.5，归 B2）。
+"""执行侧的查询，以及调用后对工具的两种写（docs/design/toolhub-v1.md 8.2–8.6、3.4、4.5，
+store-v1.md 7.1，归 B2）。
 
 - 读：describe_bindings、check_bindings 都是两条查询（绑定连工具；绑定的操作左连接操作定义，
   能不能调用都取）：能不能调用由执行侧用绑定接口的同一组函数判断（admin/binding_rules.py），
   不在 SQL 里另写一遍；call_operation 一条连接查询取齐绑定、工具和操作；HTTP 请求取候选的白名单
   规则和凭据。都按 agent_id 过滤，执行侧拿到以后再核对一遍。绑定、工具、操作给出 ORM 行。
   函数工具调用时另取当前版本（executor-v1.md 10.5）：按工具 id 和版本 id 一起查，只取调用要用的列，
-  不取 analysis、发布说明这些。
+  不取 analysis、发布说明这些。从仓库装的取 tool_package_version 的一行，按版本号找：被吊销以后状态
+  不是 current，还是当前版本。
 - 写：last_call_error（写库前已脱敏、截断）和 next_sync_at（排一次同步）。两种都不改 version，
   也不动 updated_at：它们不是配置变更，不该让后台的 ETag 失效。不提交，由调用方提交。
 """
@@ -20,7 +22,7 @@ from typing import Any, cast
 from sqlalchemy import CursorResult, Select, and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.toolhub.enums import ToolStatus
+from app.toolhub.enums import ToolStatus, ToolType
 from app.toolhub.execution.rows import (
     BoundOperation,
     BoundTool,
@@ -28,8 +30,11 @@ from app.toolhub.execution.rows import (
     EgressRuleRow,
     FunctionVersionRow,
     HttpCredentialRow,
+    PackageVersionRow,
 )
 from app.toolhub.function_tables import ToolFunctionVersionTable
+from app.toolhub.package_tables import ToolPackageVersionTable
+from app.toolhub.skills.names import RUN_SKILL_SCRIPT
 from app.toolhub.tables import (
     EgressRuleTable,
     HttpCredentialTable,
@@ -142,6 +147,8 @@ class ExecutionRepo:
         if row is None:
             return None
         binding, tool, function_name, op = row
+        if tool.type == ToolType.SKILL.value and op is not None:
+            function_name = RUN_SKILL_SCRIPT  # 技能整体绑定，没有 tool_binding_operation 行
         bound = None if function_name is None else _bound(binding.id, operation, function_name, op)
         return CallTarget(binding=binding, tool=tool, bound=bound)
 
@@ -217,6 +224,30 @@ class ExecutionRepo:
             output_schema=row.output_schema,
             allowed_domains=tuple(row.allowed_domains),
             memory_mb=row.memory_mb,
+        )
+
+    async def load_package_version(self, tool_id: str, version: str) -> PackageVersionRow | None:
+        package = ToolPackageVersionTable
+        stmt = select(
+            package.id,
+            package.tool_id,
+            package.version,
+            package.sha256,
+            package.object_key,
+            package.manifest,
+            package.permissions,
+        ).where(package.tool_id == tool_id, package.version == version)
+        row = (await self._session.execute(stmt)).first()
+        if row is None:
+            return None
+        return PackageVersionRow(
+            id=row.id,
+            tool_id=row.tool_id,
+            version=row.version,
+            sha256=row.sha256,
+            object_key=row.object_key,
+            manifest=row.manifest,
+            permissions=row.permissions,
         )
 
     async def mark_call_error(self, tool_id: str, message: str, at: datetime) -> bool:

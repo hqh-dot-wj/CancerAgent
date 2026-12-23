@@ -100,7 +100,7 @@ async def test_after_review_only_approved_definition_is_used(harness: Harness) -
         binding.id, "transfer", {"payee_id": "p1", "amount": 1_000_000}, harness.ctx()
     )
     ok = await harness.service.call_operation(
-        binding.id, "transfer", {"payee_id": "p1", "amount": 50}, harness.ctx()
+        binding.id, "transfer", {"payee_id": "p1", "amount": 50}, harness.ctx(confirmed=True)
     )
 
     assert item.description == "转账给已登记的收款人"

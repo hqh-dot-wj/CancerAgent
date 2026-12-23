@@ -128,7 +128,8 @@ def tool_revoked(action: str = "启用") -> AppError:
 
 
 def tool_type_mismatch(detail: str) -> AppError:
-    """函数工具的接口用在 MCP 工具上，或 MCP 专有的接口（换连接、同步）用在函数工具上。"""
+    """接口和工具对不上：函数工具的接口用在 MCP 工具上、MCP 专有的接口（换连接、同步）用在函数
+    工具上、后台编写的和从仓库装的用错了对方的接口、给技能选了操作。"""
     return conflict("TOOL_TYPE_MISMATCH", "工具类型不符", detail)
 
 
@@ -176,6 +177,11 @@ def credential_mode_mismatch(detail: str | None = None) -> AppError:
     """凭据和工具的 credential_mode 对不上：per_binding 的绑定没带凭据、shared 的绑定带了凭据；
     工具设成 per_binding 但认证方式是 none。"""
     return bad_request("CREDENTIAL_MODE_MISMATCH", "凭据和工具的凭据范围不符", detail)
+
+
+def tool_operations_required() -> AppError:
+    """绑定 MCP 工具、函数工具时一个操作也没选；技能整体绑定，不用选。"""
+    return bad_request("TOOL_OPERATIONS_REQUIRED", "至少选一个操作")
 
 
 def credential_kind_mismatch(detail: str | None = None) -> AppError:

@@ -1,5 +1,6 @@
 """工具中心的六张表（docs/design/toolhub-v1.md 第 2 节）。迁移 0011 建表，0012 加函数工具的列，
-约束名和这里一致。函数工具的草稿、版本两张表在 function_tables.py。
+0013 加仓库装的包，约束名和这里一致。函数工具的草稿、版本两张表在 function_tables.py，仓库目录在
+store_tables.py，已安装的版本在 package_tables.py。
 
 - installed_tool：注册的工具。完整地址和凭据都信封加密（server_url_enc、secret_enc，AAD 见 2.6），
   明文只有 server_origin 和脱敏提示。函数工具（executor-v1.md 10.1）没有地址、认证和同步，
@@ -75,6 +76,8 @@ ORIGIN_MAX_LENGTH = 255
 SECRET_HINT_MAX_LENGTH = 128
 ERROR_MAX_LENGTH = 512
 PROTOCOL_VERSION_MAX_LENGTH = 16
+PACKAGE_ID_MAX_LENGTH = 165
+PACKAGE_VERSION_MAX_LENGTH = 64
 OPERATION_NAME_MAX_LENGTH = 128
 DEFINITION_HASH_LENGTH = 64
 ALIAS_MAX_LENGTH = 16
@@ -115,7 +118,7 @@ ALIAS_PATTERN = r"^[a-z](?:[a-z0-9_]{0,14}[a-z0-9])?$"
 FUNCTION_NAME_PATTERN = r"^[a-zA-Z][a-zA-Z0-9_]{0,63}$"
 
 
-def _in(column: str, values: type[StrEnum]) -> str:
+def enum_check(column: str, values: type[StrEnum]) -> str:
     """枚举取值写成 CHECK 约束，库里不会出现代码不认识的值。"""
     quoted = ", ".join(f"'{member.value}'" for member in values)
     return f"{column} IN ({quoted})"
@@ -162,13 +165,23 @@ _MCP_FUNCTION_COLUMNS_CHECK = (
     "type <> 'mcp' OR (config = '{}'::jsonb AND current_version_id IS NULL "
     "AND required_config = '[]'::jsonb)"
 )
-# 函数工具：没有地址、认证、同步；per_binding 时工具上没有配置值；没发布过就没有必填项
+# 函数工具和技能：没有地址、认证、同步；per_binding 时工具上没有配置值；后台编写的函数工具
+# 没发布过就没有必填项
 _FUNCTION_TOOL_CHECK = (
-    "type <> 'function' OR (server_origin IS NULL AND server_url_enc IS NULL "
+    "type NOT IN ('function', 'skill') OR (server_origin IS NULL AND server_url_enc IS NULL "
     "AND server_url_hint IS NULL AND auth_kind = 'none' AND secret_hint IS NULL "
     "AND protocol_version IS NULL AND next_sync_at IS NULL "
     "AND (credential_mode = 'shared' OR (config = '{}'::jsonb AND secret_enc IS NULL)) "
-    "AND (current_version_id IS NOT NULL OR required_config = '[]'::jsonb))"
+    "AND (source = 'store' OR current_version_id IS NOT NULL OR required_config = '[]'::jsonb))"
+)
+# 仓库装的包：是函数包或技能包，记着当前版本，没有 current_version_id（那是后台编写的函数工具的）；
+# 后台注册的没有这几列，也不会是技能
+_STORE_TOOL_CHECK = (
+    "CASE source WHEN 'store' THEN type IN ('function', 'skill') AND package_id IS NOT NULL "
+    "AND package_version IS NOT NULL AND sha256 IS NOT NULL AND manifest IS NOT NULL "
+    "AND current_version_id IS NULL "
+    "ELSE type <> 'skill' AND package_id IS NULL AND package_version IS NULL "
+    "AND sha256 IS NULL AND manifest IS NULL END"
 )
 
 
@@ -178,12 +191,12 @@ class InstalledToolTable(Base, TimestampMixin, VersionedMixin):
     __tablename__ = "installed_tool"
     __table_args__ = (
         UniqueConstraint("name", name="uq_installed_tool_name"),
-        CheckConstraint(_in("type", ToolType), name="type"),
-        CheckConstraint(_in("source", ToolSource), name="source"),
-        CheckConstraint(_in("status", ToolStatus), name="status"),
-        CheckConstraint(_in("auth_kind", AuthKind), name="auth_kind"),
-        CheckConstraint(_in("credential_mode", CredentialMode), name="credential_mode"),
-        CheckConstraint(_in("sync_status", SyncStatus), name="sync_status"),
+        CheckConstraint(enum_check("type", ToolType), name="type"),
+        CheckConstraint(enum_check("source", ToolSource), name="source"),
+        CheckConstraint(enum_check("status", ToolStatus), name="status"),
+        CheckConstraint(enum_check("auth_kind", AuthKind), name="auth_kind"),
+        CheckConstraint(enum_check("credential_mode", CredentialMode), name="credential_mode"),
+        CheckConstraint(enum_check("sync_status", SyncStatus), name="sync_status"),
         CheckConstraint(_MCP_SERVER_CHECK, name="mcp_server"),
         CheckConstraint(_AUTH_HEADER_NAMES_CHECK, name="auth_header_names"),
         CheckConstraint(_MCP_CREDENTIAL_CHECK, name="secret"),
@@ -195,6 +208,7 @@ class InstalledToolTable(Base, TimestampMixin, VersionedMixin):
         ),
         CheckConstraint(_MCP_FUNCTION_COLUMNS_CHECK, name="mcp_function_columns"),
         CheckConstraint(_FUNCTION_TOOL_CHECK, name="function_tool"),
+        CheckConstraint(_STORE_TOOL_CHECK, name="store_tool"),
         CheckConstraint("jsonb_typeof(config) = 'object'", name="config"),
         CheckConstraint("jsonb_typeof(secret_hints) = 'object'", name="secret_hints"),
         CheckConstraint("jsonb_typeof(required_config) = 'array'", name="required_config"),
@@ -210,6 +224,8 @@ class InstalledToolTable(Base, TimestampMixin, VersionedMixin):
         CheckConstraint("sync_failures >= 0", name="sync_failures"),
         CheckConstraint("jsonb_typeof(sync_warnings) = 'array'", name="sync_warnings"),
         Index("ix_installed_tool_status", "status"),
+        # 一个包只装一份（store-v1.md 7.2）；NULL 不参与唯一约束
+        Index("uq_installed_tool_package_id", "package_id", unique=True),
         # 定时同步取到期的工具（3.4），只看启用的
         Index(
             "ix_installed_tool_next_sync_at",
@@ -268,15 +284,17 @@ class InstalledToolTable(Base, TimestampMixin, VersionedMixin):
     last_call_error_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    # M4 的仓库安装用，现在恒为空
-    package_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    package_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # 仓库装的包：当前版本和校验过的清单原文（store-v1.md 7.1），升级、回滚时一起换；别的来源恒为空
+    package_id: Mapped[str | None] = mapped_column(String(PACKAGE_ID_MAX_LENGTH), nullable=True)
+    package_version: Mapped[str | None] = mapped_column(
+        String(PACKAGE_VERSION_MAX_LENGTH), nullable=True
+    )
     sha256: Mapped[str | None] = mapped_column(CHAR(DEFINITION_HASH_LENGTH), nullable=True)
     manifest: Mapped[dict[str, Any] | None] = mapped_column(NULLABLE_JSONB, nullable=True)
     created_by: Mapped[str] = mapped_column(String(ID_MAX_LENGTH), nullable=False)
-    # 函数工具（executor-v1.md 10.1、10.4）：工具级的非密钥配置、每项密钥的提示、当前版本（还没
-    # 发布过时为空），以及当前版本里必填的配置项。required_config 随发布、回滚一起改，判断能不能
-    # 调用时不用再查版本。MCP 工具这几列恒为空
+    # 函数工具和技能（executor-v1.md 10.1、10.4）：工具级的非密钥配置、每项密钥的提示、当前版本
+    # （后台编写的才有，还没发布过时为空），以及当前版本里必填的配置项。required_config 随发布、
+    # 升级、回滚一起改，判断能不能调用时不用再查版本。MCP 工具这几列恒为空
     config: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     secret_hints: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False, default=dict)
     current_version_id: Mapped[str | None] = mapped_column(String(ID_MAX_LENGTH), nullable=True)
@@ -293,8 +311,10 @@ class ToolOperationTable(Base):
         CheckConstraint(
             f"name ~ '{OPERATION_NAME_PATTERN}' AND name NOT IN ('.', '..')", name="name"
         ),
-        CheckConstraint(_in("review_status", ReviewStatus), name="review_status"),
-        CheckConstraint(_in("side_effect_source", SideEffectSource), name="side_effect_source"),
+        CheckConstraint(enum_check("review_status", ReviewStatus), name="review_status"),
+        CheckConstraint(
+            enum_check("side_effect_source", SideEffectSource), name="side_effect_source"
+        ),
         CheckConstraint(_APPROVED_PAIR_CHECK, name="approved_pair"),
         CheckConstraint(_REVIEW_CHECK, name="review"),
         CheckConstraint("position >= 0", name="position"),
@@ -408,7 +428,7 @@ class HttpCredentialTable(Base, TimestampMixin, VersionedMixin):
     __tablename__ = "http_credential"
     __table_args__ = (
         UniqueConstraint("agent_id", "name", name="uq_http_credential_agent_name"),
-        CheckConstraint(_in("kind", HttpCredentialKind), name="kind"),
+        CheckConstraint(enum_check("kind", HttpCredentialKind), name="kind"),
         # 自定义请求头才有请求头名
         CheckConstraint("(kind = 'header') = (header_name IS NOT NULL)", name="header_name"),
     )
@@ -435,7 +455,7 @@ class EgressRuleTable(Base, TimestampMixin, VersionedMixin):
     __tablename__ = "egress_rule"
     __table_args__ = (
         UniqueConstraint("scheme", "host", "port", "path_prefix", name="uq_egress_rule_target"),
-        CheckConstraint(_in("scheme", EgressScheme), name="scheme"),
+        CheckConstraint(enum_check("scheme", EgressScheme), name="scheme"),
         CheckConstraint(_between("port", PORT_MIN, PORT_MAX), name="port"),
         CheckConstraint("path_prefix LIKE '/%'", name="path_prefix"),
     )

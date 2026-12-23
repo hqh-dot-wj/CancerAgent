@@ -109,10 +109,12 @@ def test_operation_name_rejects_invalid(name: str) -> None:
 
 
 def test_enabled_operations_count_and_duplicates() -> None:
+    """可以不传：技能不选操作。别的工具没选时，服务层报 TOOL_OPERATIONS_REQUIRED。"""
     assert ToolBindingCreateIn.model_validate(
         _binding(enabled_operations=[f"op{i}" for i in range(50)])
     )
-    for bad in ([], [f"op{i}" for i in range(51)], ["search", "search"]):
+    assert ToolBindingCreateIn.model_validate({"tool_id": "tool_0193"}).enabled_operations == []
+    for bad in ([f"op{i}" for i in range(51)], ["search", "search"]):
         with pytest.raises(ValidationError):
             ToolBindingCreateIn.model_validate(_binding(enabled_operations=bad))
 

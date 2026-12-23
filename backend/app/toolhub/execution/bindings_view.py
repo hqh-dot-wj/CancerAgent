@@ -5,12 +5,15 @@
 
 - 描述：只列可调用的操作（availability.py，判断同 admin/binding_rules.py），顺序同画布
   （ordered_operations）；字段都取自 approved_definition，标题、描述、输出 schema 用
-  admin/operation_views.py 的函数，描述再截到 8000 个字符；requires_confirmation 是副作用或
-  绑定设了需确认；timeout_ms 是工具的单次调用上限；tool_name 是工具的显示名；
+  admin/operation_views.py 的函数，描述再截到 8000 个字符；requires_confirmation 和调用时的把关
+  是同一个判断（needs_confirmation）；timeout_ms 是工具的单次调用上限；tool_name 是工具的显示名；
 - 问题：按 8.3 的表逐项查，命中第一条就记，不再往下查。refs 里重复的只查一次，顺序照旧。
 
-函数工具（executor-v1.md 10.4）不用另写：它唯一的操作也是 tool_operation 的一行，字段同样取自
+函数工具（executor-v1.md 10.4）不用另写：它的操作也是 tool_operation 的行，字段同样取自
 approved_definition；能不能调用多出的两条（发布过、必填配置都有值）在 binding_issue 里。
+
+技能（store-v1.md 10.2）整体绑定，绑定里没有操作的行：描述是空元组，脚本不直接当函数交给模型；按绑定
+整体查时，不要求有可调用的操作，没有脚本的技能也能绑。
 """
 
 from __future__ import annotations
@@ -27,11 +30,12 @@ from app.toolhub.admin.operation_views import (
     model_description,
     output_schema_of,
 )
-from app.toolhub.enums import ToolhubIssueCode
+from app.toolhub.enums import ToolhubIssueCode, ToolType
 from app.toolhub.execution.availability import (
     TOOL_STATUS_ISSUES,
     binding_issue,
     is_callable,
+    needs_confirmation,
     operation_issue,
 )
 from app.toolhub.execution.rows import BoundOperation, BoundTool
@@ -70,7 +74,7 @@ def descriptor(bound: BoundTool, bound_op: BoundOperation) -> OperationDescripto
         input_schema=input_schema_of(approved),
         output_schema=output_schema_of(approved),
         side_effect=definition.side_effect,
-        requires_confirmation=definition.side_effect or bound.binding.require_confirmation,
+        requires_confirmation=needs_confirmation(bound.binding, definition),
         timeout_ms=bound.tool.timeout_ms,
         tool_name=bound.tool.name,
     )
@@ -91,7 +95,9 @@ def describe(
 def _described(
     bound: BoundTool, operations: Mapping[str, BoundOperation]
 ) -> tuple[OperationDescriptor, ...]:
-    """一个绑定的描述，按画布的顺序（工具里的 position）。"""
+    """一个绑定的描述，按画布的顺序（工具里的 position）；技能的是空元组。"""
+    if bound.tool.type == ToolType.SKILL:
+        return ()
     rows = {name: op.definition for name, op in operations.items() if op.definition is not None}
     items = (descriptor(bound, operations[name]) for name in ordered_operations(operations, rows))
     return tuple(item for item in items if item is not None)
@@ -105,12 +111,11 @@ class BindingFacts:
     operations: Mapping[tuple[str, str], BoundOperation]
     actions: Mapping[str, frozenset[str]]
 
-    def callable_count(self, binding_id: str) -> int:
-        bound = self.bound[binding_id]
-        return sum(
-            1
+    def usable(self, bound: BoundTool) -> bool:
+        """绑定整体能用：技能，或者至少有一个可调用的操作。"""
+        return bound.tool.type == ToolType.SKILL or any(
+            owner == bound.binding.id and is_callable(bound, bound_op)
             for (owner, _), bound_op in self.operations.items()
-            if owner == binding_id and is_callable(bound, bound_op)
         )
 
 
@@ -139,7 +144,7 @@ def _issue(facts: BindingFacts, binding_id: str, operation: str | None) -> Issue
         return found
     if operation is not None:
         return operation_issue(facts.operations.get((binding_id, operation)))
-    return None if facts.callable_count(binding_id) else Issue.TOOL_OPERATION_NOT_FOUND
+    return None if facts.usable(bound) else Issue.TOOL_OPERATION_NOT_FOUND
 
 
 def binding_issues(

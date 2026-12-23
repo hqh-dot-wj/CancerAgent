@@ -1,10 +1,10 @@
 """执行侧的指标（docs/design/toolhub-v1.md 第 10 节，归 B2）。
 
 ap_tool_executions_total 是 core 已有的计数（TelemetryManager.tool_executions_total），tool_type 是
-mcp、function（工具操作的调用）或 http（HTTP 请求节点）；其余的注册在同一个 registry 上，每个
+工具的类型（mcp、function、skill）或 http（HTTP 请求节点）；其余的注册在同一个 registry 上，每个
 TelemetryManager 只注册一次（api、worker、测试里可能有多个 ToolhubService 共用一个）。同步相关的
 ap_toolhub_sync_total、ap_toolhub_operation_changes_total 归 B1。
-函数工具的调用另记 executor 的耗时和错误码（executor-v1.md 10.8）：
+函数工具（从仓库装的函数包也算）的调用另记 executor 的耗时和错误码（executor-v1.md 10.8）：
 ap_toolhub_executor_duration_seconds、ap_toolhub_executor_errors_total，
 错误码是 executor 的（5.7），不认识的记成 OTHER。
 没有 TelemetryManager 时（worker 现在不传）全部不记。

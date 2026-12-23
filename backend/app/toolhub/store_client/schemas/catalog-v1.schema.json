@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agent-platform.internal/schemas/agentpkg/catalog-v1.schema.json",
+  "title": "仓库目录 catalog/v1/index.json",
+  "description": "已发布和已撤回的版本，见 docs/design/store-v1.md 5.3。平台要能读以后新增的字段，所以不禁止多出来的键。",
+  "type": "object",
+  "required": ["schemaVersion", "generatedAt", "packages"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "generatedAt": { "$ref": "#/$defs/timestamp" },
+    "packages": { "type": "array", "items": { "$ref": "#/$defs/package" } }
+  },
+  "$defs": {
+    "timestamp": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+      "description": "UTC，精确到秒"
+    },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "targetPath": {
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "^packages/[^/]+/[^/]+/[^/]+/[^/]+$",
+      "description": "TUF 的目标路径，不带哈希前缀"
+    },
+    "package": {
+      "type": "object",
+      "required": ["id", "type", "displayName", "summary", "publisher", "versions"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 165 },
+        "type": { "enum": ["function", "skill"] },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "publisher": {
+          "type": "object",
+          "required": ["name", "displayName"],
+          "properties": {
+            "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "displayName": { "type": "string", "minLength": 1, "maxLength": 64 }
+          }
+        },
+        "versions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/version" } }
+      }
+    },
+    "version": {
+      "type": "object",
+      "required": [
+        "version",
+        "status",
+        "publishedAt",
+        "platform",
+        "runtime",
+        "risk",
+        "permissions",
+        "permissionsSha256",
+        "artifact",
+        "readme",
+        "icon"
+      ],
+      "properties": {
+        "version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "status": { "enum": ["published", "withdrawn"] },
+        "publishedAt": { "$ref": "#/$defs/timestamp" },
+        "platform": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "runtime": { "type": "array", "maxItems": 20, "items": { "type": "string" } },
+        "risk": { "enum": ["L0", "L1", "L2", "L3"] },
+        "permissions": { "$ref": "#/$defs/permissions" },
+        "permissionsSha256": { "$ref": "#/$defs/sha256" },
+        "artifact": { "$ref": "#/$defs/targetPath" },
+        "readme": { "anyOf": [{ "$ref": "#/$defs/targetPath" }, { "type": "null" }] },
+        "icon": { "anyOf": [{ "$ref": "#/$defs/targetPath" }, { "type": "null" }] }
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "权限摘要（3.6）。permissionsSha256 按它算，所以不许多出别的键",
+      "required": [
+        "type",
+        "risk",
+        "network",
+        "subprocess",
+        "limits",
+        "actions",
+        "secrets",
+        "runtime"
+      ],
+      "properties": {
+        "type": { "enum": ["function", "skill"] },
+        "risk": { "enum": ["L0", "L1", "L2", "L3"] },
+        "network": { "type": "array", "items": { "type": "string" } },
+        "subprocess": { "type": "boolean" },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["timeoutSeconds", "memoryMb"],
+          "properties": {
+            "timeoutSeconds": { "type": "integer" },
+            "memoryMb": { "type": "integer" }
+          }
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "sideEffect"],
+            "properties": {
+              "name": { "type": "string" },
+              "sideEffect": { "type": "boolean" }
+            }
+          }
+        },
+        "secrets": { "type": "array", "items": { "type": "string" } },
+        "runtime": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

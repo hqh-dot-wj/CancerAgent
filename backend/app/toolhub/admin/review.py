@@ -5,8 +5,9 @@
   已从服务上移除的操作也报这个错：服务上已经没有它，复核通过也调不了；
 - 改开关、复核都只在值真的变了时记审计、写 outbox。停用操作不阻止（11：草稿和发布校验报
   TOOL_DISABLED，线上报 TOOL_UNAVAILABLE，启用后马上恢复），审计里记会受影响的智能体数；
-- 函数工具的操作随发布、回滚整行改写（executor-v1.md 10.1），不走这里的复核和改开关：
-  409 TOOL_TYPE_MISMATCH。副作用在草稿里改，停用就停用工具。
+- 函数工具的操作随发布、回滚整行改写（executor-v1.md 10.1），从仓库装的随安装、换版本改写
+  （store-v1.md 7.1），都不走这里的复核和改开关：409 TOOL_TYPE_MISMATCH。副作用在草稿里改、由包的
+  清单定，停用就停用工具。
 
 审计记在工具上：toolhub.operation.update、toolhub.operation.approve。
 """
@@ -29,7 +30,13 @@ from app.toolhub.admin.operation_views import (
     detail_out,
     tool_operation_out,
 )
-from app.toolhub.enums import ReviewStatus, SideEffectSource, ToolStatus, ToolType
+from app.toolhub.enums import (
+    ReviewStatus,
+    SideEffectSource,
+    ToolSource,
+    ToolStatus,
+    ToolType,
+)
 from app.toolhub.errors import (
     operation_changed,
     tool_not_found,
@@ -59,6 +66,7 @@ UPDATE_ACTION = "toolhub.operation.update"
 APPROVE_ACTION = "toolhub.operation.approve"
 TOOL_RESOURCE = "tool"
 _FUNCTION_OPERATION = "函数工具的操作随发布生效：副作用在草稿里改，停用请停用工具"
+_PACKAGE_OPERATION = "从仓库装的工具，操作随版本生效：副作用由包的清单定，停用请停用工具"
 
 
 def _tool_target(tool: InstalledToolTable) -> AuditTarget:
@@ -75,9 +83,11 @@ async def _tool_of(ctx: AdminContext, tool_id: str) -> InstalledToolTable:
 async def _locked(
     ctx: AdminContext, tool_id: str, name: str
 ) -> tuple[InstalledToolTable, ToolOperationTable]:
-    """改开关、复核前锁住操作行；函数工具的操作不在这里改。"""
+    """改开关、复核前锁住操作行；只有 MCP 工具的操作在这里改。"""
     tool = await _tool_of(ctx, tool_id)
-    if tool.type == ToolType.FUNCTION:
+    if tool.source == ToolSource.STORE:
+        raise tool_type_mismatch(_PACKAGE_OPERATION)
+    if tool.type != ToolType.MCP:
         raise tool_type_mismatch(_FUNCTION_OPERATION)
     row = await ctx.stores.operations.lock_operation(tool.id, name)
     if row is None:

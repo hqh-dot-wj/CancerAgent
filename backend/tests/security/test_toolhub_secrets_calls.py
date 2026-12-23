@@ -58,7 +58,7 @@ async def test_url_ciphertext_copied_from_other_tool(harness: Harness) -> None:
     second, binding = _bound(harness, url="https://mcp.example.com/other")
     second.server_url_enc = first.server_url_enc
 
-    result = await harness.service.call_operation(binding.id, "op", {}, harness.ctx())
+    result = await harness.service.call_operation(binding.id, "op", {}, harness.ctx(confirmed=True))
 
     assert result.error_code == "TOOL_UNAVAILABLE"
     assert harness.caller.calls == []
@@ -69,7 +69,7 @@ async def test_tool_secret_copied_from_other_tool(harness: Harness) -> None:
     second, binding = _bound(harness, secret="another-token-1234567")
     second.secret_enc = first.secret_enc
 
-    result = await harness.service.call_operation(binding.id, "op", {}, harness.ctx())
+    result = await harness.service.call_operation(binding.id, "op", {}, harness.ctx(confirmed=True))
 
     assert result.error_code == "TOOL_UNAVAILABLE"
     assert harness.caller.calls == []
@@ -137,8 +137,9 @@ async def test_echoed_secrets_are_redacted_everywhere(
     harness.caller.outcomes.append(succeeded(echo, {"nested": {"t": TOKEN}, "items": [URL_SECRET]}))
 
     caplog.set_level(logging.DEBUG)
-    bad = await harness.service.call_operation(binding.id, "op", {"q": TOKEN}, harness.ctx())
-    good = await harness.service.call_operation(binding.id, "op", {}, harness.ctx())
+    ctx = harness.ctx(confirmed=True)
+    bad = await harness.service.call_operation(binding.id, "op", {"q": TOKEN}, ctx)
+    good = await harness.service.call_operation(binding.id, "op", {}, ctx)
 
     for secret in (TOKEN, URL_SECRET, PATH_SECRET):
         assert secret not in (bad.error_message or "")
@@ -163,7 +164,7 @@ async def test_endpoint_carries_every_secret_to_redact(harness: Harness) -> None
         secret=secret,
     )
 
-    await harness.service.call_operation(binding.id, "op", {}, harness.ctx())
+    await harness.service.call_operation(binding.id, "op", {}, harness.ctx(confirmed=True))
 
     ((endpoint, _),) = harness.caller.calls
     for value in ("header-key-value-1234", "tenant-value-5678", URL_SECRET, PATH_SECRET):
@@ -175,9 +176,8 @@ async def test_endpoint_carries_every_secret_to_redact(harness: Harness) -> None
 async def test_audit_summary_has_only_argument_keys(harness: Harness) -> None:
     _, binding = _bound(harness)
 
-    await harness.service.call_operation(
-        binding.id, "op", {"password": "hunter2-value", "card": "4111111111111111"}, harness.ctx()
-    )
+    arguments = {"password": "hunter2-value", "card": "4111111111111111"}
+    await harness.service.call_operation(binding.id, "op", arguments, harness.ctx(confirmed=True))
 
     (row,) = harness.audit.detached_rows
     text = str(row.summary)

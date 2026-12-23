@@ -5,11 +5,13 @@
   模型少一个函数（第 7 节）；配置里的绑定快照里没有时节点失败（TOOL_UNAVAILABLE，第 26 节）。
   没绑工具时列表为空，不调 toolhub。
 - 一轮回复里的调用按模型给的顺序处理：没提供的函数照旧交回「调用失败」，不发事件、不记详情；
-  参数不是 JSON 对象的、要确认但不合输入结构的作为 TOOL_ARGUMENTS_INVALID 交回，不请用户确认；
-  不需要确认的逐个执行；需要确认的
-  等这一轮其余的调用都跑完，再各记一项待处理项，整轮一起暂停。这样中途有调用让节点失败时，
-  不会留下发了 tool.call 却永远没有结果的待确认调用。恢复后按顺序执行批准了的，
-  拒绝、确认超时的作为结果交回。交回模型的结果按模型给的顺序排。
+  参数不是 JSON 对象的、有存不下的字符的（arguments.py）、要确认但不合输入结构的作为
+  TOOL_ARGUMENTS_INVALID 交回，不请用户确认；不需要确认的逐个执行；需要确认的等这一轮其余的调用都
+  跑完，再各记一项待处理项，整轮一起暂停。这样中途有调用让节点失败时，不会留下发了 tool.call 却永远
+  没有结果的待确认调用。恢复后按顺序执行批准了的，拒绝、确认超时的作为结果交回。交回模型的结果按
+  模型给的顺序排。
+- 本来不用确认、调的时候 toolhub 说要先确认的（函数列表取出来以后定义变了），同样留到这一轮最后：
+  重新取一次描述，再查一遍参数；tool.call 已经发过，不再发。
 - TOOL_UNAVAILABLE、REPUBLISH_REQUIRED、HTTP_TARGET_NOT_ALLOWED 让节点失败，
   其余失败作为结果交回模型。
 - call_id 用模型给的调用 id。有的模型不给 id，适配器每轮都从 call_0 编起：空的、和这个节点里
@@ -18,11 +20,11 @@
 - 智能体工具（M2.4，见 agent_tools.py）和操作排在同一张函数表里，名字不会重（操作的都带 __）。
   按顺序处理到它时跑一个子运行，不请用户确认；结果先记进详情，再把子运行的用量计入这个步骤
   （CallLog 的合计）和整次运行，超了 token 上限让节点失败。
+- 技能的三个函数在 skill_turn.py 里接上（agent-loop/2）：跑脚本和操作走同一条路。
 """
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
@@ -33,15 +35,18 @@ from app.runtime.engine.context import NodeContext, NodeExecutionError, Resoluti
 from app.runtime.engine.events import ToolConfirmationItem
 from app.runtime.enums import RunErrorCode
 from app.runtime.harness.agent_tools import AgentFunction, AgentToolCall, call_agent_tool
+from app.runtime.harness.arguments import parse_arguments
 from app.runtime.harness.calls import CallLog
 from app.runtime.harness.loop_state import PendingCall, TurnSlot
 from app.runtime.harness.prompting import tool_result_message
 from app.runtime.tool_calls import (
     CallOutcome,
+    ConfirmationRequiredError,
     Invocation,
     ToolTarget,
     announce,
     argument_problem,
+    find_target,
     invalid_arguments,
     invoke,
     is_approved,
@@ -49,16 +54,18 @@ from app.runtime.tool_calls import (
     pending_tool,
     record,
     reject,
+    replan,
     target_of,
 )
 
 __all__ = [
     "NO_FUNCTIONS",
+    "DeferredCall",
     "FunctionTable",
     "ToolTurn",
     "TurnResult",
     "load_functions",
-    "parse_arguments",
+    "result_message",
     "unknown_function_result",
 ]
 
@@ -122,35 +129,25 @@ async def load_functions(ctx: NodeContext, binding_ids: Sequence[str]) -> Functi
     return FunctionTable(MappingProxyType(targets))
 
 
-def parse_arguments(raw: str) -> dict[str, Any] | None:
-    """模型给的参数：空串当作没有参数；解析不成 JSON 对象时为 None。"""
-    if not raw.strip():
-        return {}
-    try:
-        value = json.loads(raw)
-    except (ValueError, RecursionError):
-        return None
-    return value if isinstance(value, dict) else None
-
-
 def unknown_function_result(call: ToolCallPart) -> CanonicalMessage:
     """模型调了没提供的函数：交回「调用失败」，由它换个办法（M2.1 起的做法）。"""
     message = f"调用失败：没有名为 {call.name} 的函数"
     return tool_result_message(call.id, call.name, message, is_error=True)
 
 
-def _result_message(tool_call_id: str, name: str, outcome: CallOutcome) -> CanonicalMessage:
+def result_message(tool_call_id: str, name: str, outcome: CallOutcome) -> CanonicalMessage:
     failed = outcome.status != "succeeded"
     return tool_result_message(tool_call_id, name, outcome.content, is_error=failed)
 
 
 @dataclass(frozen=True, slots=True)
-class _Deferred:
-    """要确认的调用：这一轮其余的调用跑完以后再记待处理项。"""
+class DeferredCall:
+    """要确认的调用：这一轮其余的调用跑完以后再记待处理项。announced：tool.call 已经发过。"""
 
     part: ToolCallPart
     call: Invocation
     target: ToolTarget
+    announced: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,14 +182,14 @@ class ToolTurn:
         self._used = {str(item["call_id"]) for item in records}
 
     async def run(self, calls: Sequence[ToolCallPart]) -> TurnResult:
-        handled: list[CanonicalMessage | _Deferred] = []
+        handled: list[CanonicalMessage | DeferredCall] = []
         # 顺序执行：按模型给的顺序逐个调用，后一个可能依赖前一个的副作用
         for part in calls:
             handled.append(await self._handle(part))
         slots: list[TurnSlot] = []
         pending: list[ToolConfirmationItem] = []
         for item in handled:
-            if isinstance(item, _Deferred):
+            if isinstance(item, DeferredCall):
                 confirmation, waiting = await self._defer(item)
                 pending.append(confirmation)
                 slots.append(waiting)
@@ -215,7 +212,7 @@ class ToolTurn:
                 messages.append(slot)
         return messages
 
-    async def _handle(self, part: ToolCallPart) -> CanonicalMessage | _Deferred:
+    async def _handle(self, part: ToolCallPart) -> CanonicalMessage | DeferredCall:
         function = self._table.agents.get(part.name)
         if function is not None:
             return await self._call_agent(part, function)
@@ -224,22 +221,48 @@ class ToolTurn:
             return unknown_function_result(part)
         call = self._invocation(part, target)
         problem = argument_problem(target, call)
-        if target.confirm and problem is None:
-            return _Deferred(part, call, target)
-        await announce(self._ctx, self._node_id, call)
         if problem is not None:
-            outcome = await invalid_arguments(self._ctx, self._node_id, call, message=problem)
-        else:
-            outcome = await invoke(self._ctx, self._node_id, call)
-        self._records.append(record(call, outcome))
+            return await self._refuse(part, call, problem)
+        return await self._call_operation(DeferredCall(part, call, target))
+
+    async def _refuse(self, part: ToolCallPart, call: Invocation, problem: str) -> CanonicalMessage:
+        """参数不合法：不发出调用，说明交回模型。"""
+        await announce(self._ctx, self._node_id, call)
+        outcome = await invalid_arguments(self._ctx, self._node_id, call, message=problem)
+        self._records.append(self._record(call, outcome))
+        return result_message(part.id, part.name, outcome)
+
+    async def _call_operation(self, planned: DeferredCall) -> CanonicalMessage | DeferredCall:
+        """参数合法的操作：要确认的留到这一轮最后，其余的现在就调。"""
+        part, call = planned.part, planned.call
+        if planned.target.confirm:
+            return planned
+        await announce(self._ctx, self._node_id, call)
+        try:
+            outcome = await self._invoke(call)
+        except ConfirmationRequiredError:
+            found = await replan(self._ctx, self._node_id, call, self._find_target(call))
+            if isinstance(found, ToolTarget):
+                return DeferredCall(part, call, found, announced=True)
+            outcome = found
+        self._records.append(self._record(call, outcome))
         self._stop_if_fatal(outcome)
-        return _result_message(part.id, part.name, outcome)
+        return result_message(part.id, part.name, outcome)
+
+    async def _find_target(self, call: Invocation) -> ToolTarget:
+        """按现在的描述重新找这次调用的操作。"""
+        return await find_target(self._ctx, call.binding_id, call.operation)
+
+    async def _invoke(self, call: Invocation, *, confirmed: bool = False) -> CallOutcome:
+        return await invoke(self._ctx, self._node_id, call, confirmed=confirmed)
+
+    def _record(self, call: Invocation, outcome: CallOutcome | None = None) -> dict[str, Any]:
+        return record(call, outcome)
 
     async def _call_agent(self, part: ToolCallPart, function: AgentFunction) -> CanonicalMessage:
         """智能体工具：先把这次调用记进详情，再记子运行的用量（可能超了上限，让节点失败）。"""
-        arguments = parse_arguments(part.arguments_json)
-        call_id = self._unique(part.id)
-        call = AgentToolCall(self._node_id, call_id, function, arguments, part.arguments_json)
+        given = parse_arguments(part.arguments_json)
+        call = AgentToolCall(self._node_id, self._unique(part.id), function, given)
         outcome = await call_agent_tool(self._ctx, call)
         self._records.append(outcome.record)
         if outcome.usage != StepUsage():
@@ -247,33 +270,35 @@ class ToolTurn:
             self._ctx.charge_tokens(outcome.usage)
         return tool_result_message(part.id, part.name, outcome.content, is_error=outcome.failed)
 
-    async def _defer(self, deferred: _Deferred) -> tuple[ToolConfirmationItem, PendingCall]:
+    async def _defer(self, deferred: DeferredCall) -> tuple[ToolConfirmationItem, PendingCall]:
         call = deferred.call
-        await announce(self._ctx, self._node_id, call)
+        if not deferred.announced:
+            await announce(self._ctx, self._node_id, call)
         item = self._ctx.pending_confirmation(pending_tool(deferred.target, call))
-        self._records.append(record(call))
+        self._records.append(self._record(call))
         waiting = PendingCall(item.item_id, deferred.part.id, call, len(self._records) - 1)
         return item, waiting
 
     async def _resolve(self, slot: PendingCall, resolution: Resolution) -> CanonicalMessage:
         call = slot.call
         if is_approved(resolution):
-            outcome = await invoke(self._ctx, self._node_id, call)
+            outcome = await self._invoke(call, confirmed=True)
         else:
             outcome = await reject(self._ctx, self._node_id, call, resolution)
-        self._records[slot.record] = record(call, outcome)
+        self._records[slot.record] = self._record(call, outcome)
         self._stop_if_fatal(outcome)
-        return _result_message(slot.tool_call_id, call.function_name or call.operation, outcome)
+        return result_message(slot.tool_call_id, call.function_name or call.operation, outcome)
 
     def _invocation(self, part: ToolCallPart, target: ToolTarget) -> Invocation:
-        arguments = parse_arguments(part.arguments_json)
+        given = parse_arguments(part.arguments_json)
         return Invocation(
             call_id=self._unique(part.id),
             binding_id=target.binding_id,
             operation=target.operation,
-            arguments=arguments if arguments is not None else {},
+            arguments=given.values,
             function_name=part.name,
-            raw_arguments=None if arguments is not None else part.arguments_json,
+            raw_arguments=None if given.problem is None else given.raw,
+            problem=given.problem,
         )
 
     def _unique(self, raw: str) -> str:

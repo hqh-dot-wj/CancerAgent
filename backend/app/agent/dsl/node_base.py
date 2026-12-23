@@ -54,6 +54,7 @@ class NodeType(StrEnum):
     AGGREGATOR = "aggregator"
     SUBFLOW = "subflow"
     CODE = "code"
+    SKILL = "skill"
 
 
 # 容器（第 3.4 节）：内部节点的 parent_id 指向它，body 出口连向内部，out 连向容器之后

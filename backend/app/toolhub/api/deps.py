@@ -3,6 +3,7 @@
 守卫：
 - 工具和白名单：读要 tool.read，写要 tool.manage；写接口在装饰器里也挂守卫，装饰器依赖最先执行，
   未授权的请求不会先开数据库会话；
+- 仓库：读要 tool.read，安装、升级、切换版本、立即同步要 tool.install（store-v1.md 7.7）；
 - GET /tools：不带 action=use 时要 tool.read；带了只要求登录，列表只留能用的（画布、绑定弹窗用）；
 - GET /tools/{tool_id}/operations：有 tool.read，或对这个工具有 use；
 - 绑定、HTTP 凭据、目标检查：读要智能体的 view，写要 edit（新建绑定另在服务层查对工具的 use）。
@@ -35,6 +36,7 @@ from app.toolhub.schemas.common import ToolhubInUseProblem
 
 TOOL_READ = "tool.read"
 TOOL_MANAGE = "tool.manage"
+TOOL_INSTALL = "tool.install"
 PERMISSION_DENIED = "PERMISSION_DENIED"
 
 DEFAULT_PAGE_LIMIT = 20
@@ -43,8 +45,10 @@ QUERY_MAX_LENGTH = 128
 
 read_guard = require_permission(TOOL_READ)
 manage_guard = require_permission(TOOL_MANAGE)
+install_guard = require_permission(TOOL_INSTALL)
 ToolReader = Annotated[Principal, Depends(read_guard)]
 ToolManager = Annotated[Principal, Depends(manage_guard)]
+ToolInstaller = Annotated[Principal, Depends(install_guard)]
 
 _AGENT = ResourceType.AGENT
 agent_view_guard = require_resource(_AGENT, "agent_id", "view")

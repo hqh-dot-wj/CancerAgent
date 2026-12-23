@@ -9,6 +9,7 @@
   resume_data 是
   {"call": 调用（含给用户看的参数）, "item_id": 待处理项, "timeout_ms": 超时}。
   恢复后批准了才按这份参数调用；拒绝、确认超时都是没批准，节点失败 TOOL_REJECTED。
+  调的时候 toolhub 才说要先确认的（取描述以后定义变了），重新取一次描述，同样暂停。
 - 输出：text、json（结构化内容），加 output_fields 按 key 从结构化内容里取的字段，没有的为 null。
   失败时按 toolhub 的错误码失败，没给的按 TOOL_FAILED，超时是 TOOL_TIMEOUT。
 - 详情：detail.tool_call，一项；等确认时 status 为 pending，处理后改成最终结果。
@@ -33,6 +34,7 @@ from app.runtime.enums import RunErrorCode
 from app.runtime.harness.calls import node_config
 from app.runtime.tool_calls import (
     CallOutcome,
+    ConfirmationRequiredError,
     Invocation,
     ToolTarget,
     announce,
@@ -45,6 +47,7 @@ from app.runtime.tool_calls import (
     pending_tool,
     record,
     reject,
+    replan,
 )
 from app.toolhub.service import ToolCallResult
 
@@ -90,14 +93,41 @@ def _failed(call: Invocation, outcome: CallOutcome) -> NodeOutcome:
     return failed(error.code, error.message, detail=_detail(record(call, outcome)))
 
 
-async def _call(
-    node: PlannedNode, ctx: NodeContext, call: Invocation, timeout_ms: int
-) -> NodeOutcome:
-    outcome = await invoke(ctx, node.id, call, timeout_ms=timeout_ms)
+def _finished(node: PlannedNode, call: Invocation, outcome: CallOutcome) -> NodeOutcome:
     if outcome.status != "succeeded" or outcome.result is None:
         return _failed(call, outcome)
     outputs = _outputs(node_config(node, ToolConfig), outcome.result)
     return NodeOutcome(status="succeeded", outputs=outputs, detail=_detail(record(call, outcome)))
+
+
+def _waiting(
+    node: PlannedNode, ctx: NodeContext, call: Invocation, target: ToolTarget
+) -> NodeOutcome:
+    """暂停，等用户确认。"""
+    item = ctx.pending_confirmation(pending_tool(target, call))
+    timeout_ms = _timeout_ms(node_config(node, ToolConfig), target)
+    return NodeOutcome(
+        status="paused",
+        pending=(item,),
+        resume_data={_CALL: call.to_state(), _ITEM: item.item_id, _TIMEOUT: timeout_ms},
+        detail=_detail(record(call)),
+    )
+
+
+async def _call(
+    node: PlannedNode, ctx: NodeContext, call: Invocation, target: ToolTarget
+) -> NodeOutcome:
+    """不用确认的直接调；toolhub 说要先确认的，按现在的描述去请。"""
+    timeout_ms = _timeout_ms(node_config(node, ToolConfig), target)
+    try:
+        outcome = await invoke(ctx, node.id, call, timeout_ms=timeout_ms)
+    except ConfirmationRequiredError:
+        finding = find_target(ctx, call.binding_id, call.operation)
+        found = await replan(ctx, node.id, call, finding)
+        if isinstance(found, ToolTarget):
+            return _waiting(node, ctx, call, found)
+        outcome = found
+    return _finished(node, call, outcome)
 
 
 class ToolExecutor:
@@ -113,20 +143,13 @@ class ToolExecutor:
             operation=config.operation,
             arguments=_arguments(ctx, config),
         )
-        timeout_ms = _timeout_ms(config, target)
         await announce(ctx, node.id, call)
         if not target.confirm:
-            return await _call(node, ctx, call, timeout_ms)
+            return await _call(node, ctx, call, target)
         problem = argument_problem(target, call)
         if problem is not None:
             return _failed(call, await invalid_arguments(ctx, node.id, call, message=problem))
-        item = ctx.pending_confirmation(pending_tool(target, call))
-        return NodeOutcome(
-            status="paused",
-            pending=(item,),
-            resume_data={_CALL: call.to_state(), _ITEM: item.item_id, _TIMEOUT: timeout_ms},
-            detail=_detail(record(call)),
-        )
+        return _waiting(node, ctx, call, target)
 
     async def resume(
         self, node: PlannedNode, ctx: NodeContext, resumed: ResumeInput
@@ -134,6 +157,8 @@ class ToolExecutor:
         data = resumed.data
         call = Invocation.from_state(data[_CALL])
         (resolution,) = match_resolutions([str(data[_ITEM])], resumed.resolutions)
-        if is_approved(resolution):
-            return await _call(node, ctx, call, int(data[_TIMEOUT]))
-        return _failed(call, await reject(ctx, node.id, call, resolution))
+        if not is_approved(resolution):
+            return _failed(call, await reject(ctx, node.id, call, resolution))
+        timeout_ms = int(data[_TIMEOUT])
+        outcome = await invoke(ctx, node.id, call, confirmed=True, timeout_ms=timeout_ms)
+        return _finished(node, call, outcome)

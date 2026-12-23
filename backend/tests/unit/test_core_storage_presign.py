@@ -12,7 +12,12 @@ import pytest
 from pydantic import SecretStr
 
 from app.core.config import Settings
-from app.core.storage import S3StorageClient, attachment_disposition
+from app.core.storage import (
+    UNNAMED_FILE,
+    S3StorageClient,
+    attachment_disposition,
+    filename_or_unnamed,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -79,3 +84,21 @@ def test_download_url_carries_original_filename(
     assert disposition == attachment_disposition("产品 手册.pdf")
     assert "filename*=UTF-8''%E4%BA%A7%E5%93%81%20%E6%89%8B%E5%86%8C.pdf" in disposition
     assert "response-content-disposition" not in client.presign_get_url(KEY)
+
+
+@pytest.mark.parametrize("name", ["", " ", "\u3000", " .", "..", "图表/", "图表/ "])
+def test_a_name_with_nothing_left_still_downloads(
+    make_client: Callable[[str | None], S3StorageClient], name: str
+) -> None:
+    """产出文件的名字是脚本起的：规整以后什么都不剩的，也要有一个能下载的名字。"""
+    filename = filename_or_unnamed(name)
+
+    assert filename == UNNAMED_FILE
+    assert "response-content-disposition" in make_client(None).presign_get_url(
+        KEY, filename=filename
+    )
+
+
+def test_other_names_are_only_cleaned() -> None:
+    assert filename_or_unnamed("图表/周报 1.pdf") == "周报 1.pdf"
+    assert filename_or_unnamed("a\nb.pdf") == "a_b.pdf"

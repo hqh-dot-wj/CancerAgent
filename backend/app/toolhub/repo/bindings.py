@@ -1,7 +1,13 @@
 """绑定、绑定的操作、HTTP 凭据的读写（docs/design/toolhub-v1.md 第 2.3、2.4、7 节，归 B3）。
 
-- 同一个智能体的绑定写操作先取 lock_agent_bindings（事务级咨询锁）：数量上限、别名和函数名的
-  唯一检查都在锁里做，并发新建不会超过 20 个，也不会撞上函数名的唯一约束；
+- 新建、修改绑定按固定的顺序加锁：
+  1. hold_tool、hold_tool_of：工具行（FOR SHARE）。升级、切换、改工具、同步、吊销、卸载改工具之前
+     都锁这一行（FOR UPDATE），两边总有先后，锁住以后按工具当前的清单、操作、状态校验；
+  2. lock_agent_bindings：这个智能体的事务级咨询锁。数量上限、别名和函数名的唯一检查都在锁里做，
+     并发新建不会超过 20 个，也不会撞上函数名的唯一约束；
+  3. lock_binding：绑定行。
+  工具行要在绑定行之前：升级、改工具也是锁住工具行再动绑定行（repo/packages.py），反过来会互相等
+  死。也在咨询锁之前：等升级的时候，不拖住同一个智能体的别的绑定。删除不看工具的内容，只锁绑定行；
 - 别名、凭据名重复时唯一约束兜底：写在保存点里，冲突转成 409，请求事务还能接着用；
 - 删绑定时它的操作随外键级联删除（ON DELETE CASCADE）。
 
@@ -23,7 +29,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.toolhub.errors import binding_alias_duplicate, http_credential_name_duplicate
-from app.toolhub.tables import HttpCredentialTable, ToolBindingOperationTable, ToolBindingTable
+from app.toolhub.tables import (
+    HttpCredentialTable,
+    InstalledToolTable,
+    ToolBindingOperationTable,
+    ToolBindingTable,
+)
 
 __all__ = [
     "BindingStore",
@@ -39,6 +50,7 @@ ALIAS_CONSTRAINT = "uq_tool_binding_agent_alias"
 CREDENTIAL_NAME_CONSTRAINT = "uq_http_credential_agent_name"
 _LOCK_PREFIX = "toolhub.bindings"
 
+_T = InstalledToolTable
 _B = ToolBindingTable
 _BO = ToolBindingOperationTable
 _C = HttpCredentialTable
@@ -60,6 +72,14 @@ def translate_unique_violation(
 
 
 class BindingStore(Protocol):
+    async def hold_tool(self, tool_id: str) -> InstalledToolTable | None:
+        """SELECT … FOR SHARE，返回最新的行：到事务结束之前没人能改它、删它，绑定之间互不妨碍。"""
+        ...
+
+    async def hold_tool_of(self, agent_id: uuid.UUID, binding_id: str) -> InstalledToolTable | None:
+        """同 hold_tool，锁的是绑定的那个工具；绑定不属于这个智能体时返回 None。"""
+        ...
+
     async def lock_agent_bindings(self, agent_id: uuid.UUID) -> None:
         """事务级咨询锁：同一个智能体的绑定写操作排队，提交或回滚时释放。"""
         ...
@@ -128,6 +148,25 @@ class CredentialStore(Protocol):
 class SqlBindingStore:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+
+    async def hold_tool(self, tool_id: str) -> InstalledToolTable | None:
+        stmt = (
+            select(_T)
+            .where(_T.id == tool_id)
+            .with_for_update(read=True)
+            .execution_options(populate_existing=True)
+        )
+        return (await self._session.execute(stmt)).scalar_one_or_none()
+
+    async def hold_tool_of(self, agent_id: uuid.UUID, binding_id: str) -> InstalledToolTable | None:
+        stmt = (
+            select(_T)
+            .join(_B, _B.tool_id == _T.id)
+            .where(_B.id == binding_id, _B.agent_id == agent_id)
+            .with_for_update(read=True, of=_T)
+            .execution_options(populate_existing=True)
+        )
+        return (await self._session.execute(stmt)).scalar_one_or_none()
 
     async def lock_agent_bindings(self, agent_id: uuid.UUID) -> None:
         key = func.hashtextextended(f"{_LOCK_PREFIX}:{agent_id}", 0)

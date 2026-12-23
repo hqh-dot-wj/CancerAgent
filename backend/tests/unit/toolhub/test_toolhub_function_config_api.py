@@ -6,7 +6,8 @@
 - 响应是 ToolOut：function.config 里是脱敏提示和还缺的必填项，不带明文；
 - per_binding 的工具 400 CREDENTIAL_MODE_MISMATCH；不合 schema 400 FUNCTION_CONFIG_INVALID，密钥
   太短 400 SECRET_TOO_SHORT；
-- 审计 toolhub.function.config 摘要只有配置项名；outbox toolhub.tool.changed；没有变化时什么都不写。
+- 审计 toolhub.function.config 摘要只有配置项名；outbox toolhub.tool.changed；没有变化时什么都不写；
+- 存着的密钥解不开时照样能重新填：当作没有旧值，只留这次填的；不碰密钥的修改不受影响。
 """
 
 from __future__ import annotations
@@ -23,19 +24,24 @@ from app.toolhub.enums import CredentialMode
 from app.toolhub.execution.secrets import (
     SecretColumn,
     decrypt_secret,
+    encrypt_secret,
+    function_secret_hints,
     function_secret_values,
     mask_secret,
 )
+from app.toolhub.tables import InstalledToolTable
 from tests.helpers.iam_app import LoggedIn
 from tests.helpers.toolhub_admin_app import API, CIPHER, ToolhubAdminApp, build_toolhub_admin_app
 from tests.helpers.toolhub_admin_seed import make_tool
 from tests.helpers.toolhub_function_support import (
+    LOST_CIPHER,
     OTHER_SECRET_VALUE,
     SECRET_VALUE,
     FakeFunctionExecutor,
     function_draft,
     function_tool,
     published,
+    sealed,
     secret_config_schema,
 )
 
@@ -189,3 +195,92 @@ async def test_config_of_mcp_tools_is_type_mismatch(harness: ToolhubAdminApp) ->
     response = await admin.client.put(url, json={}, headers={"If-Match": tool_etag(tool)})
     assert response.status_code == HTTPStatus.CONFLICT
     assert response.json()["code"] == "TOOL_TYPE_MISMATCH"
+
+
+# ---------------------------------------------------------------- 存着的密钥解不开
+
+UNREADABLE = "toolhub.config.secret_unreadable"
+OLD = {"api_key": SECRET_VALUE, "token": SECRET_VALUE}  # token 是以前的版本留下的
+
+
+def _lost_key(tool_id: str) -> str:
+    """平台的密钥环里没有加密时用的那一版主密钥。"""
+    return sealed(LOST_CIPHER, SecretColumn.TOOL_CREDENTIAL, tool_id, OLD)[0]
+
+
+def _another_row(_: str) -> str:
+    return sealed(CIPHER, SecretColumn.TOOL_CREDENTIAL, "tol_another", OLD)[0]
+
+
+def _not_an_object(tool_id: str) -> str:
+    """解得开，但不是一组配置项：解析的异常里带着明文。"""
+    return encrypt_secret(CIPHER, SecretColumn.TOOL_CREDENTIAL, tool_id, SECRET_VALUE)
+
+
+def _seed_unreadable(harness: ToolhubAdminApp, make: Any = _lost_key) -> InstalledToolTable:
+    tool = harness.memory.tools[_seed(harness, config={"region": "us"})]
+    tool.secret_enc, tool.secret_hints = make(tool.id), function_secret_hints(OLD)
+    return tool
+
+
+def _leaked(harness: ToolhubAdminApp, caplog: pytest.LogCaptureFixture, *values: str) -> bool:
+    """日志（连同附带的字段、异常）和审计里有没有不该出现的内容。"""
+    text = caplog.text + str([vars(record) for record in caplog.records])
+    text += str([row.summary for row in harness.audit.rows])
+    return any(value in text for value in values)
+
+
+@pytest.mark.parametrize("make", [_lost_key, _another_row, _not_an_object])
+async def test_unreadable_secrets_can_be_filled_in_again(
+    harness: ToolhubAdminApp, caplog: pytest.LogCaptureFixture, make: Any
+) -> None:
+    """别的旧项的值也没有了，提示跟着去掉，不能看着像还填着。"""
+    admin = await _admin(harness)
+    tool = _seed_unreadable(harness, make)
+    before = str(tool.secret_enc)
+
+    response = await _put(harness, admin, tool.id, secrets={"api_key": OTHER_SECRET_VALUE})
+
+    assert response.status_code == HTTPStatus.OK, response.text
+    config = response.json()["function"]["config"]
+    assert config["secret_hints"] == {"api_key": mask_secret(OTHER_SECRET_VALUE)}
+    assert config["missing"] == []
+    assert _stored_secrets(harness, tool.id) == {"api_key": OTHER_SECRET_VALUE}
+    (audit,) = harness.audit.rows
+    assert (audit.summary["secrets_set"], audit.summary["secrets_cleared"]) == (
+        ["api_key"],
+        ["token"],
+    )
+    assert f"{UNREADABLE}: installed_tool_secret {tool.id}" in caplog.messages
+    assert not _leaked(harness, caplog, before, str(tool.secret_enc), *OLD.values())
+
+
+async def test_unreadable_secrets_can_be_cleared(harness: ToolhubAdminApp) -> None:
+    admin = await _admin(harness)
+    tool = _seed_unreadable(harness)
+
+    response = await _put(harness, admin, tool.id, secrets={"api_key": None})
+
+    assert response.status_code == HTTPStatus.OK, response.text
+    assert (tool.secret_enc, tool.secret_hints) == (None, {})
+    assert response.json()["function"]["config"]["missing"] == ["api_key"]
+    (audit,) = harness.audit.rows
+    assert audit.summary["secrets_cleared"] == ["api_key", "token"]
+
+
+@pytest.mark.parametrize("secrets", [{}, {"never_set": None}])
+async def test_unreadable_secrets_stay_when_nothing_is_filled_in(
+    harness: ToolhubAdminApp, secrets: dict[str, None]
+) -> None:
+    """可能只是主密钥没配全：没有动到密钥的修改照样能存，密文留着。"""
+    admin = await _admin(harness)
+    tool = _seed_unreadable(harness)
+    before = (tool.secret_enc, dict(tool.secret_hints))
+
+    response = await _put(harness, admin, tool.id, config={"region": "eu"}, secrets=secrets)
+
+    assert response.status_code == HTTPStatus.OK, response.text
+    assert tool.config == {"region": "eu"}
+    assert (tool.secret_enc, tool.secret_hints) == before
+    (audit,) = harness.audit.rows
+    assert (audit.summary["secrets_set"], audit.summary["secrets_cleared"]) == ([], [])

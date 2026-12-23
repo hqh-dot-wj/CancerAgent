@@ -1,4 +1,5 @@
-"""runtime 与 toolhub 之间的约定（docs/design/agent-v1.md 第 7 节，toolhub-v1.md 第 7.3、8 节）。
+"""runtime 与 toolhub 之间的约定（docs/design/agent-v1.md 第 7 节，toolhub-v1.md 第 7.3、8 节，
+store-v1.md 第 10 节）。
 
 字段名、方法签名是两个模块之间的约定：这里改了，要同步设计文档。实现和测试替身都要满足同一个协议。
 """
@@ -25,6 +26,12 @@ from app.toolhub.service import (
     HttpCall,
     HttpCallResult,
     OperationDescriptor,
+    SkillDescriptor,
+    SkillExport,
+    SkillImport,
+    SkillInputFile,
+    SkillOutputFile,
+    SkillScript,
     StreamText,
     ToolCallContext,
     ToolCallResult,
@@ -61,6 +68,8 @@ CONTRACT_FIELDS: dict[type, tuple[str, ...]] = {
         "agent_id",
         "agent_version_id",
         "deadline",
+        "session_key",
+        "confirmed",
     ),
     ToolCallResult: (
         "status",
@@ -103,6 +112,20 @@ CONTRACT_FIELDS: dict[type, tuple[str, ...]] = {
         "stderr",
         "elapsed_ms",
     ),
+    SkillScript: ("path", "descriptor"),
+    SkillDescriptor: (
+        "binding_id",
+        "name",
+        "description",
+        "package_id",
+        "version",
+        "tool_name",
+        "scripts",
+    ),
+    SkillInputFile: ("name", "object_key", "size", "sha256"),
+    SkillImport: ("status", "paths", "error_code", "error_message"),
+    SkillOutputFile: ("id", "name", "mime_type", "size", "sha256", "object_key"),
+    SkillExport: ("status", "files", "skipped", "error_code", "error_message"),
     ToolhubReference: (
         "kind",
         "target_id",
@@ -123,6 +146,12 @@ SERVICE_METHODS = (
     "check_http_target",
     "http_request",
     "run_code",
+    "describe_skills",
+    "activate_skill",
+    "read_skill_file",
+    "import_skill_files",
+    "export_skill_files",
+    "release_skill_sessions",
 )
 
 

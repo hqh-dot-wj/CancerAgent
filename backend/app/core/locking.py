@@ -35,6 +35,7 @@ class AsyncLockRedisLike(Protocol):
         nx: bool = False,
     ) -> Any: ...
     async def eval(self, script: str, numkeys: int, *keys_and_args: Any) -> Any: ...
+    async def exists(self, *names: str) -> int: ...
 
 
 class LockAcquireError(AppError):
@@ -89,3 +90,7 @@ class DistributedLockManager:
             yield owner_id
         finally:
             await self._client.eval(_UNLOCK_IF_OWNER_LUA, 1, lock_key, owner_id)
+
+    async def is_held(self, name: str) -> bool:
+        """现在有没有人拿着这把锁。只用来显示进度：要独占仍然调 acquire，查完再做会有竞争。"""
+        return bool(await self._client.exists(f"{self._prefix}:{name}"))

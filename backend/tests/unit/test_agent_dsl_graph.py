@@ -230,7 +230,12 @@ def test_graph_hash_treats_explicit_defaults_as_omitted() -> None:
             {
                 "id": "agent",
                 "type": "agent",
-                "config": {"query": "{{#start.query#}}", "history_turns": 6},
+                # 新建的草稿明写 agent-loop/2：它不是默认值
+                "config": {
+                    "harness": "agent-loop/2",
+                    "query": "{{#start.query#}}",
+                    "history_turns": 6,
+                },
             },
             {"id": "start", "type": "start"},
         ],

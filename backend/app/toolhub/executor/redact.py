@@ -119,18 +119,27 @@ class Redactor:
         return not self._variants
 
     def text(self, text: str) -> str:
+        return self._replaced(text, len(text))
+
+    def head(self, text: str) -> str:
+        """text 是一段更长的文本的开头：密钥可能正好被切断，认不出来。末尾留出最长的变体那么长，
+        不给出去。"""
+        longest = max(map(len, self._variants), default=0)
+        return self._replaced(text, max(0, len(text) - longest))
+
+    def _replaced(self, text: str, limit: int) -> str:
+        """给出 text 的前 limit 个字符，从这一段里开始的密钥整个换掉。"""
         # 变体都不短于 8 个字符：更短的文本里不会有，省掉逐个查找
         if not self._variants or len(text) < MIN_VARIANT_LENGTH:
-            return text
-        spans = _merged(_occurrences(text, self._variants))
-        if not spans:
-            return text
+            return text[:limit]
         pieces: list[str] = []
         cursor = 0
-        for start, end in spans:
+        for start, end in _merged(_occurrences(text, self._variants)):
+            if start >= limit:
+                break
             pieces.extend((text[cursor:start], MARKER))
             cursor = end
-        pieces.append(text[cursor:])
+        pieces.append(text[cursor:limit])
         return "".join(pieces)
 
     def value(self, value: Any) -> Any:

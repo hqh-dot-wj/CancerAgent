@@ -1,12 +1,15 @@
 """智能体的工具绑定（docs/design/toolhub-v1.md 第 6、7、9.2 节「绑定」，agent-v1.md 第 8 节）。
 
 - 新建：工具不存在 404 TOOL_NOT_FOUND；对工具没有 use 403 TOOL_NOT_USABLE（记拒绝审计）；
-  之后依次查工具启用（409 TOOL_DISABLED）、凭据（400）、操作可调用（400），再在这个智能体的
-  咨询锁里查数量上限（409）、别名（409），分函数名、加密凭据、插入；
+  之后锁住工具行，依次查工具启用（409 TOOL_DISABLED）、凭据（400）、操作可调用（400），再在这个
+  智能体的咨询锁里查数量上限（409）、别名（409），分函数名、加密凭据、插入；
 - 修改：先校验再改（加的操作要可调用；去掉的操作被线上版本的工具节点用着时 409；凭据要合工具
   的写法），确实有变化时 version 加 1、记审计；config_override.credential 显式传 null 是清空；
+- 新建、修改都先锁住工具行再校验，和升级、改工具总有先后（加锁的顺序见 repo/bindings.py）：不会按
+  旧的清单收下新版本已经没有的操作、配置项；
 - 删除：当前线上版本还引用它时 409 TOOL_BINDING_IN_USE，绑定的操作随外键级联删除；
-- per_binding 的函数工具不带 credential，改带 config、secrets（binding_function_config.py）。
+- 选哪些操作在 binding_operations.py：技能整体绑定，不逐个选脚本；
+- per_binding 的函数工具、技能不带 credential，改带 config、secrets（binding_function_config.py）。
 
 审计记在智能体上（toolhub.binding.create、.update、.delete），summary 带绑定 ID、工具、别名、
 操作的增减、确认开关和凭据的脱敏提示；outbox 是 toolhub.binding.changed。
@@ -17,7 +20,6 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass, replace
-from datetime import datetime
 from typing import Any
 
 from app.core.etag import assert_if_match
@@ -32,13 +34,21 @@ from app.toolhub.admin.binding_function_config import (
     binding_config_schema,
     binding_config_schemas,
 )
+from app.toolhub.admin.binding_operations import (
+    apply_operations,
+    check_selection,
+    chosen_links,
+    new_links,
+    operations_by_name,
+    operations_plan,
+    skill_links,
+)
 from app.toolhub.admin.binding_rules import (
     BindingSecret,
     BindingView,
     binding_etag,
     binding_out,
     binding_secret,
-    not_callable,
     ordered_operations,
 )
 from app.toolhub.admin.context import (
@@ -67,7 +77,6 @@ from app.toolhub.errors import (
     tool_disabled,
     tool_not_found,
     tool_not_usable,
-    tool_operation_not_callable,
 )
 from app.toolhub.schemas.bindings import (
     BindingConfigOverrideIn,
@@ -105,12 +114,6 @@ type Changes = dict[str, dict[str, Any]]
 
 
 @dataclass(frozen=True, slots=True)
-class _OperationsPlan:
-    added: list[str]
-    removed: list[str]
-
-
-@dataclass(frozen=True, slots=True)
 class _CredentialUpdate:
     """要写进绑定的密文和提示；都为 None 表示清空。"""
 
@@ -120,26 +123,6 @@ class _CredentialUpdate:
 
 def _changed_payload(row: ToolBindingTable, *, deleted: bool) -> dict[str, Any]:
     return {"binding_id": row.id, "agent_id": str(row.agent_id), "deleted": deleted}
-
-
-def _links(
-    binding: ToolBindingTable, names: dict[str, str], now: datetime
-) -> list[ToolBindingOperationTable]:
-    return [
-        ToolBindingOperationTable(
-            binding_id=binding.id,
-            operation=operation,
-            agent_id=binding.agent_id,
-            function_name=function_name,
-            created_at=now,
-        )
-        for operation, function_name in names.items()
-    ]
-
-
-async def _operations_by_name(ctx: AdminContext, tool_id: str) -> dict[str, ToolOperationTable]:
-    rows = await ctx.stores.operations.list_operations([tool_id])
-    return {row.name: row for row in rows}
 
 
 # ---------------------------------------------------------------- 列表
@@ -166,7 +149,17 @@ async def list_agent_bindings(ctx: AdminContext, agent: AuthorizedResource) -> l
         for row in rows
         if row.tool_id in tools
     )
-    return [binding_out(replace(view, config_schema=schemas.get(view.tool.id))) for view in views]
+    return [
+        binding_out(_complete(replace(view, config_schema=schemas.get(view.tool.id))))
+        for view in views
+    ]
+
+
+def _complete(view: BindingView) -> BindingView:
+    """技能没有存着的操作行，按当前版本的脚本补上。"""
+    if view.tool.type != ToolType.SKILL:
+        return view
+    return replace(view, links=skill_links(view.binding, view.operations.values()))
 
 
 # ---------------------------------------------------------------- 新建
@@ -249,18 +242,19 @@ def _new_binding(
 
 
 async def _insert_binding(
-    ctx: AdminContext, agent_id: uuid.UUID, tool: InstalledToolTable, data: ToolBindingCreateIn
+    ctx: AdminContext, agent_id: uuid.UUID, data: ToolBindingCreateIn
 ) -> BindingView:
+    bindings = ctx.stores.bindings
+    tool = await bindings.hold_tool(data.tool_id)
+    if tool is None:  # 查过权限以后刚被卸载
+        raise tool_not_found()
     if tool.status != ToolStatus.ENABLED:
         raise tool_disabled()
     secret = _create_secret(tool, data)
-    operations = await _operations_by_name(ctx, tool.id)
-    bad = not_callable(data.enabled_operations, operations)
-    if bad:
-        raise tool_operation_not_callable(bad)
+    operations = await operations_by_name(ctx, tool.id)
+    check_selection(tool, data.enabled_operations, operations)
     schema = await binding_config_schema(ctx, tool)
     plan = binding_config_plan(tool, schema, data.config_override)
-    bindings = ctx.stores.bindings
     await bindings.lock_agent_bindings(agent_id)
     if await bindings.count_bindings(agent_id) >= BINDINGS_PER_AGENT_MAX:
         raise tool_binding_limit(BINDINGS_PER_AGENT_MAX)
@@ -269,9 +263,9 @@ async def _insert_binding(
     apply_binding_config(ctx.require_cipher, row, plan)
     order = ordered_operations(data.enabled_operations, operations)
     taken = await bindings.list_function_names(agent_id)
-    links = _links(row, assign_function_names(alias, row.id, order, taken), row.created_at)
+    links = new_links(row, assign_function_names(alias, row.id, order, taken), row.created_at)
     await bindings.add_binding(row, links)
-    return BindingView(row, tool, operations, links, schema)
+    return _complete(BindingView(row, tool, operations, links, schema))
 
 
 async def _create(
@@ -287,13 +281,13 @@ async def _create(
     async with rejections_audited(
         ctx, toolhub_event(ctx, CREATE_ACTION, agent_target(agent), attempt)
     ):
-        view = await _insert_binding(ctx, agent_uuid(agent), tool, data)
+        view = await _insert_binding(ctx, agent_uuid(agent), data)
     row = view.binding
     summary = {
         **attempt,
         "binding_id": row.id,
         "alias": row.alias,
-        "function_names": sorted(link.function_name for link in view.links),
+        "function_names": sorted(link.function_name for link in chosen_links(view)),
         "require_confirmation": row.require_confirmation,
         "credential_hint": row.secret_hint,
         "config_items": sorted(row.config_override),
@@ -335,42 +329,10 @@ async def _locked_view(
     tool = await ctx.stores.operations.get_tool(row.tool_id) if row is not None else None
     if row is None or tool is None:
         raise tool_binding_not_found()
-    operations = await _operations_by_name(ctx, tool.id)
+    operations = await operations_by_name(ctx, tool.id)
     links = await ctx.stores.bindings.list_binding_operations([row.id])
-    return BindingView(row, tool, operations, links, await binding_config_schema(ctx, tool))
-
-
-async def _check_removable(
-    ctx: AdminContext, binding: ToolBindingTable, removed: list[str]
-) -> None:
-    """线上版本的工具节点还在用的操作不能去掉；只被智能体节点整体使用的照样允许（7.1）。"""
-    references = await find_references(ctx, binding_ids=[binding.id])
-    gone = set(removed)
-    blocking = [
-        ref
-        for ref in references
-        if ref.operations is not None and gone.intersection(ref.operations)
-    ]
-    if blocking:
-        raise tool_binding_in_use(blocking)
-
-
-async def _operations_plan(
-    ctx: AdminContext, view: BindingView, wanted: list[str] | None
-) -> _OperationsPlan:
-    if wanted is None:
-        return _OperationsPlan(added=[], removed=[])
-    current = {link.operation for link in view.links}
-    added = ordered_operations([name for name in wanted if name not in current], view.operations)
-    removed = sorted(current.difference(wanted))
-    if added and view.tool.status != ToolStatus.ENABLED:
-        raise tool_disabled()
-    bad = not_callable(added, view.operations)
-    if bad:
-        raise tool_operation_not_callable(bad)
-    if removed:
-        await _check_removable(ctx, view.binding, removed)
-    return _OperationsPlan(added=added, removed=removed)
+    schema = await binding_config_schema(ctx, tool)
+    return _complete(BindingView(row, tool, operations, links, schema))
 
 
 def _credential_update(
@@ -379,28 +341,12 @@ def _credential_update(
     """None 表示不改凭据；credential 显式传 null 是清空，传了值是更换（不能读取）。"""
     if override is None or CREDENTIAL_FIELD not in override.model_fields_set:
         return None
-    if override.credential is None:  # 函数工具的 secret_enc 是密钥配置，credential: null 不动它
+    if override.credential is None:  # 函数、技能的 secret_enc 是密钥配置，credential: null 不动它
         mcp = view.tool.type == ToolType.MCP
         return _CredentialUpdate(secret_enc=None, hint=None) if mcp else None
     secret = binding_secret(view.tool, override.credential)
     cipher = ctx.require_cipher()
     return _CredentialUpdate(secret_enc=secret.encrypt(cipher, view.binding.id), hint=secret.hint)
-
-
-async def _apply_operations(
-    ctx: AdminContext, view: BindingView, plan: _OperationsPlan
-) -> list[ToolBindingOperationTable]:
-    """先删后加。taken 在删之前取：这次去掉的函数名不在同一次修改里给别的操作用。"""
-    binding = view.binding
-    bindings = ctx.stores.bindings
-    taken = await bindings.list_function_names(binding.agent_id)
-    await bindings.remove_operations(binding.id, plan.removed)
-    names = assign_function_names(binding.alias, binding.id, plan.added, taken)
-    added = _links(binding, names, utcnow())
-    if added:
-        await bindings.add_operations(added)
-    gone = set(plan.removed)
-    return [link for link in view.links if link.operation not in gone] + added
 
 
 def _apply_settings(binding: ToolBindingTable, data: ToolBindingUpdateIn) -> Changes:
@@ -429,13 +375,12 @@ async def _apply_update(
     ctx: AdminContext, view: BindingView, data: ToolBindingUpdateIn
 ) -> tuple[Changes, BindingView]:
     """全部校验通过以后才动数据。"""
-    plan = await _operations_plan(ctx, view, data.enabled_operations)
+    plan = await operations_plan(ctx, view, data.enabled_operations)
     credential = _credential_update(ctx, view, data.config_override)
     config_plan = binding_config_plan(view.tool, view.config_schema, data.config_override)
     changes: Changes = {}
-    links = list(view.links)
+    links = await apply_operations(ctx, view, plan)
     if plan.added or plan.removed:
-        links = await _apply_operations(ctx, view, plan)
         changes["operations"] = {"added": plan.added, "removed": plan.removed}
     changes |= _apply_settings(view.binding, data)
     changes |= _apply_credential(view.binding, credential)
@@ -452,7 +397,9 @@ async def update_binding(
     if_match: str | None,
 ) -> ToolBindingOut:
     """alias、tool_id 不能改；没有任何变化时不加 version、不记审计。"""
-    await ctx.stores.bindings.lock_agent_bindings(agent_uuid(agent))
+    agent_id = agent_uuid(agent)
+    await ctx.stores.bindings.hold_tool_of(agent_id, binding_id)
+    await ctx.stores.bindings.lock_agent_bindings(agent_id)
     view = await _locked_view(ctx, agent, binding_id)
     row = view.binding
     assert_if_match(if_match, binding_etag(row))
@@ -483,7 +430,7 @@ async def delete_binding(ctx: AdminContext, agent: AuthorizedResource, binding_i
         "tool_id": row.tool_id,
         "tool_name": view.tool.name,
         "alias": row.alias,
-        "operations": sorted(link.operation for link in view.links),
+        "operations": sorted(link.operation for link in chosen_links(view)),
     }
     event = toolhub_event(ctx, DELETE_ACTION, agent_target(agent), summary)
     async with rejections_audited(ctx, event):

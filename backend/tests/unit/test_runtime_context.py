@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import dataclasses
+import json
 import logging
+from collections.abc import Sequence
 from typing import Any
 
 import pytest
@@ -12,10 +15,13 @@ from app.agent.dsl import ConstValue, NodeType, Ref, VarType
 from app.agent.enums import AgentKind
 from app.core.redis import RunEventStream
 from app.runtime.engine.context import (
+    FileValue,
     HistoryTurn,
+    InputFile,
     NodeExecutionError,
     PlannedNode,
     RunCancelledError,
+    RunMeta,
     StepUsage,
 )
 from app.runtime.engine.events import (
@@ -24,6 +30,7 @@ from app.runtime.engine.events import (
     DeltaData,
     NodeStartData,
     RunEventName,
+    ToolCallData,
 )
 from app.runtime.engine.node_context import (
     TRUNCATED_WARNING,
@@ -38,12 +45,14 @@ from app.runtime.engine.render import RENDER_MAX_CHARS
 from app.runtime.engine.steps import (
     TRUNCATED_KEY,
     TRUNCATED_TEXT_KEY,
+    clip_detail,
     clip_json,
     is_truncated,
     usage_json,
 )
 from app.runtime.engine.streaming import AnswerSequencer, AnswerStream, TextTap
 from app.runtime.enums import RunErrorCode
+from app.toolhub.service import SkillOutputFile
 from tests.conftest import FakeAsyncRedis
 from tests.helpers.runtime_fakes import (
     FAKE_NOW,
@@ -53,7 +62,7 @@ from tests.helpers.runtime_fakes import (
     planned,
     run_meta,
 )
-from tests.helpers.toolhub_fakes import UnusedToolhub
+from tests.helpers.toolhub_fakes import UnusedToolhub, output_file
 
 pytestmark = pytest.mark.unit
 
@@ -260,10 +269,34 @@ def test_previews_are_cut() -> None:
     assert preview([object()]) is None
 
 
+def _nested(levels: int) -> list[Any]:
+    value: list[Any] = []
+    for _ in range(levels):
+        value = [value]
+    return value
+
+
+async def test_previews_never_stop_a_run() -> None:
+    """内容来自模型和工具：存不下的字符换掉，套得太深的给文本，转不成 JSON 的不给。"""
+    assert preview("a\x00\ud83d") == "a\ufffd\ufffd"
+    assert preview({"k\x00": ["\ud83d"], "n": 1}) == {"k\ufffd": ["\ufffd"], "n": 1}
+    deep = preview({"a": _nested(200)})
+    assert isinstance(deep, str)
+    assert json.loads(deep) == {"a": _nested(200)}
+    assert preview(_nested(100_000)) is None
+    stream = RunEventStream(FakeAsyncRedis())
+    call = ToolCallData(node_id="n", call_id="c", arguments_preview=deep)
+    await EventPublisher(stream, "run").publish(RunEventName.TOOL_CALL, call)
+    (event,) = await stream.read("run")
+    assert event.data["arguments_preview"] == deep
+
+
 def test_cut_utf8_does_not_split_characters() -> None:
     assert cut_utf8("中文", 4) == "中"
     assert cut_utf8("中文", 6) == "中文"
     assert cut_utf8("abc", 2) == "ab"
+    # 换成的 U+FFFD 占 3 个字节，也算在里面
+    assert cut_utf8("\x00\ud83d", 5) == "\ufffd"
 
 
 def test_outputs_preview_keeps_the_names() -> None:
@@ -317,12 +350,59 @@ def test_clip_json_keeps_small_values_and_marks_big_ones() -> None:
     assert not is_truncated(None)
 
 
+def test_clip_json_replaces_what_the_database_cannot_store() -> None:
+    assert clip_json({"a\x00": ["\ud83d"]}, 100) == {"a\ufffd": ["\ufffd"]}
+    clipped = clip_json({"a": "\ud83d" * 100}, 50)
+    assert clipped[TRUNCATED_TEXT_KEY].startswith('{"a":"\ufffd')
+
+
 def test_clip_json_stores_unknown_types_as_text() -> None:
     class Odd:
         def __str__(self) -> str:
             return "odd"
 
     assert clip_json({"a": Odd()}, 100) == {"a": "odd"}
+
+
+def _verbose_detail(calls: int) -> dict[str, Any]:
+    """每次调用都有一段 4000 字的输出。"""
+    skill = {"exit_code": 3, "stdout": "a" * 4000, "stdout_truncated": False, "stderr": ""}
+    items = [{"call_id": f"c{index}", "error": None, "skill": skill} for index in range(calls)]
+    return {"harness": "agent-loop/2", "tool_calls": items}
+
+
+@pytest.mark.parametrize(("calls", "kept"), [(2, 4000), (8, 750), (20, 375), (50, 93)])
+def test_clip_detail_shortens_long_texts_before_giving_up(calls: int, kept: int) -> None:
+    """放得下的原样存；放不下时一次次减半，截到放得下为止，每次调用都还在。"""
+    detail = _verbose_detail(calls)
+    clipped = clip_detail(detail, 12_000)
+    assert clipped["harness"] == "agent-loop/2"
+    assert [call["call_id"] for call in clipped["tool_calls"]] == [f"c{n}" for n in range(calls)]
+    cut = kept < 4000
+    text = "a" * kept + ("…" if cut else "")
+    shown = {"exit_code": 3, "stdout": text, "stdout_truncated": cut, "stderr": ""}
+    assert all(call["skill"] == shown for call in clipped["tool_calls"])
+    assert detail == _verbose_detail(calls)
+
+
+def test_clip_detail_marks_the_lists_it_shortened() -> None:
+    skill = {"args": ["a" * 4000, "b"], "args_truncated": False, "files": ["x"]}
+    clipped = clip_detail({"skill": skill}, 3000)
+    args = ["a" * 1500 + "…", "b"]
+    assert clipped["skill"] == {"args": args, "args_truncated": True, "files": ["x"]}
+
+
+def test_clip_detail_keeps_as_much_of_a_single_text_as_fits() -> None:
+    """回复节点的详情只有一段全文。"""
+    clipped = clip_detail({"text": "字" * 30_000}, 65_536)
+    assert clipped == {"text": "字" * 16_384 + "…"}
+
+
+def test_clip_detail_falls_back_to_the_marker() -> None:
+    assert isinstance(clip_detail(None, 100), Null)
+    clipped = clip_detail(_verbose_detail(500), 12_000)
+    assert is_truncated(clipped)
+    assert len(clipped[TRUNCATED_TEXT_KEY].encode("utf-8")) <= 12_000
 
 
 def test_usage_json_shape() -> None:
@@ -339,15 +419,60 @@ def test_usage_json_shape() -> None:
 # ---------------------------------------------------------------- 尝试次数与幂等键（M2.4）
 
 
-def test_retries_keep_the_tool_path_and_add_the_attempt_to_agents() -> None:
+@pytest.mark.parametrize("node_type", ["agent", "skill"])
+def test_retries_keep_the_tool_path_and_add_the_attempt_to_agents(node_type: str) -> None:
+    """技能节点也由模型决定调什么，和智能体节点一样；技能会话每次尝试换一个。"""
     setup = Setup()
     tool = setup.node("tool", attempt=2)
     assert tool.attempt == 2
     first_tool = setup.node("tool")
     assert tool.tool_call("node").node_path == "n1"
     assert tool.tool_call("node").idempotency_key == first_tool.tool_call("node").idempotency_key
-    agent = setup.node("agent", attempt=2, node_path="loop/3/n1")
+    agent = setup.node(node_type, attempt=2, node_path="loop/3/n1")
     assert agent.tool_call("c1").node_path == "loop/3/n1@2"
-    first = setup.node("agent", node_path="loop/3/n1")
+    first = setup.node(node_type, node_path="loop/3/n1")
     assert first.tool_call("c1").node_path == "loop/3/n1"
     assert first.tool_call("c1").idempotency_key != agent.tool_call("c1").idempotency_key
+    sessions = [ctx.tool_call("c1").session_key for ctx in (first, agent)]
+    assert sessions == ["step_1-1", "step_1-2"]
+
+
+# ---------------------------------------------------------------- 技能的产出文件
+
+
+class RecordingFiles:
+    """RunFiles 的替身：记下收到的运行、步骤和文件。"""
+
+    def __init__(self) -> None:
+        self.saved: list[tuple[RunMeta, str, tuple[SkillOutputFile, ...]]] = []
+        self.loaded: list[tuple[RunMeta, tuple[Any, ...]]] = []
+
+    async def save(
+        self, meta: RunMeta, step_id: str, files: Sequence[SkillOutputFile]
+    ) -> tuple[FileValue, ...]:
+        self.saved.append((meta, step_id, tuple(files)))
+        return ({"id": "rf_1"},)
+
+    async def load(self, meta: RunMeta, values: Sequence[Any]) -> tuple[InputFile, ...]:
+        self.loaded.append((meta, tuple(values)))
+        return ()
+
+
+async def test_files_are_kept_for_the_run_and_the_step() -> None:
+    setup, files = Setup(), RecordingFiles()
+    setup.scope = dataclasses.replace(setup.scope, files=files)
+    ctx = setup.node("skill")
+    assert await ctx.save_output_files([output_file()]) == ({"id": "rf_1"},)
+    assert await ctx.load_input_files([{"id": "rf_2"}]) == ()
+    meta = setup.scope.meta
+    assert files.saved == [(meta, "step_1", (output_file(),))]
+    assert files.loaded == [(meta, ({"id": "rf_2"},))]
+
+
+async def test_runs_without_a_file_store_cannot_keep_files() -> None:
+    """没装配文件存取的运行调到就是引擎的错，不能悄悄当成没有文件。"""
+    ctx = Setup().node("skill")
+    for work in (ctx.save_output_files([]), ctx.load_input_files([])):
+        with pytest.raises(NodeExecutionError) as error:
+            await work
+        assert error.value.code is RunErrorCode.INTERNAL_ERROR

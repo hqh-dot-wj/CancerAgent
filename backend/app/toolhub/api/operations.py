@@ -82,7 +82,7 @@ async def update_operation_endpoint(
     ctx: AdminContextDep,
 ) -> CatalogOperationOut:
     """改副作用标记或启停，记审计；改了副作用以后 side_effect_source 变成 admin。
-    函数工具的操作随发布生效，不在这里改（409 TOOL_TYPE_MISMATCH）。"""
+    函数工具的操作随发布生效，从仓库装的随版本生效，不在这里改（409 TOOL_TYPE_MISMATCH）。"""
     return await review.update_operation(ctx, tool_id, name, data)
 
 
@@ -101,5 +101,6 @@ async def approve_operation_endpoint(
     ctx: AdminContextDep,
 ) -> CatalogOperationOut:
     """definition_hash 必须等于当前的 current_hash；通过后已复核定义换成当前定义（3.5）。
-    函数工具的操作发布时就已复核，不在这里复核（409 TOOL_TYPE_MISMATCH）。"""
+    函数工具的操作发布时就已复核，从仓库装的安装、换版本时就已复核，不在这里复核（409
+    TOOL_TYPE_MISMATCH）。"""
     return await review.approve_operation(ctx, tool_id, name, data)

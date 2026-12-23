@@ -24,6 +24,7 @@ from app.runtime.nodes.llm import LlmExecutor
 from app.runtime.nodes.loop import LoopExecutor
 from app.runtime.nodes.parameter_extractor import ParameterExtractorExecutor
 from app.runtime.nodes.question_classifier import QuestionClassifierExecutor
+from app.runtime.nodes.skill import SkillExecutor
 from app.runtime.nodes.start import StartExecutor
 from app.runtime.nodes.subflow import SubflowExecutor
 from app.runtime.nodes.template import TemplateExecutor
@@ -51,6 +52,7 @@ EXECUTORS: Mapping[NodeType, NodeExecutor] = MappingProxyType(
         NodeType.AGGREGATOR: AggregatorExecutor(),
         NodeType.SUBFLOW: SubflowExecutor(),
         NodeType.CODE: CodeExecutor(),
+        NodeType.SKILL: SkillExecutor(),
     }
 )
 

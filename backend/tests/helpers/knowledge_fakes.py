@@ -457,10 +457,13 @@ class FakeObjectStorage:
     async def delete_object(self, key: str) -> None:
         self.objects.pop(key, None)
 
-    async def delete_prefix(self, prefix: str) -> int:
+    async def list_keys(self, prefix: str) -> list[str]:
         if not prefix.endswith("/"):
             raise ValueError("前缀必须以 / 结尾")
-        doomed = [key for key in self.objects if key.startswith(prefix)]
+        return sorted(key for key in self.objects if key.startswith(prefix))
+
+    async def delete_prefix(self, prefix: str) -> int:
+        doomed = await self.list_keys(prefix)
         for key in doomed:
             del self.objects[key]
         return len(doomed)

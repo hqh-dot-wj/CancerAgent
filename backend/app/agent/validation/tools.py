@@ -3,7 +3,8 @@
 取值（结构校验第 7 步，不查库）：
 
 - 工具节点：binding_id、operation 必填；
-- 智能体节点：tool_binding_ids 每项必填，不能重复（重复的报在后出现的那个上，FIELD_INVALID）。
+- 智能体节点：tool_binding_ids、skill_binding_ids 每项必填，不能重复（重复的报在后出现的那个
+  上，FIELD_INVALID）。
 
 定义（资源校验里拿到 describe_bindings 的结果以后，由 tool_resources.py 调用，不查库）：
 
@@ -15,7 +16,7 @@
 - timeout_ms 超过工具的单次调用上限：FIELD_INVALID；
 - output_fields 和按当前已复核的输出结构重算的不一致：TOOL_OUTPUTS_CHANGED；
 - 智能体节点暴露给模型的函数合计超过 64 个：TOOL_FUNCTIONS_TOO_MANY（参数 max、count）；
-  智能体工具每个也算一个（M2.4）。
+  智能体工具每个也算一个（M2.4）；带了技能另加三个（store-v1.md 10.2）。
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ from app.agent.dsl.types import ConstValue, Ref, ValueOrRef, VarType, element_of
 from app.agent.enums import AgentKind
 from app.agent.validation.common import Found, blank, require_text
 from app.agent.validation.report import Issue, IssueCode, make_issue
-from app.toolhub.service import OperationDescriptor
+from app.toolhub.service import SKILL_FUNCTION_NAMES, OperationDescriptor
 
 __all__ = [
     "AGENT_FUNCTIONS_MAX",
@@ -40,6 +41,7 @@ __all__ = [
     "BINDING_PATH",
     "OPERATION_PATH",
     "OUTPUT_FIELDS_PATH",
+    "SKILL_BINDING_IDS_PATH",
     "TIMEOUT_PATH",
     "agent_binding_values",
     "functions_issue",
@@ -50,6 +52,7 @@ __all__ = [
 # 一个智能体节点交给模型的函数上限（第 13.3 节）
 AGENT_FUNCTIONS_MAX = 64
 BINDING_IDS_PATH = "/config/tool_binding_ids"
+SKILL_BINDING_IDS_PATH = "/config/skill_binding_ids"
 BINDING_PATH = "/config/binding_id"
 OPERATION_PATH = "/config/operation"
 TIMEOUT_PATH = "/config/timeout_ms"
@@ -66,10 +69,10 @@ def tool_values(config: ToolConfig, kind: AgentKind, found: Found) -> None:
     require_text(found, OPERATION_PATH, config.operation)
 
 
-def agent_binding_values(found: Found, binding_ids: Sequence[str]) -> None:
+def agent_binding_values(found: Found, base: str, binding_ids: Sequence[str]) -> None:
     seen: set[str] = set()
     for index, binding_id in enumerate(binding_ids):
-        path = f"{BINDING_IDS_PATH}/{index}"
+        path = f"{base}/{index}"
         if blank(binding_id):
             found.report(IssueCode.FIELD_REQUIRED, path)
         elif binding_id in seen:
@@ -83,10 +86,13 @@ def agent_binding_values(found: Found, binding_ids: Sequence[str]) -> None:
 def functions_issue(
     node: AgentNode, described: Mapping[str, Sequence[OperationDescriptor]]
 ) -> Issue | None:
-    """按绑定去重后数可调用的操作：每项操作是给模型的一个函数；每个智能体工具也是一个（M2.4）。"""
+    """按绑定去重后数可调用的操作：每项操作是给模型的一个函数；每个智能体工具也是一个（M2.4）；
+    技能不论几个，合起来是三个函数。"""
     bindings = dict.fromkeys(node.config.tool_binding_ids)
     count = sum(len(described.get(binding_id, ())) for binding_id in bindings)
     count += len(node.config.agent_tools)
+    if node.config.skill_binding_ids:
+        count += len(SKILL_FUNCTION_NAMES)
     if count <= AGENT_FUNCTIONS_MAX:
         return None
     params = {"max": AGENT_FUNCTIONS_MAX, "count": count}

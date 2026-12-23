@@ -94,6 +94,7 @@ PERMISSIONS: tuple[PermissionDef, ...] = (
     PermissionDef("agent.read_any", "查看全部智能体内容", _AGENT),
     PermissionDef("tool.read", "查看工具", _TOOL),
     PermissionDef("tool.manage", "管理工具", _TOOL),
+    PermissionDef("tool.install", "安装和升级仓库里的包", _TOOL),
     PermissionDef("model.read", "查看模型", _MODEL),
     PermissionDef("model.manage", "管理模型", _MODEL),
 )

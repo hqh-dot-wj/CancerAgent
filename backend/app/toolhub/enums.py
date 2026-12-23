@@ -1,6 +1,6 @@
 """工具中心的枚举（docs/design/toolhub-v1.md 第 1、2、4.5、8.3 节）。表、接口和执行共用。
 
-表里的枚举列都按这里的取值写 CHECK 约束（tables.py 的 _in），库里不会出现代码不认识的值；
+表里的枚举列都按这里的取值写 CHECK 约束（tables.py 的 enum_check），库里不会出现代码不认识的值；
 加取值要同时加迁移改约束。
 """
 
@@ -10,24 +10,82 @@ from enum import StrEnum
 
 
 class ToolType(StrEnum):
-    """function 是函数工具（M3.2，executor-v1.md 第 10 节）；M4 加 skill（技能包）。"""
+    """function 是函数工具：后台编写的（executor-v1.md 第 10 节），或者从仓库装的函数包；
+    skill 是技能包，只能从仓库装（store-v1.md 第 3 节）。"""
 
     MCP = "mcp"
     FUNCTION = "function"
+    SKILL = "skill"
 
 
 class ToolSource(StrEnum):
-    """manual 是后台注册；M4 加 store（仓库安装）。"""
+    """manual 是后台注册、编写的；store 是从仓库装的包（store-v1.md 第 7 节）。"""
 
     MANUAL = "manual"
+    STORE = "store"
 
 
 class ToolStatus(StrEnum):
-    """revoked 只由 M4 的吊销同步写入，后台不能设。"""
+    """revoked 只由仓库同步写入（store-v1.md 6.5），后台不能设。"""
 
     ENABLED = "enabled"
     DISABLED = "disabled"
     REVOKED = "revoked"
+
+
+class RiskLevel(StrEnum):
+    """包的风险等级（store-v1.md 3.6）。L3 要 microVM，现在装不了。"""
+
+    L0 = "L0"
+    L1 = "L1"
+    L2 = "L2"
+    L3 = "L3"
+
+
+class PackageVersionStatus(StrEnum):
+    """一个工具保留的已安装版本（store-v1.md 7.1）。"""
+
+    CURRENT = "current"
+    RETAINED = "retained"
+    REVOKED = "revoked"
+
+
+class StoreVersionStatus(StrEnum):
+    """目录里一个版本的状态（store-v1.md 6.3）；withdrawn 是撤回：不能新装，装上的照常用。"""
+
+    PUBLISHED = "published"
+    WITHDRAWN = "withdrawn"
+    REVOKED = "revoked"
+
+
+class RevokeReason(StrEnum):
+    """吊销的原因，取值同 docs/api/agentpkg/revocations-v1.schema.json。"""
+
+    MALICIOUS = "malicious"
+    VULNERABILITY = "vulnerability"
+    POLICY = "policy"
+    LEGAL = "legal"
+    OTHER = "other"
+
+
+class InstallBlock(StrEnum):
+    """装不了、升级不了的原因，也是接口的错误码（store-v1.md 7.2 第 2 步），按检查的顺序。"""
+
+    STORE_INDEX_STALE = "STORE_INDEX_STALE"
+    PACKAGE_NOT_INSTALLABLE = "PACKAGE_NOT_INSTALLABLE"
+    PACKAGE_TOO_NEW = "PACKAGE_TOO_NEW"
+    PACKAGE_ALREADY_INSTALLED = "PACKAGE_ALREADY_INSTALLED"
+    PACKAGE_INCOMPATIBLE = "PACKAGE_INCOMPATIBLE"
+    PACKAGE_RUNTIME_UNAVAILABLE = "PACKAGE_RUNTIME_UNAVAILABLE"
+    PACKAGE_ISOLATION_UNAVAILABLE = "PACKAGE_ISOLATION_UNAVAILABLE"
+
+
+class StoreSyncError(StrEnum):
+    """同步失败的种类（store-v1.md 6.2）。"""
+
+    STORE_UNREACHABLE = "STORE_UNREACHABLE"
+    STORE_METADATA_EXPIRED = "STORE_METADATA_EXPIRED"
+    STORE_METADATA_INVALID = "STORE_METADATA_INVALID"
 
 
 class AuthKind(StrEnum):
@@ -128,12 +186,16 @@ class ToolhubIssueCode(StrEnum):
     CREDENTIAL_ORIGIN_MISMATCH = "CREDENTIAL_ORIGIN_MISMATCH"
     # 函数工具必填的配置还没有值（executor-v1.md 10.4）
     FUNCTION_CONFIG_MISSING = "FUNCTION_CONFIG_MISSING"
+    # 仓库装的包必填的配置还没有值（store-v1.md 7.6）
+    PACKAGE_CONFIG_MISSING = "PACKAGE_CONFIG_MISSING"
 
 
 class CallErrorCode(StrEnum):
     """ToolCallResult、HttpCallResult 的 error_code（4.5、8.6），runtime 再映射成运行错误码。"""
 
     TOOL_ARGUMENTS_INVALID = "TOOL_ARGUMENTS_INVALID"
+    # 现在的定义要用户确认，这次调用没带确认：没有执行，runtime 转成待确认，不算工具失败
+    CONFIRMATION_REQUIRED = "CONFIRMATION_REQUIRED"
     TOOL_UNAVAILABLE = "TOOL_UNAVAILABLE"
     REPUBLISH_REQUIRED = "REPUBLISH_REQUIRED"
     HTTP_TARGET_NOT_ALLOWED = "HTTP_TARGET_NOT_ALLOWED"

@@ -127,14 +127,27 @@ class DeltaData(EventModel):
     text: str
 
 
+class SkillCallData(EventModel):
+    """技能的三个函数（store-v1.md 10.2）：激活说明、读文件、跑脚本。"""
+
+    action: Literal["activate", "read", "run"]
+    name: str = Field(description="技能名")
+    path: str | None = Field(default=None, description="读文件时的路径")
+    script: str | None = Field(default=None, description="跑脚本时的脚本名")
+
+
 class ToolCallData(EventModel):
-    """智能体工具（第 28.5 节）的调用没有 binding_id、operation，带 agent_id。"""
+    """智能体工具（第 28.5 节）的调用没有 binding_id、operation，带 agent_id。
+
+    技能的调用带 skill，binding_id 是技能的绑定；跑脚本时 operation 是脚本名，另两种没有。
+    """
 
     node_id: str
     call_id: str
     binding_id: str | None = None
     operation: str | None = None
     agent_id: str | None = None
+    skill: SkillCallData | None = None
     arguments_preview: Any = None
 
 
@@ -179,6 +192,8 @@ class PendingTool(EventModel):
     operation: str
     title: str
     tool_name: str = Field(default="", description="工具的显示名，卡片上显示「工具名 / 操作名」")
+    skill: str | None = Field(default=None, description="技能名，只有技能的脚本有")
+    description: str = Field(default="", description="脚本的说明，只有技能的脚本有")
     arguments: dict[str, Any] = Field(description="原样显示，不截断")
     side_effect: bool
 

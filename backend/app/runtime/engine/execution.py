@@ -108,6 +108,7 @@ class RunExecution:
             ),
             conversation_types={var.name: var.type for var in spec.plan.conversation},
             children=services.children,
+            files=services.files,
         )
 
     def cancel(self) -> None:

@@ -39,6 +39,7 @@ from app.iam.principal import Principal
 from app.iam.resource_deps import AuthorizedResource
 from app.toolhub.errors import toolhub_uninitialized
 from app.toolhub.execution.function_runs import FunctionExecutor
+from app.toolhub.packages.ports import PackagePorts
 from app.toolhub.references import ToolhubReference, ToolhubReferenceRegistry
 from app.toolhub.repo.bindings import (
     BindingStore,
@@ -49,6 +50,7 @@ from app.toolhub.repo.bindings import (
 from app.toolhub.repo.egress import EgressStore, SqlEgressStore
 from app.toolhub.repo.functions import FunctionStore, SqlFunctionStore
 from app.toolhub.repo.operations import OperationStore, SqlOperationStore
+from app.toolhub.repo.packages import PackageStore, SqlPackageStore
 from app.toolhub.tables import (
     EgressRuleTable,
     HttpCredentialTable,
@@ -107,10 +109,18 @@ class AdminStores(Protocol):
     @property
     def functions(self) -> FunctionStore: ...
 
+    @property
+    def packages(self) -> PackageStore: ...
+
     async def flush(self) -> None: ...
 
     async def commit(self) -> None:
-        """只在幂等新建里用：先提交，再把结果记成已完成。"""
+        """要在请求结束之前就提交的才用：幂等新建先提交、再把结果记成已完成；装包时下载制品前先
+        放开事务，提交以后再删制品（store-v1.md 7.2、7.3）。"""
+        ...
+
+    async def rollback(self) -> None:
+        """只在写了制品以后失败时用：结束失败的事务，接着另开一个清理制品。"""
         ...
 
     async def enqueue_event(self, topic: str, payload: dict[str, Any]) -> None: ...
@@ -124,12 +134,16 @@ class SqlAdminStores:
         self.credentials = SqlCredentialStore(session)
         self.egress = SqlEgressStore(session)
         self.functions = SqlFunctionStore(session)
+        self.packages = SqlPackageStore(session)
 
     async def flush(self) -> None:
         await self._session.flush()
 
     async def commit(self) -> None:
         await self._session.commit()
+
+    async def rollback(self) -> None:
+        await self._session.rollback()
 
     async def enqueue_event(self, topic: str, payload: dict[str, Any]) -> None:
         await enqueue_outbox_event(self._session, topic=topic, payload=payload)
@@ -162,11 +176,18 @@ class AdminContext:
     idempotency: IdempotencyStore | None
     # 函数工具的试运行、analyze、发布（executor-v1.md 10.2、10.6）；没装配时为空，接口报 503
     functions: FunctionExecutor | None = None
+    # 仓库、运行环境和制品（store-v1.md 第 7 节）；没装配时为空，接口报 503
+    packages: PackagePorts | None = None
 
     def require_cipher(self) -> EnvelopeCipher:
         if self.cipher is None:
             raise toolhub_uninitialized("信封加密器未就绪")
         return self.cipher
+
+    def require_packages(self) -> PackagePorts:
+        if self.packages is None:
+            raise toolhub_uninitialized("包的存储和运行环境未就绪")
+        return self.packages
 
 
 async def admin_stores(session: DbSessionDep) -> AdminStores:
@@ -195,7 +216,7 @@ async def admin_context(
 
     引用登记表没装配时（只挂了 toolhub 的测试应用）按空表处理：一律查不到引用。
     幂等存储取 app.state.redis.idempotency，没有 Redis 时不做幂等，照常新建。
-    函数工具的执行器取 app.state.toolhub_functions（install_toolhub_service 挂上的）。
+    函数工具的执行器、装包用的依赖取 app.state 上 install_toolhub_service 挂上的两份。
     """
     redis = getattr(request.app.state, "redis", None)
     idempotency = getattr(redis, "idempotency", None)
@@ -213,6 +234,7 @@ async def admin_context(
         cipher=_state_of(request, "cipher", EnvelopeCipher),
         idempotency=idempotency if isinstance(idempotency, IdempotencyStore) else None,
         functions=functions if isinstance(functions, FunctionExecutor) else None,
+        packages=_state_of(request, "toolhub_packages", PackagePorts),
     )
 
 

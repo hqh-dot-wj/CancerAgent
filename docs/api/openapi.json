@@ -12,7 +12,7 @@
       },
       "AgentConfig": {
         "additionalProperties": false,
-        "description": "智能体节点的配置。工具绑定从 M2.3 起、智能体工具从 M2.4 起才能填。",
+        "description": "智能体节点的配置。工具绑定从 M2.3 起、智能体工具从 M2.4 起才能填；\n技能从 M4 起，要用 agent-loop/2。",
         "properties": {
           "agent_tools": {
             "items": {
@@ -43,8 +43,11 @@
             "type": "array"
           },
           "harness": {
-            "const": "agent-loop/1",
             "default": "agent-loop/1",
+            "enum": [
+              "agent-loop/1",
+              "agent-loop/2"
+            ],
             "title": "Harness",
             "type": "string"
           },
@@ -75,6 +78,16 @@
             "$ref": "#/components/schemas/Template",
             "default": "",
             "description": "这一轮的用户消息"
+          },
+          "skill_binding_ids": {
+            "description": "技能的绑定",
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Skill Binding Ids",
+            "type": "array"
           },
           "system_prompt": {
             "$ref": "#/components/schemas/Template",
@@ -848,6 +861,7 @@
             "loop": "#/components/schemas/LoopNode",
             "parameter_extractor": "#/components/schemas/ParameterExtractorNode",
             "question_classifier": "#/components/schemas/QuestionClassifierNode",
+            "skill": "#/components/schemas/SkillNode",
             "start": "#/components/schemas/StartNode",
             "subflow": "#/components/schemas/SubflowNode",
             "template": "#/components/schemas/TemplateNode",
@@ -913,6 +927,9 @@
           },
           {
             "$ref": "#/components/schemas/CodeNode"
+          },
+          {
+            "$ref": "#/components/schemas/SkillNode"
           }
         ]
       },
@@ -1298,7 +1315,7 @@
       },
       "BindingConfigOverrideIn": {
         "additionalProperties": false,
-        "description": "MCP 工具只有 credential 一项；不带凭据时传 {} 或不传。\n\nper_binding 的函数工具用 config、secrets：config 整份替换（不传不改）；secrets 里给了值的\n改掉，给 null 的清掉，没给的不动。",
+        "description": "MCP 工具只有 credential 一项；不带凭据时传 {} 或不传。\n\nper_binding 的函数工具、技能用 config、secrets：config 整份替换（不传不改）；secrets 里给了\n值的改掉，给 null 的清掉，没给的不动。",
         "properties": {
           "config": {
             "anyOf": [
@@ -1480,7 +1497,7 @@
                 "type": "null"
               }
             ],
-            "description": "不可用的原因：TOOL_DISABLED（工具或操作停用）、TOOL_REVOKED、TOOL_OPERATION_PENDING_REVIEW、TOOL_OPERATION_REMOVED、CREDENTIAL_NOT_FOUND"
+            "description": "不可用的原因：TOOL_DISABLED（工具或操作停用）、TOOL_REVOKED、TOOL_OPERATION_PENDING_REVIEW、TOOL_OPERATION_REMOVED、CREDENTIAL_NOT_FOUND、FUNCTION_CONFIG_MISSING、PACKAGE_CONFIG_MISSING（必填的配置还没有值）"
           }
         },
         "required": [
@@ -3272,6 +3289,58 @@
           "items"
         ],
         "title": "CursorPage[ParagraphOut]",
+        "type": "object"
+      },
+      "CursorPage_StorePackageItem_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StorePackageItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[StorePackageItem]",
         "type": "object"
       },
       "CursorPage_TermOut_": {
@@ -8562,6 +8631,37 @@
         "title": "InitialPasswordOut",
         "type": "object"
       },
+      "InstallBlock": {
+        "description": "装不了、升级不了的原因，也是接口的错误码（store-v1.md 7.2 第 2 步），按检查的顺序。",
+        "enum": [
+          "STORE_INDEX_STALE",
+          "PACKAGE_NOT_INSTALLABLE",
+          "PACKAGE_TOO_NEW",
+          "PACKAGE_ALREADY_INSTALLED",
+          "PACKAGE_INCOMPATIBLE",
+          "PACKAGE_RUNTIME_UNAVAILABLE",
+          "PACKAGE_ISOLATION_UNAVAILABLE"
+        ],
+        "title": "InstallBlock",
+        "type": "string"
+      },
+      "InstallBlockOut": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/InstallBlock"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "InstallBlockOut",
+        "type": "object"
+      },
       "Issue": {
         "properties": {
           "code": {
@@ -8662,6 +8762,7 @@
           "FIELD_INVALID",
           "NAME_DUPLICATE",
           "HANDLE_RESERVED",
+          "HARNESS_UNSUPPORTED",
           "REF_NOT_FOUND",
           "REF_NOT_UPSTREAM",
           "REF_TYPE_MISMATCH",
@@ -8683,6 +8784,9 @@
           "TOOL_ARGUMENT_MISSING",
           "TOOL_FUNCTIONS_TOO_MANY",
           "TOOL_OUTPUTS_CHANGED",
+          "FUNCTION_CONFIG_MISSING",
+          "PACKAGE_CONFIG_MISSING",
+          "SKILL_BINDING_INVALID",
           "HTTP_TARGET_NOT_ALLOWED",
           "CREDENTIAL_NOT_FOUND",
           "CREDENTIAL_ORIGIN_MISMATCH",
@@ -11740,7 +11844,8 @@
           "loop",
           "aggregator",
           "subflow",
-          "code"
+          "code",
+          "skill"
         ],
         "title": "NodeType",
         "type": "string"
@@ -12156,6 +12261,353 @@
         },
         "title": "OperationUpdateIn",
         "type": "object"
+      },
+      "PackageInstallIn": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "不填时用包的显示名（截到 50 个字）",
+            "title": "Name"
+          },
+          "package_id": {
+            "maxLength": 165,
+            "minLength": 1,
+            "title": "Package Id",
+            "type": "string"
+          },
+          "permissions_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Permissions Sha256",
+            "type": "string"
+          },
+          "version": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "permissions_sha256",
+          "package_id"
+        ],
+        "title": "PackageInstallIn",
+        "type": "object"
+      },
+      "PackageIssueOut": {
+        "description": "包不合规的一处；code、path 的写法见 docs/api/agentpkg/README.md。",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "path",
+          "message"
+        ],
+        "title": "PackageIssueOut",
+        "type": "object"
+      },
+      "PackageProblem": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "平台内部机器可读错误码",
+            "title": "Code"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "具体错误说明",
+            "title": "Detail"
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "出错请求路径",
+            "title": "Instance"
+          },
+          "issues": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PackageIssueOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有 PACKAGE_INVALID 带，最多 20 项",
+            "title": "Issues"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "便于日志检索的链路请求 ID",
+            "title": "Request Id"
+          },
+          "status": {
+            "description": "HTTP 状态码",
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "description": "简短可读的错误标题",
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "default": "about:blank",
+            "description": "问题类型 URI",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "status"
+        ],
+        "title": "PackageProblem",
+        "type": "object"
+      },
+      "PackageRevocationOut": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "仓库人员写的说明",
+            "title": "Note"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/RevokeReason"
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "title": "Revoked At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "note",
+          "revoked_at"
+        ],
+        "title": "PackageRevocationOut",
+        "type": "object"
+      },
+      "PackageToolOut": {
+        "properties": {
+          "config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FunctionConfigOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "工具级的配置；per_binding 的工具为空"
+          },
+          "latest_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "目录里更高的正式版；没有更高的时为空",
+            "title": "Latest Version"
+          },
+          "package_id": {
+            "title": "Package Id",
+            "type": "string"
+          },
+          "revocation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PackageRevocationOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "当前版本被吊销时才有"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/RiskLevel"
+          },
+          "version": {
+            "description": "当前版本",
+            "title": "Version",
+            "type": "string"
+          },
+          "withdrawn": {
+            "description": "当前版本已被撤回：照常能用，不能新装",
+            "title": "Withdrawn",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "package_id",
+          "version",
+          "risk",
+          "latest_version",
+          "withdrawn",
+          "revocation",
+          "config"
+        ],
+        "title": "PackageToolOut",
+        "type": "object"
+      },
+      "PackageVersionIn": {
+        "additionalProperties": false,
+        "description": "升级、切换：permissions_sha256 是页面上确认过的那份权限的摘要值。",
+        "properties": {
+          "permissions_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Permissions Sha256",
+            "type": "string"
+          },
+          "version": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "permissions_sha256"
+        ],
+        "title": "PackageVersionIn",
+        "type": "object"
+      },
+      "PackageVersionItem": {
+        "description": "保留着的一个版本。permissions_sha256、changes 供切换前确认。",
+        "properties": {
+          "changes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PermissionDiffOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "和当前版本比；当前版本自己为空"
+          },
+          "installed_at": {
+            "format": "date-time",
+            "title": "Installed At",
+            "type": "string"
+          },
+          "installed_by": {
+            "title": "Installed By",
+            "type": "string"
+          },
+          "permissions_sha256": {
+            "title": "Permissions Sha256",
+            "type": "string"
+          },
+          "revocation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PackageRevocationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "risk": {
+            "$ref": "#/components/schemas/RiskLevel"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PackageVersionStatus"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "status",
+          "risk",
+          "permissions_sha256",
+          "changes",
+          "revocation",
+          "installed_by",
+          "installed_at"
+        ],
+        "title": "PackageVersionItem",
+        "type": "object"
+      },
+      "PackageVersionStatus": {
+        "description": "一个工具保留的已安装版本（store-v1.md 7.1）。",
+        "enum": [
+          "current",
+          "retained",
+          "revoked"
+        ],
+        "title": "PackageVersionStatus",
+        "type": "string"
       },
       "ParagraphCreateIn": {
         "properties": {
@@ -12649,6 +13101,12 @@
             "title": "Binding Id",
             "type": "string"
           },
+          "description": {
+            "default": "",
+            "description": "脚本的说明，只有技能的脚本有",
+            "title": "Description",
+            "type": "string"
+          },
           "operation": {
             "title": "Operation",
             "type": "string"
@@ -12656,6 +13114,18 @@
           "side_effect": {
             "title": "Side Effect",
             "type": "boolean"
+          },
+          "skill": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "技能名，只有技能的脚本有",
+            "title": "Skill"
           },
           "title": {
             "title": "Title",
@@ -12676,6 +13146,159 @@
           "side_effect"
         ],
         "title": "PendingTool",
+        "type": "object"
+      },
+      "PermissionActionOut": {
+        "description": "函数包的操作，或者技能包的脚本。",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "side_effect": {
+            "title": "Side Effect",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "side_effect"
+        ],
+        "title": "PermissionActionOut",
+        "type": "object"
+      },
+      "PermissionChangeOut": {
+        "description": "name 是域名、操作、配置项或依赖的名字；before、after 只有等级、布尔、数字的变化才有。",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "change": {
+            "enum": [
+              "added",
+              "removed",
+              "changed"
+            ],
+            "title": "Change",
+            "type": "string"
+          },
+          "expanded": {
+            "description": "这一项扩大了权限",
+            "title": "Expanded",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "risk",
+              "network",
+              "subprocess",
+              "timeout",
+              "memory",
+              "action",
+              "secret",
+              "runtime"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "kind",
+          "change",
+          "name",
+          "before",
+          "after",
+          "expanded"
+        ],
+        "title": "PermissionChangeOut",
+        "type": "object"
+      },
+      "PermissionDiffOut": {
+        "description": "和当前安装的版本比。",
+        "properties": {
+          "base_version": {
+            "title": "Base Version",
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/PermissionChangeOut"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "expanded": {
+            "description": "有一项扩大就算",
+            "title": "Expanded",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "base_version",
+          "expanded",
+          "changes"
+        ],
+        "title": "PermissionDiffOut",
+        "type": "object"
+      },
+      "PermissionLimitsOut": {
+        "properties": {
+          "memory_mb": {
+            "title": "Memory Mb",
+            "type": "integer"
+          },
+          "timeout_seconds": {
+            "title": "Timeout Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "timeout_seconds",
+          "memory_mb"
+        ],
+        "title": "PermissionLimitsOut",
         "type": "object"
       },
       "PermissionOut": {
@@ -12705,6 +13328,59 @@
           "group_bindable"
         ],
         "title": "PermissionOut",
+        "type": "object"
+      },
+      "PermissionSummaryOut": {
+        "description": "安装、升级前要确认的内容；类型和风险等级在外层。",
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/PermissionActionOut"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/PermissionLimitsOut"
+          },
+          "network": {
+            "description": "能访问的域名",
+            "items": {
+              "type": "string"
+            },
+            "title": "Network",
+            "type": "array"
+          },
+          "runtime": {
+            "description": "用到的预装库",
+            "items": {
+              "type": "string"
+            },
+            "title": "Runtime",
+            "type": "array"
+          },
+          "secrets": {
+            "description": "要填的密钥配置项",
+            "items": {
+              "type": "string"
+            },
+            "title": "Secrets",
+            "type": "array"
+          },
+          "subprocess": {
+            "title": "Subprocess",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "network",
+          "subprocess",
+          "limits",
+          "actions",
+          "secrets",
+          "runtime"
+        ],
+        "title": "PermissionSummaryOut",
         "type": "object"
       },
       "PricingConfigIn": {
@@ -14189,6 +14865,29 @@
         "title": "ReviewStatus",
         "type": "string"
       },
+      "RevokeReason": {
+        "description": "吊销的原因，取值同 docs/api/agentpkg/revocations-v1.schema.json。",
+        "enum": [
+          "malicious",
+          "vulnerability",
+          "policy",
+          "legal",
+          "other"
+        ],
+        "title": "RevokeReason",
+        "type": "string"
+      },
+      "RiskLevel": {
+        "description": "包的风险等级（store-v1.md 3.6）。L3 要 microVM，现在装不了。",
+        "enum": [
+          "L0",
+          "L1",
+          "L2",
+          "L3"
+        ],
+        "title": "RiskLevel",
+        "type": "string"
+      },
       "RoleBrief": {
         "properties": {
           "id": {
@@ -14770,6 +15469,31 @@
           }
         ],
         "title": "RunEvent"
+      },
+      "RunFileLinkOut": {
+        "description": "产出文件的下载地址（store-v1.md 10.5）：预签名，一律按附件下载。",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expires_at",
+          "filename"
+        ],
+        "title": "RunFileLinkOut",
+        "type": "object"
       },
       "RunOut": {
         "description": "pending 原样来自 run.state：页面刷新后不用重放事件就能把待处理卡片画回来（M2.3）。",
@@ -15546,6 +16270,269 @@
         "title": "SideEffectSource",
         "type": "string"
       },
+      "SkillCallData": {
+        "description": "技能的三个函数（store-v1.md 10.2）：激活说明、读文件、跑脚本。",
+        "properties": {
+          "action": {
+            "enum": [
+              "activate",
+              "read",
+              "run"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "name": {
+            "description": "技能名",
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "读文件时的路径",
+            "title": "Path"
+          },
+          "script": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "跑脚本时的脚本名",
+            "title": "Script"
+          }
+        },
+        "required": [
+          "action",
+          "name"
+        ],
+        "title": "SkillCallData",
+        "type": "object"
+      },
+      "SkillConfig": {
+        "additionalProperties": false,
+        "description": "技能节点的配置。",
+        "properties": {
+          "files": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ref"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "输入文件：引用 file 或 array[file]，写进工作区的 inputs/"
+          },
+          "instruction": {
+            "default": "",
+            "description": "模板，作为用户消息",
+            "maxLength": 8000,
+            "title": "Instruction",
+            "type": "string"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/SkillLimits"
+          },
+          "model": {
+            "$ref": "#/components/schemas/ModelSelection"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SkillOutputSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "skill_binding_id": {
+            "default": "",
+            "description": "智能体的一个技能绑定",
+            "maxLength": 64,
+            "title": "Skill Binding Id",
+            "type": "string"
+          }
+        },
+        "title": "SkillConfig",
+        "type": "object"
+      },
+      "SkillFileContentOut": {
+        "description": "text 为空：是二进制文件。",
+        "properties": {
+          "is_text": {
+            "title": "Is Text",
+            "type": "boolean"
+          },
+          "path": {
+            "description": "相对技能目录",
+            "title": "Path",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "size",
+          "is_text",
+          "text",
+          "truncated"
+        ],
+        "title": "SkillFileContentOut",
+        "type": "object"
+      },
+      "SkillFileOut": {
+        "properties": {
+          "is_text": {
+            "title": "Is Text",
+            "type": "boolean"
+          },
+          "path": {
+            "description": "相对技能目录",
+            "title": "Path",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "size",
+          "is_text"
+        ],
+        "title": "SkillFileOut",
+        "type": "object"
+      },
+      "SkillLimits": {
+        "additionalProperties": false,
+        "description": "每次执行的上限，同智能体节点；工具调用默认多一些，读说明、读文件、跑脚本都算一次。",
+        "properties": {
+          "max_output_tokens": {
+            "default": 2000,
+            "maximum": 32000.0,
+            "title": "Max Output Tokens",
+            "type": "integer"
+          },
+          "max_steps": {
+            "default": 8,
+            "maximum": 20.0,
+            "title": "Max Steps",
+            "type": "integer"
+          },
+          "max_tool_calls": {
+            "default": 20,
+            "maximum": 50.0,
+            "title": "Max Tool Calls",
+            "type": "integer"
+          }
+        },
+        "title": "SkillLimits",
+        "type": "object"
+      },
+      "SkillNode": {
+        "additionalProperties": false,
+        "description": "技能节点。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/SkillConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "skill",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "SkillNode",
+        "type": "object"
+      },
+      "SkillOutputSchema": {
+        "additionalProperties": false,
+        "description": "结构化输出：按字段声明，规则同大模型节点的 JSON 输出，合成一个对象放进 data。",
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldDecl"
+            },
+            "maxItems": 20,
+            "title": "Fields",
+            "type": "array"
+          }
+        },
+        "title": "SkillOutputSchema",
+        "type": "object"
+      },
       "StageTimingOut": {
         "description": "本次构建里一个阶段的时间（knowledge-admin-v2.md 第 2.2 节）；runs 是被认领的次数。",
         "properties": {
@@ -15710,6 +16697,564 @@
         },
         "title": "StepTokensOut",
         "type": "object"
+      },
+      "StoreInstalledOut": {
+        "properties": {
+          "tool_id": {
+            "title": "Tool Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_id",
+          "version"
+        ],
+        "title": "StoreInstalledOut",
+        "type": "object"
+      },
+      "StorePackageItem": {
+        "description": "目录里的一个包。没有正式版的包（只有预发布）不进列表。",
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "has_icon": {
+            "description": "最新正式版有图标",
+            "title": "Has Icon",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "installed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreInstalledOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "最新的正式版",
+            "title": "Latest Version"
+          },
+          "publisher": {
+            "$ref": "#/components/schemas/StorePublisherOut"
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "最新正式版的风险等级"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ToolType"
+          },
+          "update_available": {
+            "description": "装着的版本低于最新的正式版",
+            "title": "Update Available",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "display_name",
+          "summary",
+          "publisher",
+          "latest_version",
+          "risk",
+          "updated_at",
+          "has_icon",
+          "installed",
+          "update_available"
+        ],
+        "title": "StorePackageItem",
+        "type": "object"
+      },
+      "StorePackageOut": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "has_icon": {
+            "description": "最新正式版有图标",
+            "title": "Has Icon",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "installed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreInstalledOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "最新的正式版",
+            "title": "Latest Version"
+          },
+          "publisher": {
+            "$ref": "#/components/schemas/StorePublisherOut"
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "最新正式版的风险等级"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ToolType"
+          },
+          "update_available": {
+            "description": "装着的版本低于最新的正式版",
+            "title": "Update Available",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "versions": {
+            "description": "版本号高的在前",
+            "items": {
+              "$ref": "#/components/schemas/StoreVersionItem"
+            },
+            "title": "Versions",
+            "type": "array"
+          },
+          "web_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "仓库页面上这个包的地址",
+            "title": "Web Url"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "display_name",
+          "summary",
+          "publisher",
+          "latest_version",
+          "risk",
+          "updated_at",
+          "has_icon",
+          "installed",
+          "update_available",
+          "versions",
+          "web_url"
+        ],
+        "title": "StorePackageOut",
+        "type": "object"
+      },
+      "StorePublisherOut": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "display_name"
+        ],
+        "title": "StorePublisherOut",
+        "type": "object"
+      },
+      "StoreReadmeOut": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "StoreReadmeOut",
+        "type": "object"
+      },
+      "StoreRevocationOut": {
+        "description": "装过的版本被吊销。",
+        "properties": {
+          "current": {
+            "description": "是当前版本，工具已经因此停用",
+            "title": "Current",
+            "type": "boolean"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "仓库人员写的说明",
+            "title": "Note"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/RevokeReason"
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "title": "Revoked At",
+            "type": "string"
+          },
+          "tool_id": {
+            "title": "Tool Id",
+            "type": "string"
+          },
+          "tool_name": {
+            "title": "Tool Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "note",
+          "revoked_at",
+          "tool_id",
+          "tool_name",
+          "version",
+          "current"
+        ],
+        "title": "StoreRevocationOut",
+        "type": "object"
+      },
+      "StoreStatusOut": {
+        "properties": {
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "信任的元数据最早的过期时间",
+            "title": "Expires At"
+          },
+          "health": {
+            "$ref": "#/components/schemas/StoreSyncHealth"
+          },
+          "last_attempt_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Attempt At"
+          },
+          "last_error_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreSyncError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error Message"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "recent_revocations": {
+            "description": "最近 30 天的，最多 5 条",
+            "items": {
+              "$ref": "#/components/schemas/StoreRevocationOut"
+            },
+            "title": "Recent Revocations",
+            "type": "array"
+          },
+          "syncing": {
+            "description": "有一次同步正在跑",
+            "title": "Syncing",
+            "type": "boolean"
+          },
+          "web_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "仓库页面的地址",
+            "title": "Web Url"
+          }
+        },
+        "required": [
+          "health",
+          "syncing",
+          "last_attempt_at",
+          "last_success_at",
+          "expires_at",
+          "last_error_code",
+          "last_error_message",
+          "recent_revocations",
+          "web_url"
+        ],
+        "title": "StoreStatusOut",
+        "type": "object"
+      },
+      "StoreSyncError": {
+        "description": "同步失败的种类（store-v1.md 6.2）。",
+        "enum": [
+          "STORE_UNREACHABLE",
+          "STORE_METADATA_EXPIRED",
+          "STORE_METADATA_INVALID"
+        ],
+        "title": "StoreSyncError",
+        "type": "string"
+      },
+      "StoreSyncHealth": {
+        "description": "never：还没同步成功过；failed：最近一次失败，目录还没过期；expired：元数据过期。",
+        "enum": [
+          "never",
+          "ok",
+          "failed",
+          "expired"
+        ],
+        "title": "StoreSyncHealth",
+        "type": "string"
+      },
+      "StoreVersionItem": {
+        "description": "已发布或已撤回的版本；吊销的不列。",
+        "properties": {
+          "prerelease": {
+            "title": "Prerelease",
+            "type": "boolean"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/RiskLevel"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StoreVersionStatus"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "status",
+          "prerelease",
+          "risk",
+          "published_at"
+        ],
+        "title": "StoreVersionItem",
+        "type": "object"
+      },
+      "StoreVersionOut": {
+        "description": "changes 是和当前安装的版本比，没装过时为空。",
+        "properties": {
+          "blocks": {
+            "description": "现在不能安装（没装过时）或升级（装过时）的原因；依赖的库到安装时才查",
+            "items": {
+              "$ref": "#/components/schemas/InstallBlockOut"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "changes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PermissionDiffOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "has_icon": {
+            "title": "Has Icon",
+            "type": "boolean"
+          },
+          "has_readme": {
+            "title": "Has Readme",
+            "type": "boolean"
+          },
+          "package_id": {
+            "title": "Package Id",
+            "type": "string"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/PermissionSummaryOut"
+          },
+          "permissions_sha256": {
+            "title": "Permissions Sha256",
+            "type": "string"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          },
+          "prerelease": {
+            "title": "Prerelease",
+            "type": "boolean"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/RiskLevel"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StoreVersionStatus"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ToolType"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "status",
+          "prerelease",
+          "risk",
+          "published_at",
+          "package_id",
+          "type",
+          "platform",
+          "size",
+          "sha256",
+          "permissions",
+          "permissions_sha256",
+          "has_readme",
+          "has_icon",
+          "blocks",
+          "changes"
+        ],
+        "title": "StoreVersionOut",
+        "type": "object"
+      },
+      "StoreVersionStatus": {
+        "description": "目录里一个版本的状态（store-v1.md 6.3）；withdrawn 是撤回：不能新装，装上的照常用。",
+        "enum": [
+          "published",
+          "withdrawn",
+          "revoked"
+        ],
+        "title": "StoreVersionStatus",
+        "type": "string"
       },
       "StreamTextOut": {
         "description": "脱敏、截断后的 stdout 或 stderr。",
@@ -16199,12 +17744,12 @@
             "$ref": "#/components/schemas/BindingConfigOverrideIn"
           },
           "enabled_operations": {
+            "description": "至少一个；技能整体绑定，不传",
             "items": {
               "pattern": "^[A-Za-z0-9_.-]{1,128}$",
               "type": "string"
             },
             "maxItems": 50,
-            "minItems": 1,
             "title": "Enabled Operations",
             "type": "array"
           },
@@ -16234,8 +17779,7 @@
           }
         },
         "required": [
-          "tool_id",
-          "enabled_operations"
+          "tool_id"
         ],
         "title": "ToolBindingCreateIn",
         "type": "object"
@@ -16268,13 +17812,14 @@
                 "type": "null"
               }
             ],
-            "description": "只有 per_binding 的函数工具有：绑定上的配置和密钥提示"
+            "description": "只有 per_binding 的函数工具、技能有：绑定上的配置和密钥提示"
           },
           "id": {
             "title": "Id",
             "type": "string"
           },
           "operations": {
+            "description": "启用的操作；技能是当前版本的全部脚本，function_name 都是 run_skill_script",
             "items": {
               "$ref": "#/components/schemas/BindingOperationOut"
             },
@@ -16342,7 +17887,6 @@
                   "type": "string"
                 },
                 "maxItems": 50,
-                "minItems": 1,
                 "type": "array"
               },
               {
@@ -16380,7 +17924,7 @@
         "type": "object"
       },
       "ToolCallData": {
-        "description": "智能体工具（第 28.5 节）的调用没有 binding_id、operation，带 agent_id。",
+        "description": "智能体工具（第 28.5 节）的调用没有 binding_id、operation，带 agent_id。\n\n技能的调用带 skill，binding_id 是技能的绑定；跑脚本时 operation 是脚本名，另两种没有。",
         "properties": {
           "agent_id": {
             "anyOf": [
@@ -16425,6 +17969,16 @@
               }
             ],
             "title": "Operation"
+          },
+          "skill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SkillCallData"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -16759,7 +18313,7 @@
                 "type": "null"
               }
             ],
-            "description": "只有函数工具有：当前版本和工具级的配置（executor-v1.md 10.4）"
+            "description": "后台编写的函数工具才有：当前版本和工具级的配置（executor-v1.md 10.4）"
           },
           "id": {
             "title": "Id",
@@ -16842,6 +18396,17 @@
             "description": "可调用的操作数",
             "title": "Operation Count",
             "type": "integer"
+          },
+          "package": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PackageToolOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "从仓库装的工具才有：包、当前版本和工具级的配置"
           },
           "pending_review_count": {
             "description": "启用着的、待复核或已变更的操作数",
@@ -17023,6 +18588,9 @@
             ],
             "title": "Server Origin"
           },
+          "source": {
+            "$ref": "#/components/schemas/ToolSource"
+          },
           "status": {
             "$ref": "#/components/schemas/ToolStatus"
           },
@@ -17031,6 +18599,11 @@
           },
           "type": {
             "$ref": "#/components/schemas/ToolType"
+          },
+          "update_available": {
+            "description": "仓库里有更高的正式版；只有从仓库装的才会为真",
+            "title": "Update Available",
+            "type": "boolean"
           }
         },
         "required": [
@@ -17043,6 +18616,8 @@
           "auth_header_names",
           "operation_count",
           "my_actions",
+          "source",
+          "update_available",
           "server_origin",
           "pending_review_count",
           "sync_status",
@@ -17204,7 +18779,7 @@
                 "type": "null"
               }
             ],
-            "description": "只有函数工具有：当前版本和工具级的配置（executor-v1.md 10.4）"
+            "description": "后台编写的函数工具才有：当前版本和工具级的配置（executor-v1.md 10.4）"
           },
           "id": {
             "title": "Id",
@@ -17287,6 +18862,17 @@
             "description": "可调用的操作数",
             "title": "Operation Count",
             "type": "integer"
+          },
+          "package": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PackageToolOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "从仓库装的工具才有：包、当前版本和工具级的配置"
           },
           "pending_review_count": {
             "description": "启用着的、待复核或已变更的操作数",
@@ -17427,6 +19013,112 @@
         "title": "ToolOutputField",
         "type": "object"
       },
+      "ToolPackageOut": {
+        "description": "GET /tools/{id}/package。",
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "homepage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Homepage"
+          },
+          "license": {
+            "title": "License",
+            "type": "string"
+          },
+          "package_id": {
+            "title": "Package Id",
+            "type": "string"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/PermissionSummaryOut"
+          },
+          "permissions_sha256": {
+            "title": "Permissions Sha256",
+            "type": "string"
+          },
+          "publisher": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StorePublisherOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "目录里已经没有这个包时为空"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/RiskLevel"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ToolType"
+          },
+          "upgrades": {
+            "description": "目录里更高的已发布版本，高的在前",
+            "items": {
+              "$ref": "#/components/schemas/StoreVersionItem"
+            },
+            "title": "Upgrades",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          },
+          "versions": {
+            "description": "后装的在前，含当前版本",
+            "items": {
+              "$ref": "#/components/schemas/PackageVersionItem"
+            },
+            "title": "Versions",
+            "type": "array"
+          },
+          "web_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "仓库页面上这个包的地址",
+            "title": "Web Url"
+          }
+        },
+        "required": [
+          "package_id",
+          "type",
+          "display_name",
+          "summary",
+          "license",
+          "homepage",
+          "publisher",
+          "version",
+          "risk",
+          "permissions",
+          "permissions_sha256",
+          "versions",
+          "upgrades",
+          "web_url"
+        ],
+        "title": "ToolPackageOut",
+        "type": "object"
+      },
       "ToolReferenceOut": {
         "description": "工具详情「引用」页签的一行：用到这个工具的一个绑定。",
         "properties": {
@@ -17556,16 +19248,93 @@
         "title": "ToolResultEvent",
         "type": "object"
       },
+      "ToolSkillOut": {
+        "description": "SKILL.md 和技能目录的文件列表；body 是去掉 frontmatter 的正文，按纯文本显示。",
+        "properties": {
+          "allowed_tools": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Tools"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "compatibility": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compatibility"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/SkillFileOut"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Metadata",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "body",
+          "license",
+          "compatibility",
+          "metadata",
+          "allowed_tools",
+          "files"
+        ],
+        "title": "ToolSkillOut",
+        "type": "object"
+      },
       "ToolSource": {
-        "description": "manual 是后台注册；M4 加 store（仓库安装）。",
+        "description": "manual 是后台注册、编写的；store 是从仓库装的包（store-v1.md 第 7 节）。",
         "enum": [
-          "manual"
+          "manual",
+          "store"
         ],
         "title": "ToolSource",
         "type": "string"
       },
       "ToolStatus": {
-        "description": "revoked 只由 M4 的吊销同步写入，后台不能设。",
+        "description": "revoked 只由仓库同步写入（store-v1.md 6.5），后台不能设。",
         "enum": [
           "enabled",
           "disabled",
@@ -17608,10 +19377,11 @@
         "type": "object"
       },
       "ToolType": {
-        "description": "function 是函数工具（M3.2，executor-v1.md 第 10 节）；M4 加 skill（技能包）。",
+        "description": "function 是函数工具：后台编写的（executor-v1.md 第 10 节），或者从仓库装的函数包；\nskill 是技能包，只能从仓库装（store-v1.md 第 3 节）。",
         "enum": [
           "mcp",
-          "function"
+          "function",
+          "skill"
         ],
         "title": "ToolType",
         "type": "string"
@@ -17858,7 +19628,8 @@
           "TOOL_OPERATION_PENDING_REVIEW",
           "HTTP_TARGET_NOT_ALLOWED",
           "CREDENTIAL_ORIGIN_MISMATCH",
-          "FUNCTION_CONFIG_MISSING"
+          "FUNCTION_CONFIG_MISSING",
+          "PACKAGE_CONFIG_MISSING"
         ],
         "title": "ToolhubIssueCode",
         "type": "string"
@@ -21078,7 +22849,7 @@
         ]
       },
       "post": {
-        "description": "工具要启用、对工具要有 use；alias 不填时按工具名生成，函数名按 7.2 生成后不再变。",
+        "description": "工具要启用、对工具要有 use；alias 不填时按工具名生成，函数名按 7.2 生成后不再变。\n技能整体绑定，不选操作：带了 409 TOOL_TYPE_MISMATCH。",
         "operationId": "create_binding_endpoint_api_admin_v1_agents__agent_id__tool_bindings_post",
         "parameters": [
           {
@@ -21138,7 +22909,7 @@
                 }
               }
             },
-            "description": "TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED、FUNCTION_CONFIG_INVALID、SECRET_TOO_SHORT"
+            "description": "TOOL_OPERATIONS_REQUIRED、TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED、FUNCTION_CONFIG_INVALID、SECRET_TOO_SHORT"
           },
           "403": {
             "content": {
@@ -21168,7 +22939,7 @@
                 }
               }
             },
-            "description": "BINDING_ALIAS_DUPLICATE、TOOL_DISABLED、TOOL_BINDING_LIMIT"
+            "description": "BINDING_ALIAS_DUPLICATE、TOOL_DISABLED、TOOL_BINDING_LIMIT、TOOL_TYPE_MISMATCH"
           },
           "422": {
             "content": {
@@ -21321,7 +23092,7 @@
                 }
               }
             },
-            "description": "TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED、FUNCTION_CONFIG_INVALID、SECRET_TOO_SHORT"
+            "description": "TOOL_OPERATIONS_REQUIRED、TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED、FUNCTION_CONFIG_INVALID、SECRET_TOO_SHORT"
           },
           "404": {
             "content": {
@@ -21341,7 +23112,7 @@
                 }
               }
             },
-            "description": "TOOL_BINDING_IN_USE"
+            "description": "TOOL_BINDING_IN_USE、TOOL_TYPE_MISMATCH"
           },
           "412": {
             "content": {
@@ -30790,6 +32561,58 @@
         ]
       }
     },
+    "/api/admin/v1/runs/{run_id}/files/{file_id}": {
+      "get": {
+        "description": "产出文件的下载地址；子运行的文件从父运行也能下。过了保留期返回 410。",
+        "operationId": "get_run_file_endpoint_api_admin_v1_runs__run_id__files__file_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunFileLinkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Run File Endpoint",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
     "/api/admin/v1/runs/{run_id}/human-inputs": {
       "post": {
         "description": "发起人提交人工输入；返回剩下的待处理项，为空表示运行已恢复。",
@@ -30991,6 +32814,510 @@
         "summary": "Get Variables Endpoint",
         "tags": [
           "runs"
+        ]
+      }
+    },
+    "/api/admin/v1/store/packages": {
+      "get": {
+        "description": "最近更新的在前；q 按显示名和包 ID 包含匹配，risk 取最新正式版的。",
+        "operationId": "list_store_packages_endpoint_api_admin_v1_store_packages_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ToolType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "risk",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RiskLevel"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Risk"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_StorePackageItem_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "STORE_NOT_ENABLED"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Store Packages Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/store/packages/{namespace}/{name}": {
+      "get": {
+        "operationId": "get_store_package_endpoint_api_admin_v1_store_packages__namespace___name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorePackageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "STORE_NOT_ENABLED、STORE_PACKAGE_NOT_FOUND"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Store Package Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/store/packages/{namespace}/{name}/versions/{version}": {
+      "get": {
+        "description": "权限摘要、不能安装的原因；装过这个包时，再附上和当前版本的权限差异。",
+        "operationId": "get_store_version_endpoint_api_admin_v1_store_packages__namespace___name__versions__version__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreVersionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "STORE_NOT_ENABLED、STORE_VERSION_NOT_FOUND"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Store Version Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/store/packages/{namespace}/{name}/versions/{version}/icon": {
+      "get": {
+        "operationId": "get_store_icon_endpoint_api_admin_v1_store_packages__namespace___name__versions__version__icon_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "STORE_NOT_ENABLED、STORE_VERSION_NOT_FOUND、PACKAGE_FILE_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "STORE_INDEX_STALE、PACKAGE_VERIFICATION_FAILED"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "STORE_UNREACHABLE"
+          }
+        },
+        "summary": "Get Store Icon Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/store/packages/{namespace}/{name}/versions/{version}/readme": {
+      "get": {
+        "description": "README 的 Markdown 原文。",
+        "operationId": "get_store_readme_endpoint_api_admin_v1_store_packages__namespace___name__versions__version__readme_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReadmeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "STORE_NOT_ENABLED、STORE_VERSION_NOT_FOUND、PACKAGE_FILE_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "STORE_INDEX_STALE、PACKAGE_VERIFICATION_FAILED"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "STORE_UNREACHABLE"
+          }
+        },
+        "summary": "Get Store Readme Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/store/status": {
+      "get": {
+        "description": "同步状态和最近的吊销。",
+        "operationId": "get_store_status_endpoint_api_admin_v1_store_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "STORE_NOT_ENABLED"
+          }
+        },
+        "summary": "Get Store Status Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/store/sync": {
+      "post": {
+        "description": "投递一次同步；已经有一次在跑时不再投递。",
+        "operationId": "sync_store_endpoint_api_admin_v1_store_sync_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "STORE_NOT_ENABLED"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "STORE_SYNC_UNAVAILABLE"
+          }
+        },
+        "summary": "Sync Store Endpoint",
+        "tags": [
+          "toolhub"
         ]
       }
     },
@@ -31292,6 +33619,108 @@
         ]
       }
     },
+    "/api/admin/v1/tools/install": {
+      "post": {
+        "description": "下载、校验、核对权限以后装上，默认停用。失败时什么都不写。",
+        "operationId": "install_package_endpoint_api_admin_v1_tools_install_post",
+        "parameters": [
+          {
+            "description": "同一个人、同样的请求体只建一次，重复请求回放第一次的结果",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "同一个人、同样的请求体只建一次，重复请求回放第一次的结果",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackageInstallIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "STORE_NOT_ENABLED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageProblem"
+                }
+              }
+            },
+            "description": "STORE_INDEX_STALE、PACKAGE_NOT_INSTALLABLE、PACKAGE_TOO_NEW、PACKAGE_ALREADY_INSTALLED、PACKAGE_INCOMPATIBLE、PACKAGE_RUNTIME_UNAVAILABLE、PACKAGE_ISOLATION_UNAVAILABLE、PACKAGE_VERIFICATION_FAILED、PACKAGE_INVALID、PACKAGE_MANIFEST_MISMATCH、PERMISSIONS_CHANGED、TOOL_NAME_DUPLICATE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "STORE_UNREACHABLE"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "EXECUTOR_UNAVAILABLE、PACKAGE_ARCHIVE_NOT_SAVED"
+          }
+        },
+        "summary": "Install Package Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
     "/api/admin/v1/tools/test-connection": {
       "post": {
         "description": "不落库，整体超时 15 秒；返回协议版本、服务信息和操作预览（3.3）。",
@@ -31356,7 +33785,7 @@
     },
     "/api/admin/v1/tools/{tool_id}": {
       "delete": {
-        "description": "线上版本都没引用它的任何绑定时连同绑定、授权行一起删；否则 409 TOOL_IN_USE。",
+        "description": "线上版本都没引用它的任何绑定时连同绑定、授权行一起删；否则 409 TOOL_IN_USE。从仓库装的\n同时删掉保留的版本和存着的包。",
         "operationId": "delete_tool_endpoint_api_admin_v1_tools__tool_id__delete",
         "parameters": [
           {
@@ -31460,7 +33889,7 @@
         ]
       },
       "patch": {
-        "description": "改成 shared 清掉各绑定自带的凭据；改成 per_binding 时已有的绑定补上凭据前不能调用。",
+        "description": "改成 shared 清掉各绑定自带的凭据；改成 per_binding 时已有的绑定补上凭据前不能调用。\n从仓库装的工具，timeout_ms 不能超过包的清单写的上限。",
         "operationId": "update_tool_endpoint_api_admin_v1_tools__tool_id__patch",
         "parameters": [
           {
@@ -31520,7 +33949,7 @@
                 }
               }
             },
-            "description": "CREDENTIAL_MODE_MISMATCH"
+            "description": "CREDENTIAL_MODE_MISMATCH、PACKAGE_TIMEOUT_EXCEEDED"
           },
           "404": {
             "content": {
@@ -32857,7 +35286,7 @@
         ]
       },
       "patch": {
-        "description": "改副作用标记或启停，记审计；改了副作用以后 side_effect_source 变成 admin。\n函数工具的操作随发布生效，不在这里改（409 TOOL_TYPE_MISMATCH）。",
+        "description": "改副作用标记或启停，记审计；改了副作用以后 side_effect_source 变成 admin。\n函数工具的操作随发布生效，从仓库装的随版本生效，不在这里改（409 TOOL_TYPE_MISMATCH）。",
         "operationId": "update_operation_endpoint_api_admin_v1_tools__tool_id__operations__name__patch",
         "parameters": [
           {
@@ -32939,7 +35368,7 @@
     },
     "/api/admin/v1/tools/{tool_id}/operations/{name}/approve": {
       "post": {
-        "description": "definition_hash 必须等于当前的 current_hash；通过后已复核定义换成当前定义（3.5）。\n函数工具的操作发布时就已复核，不在这里复核（409 TOOL_TYPE_MISMATCH）。",
+        "description": "definition_hash 必须等于当前的 current_hash；通过后已复核定义换成当前定义（3.5）。\n函数工具的操作发布时就已复核，从仓库装的安装、换版本时就已复核，不在这里复核（409\nTOOL_TYPE_MISMATCH）。",
         "operationId": "approve_operation_endpoint_api_admin_v1_tools__tool_id__operations__name__approve_post",
         "parameters": [
           {
@@ -33019,6 +35448,366 @@
         ]
       }
     },
+    "/api/admin/v1/tools/{tool_id}/package": {
+      "get": {
+        "description": "当前版本、保留的版本、目录里更高的版本。",
+        "operationId": "get_tool_package_endpoint_api_admin_v1_tools__tool_id__package_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolPackageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_TYPE_MISMATCH"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Tool Package Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/package/activate": {
+      "post": {
+        "description": "切换到保留着的另一个版本。已经是当前版本的原样返回。",
+        "operationId": "activate_package_endpoint_api_admin_v1_tools__tool_id__package_activate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackageVersionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND、PACKAGE_VERSION_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_TYPE_MISMATCH、PACKAGE_VERSION_REVOKED、PERMISSIONS_CHANGED、PACKAGE_SECRETS_UNREADABLE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "PACKAGE_ARCHIVE_UNAVAILABLE"
+          }
+        },
+        "summary": "Activate Package Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/package/config": {
+      "put": {
+        "description": "工具级的配置和密钥，规则同函数工具的（executor-v1.md 10.4）。If-Match 是工具的 etag。",
+        "operationId": "update_package_config_endpoint_api_admin_v1_tools__tool_id__package_config_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "上次拿到的 etag；不带 428，和当前的不一致 412",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "上次拿到的 etag；不带 428，和当前的不一致 412",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FunctionConfigIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionSchemaProblem"
+                }
+              }
+            },
+            "description": "FUNCTION_CONFIG_INVALID、SECRET_TOO_SHORT、CREDENTIAL_MODE_MISMATCH"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_TYPE_MISMATCH"
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "ETAG_MISMATCH"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "PRECONDITION_REQUIRED"
+          }
+        },
+        "summary": "Update Package Config Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/package/upgrade": {
+      "post": {
+        "description": "所有绑定马上改用新版本。被吊销的工具升级后变成停用，由管理员启用。",
+        "operationId": "upgrade_package_endpoint_api_admin_v1_tools__tool_id__package_upgrade_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackageVersionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND、STORE_NOT_ENABLED"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageProblem"
+                }
+              }
+            },
+            "description": "TOOL_TYPE_MISMATCH、PACKAGE_VERSION_NOT_NEWER、STORE_INDEX_STALE、PACKAGE_NOT_INSTALLABLE、PACKAGE_TOO_NEW、PACKAGE_ALREADY_INSTALLED、PACKAGE_INCOMPATIBLE、PACKAGE_RUNTIME_UNAVAILABLE、PACKAGE_ISOLATION_UNAVAILABLE、PACKAGE_VERIFICATION_FAILED、PACKAGE_INVALID、PACKAGE_MANIFEST_MISMATCH、PERMISSIONS_CHANGED、PACKAGE_SECRETS_UNREADABLE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "STORE_UNREACHABLE"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "EXECUTOR_UNAVAILABLE、PACKAGE_ARCHIVE_NOT_SAVED"
+          }
+        },
+        "summary": "Upgrade Package Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
     "/api/admin/v1/tools/{tool_id}/references": {
       "get": {
         "description": "工具的每个绑定一行：智能体、别名、当前线上版本是否在用。",
@@ -33071,6 +35860,153 @@
           }
         },
         "summary": "List Tool References Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/skill": {
+      "get": {
+        "description": "SKILL.md 和技能目录的文件列表。",
+        "operationId": "get_tool_skill_endpoint_api_admin_v1_tools__tool_id__skill_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolSkillOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_TYPE_MISMATCH"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Tool Skill Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/skill/file": {
+      "get": {
+        "description": "技能目录里的一个文件；二进制文件只有大小，没有内容。",
+        "operationId": "get_skill_file_endpoint_api_admin_v1_tools__tool_id__skill_file_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "maxLength": 1024,
+              "minLength": 1,
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillFileContentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND、PACKAGE_FILE_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_TYPE_MISMATCH"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "PACKAGE_ARCHIVE_UNAVAILABLE"
+          }
+        },
+        "summary": "Get Skill File Endpoint",
         "tags": [
           "toolhub"
         ]

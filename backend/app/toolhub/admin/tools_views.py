@@ -4,7 +4,8 @@
 批量算（同一类资源只查一次授权表），操作数一次分组查询。
 
 函数工具的详情另带 function（当前版本和工具级的配置，admin/function_views.py），读都经 stores：
-单测换成内存实现也能组出来。函数工具没有地址、认证和同步，这几项为空或取默认值。
+单测换成内存实现也能组出来。函数工具没有地址、认证和同步，这几项为空或取默认值。从仓库装的带
+package（admin/package_views.py），不带 function。
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from app.iam.resources import ResourceRef
 from app.toolhub.admin.context import AdminContext
 from app.toolhub.admin.function_views import function_summary
 from app.toolhub.admin.operation_views import annotations_of
+from app.toolhub.admin.package_views import package_summary
 from app.toolhub.enums import (
     AuthKind,
     CredentialMode,
@@ -30,9 +32,12 @@ from app.toolhub.enums import (
     ToolType,
 )
 from app.toolhub.mcp.discovery import NormalizedOperation, ToolListing
+from app.toolhub.packages.versions import is_newer
+from app.toolhub.repo.store import latest_store_versions
 from app.toolhub.repo.tools import OperationCounts, count_operations
 from app.toolhub.schemas.common import ServerInfoOut, ToolhubWarning, row_etag
 from app.toolhub.schemas.function_config import FunctionToolOut
+from app.toolhub.schemas.package_summary import PackageToolOut
 from app.toolhub.schemas.tools import (
     ConnectionTestOut,
     OperationPreviewOut,
@@ -46,6 +51,7 @@ from app.toolhub.tables import InstalledToolTable, ToolOperationTable
 __all__ = [
     "connection_test_out",
     "function_tool_out",
+    "package_tool_out",
     "tool_etag",
     "tool_list_items",
     "tool_out",
@@ -86,7 +92,9 @@ def _tool_out(
     row: InstalledToolTable,
     counts: OperationCounts,
     actions: frozenset[str],
+    *,
     function: FunctionToolOut | None = None,
+    package: PackageToolOut | None = None,
 ) -> ToolOut:
     return ToolOut(
         id=row.id,
@@ -123,6 +131,7 @@ def _tool_out(
         my_actions=sorted(actions),
         etag=tool_etag(row),
         function=function,
+        package=package,
     )
 
 
@@ -140,6 +149,8 @@ async def tool_views(
 
 
 async def tool_out(ctx: AdminContext, row: InstalledToolTable) -> ToolOut:
+    if row.source == ToolSource.STORE:
+        return await package_tool_out(ctx, row)
     if row.type == ToolType.FUNCTION:
         return await function_tool_out(ctx, row)
     counts, actions = await tool_views(ctx, [row])
@@ -157,7 +168,17 @@ async def function_tool_out(ctx: AdminContext, row: InstalledToolTable) -> ToolO
     operations = await ctx.stores.operations.list_operations([row.id])
     actions = await _actions(ctx, [row])
     summary = await function_summary(ctx, row)
-    return _tool_out(row, _counts(operations), actions.get(row.id, frozenset()), summary)
+    allowed = actions.get(row.id, frozenset())
+    return _tool_out(row, _counts(operations), allowed, function=summary)
+
+
+async def package_tool_out(ctx: AdminContext, row: InstalledToolTable) -> ToolOut:
+    """从仓库装的工具的详情：操作经 stores 读，包的摘要在 package_views.py。"""
+    operations = await ctx.stores.operations.list_operations([row.id])
+    actions = await _actions(ctx, [row])
+    summary = await package_summary(ctx, row)
+    allowed = actions.get(row.id, frozenset())
+    return _tool_out(row, _counts(operations), allowed, package=summary)
 
 
 def _usable_fields(
@@ -188,10 +209,24 @@ async def tool_usable_items(
     ]
 
 
+async def _outdated(ctx: AdminContext, rows: Sequence[InstalledToolTable]) -> set[str]:
+    """仓库里有更高正式版的工具 ID；没启用仓库时升级不了，一个都不标。"""
+    if not ctx.settings.toolhub_store_enabled:
+        return set()
+    installed = {row.package_id: row for row in rows if row.source == ToolSource.STORE}
+    latest = await latest_store_versions(ctx.session, [key for key in installed if key])
+    return {
+        installed[package_id].id
+        for package_id, version in latest.items()
+        if is_newer(version, str(installed[package_id].package_version))
+    }
+
+
 async def tool_list_items(
     ctx: AdminContext, rows: Sequence[InstalledToolTable]
 ) -> list[ToolListItem]:
     counts, actions = await tool_views(ctx, rows)
+    outdated = await _outdated(ctx, rows)
     items: list[ToolListItem] = []
     for row in rows:
         row_counts = counts.get(row.id, _NO_COUNTS)
@@ -199,6 +234,8 @@ async def tool_list_items(
         items.append(
             ToolListItem(
                 **fields,
+                source=ToolSource(row.source),
+                update_available=row.id in outdated,
                 server_origin=row.server_origin,
                 pending_review_count=row_counts.pending,
                 sync_status=SyncStatus(row.sync_status),

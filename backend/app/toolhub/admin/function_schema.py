@@ -77,8 +77,8 @@ CONFIG_ROOT_KEYWORDS = frozenset({"type", "properties", "required", "title", "de
 CONFIG_ITEM_KEYWORDS = frozenset({"type", "title", "description", "default", SENSITIVE_KEYWORD})
 _CONFIG_NAME = re.compile(CONFIG_NAME_PATTERN)
 
-# 抄自 executor/runner/protocol.py 的 RESERVED_ENV_NAMES、RESERVED_ENV_PREFIXES、PROXY_ENV_NAMES
-# （第 7 节的基础变量）：后端不 import executor，两边改的时候要一起改
+# 抄自 executor/runner/protocol.py 的 RESERVED_ENV_NAMES、RESERVED_ENV_PREFIXES、SCRIPT_ENV_PREFIX、
+# PROXY_ENV_NAMES（第 7 节的基础变量）：后端不 import executor，两边改的时候要一起改
 RESERVED_ENV_NAMES = frozenset(
     {
         "HOME",
@@ -95,7 +95,7 @@ RESERVED_ENV_NAMES = frozenset(
         "GLIBC_TUNABLES",
     }
 )
-RESERVED_ENV_PREFIXES = ("PYTHON", "LD_")
+RESERVED_ENV_PREFIXES = ("PYTHON", "LD_", "AGENTPKG_")
 PROXY_ENV_NAMES = frozenset(
     {"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy"}
 )

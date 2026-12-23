@@ -1,12 +1,13 @@
 """M2.1 的验收（docs/design/agent-v1.md 第 22 节）第 1、3 条：真引擎、真检索、假模型。
 
-从调试接口发起，经真引擎、智能体节点（agent-loop/1）、真检索（PostgreSQL + pgvector），
+从调试接口发起，经真引擎、智能体节点、真检索（PostgreSQL + pgvector），
 到事件流接口（SSE）走完整条链路；环境见 tests/helpers/acceptance.py。
 事件名以 app/runtime/engine/events.py 的 RunEventName 为准。
 
 - 第 1 条：两个智能体各绑一个库，互相检索不到。两个库建在同一个向量空间（同一路向量检索），
   调试人对两个库都有使用权，所以检索不到只能是因为智能体没绑那个库。绑定方式各测一遍：
-  智能体节点自带检索（简单模式），知识检索节点的 result 经 context 进智能体节点。
+  智能体节点自带检索（简单模式），知识检索节点的 result 经 context 进智能体节点。前一张是新建的
+  默认图，用 agent-loop/2；后一张没写运行框架，同以前的草稿，照旧用 agent-loop/1。
   每个问题再交给绑了对应库的智能体问一次，确认问题本身检索得到。
 - 第 3 条：简单模式的对话型调试边生成边推送：模型停在第 2 段之后，客户端已经收到这两段的 delta，
   运行还没结束；放行以后一段一条 delta，拼起来等于 run.end 的 answer。
@@ -23,7 +24,7 @@ from typing import Any
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.agent.dsl import EndNode, Graph, graph_shape
+from app.agent.dsl import AGENT_HARNESS, SKILL_HARNESS, EndNode, Graph, graph_shape
 from app.agent.enums import AgentKind
 from app.agent.tables import AgentTable
 from app.core.config import Settings
@@ -187,10 +188,12 @@ def assert_hit(trace: RunTrace, corpus: Corpus) -> None:
 
 
 @pytest.mark.parametrize(
-    "binding", [self_retrieving, retrieval_node], ids=["agent-knowledge", "retrieval-node"]
+    ("binding", "harness"),
+    [(self_retrieving, SKILL_HARNESS), (retrieval_node, AGENT_HARNESS)],
+    ids=["agent-knowledge", "retrieval-node"],
 )
 async def test_agents_bound_to_different_kbs_cannot_retrieve_each_other(
-    stack: AcceptanceStack, binding: Binding
+    stack: AcceptanceStack, binding: Binding, harness: str
 ) -> None:
     builder = await stack.debugger()
     manual = await stack.knowledge_base(builder, MANUAL_DOC, name="产品手册")
@@ -205,6 +208,7 @@ async def test_agents_bound_to_different_kbs_cannot_retrieve_each_other(
 
     # A 问乙独有的内容：检索不到乙；同一个问题交给 B 检索得到乙的那一段
     a_asks_travel = await ask(agent_a, TRAVEL_QUESTION)
+    assert a_asks_travel.steps["agent"]["detail"]["harness"] == harness
     assert_isolated(a_asks_travel, own=manual, other=travel)
     b_asks_travel = await ask(agent_b, TRAVEL_QUESTION)
     assert_isolated(b_asks_travel, own=travel, other=manual)

@@ -47,7 +47,7 @@ from app.agent.dsl import (
     graph_hash,
     graph_shape,
 )
-from app.agent.dsl.snapshot import load_snapshot
+from app.agent.dsl.snapshot import load_snapshot, snapshot_harness
 from app.agent.enums import AgentKind
 from app.agent.errors import (
     agent_not_found,
@@ -135,6 +135,7 @@ async def compile_snapshot(
         dsl_version=DSL_VERSION,
         kind=kind,
         graph=graph,
+        harness=snapshot_harness(graph),
         limits=merge_limits(graph, limit_defaults(kind, settings)),
         bindings=await checker.snapshot_bindings(graph) if uses_tools else {},
         subflows=await checker.snapshot_subflows(graph) if calls else {},

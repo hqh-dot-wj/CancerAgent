@@ -34,6 +34,11 @@ dependencies = [
   "charset-normalizer>=3.4.0",
   "defusedxml>=0.7.1",
   "pillow>=13.0.0",
+  "tuf>=7.0.0",
+  "securesystemslib[crypto]>=1.3.0",
+  "jsonschema>=4.26.0",
+  "packaging>=26.0",
+  "pyyaml>=6.0",
 ]
 
 [dependency-groups]
@@ -48,6 +53,8 @@ dev = [
   "types-protobuf>=5.29.0",
   "testcontainers>=4.9.0",
   "pyyaml>=6.0",
+  "types-pyyaml>=6.0.12.20261223",
+  "types-jsonschema>=4.26.0.20261223",
 ]
 
 [tool.ruff]
@@ -88,6 +95,11 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = ["app.core.transport.generated.*"]
 ignore_errors = true
+
+# 这两个库没写 __all__，按显式导出的规则取不到 TargetFile、Updater；store/backend 也是这样设的
+[[tool.mypy.overrides]]
+module = ["securesystemslib.*", "tuf.*"]
+implicit_reexport = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

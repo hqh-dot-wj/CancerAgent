@@ -45,7 +45,8 @@ from tests.helpers.toolhub_function_fakes import (
 pytestmark = pytest.mark.unit
 
 ARGUMENTS = {"text": "你好"}
-UNAVAILABLE = "执行服务暂时不可用"
+NOT_RUN = "执行服务暂时不可用，函数没有运行"
+NO_RESULT = "执行服务没有返回结果，函数可能已经运行过"
 
 
 def _built(settings: Settings, *replies: Reply, **kwargs: Any) -> FunctionHarness:
@@ -66,8 +67,9 @@ async def _call(
     arguments: dict[str, Any] | None = None,
     *,
     seconds: float = 120.0,
+    confirmed: bool = False,
 ) -> Any:
-    ctx = built.harness.ctx(seconds=seconds)
+    ctx = built.harness.ctx(seconds=seconds, confirmed=confirmed)
     args = ARGUMENTS if arguments is None else arguments
     return await built.harness.service.call_operation(binding.id, OPERATION, args, ctx)
 
@@ -351,19 +353,19 @@ async def test_failures_are_tool_failed_with_a_message(
 
 
 @pytest.mark.parametrize(
-    "reply",
+    ("reply", "message"),
     [
-        failed_reply("SANDBOX_BUSY", "沙箱都在忙"),
-        failed_reply("SANDBOX_ERROR", "沙箱起不来"),
-        failed_reply("RUNNER_ERROR", "运行器出错"),
-        failed_reply("ISOLATION_UNAVAILABLE", "隔离不可用"),
-        failed_reply(""),
-        ExecutorFailure(ExecutorCode.SANDBOX_ERROR, "连不上工具执行服务"),
-        ExecutorFailure(ExecutorCode.EXECUTOR_ERROR, "工具执行服务返回了 500"),
+        (failed_reply("SANDBOX_BUSY", "沙箱都在忙"), NOT_RUN),
+        (failed_reply("SANDBOX_ERROR", "沙箱起不来"), NOT_RUN),
+        (failed_reply("ISOLATION_UNAVAILABLE", "隔离不可用"), NOT_RUN),
+        (ExecutorFailure(ExecutorCode.SANDBOX_ERROR, "连不上工具执行服务"), NOT_RUN),
+        (failed_reply("RUNNER_ERROR", "运行器出错"), NO_RESULT),
+        (failed_reply(""), NO_RESULT),
+        (ExecutorFailure(ExecutorCode.EXECUTOR_ERROR, "工具执行服务返回了 500"), NO_RESULT),
     ],
 )
-async def test_executor_side_failures_say_the_service_is_unavailable(
-    test_settings: Settings, reply: Reply
+async def test_executor_side_failures_say_whether_the_function_ran(
+    test_settings: Settings, reply: Reply, message: str
 ) -> None:
     built = _built(test_settings, reply)
     tool, binding = _setup(built)
@@ -371,11 +373,11 @@ async def test_executor_side_failures_say_the_service_is_unavailable(
     result = await _call(built, binding)
 
     assert (result.status, result.error_code) == ("failed", "TOOL_FAILED")
-    assert result.error_message == UNAVAILABLE
+    assert result.error_message == message
     # 写给管理员看的说明另带 executor 的错误码
     ((tool_id, note, _),) = built.world.call_errors
     assert tool_id == tool.id
-    assert note.startswith(UNAVAILABLE)
+    assert note.startswith(f"{message}（")
     assert note.endswith("）")
 
 
@@ -395,7 +397,7 @@ async def test_timeouts_are_timeouts_like_mcp(test_settings: Settings, reply: Re
     assert (result.status, result.error_code, result.error_message) == (
         "timeout",
         "TOOL_TIMEOUT",
-        "调用超时",
+        "调用超时，函数可能已经运行过",
     )
 
 
@@ -507,7 +509,7 @@ async def test_side_effect_calls_are_audited_without_values(test_settings: Setti
     for row in built.world.operations:
         row.side_effect = True
 
-    await _call(built, binding, {"text": "机密值"})
+    await _call(built, binding, {"text": "机密值"}, confirmed=True)
 
     (row,) = built.harness.audit.detached_rows
     assert row.action == "toolhub.operation.call"

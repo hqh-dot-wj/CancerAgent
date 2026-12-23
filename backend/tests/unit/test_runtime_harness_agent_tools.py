@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
-from app.agent.dsl import FieldDecl, NodeType, VarType
+from app.agent.dsl import AGENT_HARNESS, SKILL_HARNESS, FieldDecl, NodeType, VarType
 from app.agent.dsl.types import ConstValue
 from app.agent.enums import AgentKind
 from app.agent.service import AgentIo
@@ -29,6 +29,7 @@ from app.runtime.nodes.agent import AgentExecutor
 from tests.helpers.knowledge_fakes import FakeModelHub
 from tests.helpers.runtime_fakes import FakeNodeContext, run_meta
 from tests.helpers.runtime_harness_fakes import node, routed_response
+from tests.helpers.runtime_tool_fakes import round_trip
 
 pytestmark = pytest.mark.unit
 
@@ -68,6 +69,14 @@ BASE: dict[str, Any] = {
         {"agent_id": CHAT_AGENT, "name": "ask_hr", "description": "问人事制度"},
     ],
 }
+
+
+@pytest.fixture(autouse=True, params=[AGENT_HARNESS, SKILL_HARNESS])
+def harness(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
+    """没绑技能时两个版本一样：每个用例对两个版本各跑一遍。"""
+    version: str = request.param
+    monkeypatch.setitem(BASE, "harness", version)
+    return version
 
 
 def _call(call_id: str, name: str, arguments: dict[str, Any] | str) -> ToolCallPart:
@@ -266,6 +275,8 @@ async def test_a_chat_tool_returns_the_answer_text() -> None:
     ("arguments", "problem"),
     [
         ("{oops", "参数不是 JSON 对象"),
+        (r'{"topic": "周报\u0000"}', r"参数 topic 里有 NUL 字符（\u0000），不能调用"),
+        (r'{"topic": "\ud83d"}', r"参数 topic 里有孤立的代理字符（\ud83d），不能调用"),
         ({"tone": "正式"}, "topic"),
         ({"topic": "周报", "unknown": 1}, "unknown"),
         ({"topic": "周报", "tone": "随便"}, "tone"),
@@ -286,6 +297,22 @@ async def test_invalid_arguments_go_back_without_a_child(
     assert (record["status"], record["child_run_id"]) == ("failed", None)
     assert record["error"]["code"] == "TOOL_ARGUMENTS_INVALID"
     assert outcome.status == "succeeded"
+
+
+@pytest.mark.parametrize("status", ["succeeded", "failed"])
+async def test_child_text_that_cannot_be_stored_is_replaced(
+    status: Literal["succeeded", "failed"],
+) -> None:
+    text = "年假\x00\ud83d"
+    error = NodeError(RunErrorCode.TOOL_FAILED, text) if status == "failed" else None
+    hub = _hub(_turn(_call("c1", "ask_hr", {"query": "年假"})))
+    child = _child(status=status, kind=AgentKind.CHAT, outputs={"text": text}, error=error)
+    ctx = _ctx(hub, child)
+    outcome = await _run(ctx)
+    (result,) = _results(hub.chat_calls[1])
+    assert "年假\ufffd\ufffd" in result.content
+    assert round_trip(outcome.detail)
+    assert round_trip({"content": result.content})
 
 
 async def test_a_failed_child_goes_back_with_its_code() -> None:

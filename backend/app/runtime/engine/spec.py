@@ -19,6 +19,8 @@ from app.runtime.engine.context import (
     NoChildRuns,
     NodeError,
     NodeExecutor,
+    NoRunFiles,
+    RunFiles,
     RunMeta,
     RuntimeModelHub,
     RuntimeRetrieval,
@@ -92,6 +94,8 @@ class RunServices:
     now: Callable[[], datetime] = utcnow
     # 子运行（第 28.5 节）：launcher 装配 engine/children.py 的实现，单元测试的替身不用
     children: ChildRuns = field(default_factory=NoChildRuns)
+    # 技能的产出文件（store-v1.md 10.5）：launcher 装配 engine/files.py 的实现
+    files: RunFiles = field(default_factory=NoRunFiles)
 
 
 @dataclass(frozen=True, slots=True)

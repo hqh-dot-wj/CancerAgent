@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -27,7 +28,7 @@ from app.runtime.nodes.tool import ToolExecutor
 from app.toolhub.service import ToolCallResult
 from tests.helpers.runtime_fakes import FakeNodeContext, run_meta
 from tests.helpers.runtime_harness_fakes import node
-from tests.helpers.runtime_tool_fakes import failed_result, recorded, round_trip
+from tests.helpers.runtime_tool_fakes import StaleToolhub, failed_result, recorded, round_trip
 from tests.helpers.toolhub_fakes import DEFAULT_TIMEOUT_MS, FakeToolhub, operation, tool_result
 
 pytestmark = pytest.mark.unit
@@ -308,6 +309,41 @@ async def test_invalid_arguments_fail_before_asking_for_confirmation() -> None:
     assert outcome.detail["tool_call"]["status"] == "failed"
 
 
+@pytest.mark.parametrize(
+    ("keyword", "problem"),
+    [
+        ("台\x00灯", r"参数 keyword 里有 NUL 字符（\u0000），不能调用"),
+        ({"k": ["\ud83d"]}, r"参数 keyword 里有孤立的代理字符（\ud83d），不能调用"),
+    ],
+)
+async def test_a_card_that_cannot_be_stored_is_not_shown(keyword: Any, problem: str) -> None:
+    """参数来自变量池，没有解析这一步：确认卡片存不进库的，不请用户确认。"""
+    toolhub = _toolhub()
+    outcome = await _run(_ctx(toolhub).set("start", "keyword", keyword), _node(CREATE))
+    assert outcome.status == "failed"
+    assert outcome.error is not None
+    assert (outcome.error.code, outcome.error.message) == (
+        RunErrorCode.TOOL_ARGUMENTS_INVALID,
+        problem,
+    )
+    assert (outcome.pending, toolhub.calls) == ((), [])
+    assert round_trip(outcome.detail)
+
+
+async def test_results_that_cannot_be_stored_are_replaced() -> None:
+    """节点输出进变量池，跟着运行存库。"""
+    result = tool_result("找到\x00", data={"total": 1, "firstId": "o\ud83d"})
+    outcome = await _run(_ctx(_toolhub(**{SEARCH: result})), _node(output_fields=FIELDS[:2]))
+    assert outcome.outputs == {
+        "text": "找到\ufffd",
+        "json": {"total": 1, "firstId": "o\ufffd"},
+        "total": 1,
+        "first_id": "o\ufffd",
+    }
+    assert round_trip(outcome.outputs)
+    assert round_trip(outcome.detail)
+
+
 async def test_snapshot_policy_alone_requires_confirmation() -> None:
     toolhub = _toolhub()
     outcome = await _run(_ctx(toolhub, confirm=(SEARCH,)))
@@ -337,7 +373,7 @@ async def test_approved_resume_calls_with_the_confirmed_arguments() -> None:
     assert outcome.outputs == {"text": "已下单", "json": {"order_id": "o_9"}}
     (binding_id, op, arguments, call_ctx) = toolhub.calls[0]
     assert (binding_id, op, arguments) == (BINDING, CREATE, {"keyword": "台灯", "limit": 5})
-    assert call_ctx.call_id == "node"
+    assert (call_ctx.call_id, call_ctx.confirmed) == ("node", True)
     call_event, result_event = (data for _, data in _tool_events(first) + _tool_events(second))
     assert isinstance(call_event, ToolCallData)
     assert isinstance(result_event, ToolResultData)
@@ -428,6 +464,96 @@ async def test_resumed_call_keeps_the_timeout() -> None:
     await ToolExecutor().resume(_node(CREATE), ctx, resumed)
     deadline = toolhub.calls[0][3].deadline
     assert before + DEFAULT_TIMEOUT_MS / 1000 <= deadline <= time.monotonic() + 30
+
+
+# ---------------------------------------------------------------- 取完描述以后，定义变了
+
+
+def _changed(now: tuple[Any, ...], *later: tuple[Any, ...]) -> StaleToolhub:
+    """开始时描述说 search 不用确认；调用按 now 把关；之后的描述按 later、最后按 now 给。"""
+    stale = [(operation(BINDING, SEARCH),), *later]
+    return StaleToolhub(
+        bindings={BINDING: now},
+        stale_bindings=[{BINDING: operations} for operations in stale],
+        results={(BINDING, SEARCH): tool_result("找到 2 条订单")},
+    )
+
+
+async def test_a_call_that_now_needs_confirmation_pauses_instead_of_failing() -> None:
+    """没有执行，也没有 tool.result；确认卡片、超时用现在的描述。批准以后照常调。"""
+    now = replace(
+        operation(BINDING, SEARCH, side_effect=True, tool_name="客户管理"),
+        title="查询并锁定订单",
+        timeout_ms=4000,
+    )
+    toolhub = _changed((now,))
+    ctx = _ctx(toolhub)
+    paused = await _run(ctx)
+    assert paused.status == "paused"
+    assert (toolhub.unconfirmed, toolhub.calls) == ([(BINDING, SEARCH)], [])
+    assert [name for name, _ in _tool_events(ctx)] == [RunEventName.TOOL_CALL]
+    (item,) = paused.pending
+    assert isinstance(item, ToolConfirmationItem)
+    assert item.tool == PendingTool(
+        binding_id=BINDING,
+        operation=SEARCH,
+        title="查询并锁定订单",
+        tool_name="客户管理",
+        arguments={"keyword": "台灯", "limit": 5},
+        side_effect=True,
+    )
+    assert paused.detail is not None
+    assert paused.detail["tool_call"]["status"] == "pending"
+    data = round_trip(paused.resume_data)
+    assert data["timeout_ms"] == 4000
+
+    second = _ctx(toolhub)
+    resumed = ResumeInput(data=data, resolutions=(Resolution(item.item_id, approved=True),))
+    outcome = await ToolExecutor().resume(_node(), second, resumed)
+    assert outcome.outputs["text"] == "找到 2 条订单"
+    assert [call[3].confirmed for call in toolhub.calls] == [True]
+    assert [name for name, _ in _tool_events(second)] == [RunEventName.TOOL_RESULT]
+
+
+async def test_confirmation_is_asked_even_when_the_description_changed_back() -> None:
+    needed, plain = operation(BINDING, SEARCH, side_effect=True), operation(BINDING, SEARCH)
+    toolhub = _changed((needed,), (plain,))
+    assert (await _run(_ctx(toolhub))).status == "paused"
+    assert toolhub.calls == []
+
+
+@pytest.mark.parametrize(
+    ("later", "code"),
+    [
+        ((), RunErrorCode.TOOL_UNAVAILABLE),
+        (
+            (
+                operation(
+                    BINDING,
+                    SEARCH,
+                    side_effect=True,
+                    input_schema={"type": "object", "required": ["order_id"]},
+                ),
+            ),
+            RunErrorCode.TOOL_ARGUMENTS_INVALID,
+        ),
+    ],
+    ids=["gone", "new-schema"],
+)
+async def test_a_call_that_can_no_longer_be_asked_about_fails(
+    later: tuple[Any, ...], code: RunErrorCode
+) -> None:
+    """重新取描述时操作没有了，或者参数不合新的输入结构：不请用户确认，tool.call 照样有结果。"""
+    toolhub = _changed((operation(BINDING, SEARCH, side_effect=True),), later)
+    ctx = _ctx(toolhub)
+    outcome = await _run(ctx)
+    assert (outcome.status, outcome.pending, toolhub.calls) == ("failed", (), [])
+    assert outcome.error is not None
+    assert outcome.error.code is code
+    events = [(name, getattr(data, "status", None)) for name, data in _tool_events(ctx)]
+    assert events == [(RunEventName.TOOL_CALL, None), (RunEventName.TOOL_RESULT, "failed")]
+    assert outcome.detail is not None
+    assert outcome.detail["tool_call"]["error"]["code"] == code.value
 
 
 async def test_confirmation_card_carries_tool_name() -> None:

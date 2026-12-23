@@ -136,6 +136,14 @@ class RunStepDetailOut(RunStepOut):
     detail: dict[str, Any] | None = None
 
 
+class RunFileLinkOut(BaseSchema):
+    """产出文件的下载地址（store-v1.md 10.5）：预签名，一律按附件下载。"""
+
+    url: str
+    expires_at: datetime
+    filename: str
+
+
 class RunVariableOut(BaseSchema):
     name: str
     type: VarType | None = Field(description="按这次运行的快照推导；推不出时为 null")

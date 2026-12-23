@@ -4,6 +4,7 @@
   几个节点并行时也不会乱序（回复节点的 delta 尤其要保序）。
 - 写入失败只记日志：结果在库里，客户端能按运行详情补齐；不能因为推送失败让运行失败。
 - *_preview 是截断后的值：字符串截到 2000 字符，对象序列化后超过 4 KiB 时换成截断的 JSON 文本。
+  预览的内容来自模型和工具，不能因为里面有存不下的字符、套得太深就让运行失败。
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from app.runtime.engine.events import (
     RunEventName,
 )
 from app.runtime.engine.pool import encode_json
+from app.runtime.json_values import storable, storable_json, too_deep
 
 __all__ = ["EventPublisher", "cut_utf8", "outputs_preview", "preview"]
 
@@ -29,27 +31,32 @@ logger = logging.getLogger("app.runtime.engine")
 
 
 def cut_utf8(text: str, max_bytes: int) -> str:
-    """按 UTF-8 字节截断，不切开多字节字符。"""
-    data = text.encode("utf-8")
+    """按 UTF-8 字节截断，不切开多字节字符；NUL、孤立的代理字符换成 U+FFFD。"""
+    kept = storable(text)
+    data = kept.encode("utf-8")
     if len(data) <= max_bytes:
-        return text
+        return kept
     return data[:max_bytes].decode("utf-8", errors="ignore")
 
 
 def preview(value: Any) -> Any:
     """字符串截到 PREVIEW_MAX_CHARS 个字符；对象、数组序列化后不超过 PREVIEW_MAX_BYTES 就原样给，
-    超了给截断的 JSON 文本。完整值从步骤接口取。"""
+    超了给截断的 JSON 文本。完整值从步骤接口取。
+
+    不抛错：NUL、孤立的代理字符换成 U+FFFD，套得太深的也给 JSON 文本，转不成 JSON 的给 null。
+    """
     if isinstance(value, str):
-        return value[:PREVIEW_MAX_CHARS]
+        return storable(value[:PREVIEW_MAX_CHARS])
     if not isinstance(value, dict | list | tuple):
         return value
+    shown = storable_json(value)
     try:
-        text = encode_json(value)
-    except (TypeError, ValueError):
+        text = encode_json(shown)
+    except (TypeError, ValueError, RecursionError):
         return None
-    if len(text.encode("utf-8")) <= PREVIEW_MAX_BYTES:
-        return value
-    return cut_utf8(text, PREVIEW_MAX_BYTES)
+    if too_deep(shown) or len(text.encode("utf-8")) > PREVIEW_MAX_BYTES:
+        return cut_utf8(text, PREVIEW_MAX_BYTES)
+    return shown
 
 
 def outputs_preview(outputs: Mapping[str, Any] | None) -> dict[str, Any] | None:

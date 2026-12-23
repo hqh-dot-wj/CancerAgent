@@ -216,6 +216,7 @@ def create_app(
                     grant_store_factory=SqlAlchemyIamStore,
                     redis_mgr=redis_manager,
                     telemetry=telemetry,
+                    storage=storage_client,
                 ),
             )
             # 运行时用到上面的数据库、Redis、任务队列、模型中心、toolhub 和 IAM；
@@ -359,7 +360,7 @@ def create_app(
         )
         if telemetry_mgr is None:
             return Response(content=b"", media_type="text/plain")
-        body, content_type = telemetry_mgr.render_prometheus_metrics()
+        body, content_type = await telemetry_mgr.scrape()
         return Response(content=body, media_type=content_type)
 
     return application

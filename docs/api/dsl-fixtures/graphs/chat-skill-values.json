@@ -1,0 +1,141 @@
+{
+  "name": "chat-skill-values",
+  "description": "技能（M4）的取值校验（store-v1.md 10.2、10.3、11.1）：智能体节点选的技能每项必填、不能重复；带技能要用 agent-loop/2，agent-loop/1 报 HARNESS_UNSUPPORTED。技能节点的技能、模型、说明必填；设了结构化输出，字段至少一个。agent-loop/1 没有 files 输出，技能节点的 data 只要设了 output_schema 就有。",
+  "limit_bounds": {
+    "max_node_executions": {"default": 100, "max": 200},
+    "timeout_seconds": {"default": 300, "max": 600},
+    "max_run_tokens": {"default": 200000, "max": 400000}
+  },
+  "graph": {
+    "dsl_version": 1,
+    "kind": "chat",
+    "conversation_variables": [],
+    "nodes": [
+      {"id": "start", "type": "start", "title": "", "parent_id": null, "error_policy": null, "config": {"inputs": []}},
+      {
+        "id": "agent",
+        "type": "agent",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "harness": "agent-loop/1",
+          "model": {
+            "model_or_route": "@default/chat",
+            "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+          },
+          "fallback_models": [],
+          "system_prompt": "",
+          "query": "{{#start.query#}}",
+          "context": null,
+          "knowledge": null,
+          "tool_binding_ids": [],
+          "skill_binding_ids": ["", "bind_s", "bind_s"],
+          "agent_tools": [],
+          "history_turns": 0,
+          "limits": {"max_steps": 8, "max_tool_calls": 10, "max_output_tokens": 2000}
+        }
+      },
+      {
+        "id": "skill",
+        "type": "skill",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "skill_binding_id": "",
+          "model": {
+            "model_or_route": null,
+            "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+          },
+          "instruction": "",
+          "files": null,
+          "limits": {"max_steps": 8, "max_tool_calls": 20, "max_output_tokens": 2000},
+          "output_schema": {"fields": []}
+        }
+      },
+      {
+        "id": "answer",
+        "type": "answer",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"text": "{{#skill.text#}}"}
+      }
+    ],
+    "edges": [
+      {"source": "start", "source_handle": "out", "target": "agent"},
+      {"source": "agent", "source_handle": "out", "target": "skill"},
+      {"source": "skill", "source_handle": "out", "target": "answer"}
+    ],
+    "limits": {"max_node_executions": null, "timeout_seconds": null, "max_run_tokens": null},
+    "layout": {}
+  },
+  "expected": {
+    "shape": "custom",
+    "issues": [
+      {"code": "HARNESS_UNSUPPORTED", "level": "error", "node_id": "agent", "path": "/config/harness"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "agent", "path": "/config/skill_binding_ids/0"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "agent", "path": "/config/skill_binding_ids/2"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "skill", "path": "/config/instruction"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "skill", "path": "/config/model/model_or_route"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "skill", "path": "/config/output_schema/fields"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "skill", "path": "/config/skill_binding_id"}
+    ],
+    "variables": {
+      "start": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true}
+      ],
+      "agent": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false}
+      ],
+      "skill": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["agent", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["agent", "citations"], "type": "array[object]", "source": "node", "trusted": false}
+      ],
+      "answer": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["agent", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["agent", "citations"], "type": "array[object]", "source": "node", "trusted": false},
+        {"ref": ["skill", "text"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["skill", "files"], "type": "array[file]", "source": "node", "trusted": false},
+        {"ref": ["skill", "data"], "type": "object", "source": "node", "trusted": false}
+      ]
+    }
+  }
+}

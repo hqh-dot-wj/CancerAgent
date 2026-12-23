@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from pathlib import PurePosixPath
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,7 +15,7 @@ from app.core import outbox as _outbox  # noqa: F401
 from app.core.config import Settings
 from app.core.database import Base
 from app.core.errors import PROBLEM_MEDIA_TYPE
-from app.core.logging import JsonFormatter, request_id_var
+from app.core.logging import JsonFormatter, ReadableFormatter, request_id_var
 from app.core.pagination import CursorPayload, decode_cursor, encode_cursor
 from app.core.redis import RunEventStream, TokenBucketLimiter
 from app.core.storage import (
@@ -22,12 +23,18 @@ from app.core.storage import (
     parsed_image_key,
     parsed_markdown_key,
     raw_document_key,
+    run_file_key,
+    skill_workspace_key,
+    skill_workspace_prefix,
+    skill_workspace_seq,
 )
 from app.core.telemetry import GENAI_ATTR_KEYS, TelemetryManager, build_genai_span_attributes
 from app.main import create_app
 from tests.conftest import FakeAsyncRedis
 from worker.beat_schedule import (
     BEAT_SCHEDULE,
+    PURGE_RUN_FILES_HOUR_UTC,
+    PURGE_RUN_FILES_MINUTE,
     PURGE_RUNS_HOUR_UTC,
     PURGE_RUNS_MINUTE,
     RUNTIME_PENDING_PATROL_SECONDS,
@@ -294,6 +301,23 @@ def test_storage_key_layout_and_traversal_defense() -> None:
 
 
 @pytest.mark.unit
+def test_snapshots_of_a_session_never_share_a_key() -> None:
+    """序号一样的两份，键也不一样；从键里认得出序号，别的键认不出来。"""
+    first = skill_workspace_key("run_1", "step_1-1", 12, "a1b2")
+    second = skill_workspace_key("run_1", "step_1-1", 12, "c3d4")
+
+    assert first == "runs/run_1/skills/step_1-1/12-a1b2.tar.gz"
+    assert first != second
+    assert first.startswith(skill_workspace_prefix("run_1", "step_1-1"))
+    assert [skill_workspace_seq(key) for key in (first, second)] == [12, 12]
+    assert skill_workspace_seq(run_file_key("run_1", "rf_1")) is None
+    with pytest.raises(ValueError):
+        skill_workspace_key("run_1", "step_1-1", 1, "../x")
+    with pytest.raises(ValueError):
+        skill_workspace_key("run_1", "step_1-1", 0, "a1b2")
+
+
+@pytest.mark.unit
 async def test_token_bucket_limiter_and_sse_stream(fake_redis: FakeAsyncRedis) -> None:
     limiter = TokenBucketLimiter(fake_redis)
     d1 = await limiter.consume("qwen", capacity=2, refill_rate_per_sec=1.0, now_ms=1000)
@@ -423,6 +447,40 @@ def test_create_app_without_settings_enables_dynamic_cors_and_telemetry(
         get_settings.cache_clear()
 
 
+def _failed_download(logger: str) -> logging.LogRecord:
+    extra = {
+        "object_key": "packages/com.example/echo",
+        "cause": "key test-secret-value-01",
+        "attempts": 2,
+        "versions": ["1.0.0", PurePosixPath("1.1.0")],
+    }
+    return logging.getLogger(logger).makeRecord(
+        logger, logging.WARNING, "x.py", 1, "download_failed", (), None, extra=extra
+    )
+
+
+@pytest.mark.unit
+def test_logs_show_the_extra_fields_of_our_own_code() -> None:
+    """对象键、原因这些写在 extra 里，不输出就查不了问题；值也要脱敏。"""
+    secrets = ["test-secret-value-01"]
+    record = _failed_download("app.toolhub.packages.archives")
+    parsed = json.loads(JsonFormatter(known_secrets=secrets).format(record))
+    assert (parsed["message"], parsed["attempts"]) == ("download_failed", 2)
+    assert parsed["object_key"] == "packages/com.example/echo"
+    assert parsed["cause"] == "key ***REDACTED***"
+    assert parsed["versions"] == ["1.0.0", "1.1.0"]
+    line = ReadableFormatter(known_secrets=secrets).format(record)
+    assert "download_failed object_key=packages/com.example/echo cause=key ***REDACTED***" in line
+
+
+@pytest.mark.unit
+def test_logs_leave_out_the_extra_fields_of_libraries() -> None:
+    """Celery 放在 extra 里的是任务的参数和返回值。"""
+    record = _failed_download("celery.app.trace")
+    assert "object_key" not in json.loads(JsonFormatter().format(record))
+    assert "object_key" not in ReadableFormatter().format(record)
+
+
 @pytest.mark.unit
 def test_logging_context_redaction_and_telemetry_genai_mapping(test_settings: Settings) -> None:
     token = request_id_var.set("req-log-42")
@@ -486,7 +544,7 @@ def test_celery_queues_and_core_tables_registered(test_settings: Settings) -> No
     assert celery.conf.worker_max_tasks_per_child == 150
     assert celery.conf.task_soft_time_limit == 300
     assert celery.conf.task_time_limit == 360
-    assert "toolhub-store-revocation-poll" in celery.conf.beat_schedule
+    assert "toolhub-store-sync" in celery.conf.beat_schedule
 
     # Beat 调度表声明的全部任务必须在 Celery 任务注册表中真实存在（防 unregistered task 错误）
     celery.loader.import_default_modules()
@@ -518,6 +576,7 @@ def test_runtime_queue_routes_and_schedules() -> None:
         "app.runtime.tasks.reap_stale_runs",
         "app.runtime.tasks.expire_pending_items",
         "app.runtime.tasks.purge_runs",
+        "app.runtime.tasks.purge_run_files",
     )
     for name in patrols:
         assert router.route({}, name)["queue"].name == QUEUE_DEFAULT
@@ -531,14 +590,19 @@ def test_runtime_queue_routes_and_schedules() -> None:
     assert expire["task"] == "app.runtime.tasks.expire_pending_items"
     assert expire["schedule"].total_seconds() == RUNTIME_PENDING_PATROL_SECONDS
     assert expire["options"] == {"queue": QUEUE_DEFAULT}
-    purge = BEAT_SCHEDULE["runtime-purge-runs"]
-    assert purge["task"] == "app.runtime.tasks.purge_runs"
-    assert purge["options"] == {"queue": QUEUE_DEFAULT}
-    daily = purge["schedule"]
-    assert (daily.hour, daily.minute) == ({PURGE_RUNS_HOUR_UTC}, {PURGE_RUNS_MINUTE})
-    assert daily.day_of_week == set(range(7))
-    assert daily.day_of_month == set(range(1, 32))
-    assert daily.month_of_year == set(range(1, 13))
+    runs_at = (PURGE_RUNS_HOUR_UTC, PURGE_RUNS_MINUTE)
+    files_at = (PURGE_RUN_FILES_HOUR_UTC, PURGE_RUN_FILES_MINUTE)
+    for name, at in (("purge-runs", runs_at), ("purge-run-files", files_at)):
+        purge = BEAT_SCHEDULE[f"runtime-{name}"]
+        assert purge["task"] == f"app.runtime.tasks.{name.replace('-', '_')}"
+        assert purge["options"] == {"queue": QUEUE_DEFAULT}
+        daily = purge["schedule"]
+        assert (daily.hour, daily.minute) == ({at[0]}, {at[1]})
+        assert daily.day_of_week == set(range(7))
+        assert daily.day_of_month == set(range(1, 32))
+        assert daily.month_of_year == set(range(1, 13))
+    # 先删运行，再清它们留下的文件
+    assert runs_at < files_at
 
 
 @pytest.mark.unit

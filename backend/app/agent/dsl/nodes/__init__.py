@@ -32,6 +32,7 @@ from app.agent.dsl.nodes.agent import (
     AGENT_HARNESS,
     AGENT_SPEC,
     AGENT_TOOLS_MAX,
+    SKILL_HARNESS,
     AgentConfig,
     AgentHarness,
     AgentKnowledge,
@@ -127,6 +128,13 @@ from app.agent.dsl.nodes.question_classifier import (
     QuestionClassifierConfig,
     QuestionClassifierNode,
 )
+from app.agent.dsl.nodes.skill import (
+    SKILL_SPEC,
+    SkillConfig,
+    SkillLimits,
+    SkillNode,
+    SkillOutputSchema,
+)
 from app.agent.dsl.nodes.start import (
     START_INPUT_TYPES,
     START_RESERVED_INPUT_NAMES,
@@ -183,6 +191,7 @@ __all__ = [
     "NODE_SPECS",
     "PARAMETER_RESERVED_NAMES",
     "PARAMETER_TYPES",
+    "SKILL_HARNESS",
     "START_INPUT_TYPES",
     "START_RESERVED_INPUT_NAMES",
     "SUBFLOW_QUERY_INPUT",
@@ -249,6 +258,10 @@ __all__ = [
     "QuestionClassifierNode",
     "RefSite",
     "ResponseFormat",
+    "SkillConfig",
+    "SkillLimits",
+    "SkillNode",
+    "SkillOutputSchema",
     "StartConfig",
     "StartNode",
     "SubflowConfig",
@@ -269,7 +282,7 @@ __all__ = [
     "node_handles",
 ]
 
-CURRENT_MILESTONE: Milestone = "M3"
+CURRENT_MILESTONE: Milestone = "M4"
 
 type AnyNode = Annotated[
     StartNode
@@ -290,7 +303,8 @@ type AnyNode = Annotated[
     | LoopNode
     | AggregatorNode
     | SubflowNode
-    | CodeNode,
+    | CodeNode
+    | SkillNode,
     Field(discriminator="type"),
 ]
 
@@ -317,6 +331,7 @@ NODE_SPECS: Mapping[NodeType, NodeSpec[Any]] = MappingProxyType(
             AGGREGATOR_SPEC,
             SUBFLOW_SPEC,
             CODE_SPEC,
+            SKILL_SPEC,
         )
     }
 )

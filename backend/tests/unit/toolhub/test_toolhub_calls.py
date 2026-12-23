@@ -142,7 +142,7 @@ async def test_per_binding_credential_is_used(harness: Harness) -> None:
 
 async def test_side_effect_success_is_audited_without_values(harness: Harness) -> None:
     tool, binding = _setup(harness, side_effect=True)
-    ctx = harness.ctx()
+    ctx = harness.ctx(confirmed=True)
 
     await harness.service.call_operation(binding.id, "create", {"name": "机密值", "count": 1}, ctx)
 
@@ -518,8 +518,9 @@ async def test_cancelled_side_effect_call_is_audited(test_settings: Settings) ->
     harness = build_harness(test_settings, caller=FakeCaller(delay=5))
     _, binding = _setup(harness, side_effect=True)
 
+    ctx = harness.ctx(confirmed=True)
     task = asyncio.create_task(
-        harness.service.call_operation(binding.id, "create", {"name": "a"}, harness.ctx())
+        harness.service.call_operation(binding.id, "create", {"name": "a"}, ctx)
     )
     await asyncio.sleep(0.05)
     task.cancel()

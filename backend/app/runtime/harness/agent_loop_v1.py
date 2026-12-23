@@ -40,6 +40,7 @@ from app.runtime.engine.context import (
 from app.runtime.engine.events import RetrievalDoneData, RunEventName, ToolConfirmationItem
 from app.runtime.enums import RunErrorCode
 from app.runtime.harness.agent_tools import agent_functions
+from app.runtime.harness.arguments import history_message
 from app.runtime.harness.calls import call_model, chat_request, node_config
 from app.runtime.harness.loop_state import LoopState
 from app.runtime.harness.prompting import Prompt, assemble
@@ -198,7 +199,7 @@ class _AgentRun:
             raise NodeExecutionError(RunErrorCode.STEP_LIMIT_EXCEEDED, message_text)
         if state.steps >= limits.max_steps:
             raise self._out_of_steps()
-        state.messages.append(message)
+        state.messages.append(history_message(message))
         tools = ToolTurn(self.ctx, self.node.id, self.table, state.records, log=state.log)
         turn = await tools.run(calls)
         if turn.pending:

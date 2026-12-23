@@ -30,11 +30,13 @@ from app.agent.dsl.nodes import (
     LoopConfig,
     NodeType,
     RefSite,
+    SkillConfig,
     TemplateSite,
     VariableAssignerConfig,
     VariableAssignment,
 )
 from app.agent.dsl.nodes.knowledge_retrieval import KNOWLEDGE_RETRIEVAL_OUTPUTS
+from app.agent.dsl.nodes.skill import SKILL_FILES_PATH
 from app.agent.dsl.scope import GraphScope, ScopeVariable, VarKey
 from app.agent.dsl.template import template_refs
 from app.agent.dsl.types import (
@@ -189,6 +191,14 @@ def _context_issues(config: AgentConfig | LlmConfig, views: _Views) -> list[Issu
     return [lookup.issue(IssueCode.REF_TYPE_MISMATCH, "/config/context", ref=value.dotted)]
 
 
+def _skill_file_issues(config: SkillConfig, views: _Views) -> list[Issue]:
+    """输入文件只能引用 file 或 array[file]（store-v1.md 11.1）。"""
+    actual = None if config.files is None else views.own.type_of(config.files)
+    if config.files is None or actual is None or actual in _FILE_TYPES:
+        return []
+    return [_mismatch(views.own, SKILL_FILES_PATH, config.files)]
+
+
 def _case_issues(config: IfElseConfig, views: _Views) -> list[Issue]:
     found: list[Issue] = []
     for index, case in enumerate(config.cases):
@@ -338,5 +348,6 @@ _TYPED_CHECKS: Mapping[NodeType, Callable[[Any, _Views], list[Issue]]] = Mapping
         NodeType.ITERATION: _iteration_issues,
         NodeType.LOOP: _loop_issues,
         NodeType.AGGREGATOR: _aggregator_issues,
+        NodeType.SKILL: _skill_file_issues,
     }
 )

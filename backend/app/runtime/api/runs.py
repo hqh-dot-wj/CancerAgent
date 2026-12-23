@@ -1,4 +1,4 @@
-"""运行详情、事件流、步骤、取消（docs/design/agent-v1.md 第 6.2、8 节）。
+"""运行详情、事件流、步骤、产出文件、取消（agent-v1.md 第 6.2、8 节；store-v1.md 10.5）。
 
 路径相对 /api/admin/v1。能看的人：发起人，或对智能体有 logs；
 别人一律 404，不区分「不存在」和「无权」。
@@ -13,12 +13,18 @@ from fastapi import APIRouter, Header, Query, Request, Response
 from fastapi.responses import StreamingResponse
 
 from app.iam.deps import PrincipalDep
-from app.runtime import repo, service, snapshots, sse, views
-from app.runtime.api.context import RunsContextDep, RuntimeDep, visible_run
+from app.runtime import files, repo, service, snapshots, sse, views
+from app.runtime.api.context import FileLinksDep, RunsContextDep, RuntimeDep, visible_run
 from app.runtime.engine.events import RunEvent
 from app.runtime.enums import TERMINAL_RUN_STATUSES, RunStatus
 from app.runtime.errors import run_step_not_found
-from app.runtime.schemas import RunOut, RunStepDetailOut, RunStepOut, RunVariablesOut
+from app.runtime.schemas import (
+    RunFileLinkOut,
+    RunOut,
+    RunStepDetailOut,
+    RunStepOut,
+    RunVariablesOut,
+)
 
 router = APIRouter()
 
@@ -89,6 +95,20 @@ async def get_step_endpoint(
     if step is None:
         raise run_step_not_found()
     return views.step_detail_out(step)
+
+
+@router.get("/runs/{run_id}/files/{file_id}", response_model=RunFileLinkOut)
+async def get_run_file_endpoint(
+    run_id: str,
+    file_id: str,
+    *,
+    principal: PrincipalDep,
+    ctx: RunsContextDep,
+    links: FileLinksDep,
+) -> RunFileLinkOut:
+    """产出文件的下载地址；子运行的文件从父运行也能下。过了保留期返回 410。"""
+    row = await visible_run(ctx, run_id)
+    return await files.download_link(ctx.session, row.id, file_id, links=links)
 
 
 @router.get("/runs/{run_id}/variables", response_model=RunVariablesOut)

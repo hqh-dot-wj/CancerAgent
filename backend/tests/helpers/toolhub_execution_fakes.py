@@ -25,7 +25,7 @@ from app.core.crypto import EnvelopeCipher
 from app.core.telemetry import TelemetryManager
 from app.iam.permissions import Level, ResourceType
 from app.iam.principal import Principal
-from app.toolhub.enums import ReviewStatus
+from app.toolhub.enums import ReviewStatus, ToolType
 from app.toolhub.execution import egress
 from app.toolhub.execution.egress import CheckedTarget, TargetChecker
 from app.toolhub.execution.rows import (
@@ -39,7 +39,7 @@ from app.toolhub.execution.rows import (
 from app.toolhub.execution.secrets import SecretColumn, encrypt_secret
 from app.toolhub.execution.service_impl import ExecutionOverrides, ToolhubServiceImpl
 from app.toolhub.mcp.contracts import McpCallOutcome, McpEndpoint, McpFailure, McpToolCall
-from app.toolhub.service import ToolCallContext, ToolCallResult, ToolhubDeps
+from app.toolhub.service import RUN_SKILL_SCRIPT, ToolCallContext, ToolCallResult, ToolhubDeps
 from app.toolhub.tables import (
     InstalledToolTable,
     ToolBindingOperationTable,
@@ -220,16 +220,17 @@ class MemoryExecutionRepo:
         binding = self._world.bindings.get(binding_id)
         if binding is None or not self._owned(binding.agent_id, agent_id):
             return None
-        links = self._world.links
-        link = next(
-            (row for row in links if row.binding_id == binding_id and row.operation == operation),
-            None,
-        )
-        bound = None
-        if link is not None:
-            row = self._definition(binding.tool_id, operation)
-            bound = BoundOperation(binding_id, operation, link.function_name, row)
-        return CallTarget(binding, self._world.tools[binding.tool_id], bound)
+        tool = self._world.tools[binding.tool_id]
+        row = self._definition(tool.id, operation)
+        names = [
+            link.function_name
+            for link in self._world.links
+            if link.binding_id == binding_id and link.operation == operation
+        ]
+        if tool.type == ToolType.SKILL and row is not None:
+            names = [RUN_SKILL_SCRIPT]
+        bound = BoundOperation(binding_id, operation, names[0], row) if names else None
+        return CallTarget(binding, tool, bound)
 
     async def load_egress_rules(
         self, scheme: str, hosts: Sequence[str], port: int
@@ -410,6 +411,7 @@ class Harness:
         agent_id: uuid.UUID | str = AGENT_A,
         seconds: float = 30.0,
         key: str = "idem-key-0123456789",
+        confirmed: bool = False,
     ) -> ToolCallContext:
         return ToolCallContext(
             run_id="run_1",
@@ -421,6 +423,7 @@ class Harness:
             agent_id=str(agent_id),
             agent_version_id="ver_1",
             deadline=self.clock() + seconds,
+            confirmed=confirmed,
         )
 
 

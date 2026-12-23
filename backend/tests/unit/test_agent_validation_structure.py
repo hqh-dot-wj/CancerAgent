@@ -122,6 +122,7 @@ def found(graph: Graph) -> list[Found]:
 
 
 def _unavailable_llm(monkeypatch: pytest.MonkeyPatch) -> Graph:
+    monkeypatch.setattr(dsl_nodes, "CURRENT_MILESTONE", "M3")
     later = dataclasses.replace(NODE_SPECS[NodeType.LLM], milestone="M4")
     monkeypatch.setattr(structure, "NODE_SPECS", {**NODE_SPECS, NodeType.LLM: later})
     return chat_ok(llm())

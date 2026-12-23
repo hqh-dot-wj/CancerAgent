@@ -3,8 +3,8 @@
 - 新建：201，响应头 ETag 等于响应体的 etag；别名不填时按工具名生成，函数名按工具里的顺序分；
   有副作用的操作一律要确认；
 - 依次拒绝：工具不存在 404、对工具没有 use 403 TOOL_NOT_USABLE（记拒绝审计）、工具停用或吊销
-  409 TOOL_DISABLED、凭据不合工具的写法 400、操作不能调用 400、数量到了 20 个 409、别名重复 409；
-  400、409 记失败审计；
+  409 TOOL_DISABLED、凭据不合工具的写法 400、一个操作也没选 400、操作不能调用 400、数量到了 20 个
+  409、别名重复 409；400、409 记失败审计；
 - 凭据只写不读：密文按 tool_binding_secret:{id} 加密，响应只有 configured 和 hint；
 - Idempotency-Key：同样的请求体回放第一次的结果；换了令牌算不同的请求体；
 - 列表：available、unavailable_code 按 2.7 算，先看工具和凭据，再看操作。
@@ -179,6 +179,20 @@ async def test_operations_must_be_callable(harness: ToolhubAdminApp) -> None:
     problem = response.json()
     assert problem["code"] == "TOOL_OPERATION_NOT_CALLABLE"
     assert problem["detail"] == "不能调用：pending、off、missing"
+
+
+@pytest.mark.parametrize("chosen", [{}, {"enabled_operations": []}], ids=["missing", "empty"])
+async def test_at_least_one_operation_is_chosen(
+    harness: ToolhubAdminApp, chosen: dict[str, object]
+) -> None:
+    tool, _ = seed_tool(harness)
+    builder = await builder_of(harness, tool)
+    response = await builder.client.post(builder.url(), json={"tool_id": tool.id} | chosen)
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    assert _codes(response.json()) == "TOOL_OPERATIONS_REQUIRED"
+    (failure,) = harness.audit.detached_rows
+    assert failure.error_code == "TOOL_OPERATIONS_REQUIRED"
+    assert harness.memory.bindings == {}
 
 
 async def test_shared_tools_take_no_credential(harness: ToolhubAdminApp) -> None:

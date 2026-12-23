@@ -1,10 +1,10 @@
-"""执行侧读到的行和仓储协议（docs/design/toolhub-v1.md 第 8 节）。
+"""执行侧读到的行和仓储协议（docs/design/toolhub-v1.md 第 8 节，store-v1.md 7.1）。
 
 repo/execution.py 用 SQL 实现 ExecutionRepository；单元测试换成内存实现。绑定、工具、操作直接用
 ORM 行：能不能调用要和绑定接口用同一组函数判断（admin/binding_rules.py），那组函数收的就是 ORM 行。
 行离开会话以后照样能读：会话工厂 expire_on_commit=False，只读会话不提交，关闭时行只是脱离会话，
-已加载的列都在。执行侧只读不改这些行。白名单规则、HTTP 凭据和函数工具的版本只取用到的列，是不可变的
-数据类。
+已加载的列都在。执行侧只读不改这些行。白名单规则、HTTP 凭据、函数工具和包的版本只取用到的列，是
+不可变的数据类。
 
 agent_id 比较前规范成 uuid 的标准写法：仓储按 agent_id 过滤，执行侧拿到行以后再用 belongs_to
 核对一遍，仓储漏了过滤也不会用到别的智能体的绑定和凭据。
@@ -28,6 +28,7 @@ __all__ = [
     "ExecutionRepository",
     "FunctionVersionRow",
     "HttpCredentialRow",
+    "PackageVersionRow",
     "belongs_to",
     "canonical_agent_id",
 ]
@@ -108,6 +109,19 @@ class FunctionVersionRow:
     memory_mb: int
 
 
+@dataclass(frozen=True, slots=True)
+class PackageVersionRow:
+    """已安装的包的一个版本里执行要用的列（tool_package_version）。"""
+
+    id: str
+    tool_id: str
+    version: str
+    sha256: str
+    object_key: str
+    manifest: Mapping[str, Any]  # 清单原文，省略的项没有补默认值
+    permissions: Mapping[str, Any]  # 权限摘要（store-v1.md 3.6）：补过默认值，管理员确认的就是它
+
+
 class ExecutionRepository(Protocol):
     """执行侧的取数和两种写（工具的 last_call_error、next_sync_at）。不提交，提交由调用方做。"""
 
@@ -124,7 +138,10 @@ class ExecutionRepository(Protocol):
     async def load_call_target(
         self, agent_id: str, binding_id: str, operation: str
     ) -> CallTarget | None:
-        """一条查询取齐绑定、工具和操作；绑定不存在或不属于 agent_id 时为 None。"""
+        """一条查询取齐绑定、工具和操作；绑定不存在或不属于 agent_id 时为 None。
+
+        技能整体绑定（没有 tool_binding_operation 行）：工具里有这个脚本，就算在绑定里。
+        """
         ...
 
     async def load_egress_rules(
@@ -143,6 +160,10 @@ class ExecutionRepository(Protocol):
         self, tool_id: str, version_id: str
     ) -> FunctionVersionRow | None:
         """函数工具的一个版本；不存在或不属于 tool_id 时为 None。"""
+        ...
+
+    async def load_package_version(self, tool_id: str, version: str) -> PackageVersionRow | None:
+        """已安装的包的一个版本，按版本号找，不看状态；没有时为 None。"""
         ...
 
     async def mark_call_error(self, tool_id: str, message: str, at: datetime) -> bool:

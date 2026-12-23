@@ -11,7 +11,8 @@ agent_id 为空的不算调用点：子流程的由取值校验报 FIELD_REQUIRE
 智能体工具的取值（agent_tool_issues，从资源校验这一步调，保存草稿时也报）：
 
 - name 必填（FIELD_REQUIRED），匹配 ^[a-z][a-z0-9_]{0,31}$ 且不含 __（FIELD_INVALID：
-  工具的函数名都带 __，两边不会撞名），同一节点里不重复（NAME_DUPLICATE，参数 name）；
+  工具的函数名都带 __，两边不会撞名），不是技能的三个函数名（HANDLE_RESERVED，参数 name，
+  store-v1.md 10.2），同一节点里不重复（NAME_DUPLICATE，参数 name）；
 - agent_id 必填（FIELD_REQUIRED），同一节点里不重复（FIELD_INVALID，报在后出现的那个上）。
 """
 
@@ -25,6 +26,7 @@ from app.agent.dsl import AgentNode, AgentTool, Graph, SubflowConfig, SubflowNod
 from app.agent.validation.agent_targets import canonical_id
 from app.agent.validation.common import Found, blank
 from app.agent.validation.report import Issue, IssueCode
+from app.toolhub.service import SKILL_FUNCTION_NAMES
 
 __all__ = [
     "AGENT_TOOLS_PATH",
@@ -41,6 +43,8 @@ AGENT_TOOLS_PATH = "/config/agent_tools"
 # 给模型的函数名；工具的函数名都带 __，智能体工具的不能带
 FUNCTION_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 TOOL_NAME_SEPARATOR = "__"
+# 说明里要写出是哪个名字的问题码
+_NAMED_CODES = frozenset({IssueCode.NAME_DUPLICATE, IssueCode.HANDLE_RESERVED})
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +106,8 @@ def _name_issue(name: str, seen: set[str]) -> IssueCode | None:
         return IssueCode.FIELD_REQUIRED
     if FUNCTION_NAME_RE.fullmatch(name) is None or TOOL_NAME_SEPARATOR in name:
         return IssueCode.FIELD_INVALID
+    if name in SKILL_FUNCTION_NAMES:
+        return IssueCode.HANDLE_RESERVED
     return IssueCode.NAME_DUPLICATE if name in seen else None
 
 
@@ -111,10 +117,9 @@ def _tool_values(found: Found, tools: Iterable[AgentTool]) -> None:
     for index, tool in enumerate(tools):
         base = f"{AGENT_TOOLS_PATH}/{index}"
         code = _name_issue(tool.name, names)
-        if code == IssueCode.NAME_DUPLICATE:
-            found.report(code, f"{base}/name", name=tool.name)
-        elif code is not None:
-            found.report(code, f"{base}/name")
+        if code is not None:
+            params = {"name": tool.name} if code in _NAMED_CODES else {}
+            found.report(code, f"{base}/name", **params)
         if blank(tool.agent_id):
             found.report(IssueCode.FIELD_REQUIRED, f"{base}/agent_id")
         elif tool.agent_id in targets:

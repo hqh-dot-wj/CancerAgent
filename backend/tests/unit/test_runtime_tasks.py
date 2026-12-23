@@ -3,7 +3,8 @@
 - execute_run 的时限比任务型运行最长的超时（平台上限的 RUNTIME_GRAPH_LIMIT_FACTOR 倍）还长，
   否则会被全局的 300/360 秒杀掉；参数不是合法 id 时放弃；
 - 对话型在本进程的后台协程里跑，任务型按名投递到 runtime 队列；
-- 停机排空时被取消的运行留在本进程的名单里，等 interrupt_local_runs 补标中断。
+- 停机排空时被取消的运行留在本进程的名单里，等 interrupt_local_runs 补标中断；
+- 产出文件的清理用 worker 进程共享的那个对象存储（store-v1.md 10.5）。
 """
 
 from __future__ import annotations
@@ -11,6 +12,8 @@ from __future__ import annotations
 import asyncio
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -102,6 +105,25 @@ def test_execute_run_hands_the_run_to_the_engine(test_settings: Settings) -> Non
         tasks.execute_run(str(run_id))
         tasks.execute_run("not-a-uuid")
     assert engine.started == [run_id]
+
+
+def test_file_purge_uses_the_object_storage_of_the_worker(
+    test_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = object()
+    seen: list[tuple[Any, Any]] = []
+
+    async def purge(factory: Any, objects: Any, *, now: datetime) -> tasks.FilePurgeReport:
+        assert now.tzinfo is not None
+        seen.append((factory, objects))
+        return tasks.FilePurgeReport(expired=2, orphans=1)
+
+    monkeypatch.setattr(tasks, "worker_resources", lambda: SimpleNamespace(storage=storage))
+    monkeypatch.setattr(tasks, "purge_expired_run_files", purge)
+    deps = _deps(test_settings)
+    with use_runtime_worker(RuntimeWorkerContext(deps, RecordingEngine())):
+        assert tasks.purge_run_files() == {"expired": 2, "orphans": 1}
+    assert seen == [(deps.session_factory, storage)]
 
 
 async def test_chat_runs_in_process_and_task_runs_go_to_the_queue(

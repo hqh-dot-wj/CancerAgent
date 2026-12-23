@@ -151,6 +151,7 @@ def make_binding(
         "require_confirmation": False,
         "secret_enc": None,
         "secret_hint": None,
+        "secret_hints": {},
         "config_override": {},
         "rate_limit_per_minute": None,
         "created_by": ADMIN_ID,

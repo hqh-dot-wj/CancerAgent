@@ -143,7 +143,6 @@ class Settings(ToolhubSettings):
         default="",
         description="自建推理节点允许接入的内网 CIDR 白名单（逗号分隔）",
     )
-    store_base_url: str = Field(default="http://localhost:8002")
 
     # 工具执行服务（docs/design/executor-v1.md 8.1）：直连、不走出口代理，staging/prod 用 mTLS
     executor_base_url: str = Field(
@@ -209,6 +208,8 @@ class Settings(ToolhubSettings):
     # 调试运行和任务型运行的保留天数；对话型正式运行跟随会话（M5）
     runtime_run_retention_days: int = Field(default=30, ge=1, le=365)
     runtime_debug_runs_kept_per_agent: int = Field(default=200, ge=1, le=10000)
+    # 运行产出的文件的保留天数（store-v1.md 10.5），到期删对象，之后下载返回 410
+    runtime_run_file_retention_days: int = Field(default=30, ge=1, le=365)
     # 工具确认和人工输入的等待时间：默认值，和节点上能填的最大值
     runtime_pending_timeout_minutes: int = Field(default=30, ge=1, le=10080)
     runtime_pending_timeout_max_minutes: int = Field(default=10080, ge=1, le=43200)

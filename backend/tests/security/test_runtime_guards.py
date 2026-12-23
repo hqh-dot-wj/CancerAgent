@@ -2,8 +2,8 @@
 
 - 调试运行的新建、列表要对智能体有 edit：别人的、不存在的、不是合法 UUID 的一律 404，
   只有查看、使用级的 403 并记拒绝审计；
-- 运行详情、事件流、步骤、取消、确认、人工输入只要求登录，谁能看、谁能处理在接口里按运行判断
-  （PG 测试）；
+- 运行详情、事件流、步骤、产出文件、取消、确认、人工输入只要求登录，谁能看、谁能处理在接口里
+  按运行判断（PG 测试）；
 - 未登录 401；运行时没装配时 503，不会落到别的错误上。
 
 过了守卫的请求会碰到占位的数据库会话，所以这里只测拒绝和装配缺失。
@@ -35,10 +35,12 @@ AGENT = ResourceType.AGENT
 AGENT_ID = str(uuid.uuid4())
 RUN_ID = str(uuid.uuid4())
 STEP_ID = str(uuid.uuid4())
+FILE_ID = f"rf_{uuid.uuid4().hex}"
 DEBUG_RUNS = "/agents/{agent_id}/debug-runs"
 RUN_ROUTES = (
     ("GET", "/runs/{run_id}"),
     ("GET", "/runs/{run_id}/events"),
+    ("GET", "/runs/{run_id}/files/{file_id}"),
     ("GET", "/runs/{run_id}/steps"),
     ("GET", "/runs/{run_id}/steps/{step_id}"),
     ("GET", "/runs/{run_id}/variables"),
@@ -55,7 +57,7 @@ DEBUG_BODY = {"draft_revision": 1, "inputs": {"query": "你好"}}
 
 
 def _url(template: str, agent_id: str = AGENT_ID) -> str:
-    path = template.format(agent_id=agent_id, run_id=RUN_ID, step_id=STEP_ID)
+    path = template.format(agent_id=agent_id, run_id=RUN_ID, step_id=STEP_ID, file_id=FILE_ID)
     return RUNTIME_API_PREFIX + path
 
 

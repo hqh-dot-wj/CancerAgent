@@ -5,9 +5,11 @@
   会话按 batch_allowed_actions 查一次发布人的使用权；组装在 bindings_view.py，能不能调用和描述的
   字段都用绑定接口（画布）的同一套函数；
 - call_operation（8.4）：calls.py；限流、并发、熔断在 limits.py，收尾的附带动作在 call_effects.py；
-  函数工具到「调用」一步分派到 function_calls.py，经 functions 连 executor；
+  函数工具到「调用」一步分派到 function_calls.py，从仓库装的函数包分派到 package_calls.py，都经
+  functions 连 executor；技能的脚本分派到 skill_scripts.py；
 - check_http_target、http_request（8.5、8.6）：http_calls.py；
 - run_code（executor-v1.md 8.3）：code_calls.py，经 executor/client.py 连 executor；
+- 技能的说明、文件和工作区（store-v1.md 第 10 节）：skill_calls.py；
 - 函数工具（executor-v1.md 第 10 节）：functions 是 function_runs.FunctionRunner，和 run_code 共用
   executor 的客户端；install_toolhub_service 把它挂到 app.state.toolhub_functions，后台的试运行、
   analyze、发布经它连 executor。
@@ -15,9 +17,10 @@
 MCP 调用经 caller（mcp/contracts.py 的 McpCaller）：测试传假的；不传时第一次调用工具才取本进程的
 连接池（B1 的 shared_client_pool）。地址检查按模块属性取 egress.check_target_url（B1 的测试
 monkeypatch 它也能生效）。ExecutionOverrides 是测试用的替换件，生产装配不传。
-限流和去重键用 deps.redis_mgr；没有时退回进程内。aclose 关掉 HTTP 请求节点和 executor 的客户端，
-用过本进程共用的 MCP 连接池时一起关掉：api 关停时经 service.close_toolhub_service 调用；worker
-不调，进程退出时由系统回收。runtime 用的假实现在 tests/helpers/toolhub_fakes.py。
+限流和去重键用 deps.redis_mgr；没有时退回进程内。技能会话的锁也用它，但没有时不退回：几个 worker
+会同时改一个工作区，所以技能的工作区就用不了。aclose 关掉 HTTP 请求节点和 executor 的客户端，用过
+本进程共用的 MCP 连接池时一起关掉：api 关停时经 service.close_toolhub_service 调用；worker 不调，
+进程退出时由系统回收。runtime 用的假实现在 tests/helpers/toolhub_fakes.py。
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ import httpx
 
 from app.core.audit import AuditSink, SqlAuditSink
 from app.core.config import Settings
+from app.core.locking import DistributedLockManager
 from app.core.redis import TokenBucketLimiter
 from app.iam.principal import Principal
 from app.iam.resource_deps import batch_allowed_actions
@@ -51,10 +55,17 @@ from app.toolhub.execution.function_runs import FunctionRunner
 from app.toolhub.execution.http_calls import HttpRunner, TargetCheck
 from app.toolhub.execution.limits import CallLimits, ClaimStore
 from app.toolhub.execution.metrics import ExecutionMetrics
+from app.toolhub.execution.package_calls import PackageFunctionCalls
+from app.toolhub.execution.package_reading import PackageReader
 from app.toolhub.execution.reading import ExecutionBase, Reader, RepoFactory
 from app.toolhub.execution.rows import BoundTool, belongs_to, canonical_agent_id
+from app.toolhub.execution.skill_base import SkillBase
+from app.toolhub.execution.skill_calls import SkillCalls
+from app.toolhub.execution.skill_scripts import SkillScriptCalls
 from app.toolhub.executor.client import ExecutorCaller, ExecutorClient
 from app.toolhub.mcp.contracts import McpCaller
+from app.toolhub.packages.adapters import build_package_ports
+from app.toolhub.packages.ports import PackagePorts
 from app.toolhub.repo.execution import ExecutionRepo
 from app.toolhub.service import (
     BindingIssue,
@@ -63,10 +74,16 @@ from app.toolhub.service import (
     HttpCall,
     HttpCallResult,
     OperationDescriptor,
+    SkillDescriptor,
+    SkillExport,
+    SkillImport,
+    SkillInputFile,
     ToolCallContext,
     ToolCallResult,
     ToolhubDeps,
 )
+from app.toolhub.skills.objects import SkillObjects
+from app.toolhub.skills.sessions import SkillSessions, session_retention
 
 __all__ = ["ExecutionOverrides", "ToolhubServiceImpl"]
 
@@ -81,14 +98,35 @@ class ExecutionOverrides:
     http_transport: httpx.AsyncBaseTransport | None = None
     limiter: TokenBucketLimiter | None = None
     claims: ClaimStore | None = None
+    locks: DistributedLockManager | None = None  # 技能会话的锁
     clock: Callable[[], float] | None = None
     sleep: Callable[[float], Awaitable[None]] | None = None
     executor: ExecutorCaller | None = None  # 连 executor 的客户端；aclose 时一起关
+    packages: PackagePorts | None = None  # 仓库、运行环境和制品
 
 
 async def _module_target_check(url: str, settings: Settings) -> CheckedTarget:
     """每次按模块属性取 check_target_url：monkeypatch 了它，执行侧也跟着变。"""
     return await egress.check_target_url(url, settings)
+
+
+def _skill_base(
+    deps: ToolhubDeps,
+    base: ExecutionBase,
+    packages: PackageReader,
+    locks: DistributedLockManager | None,
+) -> SkillBase:
+    if locks is None and deps.redis_mgr is not None:
+        locks = deps.redis_mgr.locks
+    objects = SkillObjects(deps.storage)
+    sessions = SkillSessions(
+        deps.session_factory,
+        objects=objects,
+        locks=locks,
+        clock=base.clock,
+        retention=session_retention(deps.settings),
+    )
+    return SkillBase(base, packages, objects, sessions)
 
 
 def _owned(bound: Sequence[BoundTool], agent_id: str) -> list[BoundTool]:
@@ -136,6 +174,10 @@ class ToolhubServiceImpl:
         self._code = CodeRunner(base, executor)
         # 函数工具的调用、试运行、analyze（executor-v1.md 第 10 节）：和 run_code 共用一个客户端
         self.functions = FunctionRunner(base, executor)
+        # 装包、执行包要用的外部依赖（store-v1.md 第 7–9 节）
+        self.packages = extra.packages or build_package_ports(deps, executor)
+        packages = PackageReader(base, self.packages.archives)
+        skill = _skill_base(deps, base, packages, extra.locks)
         target_check = extra.target_check or _module_target_check
         self._calls = CallRunner(
             base,
@@ -144,8 +186,13 @@ class ToolhubServiceImpl:
             target_check=target_check,
             caller=self._mcp,
             functions=FunctionCalls(base, effects=effects, executor=self.functions),
+            packages=PackageFunctionCalls(
+                base, effects=effects, executor=self.functions, packages=packages
+            ),
+            skills=SkillScriptCalls(skill, effects=effects, executor=executor),
         )
         self._http = HttpRunner(base, target_check=target_check, transport=extra.http_transport)
+        self._skills = SkillCalls(skill)
 
     def _mcp(self) -> McpCaller:
         if self._caller is None:
@@ -214,3 +261,27 @@ class ToolhubServiceImpl:
 
     async def run_code(self, call: CodeCall, ctx: ToolCallContext) -> CodeCallResult:
         return await self._code.run(call, ctx)
+
+    async def describe_skills(
+        self, agent_id: str, binding_ids: Sequence[str]
+    ) -> Mapping[str, SkillDescriptor]:
+        return await self._skills.describe(agent_id, binding_ids)
+
+    async def activate_skill(self, binding_id: str, ctx: ToolCallContext) -> ToolCallResult:
+        return await self._skills.activate(binding_id, ctx)
+
+    async def read_skill_file(
+        self, binding_id: str, path: str, ctx: ToolCallContext
+    ) -> ToolCallResult:
+        return await self._skills.read_file(binding_id, path, ctx)
+
+    async def import_skill_files(
+        self, files: Sequence[SkillInputFile], ctx: ToolCallContext
+    ) -> SkillImport:
+        return await self._skills.import_files(files, ctx)
+
+    async def export_skill_files(self, ctx: ToolCallContext) -> SkillExport:
+        return await self._skills.export_files(ctx)
+
+    async def release_skill_sessions(self, run_id: str) -> None:
+        await self._skills.release(run_id)

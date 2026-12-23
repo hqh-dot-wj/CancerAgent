@@ -17,9 +17,8 @@ from typing import Any
 from app.core.etag import assert_if_match
 from app.core.utils import utcnow
 from app.core.utils.ids import new_prefixed_id
-from app.iam.permissions import EVERYONE, ResourceType
-from app.iam.ports import GrantRecord
 from app.toolhub.admin.context import AdminContext, AuditTarget, create_once, toolhub_event
+from app.toolhub.admin.default_grant import grant_default_use
 from app.toolhub.admin.function_schema import check_draft
 from app.toolhub.admin.function_tools import (
     UPDATE_ACTION,
@@ -50,7 +49,6 @@ from app.toolhub.enums import (
 )
 from app.toolhub.errors import function_operation_immutable, tool_name_duplicate
 from app.toolhub.function_tables import FUNCTION_MEMORY_DEFAULT_MB, ToolFunctionDraftTable
-from app.toolhub.resources import DEFAULT_GRANT_LEVEL
 from app.toolhub.schemas.functions import FunctionCreateIn, FunctionDraftIn, FunctionDraftOut
 from app.toolhub.schemas.tools import ToolOut
 from app.toolhub.tables import (
@@ -166,28 +164,6 @@ def _new_draft(ctx: AdminContext, tool_id: str, now: datetime) -> ToolFunctionDr
     )
 
 
-async def _grant_everyone_use(ctx: AdminContext, tool_id: str) -> dict[str, Any]:
-    """全员「使用」的默认授权，经请求的 IAM 存储写（同一个会话、同一个事务）。
-
-    写法同 resources.grant_everyone_use，返回写进审计摘要的 default_grant（agent-v1.md 18.3）。
-    """
-    await ctx.iam.upsert_resource_grant(
-        GrantRecord(
-            resource_type=ResourceType.TOOL,
-            resource_id=tool_id,
-            subject=EVERYONE,
-            level=DEFAULT_GRANT_LEVEL,
-            granted_by=ctx.principal.user_id,
-            granted_at=utcnow(),
-        )
-    )
-    return {
-        "subject_type": EVERYONE.type.value,
-        "subject_id": EVERYONE.id,
-        "level": int(DEFAULT_GRANT_LEVEL),
-    }
-
-
 async def _create(ctx: AdminContext, data: FunctionCreateIn) -> ToolOut:
     store = ctx.stores.functions
     if await store.is_name_taken(data.name):
@@ -199,7 +175,7 @@ async def _create(ctx: AdminContext, data: FunctionCreateIn) -> ToolOut:
         "name": tool.name,
         "type": tool.type,
         "credential_mode": tool.credential_mode,
-        "default_grant": await _grant_everyone_use(ctx, tool.id),
+        "default_grant": await grant_default_use(ctx, tool.id),
     }
     await ctx.audit.record(toolhub_event(ctx, REGISTER_ACTION, tool_target(tool), summary))
     await ctx.stores.enqueue_event(TOOL_CHANGED_TOPIC, tool_changed_payload(tool))

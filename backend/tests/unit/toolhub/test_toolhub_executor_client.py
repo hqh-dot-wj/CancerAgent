@@ -1,6 +1,8 @@
-"""平台连 executor 的客户端（docs/design/executor-v1.md 8.1、8.2；app/toolhub/executor/client.py）。
+"""平台连 executor 的客户端（docs/design/executor-v1.md 8.1、8.2，store-v1.md 8.1、8.3；
+app/toolhub/executor/client.py）。
 
 - 发 protobuf 到 POST /v1/executions；读超时是执行上限加 5 秒，建连超时按设置；
+- GET /v1/runtimes 取运行环境；带包的请求分块写，请求体、响应的上限按带没带包、执行种类分；
 - 没拿到 ExecuteResponse 的都换成 ExecutorFailure：建连阶段的可重试，请求发出去以后的不可重试；
 - 被取消时连接随之关掉（真的起一个 TCP 服务看对方断开）；不读代理环境变量；
 - https 时校验服务端证书、带客户端证书（真的起一个要求客户端证书的 TLS 服务）。
@@ -29,19 +31,30 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from app.core.config import Settings
 from app.core.transport.generated.executor.v1.executor_pb2 import (
     EXECUTION_KIND_CODE,
+    EXECUTION_KIND_FUNCTION,
+    EXECUTION_KIND_SCRIPT,
     EXECUTION_STATUS_FAILED,
     EXECUTION_STATUS_SUCCEEDED,
     ISOLATION_SANDBOX,
+    Distribution,
     ExecuteRequest,
     ExecuteResponse,
     ExecutionLimits,
+    ListRuntimesResponse,
+    Runtime,
     StreamPreview,
 )
 from app.toolhub.executor.client import (
     EXECUTIONS_PATH,
+    PACKAGE_GRACE_SECONDS,
+    PACKAGE_REQUEST_MAX_BYTES,
     READ_GRACE_SECONDS,
+    REQUEST_MAX_BYTES,
     RESPONSE_MAX_BYTES,
+    RUNTIMES_PATH,
+    SCRIPT_RESPONSE_MAX_BYTES,
     ExecutorClient,
+    over_request_limit,
 )
 from app.toolhub.executor.errors import ExecutorCode, ExecutorFailure
 
@@ -49,6 +62,8 @@ pytestmark = pytest.mark.unit
 
 BASE = "http://executor.test:8001"
 WAIT_SECONDS = 5
+MIB = 1024 * 1024
+EXECUTOR_APP = Path(__file__).resolve().parents[4] / "executor" / "app"
 
 
 def _settings(settings: Settings, **update: Any) -> Settings:
@@ -130,6 +145,29 @@ async def test_posts_protobuf_and_decodes_the_reply(
     assert expected["read"] == timeout_ms / 1000 + READ_GRACE_SECONDS
 
 
+async def test_packaged_requests_wait_for_unpacking(test_settings: Settings) -> None:
+    """带包的多等一会儿：executor 解包、打工作区快照的时间算在用户代码的超时之外。"""
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return _proto(REPLY)
+
+    request = _request(5000)
+    request.package = b"zip"
+    await _client(test_settings, handler).execute(request)
+    expected = 5 + READ_GRACE_SECONDS + PACKAGE_GRACE_SECONDS
+    assert seen[0].extensions["timeout"]["read"] == expected
+
+
+def test_package_grace_matches_the_executor() -> None:
+    """两边要一样：少等了，跑完的调用会报成超时；多等了，卡住的 executor 白占着运行。"""
+    source = (EXECUTOR_APP / "execution.py").read_text(encoding="utf-8")
+    found = re.search(r"^PAYLOAD_ALLOWANCE_S = ([\d.]+)$", source, re.MULTILINE)
+    assert found is not None
+    assert float(found.group(1)) == PACKAGE_GRACE_SECONDS
+
+
 async def test_failed_executions_are_replies_too(test_settings: Settings) -> None:
     failed = ExecuteResponse(
         status=EXECUTION_STATUS_FAILED, error_code="CODE_ERROR", error_message="boom"
@@ -142,6 +180,7 @@ async def test_failed_executions_are_replies_too(test_settings: Settings) -> Non
     ("status_code", "code"),
     [
         (503, ExecutorCode.SANDBOX_ERROR),
+        (408, ExecutorCode.SANDBOX_ERROR),  # 请求体没按时传完，和没写完一样：代码没开始跑
         (413, ExecutorCode.RESOURCE_LIMIT),
         (400, ExecutorCode.EXECUTOR_ERROR),
         (415, ExecutorCode.EXECUTOR_ERROR),
@@ -190,6 +229,122 @@ async def test_replies_over_the_limit_are_failures(test_settings: Settings) -> N
     client = _client(test_settings, lambda _request: httpx.Response(200, content=oversize))
     failure = _failure(await client.execute(_request()))
     assert failure.code is ExecutorCode.EXECUTOR_ERROR
+
+
+async def test_only_scripts_may_bring_back_a_workspace(test_settings: Settings) -> None:
+    """脚本的响应多带一份工作区快照（压缩后最多 16 MiB），别的执行还是 4 MiB。"""
+    reply = ExecuteResponse(status=EXECUTION_STATUS_SUCCEEDED, workspace=b"\x00" * (16 * MIB))
+    client = _client(test_settings, lambda _request: _proto(reply))
+    script, function = _request(), _request()
+    script.kind, function.kind = EXECUTION_KIND_SCRIPT, EXECUTION_KIND_FUNCTION
+
+    assert await client.execute(script) == reply
+    assert _failure(await client.execute(function)).code is ExecutorCode.EXECUTOR_ERROR
+    assert (RESPONSE_MAX_BYTES, SCRIPT_RESPONSE_MAX_BYTES) == (4 * MIB, 20 * MIB)
+
+
+# ---------------------------------------------------------------- 请求体
+
+
+def _filled(size: int, **blocks: int) -> ExecuteRequest:
+    """编码后正好 size 字节的请求：带 blocks 里那么大的包、工作区，差多少用 source 补。"""
+    request = ExecuteRequest(kind=EXECUTION_KIND_FUNCTION)
+    for name, length in blocks.items():
+        setattr(request, name, b"\x00" * length)
+    request.source = "x" * (size - request.ByteSize() - 8)
+    request.source += "x" * (size - request.ByteSize())
+    assert request.ByteSize() == size
+    return request
+
+
+def test_the_request_limit_depends_on_the_package_and_the_workspace() -> None:
+    assert not over_request_limit(_filled(REQUEST_MAX_BYTES))
+    assert over_request_limit(_filled(REQUEST_MAX_BYTES + 1))
+    # 包、工作区不算进 1 MiB，其余的部分照旧
+    assert not over_request_limit(_filled(8 * MIB + 1000, package=8 * MIB))
+    assert over_request_limit(_filled(9 * MIB + 1000, package=8 * MIB))
+    # 带了就是合计 32 MiB
+    assert not over_request_limit(_filled(32 * MIB, package=8 * MIB, workspace=24 * MIB - 1000))
+    assert over_request_limit(_filled(32 * MIB + 1, package=8 * MIB, workspace=24 * MIB - 1000))
+    assert (REQUEST_MAX_BYTES, PACKAGE_REQUEST_MAX_BYTES) == (MIB, 32 * MIB)
+
+
+class ChunkTransport(httpx.AsyncBaseTransport):
+    """记下请求体是分几块写出去的。"""
+
+    def __init__(self) -> None:
+        self.request: httpx.Request | None = None
+        self.chunks: list[bytes] = []
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        self.request = request
+        assert isinstance(request.stream, httpx.AsyncByteStream)
+        self.chunks = [chunk async for chunk in request.stream]
+        return _proto(REPLY)
+
+
+async def test_a_large_body_is_written_in_chunks(test_settings: Settings) -> None:
+    """写超时按块算：整份写的话，几 MiB 的制品要在 EXECUTOR_CONNECT_TIMEOUT_MS 里写完。"""
+    transport = ChunkTransport()
+    client = ExecutorClient(_settings(test_settings), transport=transport)
+    sent = _request()
+    sent.package = b"\x01" * (3 * MIB)
+
+    assert await client.execute(sent) == REPLY
+
+    assert transport.request is not None
+    assert transport.request.headers["content-length"] == str(sent.ByteSize())
+    assert "transfer-encoding" not in transport.request.headers
+    assert max(len(chunk) for chunk in transport.chunks) <= MIB
+    assert ExecuteRequest.FromString(b"".join(transport.chunks)) == sent
+
+
+# ---------------------------------------------------------------- 运行环境
+
+
+RUNTIMES = ListRuntimesResponse(
+    runtimes=[
+        Runtime(
+            name="python-3.13",
+            python_version="3.13.1",
+            distributions=[Distribution(name="httpx", version="0.28.1")],
+        )
+    ]
+)
+
+
+async def test_runtimes_are_read_with_a_short_timeout(test_settings: Settings) -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, content=RUNTIMES.SerializeToString())
+
+    assert await _client(test_settings, handler).list_runtimes() == RUNTIMES
+
+    (request,) = seen
+    assert (request.method, str(request.url)) == ("GET", f"{BASE}{RUNTIMES_PATH}")
+    assert request.headers["accept"] == "application/protobuf"
+    assert request.extensions["timeout"] == {"connect": 2.0, "read": 5.0, "write": 2.0, "pool": 2.0}
+
+
+@pytest.mark.parametrize(
+    ("response", "code"),
+    [
+        (httpx.Response(404), ExecutorCode.EXECUTOR_ERROR),
+        (httpx.Response(503), ExecutorCode.SANDBOX_ERROR),
+        (httpx.Response(200, content=b"not protobuf"), ExecutorCode.EXECUTOR_ERROR),
+        (httpx.Response(200, content=b"\x00" * (MIB + 1)), ExecutorCode.EXECUTOR_ERROR),
+    ],
+    ids=["not-found", "busy", "garbage", "too-large"],
+)
+async def test_unusable_runtimes_are_failures(
+    test_settings: Settings, response: httpx.Response, code: ExecutorCode
+) -> None:
+    failure = _failure(await _client(test_settings, lambda _request: response).list_runtimes())
+
+    assert failure.code is code
+    assert "executor.test" not in failure.message
 
 
 @pytest.mark.parametrize(

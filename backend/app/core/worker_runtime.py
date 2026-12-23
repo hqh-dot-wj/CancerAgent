@@ -16,7 +16,7 @@ import logging
 import os
 import sys
 import threading
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -189,12 +189,13 @@ class CeleryTaskQueue:
         name: str,
         args: Sequence[str | int] = (),
         *,
+        kwargs: Mapping[str, str | int | bool] | None = None,
         countdown: float | None = None,
     ) -> bool:
         target = self._app if self._app is not None else current_app
 
         def _send() -> None:
-            target.send_task(name, args=list(args), countdown=countdown)
+            target.send_task(name, args=list(args), kwargs=dict(kwargs or {}), countdown=countdown)
 
         try:
             await anyio.to_thread.run_sync(_send)

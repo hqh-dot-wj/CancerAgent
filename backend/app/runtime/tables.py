@@ -1,4 +1,4 @@
-"""运行与步骤的表（docs/design/agent-v1.md 第 11.3、11.4 节）。
+"""运行、步骤和产出文件的表（docs/design/agent-v1.md 第 11.3、11.4 节；store-v1.md 10.5）。
 
 - runtime 不 import agent 的表（import-linter 契约）：指向 agent、agent_version 的外键写成字符串，
   解析时要求这两张表已经注册进同一份元数据。api、worker 经 app.agent.service 会导入它们；
@@ -18,6 +18,8 @@ from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import (
+    CHAR,
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -34,7 +36,16 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.agent.enums import AgentKind
 from app.core.database import Base, UUIDPrimaryKeyMixin
+from app.core.utils.ids import new_prefixed_id
 from app.runtime.enums import DebugMode, RunStatus, StepStatus
+
+RUN_FILE_ID_PREFIX = "rf"
+# 列宽。文件名是相对 outputs/ 的路径，长度由 executor 限制
+FILE_ID_MAX_LENGTH = 64
+FILE_NAME_MAX_LENGTH = 512
+MIME_TYPE_MAX_LENGTH = 255
+OBJECT_KEY_MAX_LENGTH = 512
+SHA256_LENGTH = 64
 
 _RUNNING = RunStatus.RUNNING.value
 _PAUSED = RunStatus.PAUSED.value
@@ -157,3 +168,38 @@ class RunStepTable(Base, UUIDPrimaryKeyMixin):
         DateTime(timezone=True), nullable=False, default=_utcnow, server_default=func.now()
     )
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class RunFileTable(Base):
+    """节点从技能工作区取出的产出文件（store-v1.md 10.5）；对象在 runs/{run_id}/files/{id}。
+
+    - 对象先写、行后记：没有行的对象不会被引用；
+    - run_id 不建外键：运行可能先被清理，行要留到对象删掉以后，否则没人知道该删哪些对象；
+    - 到了 expires_at 删对象、写 purged_at，行留着：下载时能说清是过期，不是不存在；运行也没了的，
+      连行一起删。
+    """
+
+    __tablename__ = "run_file"
+    __table_args__ = (
+        CheckConstraint("size >= 0", name="size"),
+        Index("ix_run_file_run", "run_id"),
+        Index("ix_run_file_expires", "expires_at", postgresql_where=text("purged_at IS NULL")),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(FILE_ID_MAX_LENGTH),
+        primary_key=True,
+        default=lambda: new_prefixed_id(RUN_FILE_ID_PREFIX),
+    )
+    run_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    step_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    name: Mapped[str] = mapped_column(String(FILE_NAME_MAX_LENGTH), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(MIME_TYPE_MAX_LENGTH), nullable=False)
+    size: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    sha256: Mapped[str] = mapped_column(CHAR(SHA256_LENGTH), nullable=False)
+    object_key: Mapped[str] = mapped_column(String(OBJECT_KEY_MAX_LENGTH), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

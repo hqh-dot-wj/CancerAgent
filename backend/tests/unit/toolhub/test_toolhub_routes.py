@@ -1,12 +1,15 @@
-"""工具中心接口的骨架契约（docs/design/toolhub-v1.md 第 9 节）：方法和路径、守卫、状态码、请求头。
+"""工具中心接口的骨架契约：方法和路径、守卫、状态码、请求头。
+
+设计见 docs/design/toolhub-v1.md 第 9 节、executor-v1.md 10.7、store-v1.md 7.7。
 
 改了装饰器或依赖时这里先失败：
 
 - 工具和白名单：读要「查看工具」，写要「管理工具」；工具列表带 action=use、操作列表对能用的人
   另有守卫；
+- 仓库：读要「查看工具」，安装、升级、切换版本、立即同步要「安装和升级仓库里的包」；
 - 智能体下的绑定和 HTTP 凭据：读要智能体的「查看」，写要「编辑」；
-- 新建 201，删除 204；改设置、换连接、改函数工具的草稿和配置、发布带 If-Match，新建带
-  Idempotency-Key。
+- 新建 201，删除 204，立即同步 202；改设置、换连接、改函数工具的草稿和配置、改包的配置、发布带
+  If-Match，新建带 Idempotency-Key。
 
 tests/security/test_iam_route_coverage.py 另外覆盖挂进 main.py 以后的守卫。
 """
@@ -27,6 +30,7 @@ pytestmark = pytest.mark.unit
 
 READ = "permission:tool.read"
 MANAGE = "permission:tool.manage"
+INSTALL = "permission:tool.install"
 VIEW_AGENT = "resource:agent:view"
 EDIT_AGENT = "resource:agent:edit"
 # 登录本身的守卫，每个接口都有
@@ -38,6 +42,9 @@ BINDINGS = "/agents/{agent_id}/tool-bindings"
 CREDENTIALS = "/agents/{agent_id}/http-credentials"
 FUNCTION = "/tools/{tool_id}/function"
 FUNCTION_VERSION = f"{FUNCTION}/versions/{{version_id}}"
+PACKAGE = "/tools/{tool_id}/package"
+STORE_PACKAGE = "/store/packages/{namespace}/{name}"
+STORE_VERSION = f"{STORE_PACKAGE}/versions/{{version}}"
 
 EXPECTED_GUARDS: dict[tuple[str, str], str] = {
     ("GET", "/tools"): "permission:tool.read|action=use",
@@ -62,6 +69,21 @@ EXPECTED_GUARDS: dict[tuple[str, str], str] = {
     ("GET", FUNCTION_VERSION): MANAGE,
     ("POST", f"{FUNCTION_VERSION}/activate"): MANAGE,
     ("PUT", f"{FUNCTION}/config"): MANAGE,
+    # 从仓库装的包（store-v1.md 7.7）
+    ("POST", "/tools/install"): INSTALL,
+    ("GET", PACKAGE): READ,
+    ("POST", f"{PACKAGE}/upgrade"): INSTALL,
+    ("POST", f"{PACKAGE}/activate"): INSTALL,
+    ("PUT", f"{PACKAGE}/config"): MANAGE,
+    ("GET", f"{TOOL}/skill"): READ,
+    ("GET", f"{TOOL}/skill/file"): READ,
+    ("GET", "/store/status"): READ,
+    ("POST", "/store/sync"): INSTALL,
+    ("GET", "/store/packages"): READ,
+    ("GET", STORE_PACKAGE): READ,
+    ("GET", STORE_VERSION): READ,
+    ("GET", f"{STORE_VERSION}/readme"): READ,
+    ("GET", f"{STORE_VERSION}/icon"): READ,
     ("GET", f"{TOOL}/operations"): "permission:tool.read|resource:tool:use",
     ("GET", f"{TOOL}/catalog"): MANAGE,
     ("GET", OPERATION): MANAGE,
@@ -85,11 +107,13 @@ CREATES = frozenset(
     {
         ("POST", "/tools"),
         ("POST", "/tools/functions"),
+        ("POST", "/tools/install"),
         ("POST", BINDINGS),
         ("POST", CREDENTIALS),
         ("POST", "/egress-rules"),
     }
 )
+ACCEPTED = frozenset({("POST", "/store/sync")})
 IF_MATCH = frozenset(
     {
         ("PATCH", TOOL),
@@ -97,6 +121,7 @@ IF_MATCH = frozenset(
         ("PUT", FUNCTION),
         ("POST", f"{FUNCTION}/publish"),
         ("PUT", f"{FUNCTION}/config"),
+        ("PUT", f"{PACKAGE}/config"),
         ("PATCH", f"{BINDINGS}/{{binding_id}}"),
         ("PATCH", f"{CREDENTIALS}/{{credential_id}}"),
         ("PATCH", "/egress-rules/{rule_id}"),
@@ -144,6 +169,8 @@ def test_status_codes_and_headers() -> None:
         expected_status = {"DELETE": HTTPStatus.NO_CONTENT}.get(method, HTTPStatus.OK)
         if key in CREATES:
             expected_status = HTTPStatus.CREATED
+        if key in ACCEPTED:
+            expected_status = HTTPStatus.ACCEPTED
         assert (route.status_code or HTTPStatus.OK) == expected_status, key
         assert ("Idempotency-Key" in headers) == (key in CREATES), key
         assert ("If-Match" in headers) == (key in IF_MATCH), key

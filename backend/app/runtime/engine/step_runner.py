@@ -7,11 +7,13 @@
 - 执行器抛出未处理的异常：节点失败，错误码 INTERNAL_ERROR，堆栈进日志，事件和库里只写通用说明；
   NodeExecutionError 按它带的错误码失败；RunCancelledError 按取消处理。
 - 节点成功后输出一次性写进变量池，写入前按输出声明检查类型，不符就让节点失败（OUTPUT_INVALID）。
+- 输出和报错里的 NUL、孤立的代理字符（来自模型、工具、代码）在这里换成 U+FFFD：下游的参数、事件、
+  步骤和运行的结果都从这里出去，带着它们写不进库（json_values.py）。
 - 失败以后按错误策略：可重试的在同一个步骤里重试，attempt 加 1、再发一次 node.start，
   失败的那几次不发 node.end，步骤的用量是各次合计；重试也失败的按默认值或失败分支兜底，
   步骤和 node.end 记 failed、带上错误和写进池里的输出，对调度来说算成功结束，带上所选的出口。
 - 被取消的步骤标为 cancelled，不发 node.end（事件的 status 没有 cancelled，客户端看 run.end）。
-- 智能体、大模型节点有回复节点转发它的 text 时，开始时给它一个分接口；输出写进变量池后再关上，
+- 智能体、大模型、技能节点有回复节点转发它的 text 时，开始时给它一个分接口；输出写进变量池后再关上，
   回复节点随后渲染 S.text 之后的那段模板。按默认值兜底时，默认的 text 接着写进分接口。
 - 容器的一轮（place 不为空）：步骤和事件带 parent_step_id、iteration_index、iteration_total，
   幂等键的节点路径是「容器 id/第几轮/节点 id」；节点不能暂停，要暂停按 PAUSE_UNSUPPORTED 失败，
@@ -56,6 +58,7 @@ from app.runtime.engine.scheduler import INTERNAL_MESSAGE, NodeResult
 from app.runtime.engine.steps import StepRecord
 from app.runtime.engine.streaming import AnswerStream, TextTap
 from app.runtime.enums import RunErrorCode, StepStatus
+from app.runtime.json_values import storable, storable_json
 
 __all__ = ["PAUSE_UNSUPPORTED_MESSAGE", "StepRunner"]
 
@@ -77,6 +80,13 @@ class _Attempt:
     outcome: NodeOutcome
     started: float
     spent: StepUsage
+
+
+def _storable(outcome: NodeOutcome) -> NodeOutcome:
+    error = outcome.error
+    if error is not None:
+        error = replace(error, message=storable(error.message))
+    return replace(outcome, outputs=storable_json(outcome.outputs), error=error)
 
 
 class StepRunner:
@@ -424,11 +434,11 @@ class StepRunner:
         except RunCancelledError:
             return None
         except NodeExecutionError as exc:
-            return failed(exc.code, exc.message)
+            return failed(exc.code, storable(exc.message))
         except Exception:
             logger.exception("节点执行出错：run=%s node=%s", self._shared.run_id, planned.id)
             return failed(RunErrorCode.INTERNAL_ERROR, INTERNAL_MESSAGE)
-        return self._accept(planned, outcome)
+        return self._accept(planned, _storable(outcome))
 
     def _accept_pause(self, planned: PlannedNode, outcome: NodeOutcome) -> NodeOutcome:
         """主图里的节点可以暂停；容器一轮里的按 PAUSE_UNSUPPORTED 失败，再按错误策略处理。"""

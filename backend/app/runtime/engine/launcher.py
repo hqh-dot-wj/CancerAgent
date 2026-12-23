@@ -12,7 +12,7 @@ start 的顺序：
 3. 发 run.start，开始调度；后台巡视取消标记、写步骤、写心跳；
 4. 结束：先把步骤写完，再用带条件的 UPDATE 写终态（连同变量池 state.pool、图上的进度
    state.graph），成功了才发 run.end 或 run.error，最后让事件流过期；不是调试运行时，
-   把没检索到的查询报给知识库（新开会话，失败只记日志）。
+   把没检索到的查询报给知识库（新开会话，失败只记日志）；用了技能的，放开工作区（releasing.py）。
 进程退出时协程被取消：把运行标为中断、发 run.error，不等巡检。
 
 这一段以暂停结束时（第 14.7 节）：先把步骤写完，再用带条件的 UPDATE 改为 paused、
@@ -57,11 +57,13 @@ from app.runtime.engine.execution import (
     RunServices,
     RunSpec,
 )
+from app.runtime.engine.files import EngineRunFiles
 from app.runtime.engine.node_context import MissedQuery
 from app.runtime.engine.pause_state import PauseOutcome
 from app.runtime.engine.prepare import PreparedRun, SetupError, prepare_run
 from app.runtime.engine.progress import GRAPH_STATE_KEY
 from app.runtime.engine.publisher import EventPublisher
+from app.runtime.engine.releasing import release_ended, release_sessions
 from app.runtime.engine.runs import (
     CONVERSATION_STATE_KEY,
     POOL_STATE_KEY,
@@ -157,6 +159,7 @@ async def cancel_run(run_id: uuid.UUID, deps: EngineDeps) -> None:
     end = RunEndData(status="cancelled", usage=_event_usage(idle.usage), elapsed_ms=elapsed_ms)
     await publisher.publish(RunEventName.RUN_END, end)
     await publisher.expire()
+    await release_ended(run_id, deps)
 
 
 async def _execute(
@@ -186,6 +189,8 @@ async def _execute(
     async with supervising(supervisor):
         result = await execution.execute()
     await _finish(claimed, deps, outlets, result)
+    if result.pause is None:
+        await release_sessions(claimed.id, prepared.snapshot.graph, deps.toolhub)
     return result
 
 
@@ -194,6 +199,7 @@ def _services(
 ) -> RunServices:
     """子运行的执行器不能暂停；子运行里还能再调子运行，深度由 children.py 管。"""
     publisher, steps = outlets
+    retention_days = deps.settings.runtime_run_file_retention_days
     return RunServices(
         publisher=publisher,
         steps=steps,
@@ -202,6 +208,7 @@ def _services(
         toolhub=deps.toolhub,
         executors=executor_for if launch.child is None else no_pause(executor_for),
         children=EngineChildRuns(deps, start_child),
+        files=EngineRunFiles(deps.session_factory, retention_days=retention_days),
     )
 
 
@@ -381,6 +388,7 @@ async def _fail(
     if written:
         await publisher.publish(*_terminal_event(claimed.kind, result))
     await publisher.expire()
+    await release_ended(claimed.id, deps)
     return result
 
 
@@ -403,6 +411,7 @@ async def _interrupt(
         )
         await publisher.publish(RunEventName.RUN_ERROR, error)
         await publisher.expire()
+    await release_ended(claimed.id, deps)
 
 
 def _knowledge_ids(kb_ids: Iterable[str]) -> list[uuid.UUID]:

@@ -9,6 +9,8 @@
 - uv run --directory backend python cli.py reset-password --username admin
 - uv run --directory backend python cli.py kb-eval-matrix --kb <知识库 id>
   （按固定组合各跑一次评测，会调用模型、产生费用：先列出组合等确认，--yes 跳过确认）
+- uv run --directory backend python cli.py store reset-trust
+  （平台换了仓库时清掉信任的签名元数据，下次同步从 root 文件重新开始：先等确认，--yes 跳过确认）
 """
 
 from __future__ import annotations
@@ -32,12 +34,15 @@ from app.iam.bootstrap import BootstrapError, create_super_admin, reset_password
 from app.iam.ports import SessionStore, UserRecord
 from app.iam.repo import SqlAlchemyIamStore
 from app.iam.sessions import RedisSessionStore
+from app.toolhub.store_client.reset import run_reset_trust
 from scripts.export_openapi import main as export_openapi_main
 from scripts.kb_eval_matrix import EVAL_MATRIX_COMMAND, add_eval_matrix_command, run_eval_matrix
 
 CREATE_SUPERADMIN = "create-superadmin"
 RESET_COMMAND = "reset-password"
 ACCOUNT_COMMANDS = frozenset({CREATE_SUPERADMIN, RESET_COMMAND})
+STORE_COMMAND = "store"
+RESET_TRUST = "reset-trust"
 
 
 def _cmd_gen_key(count: int) -> int:
@@ -158,13 +163,22 @@ def _add_account_commands(sub: argparse._SubParsersAction[argparse.ArgumentParse
     p_reset.add_argument("--username", required=True, help="登录用户名")
 
 
+def _add_store_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    p_store = sub.add_parser(STORE_COMMAND, help="工具与技能仓库的运维命令")
+    commands = p_store.add_subparsers(dest="store_command", required=True)
+    p_trust = commands.add_parser(RESET_TRUST, help="清掉信任的签名元数据，平台换了仓库时用")
+    p_trust.add_argument("--yes", action="store_true", help="不再询问，直接执行")
+
+
 def _run_database_command(args: argparse.Namespace) -> int:
-    """要连库的命令：账号命令、知识库评测矩阵。"""
+    """要连库的命令：账号命令、知识库评测矩阵、仓库的运维命令。"""
     if args.command in ACCOUNT_COMMANDS:
         # psycopg 异步模式不支持 Windows 默认的 Proactor 事件循环；其他平台本来就是 Selector
         return asyncio.run(_run_account_command(args), loop_factory=asyncio.SelectorEventLoop)
     if args.command == EVAL_MATRIX_COMMAND:
         return run_eval_matrix(args.kb, assume_yes=args.yes)
+    if args.command == STORE_COMMAND and args.store_command == RESET_TRUST:
+        return run_reset_trust(assume_yes=args.yes)
     return 1
 
 
@@ -182,6 +196,7 @@ def main(argv: list[str] | None = None) -> int:
     p_oa.add_argument("--check", action="store_true", help="仅检测契约是否漂移")
     _add_account_commands(sub)
     add_eval_matrix_command(sub)
+    _add_store_commands(sub)
 
     args = parser.parse_args(argv)
     if args.command == "gen-key":

@@ -24,6 +24,16 @@ def run_step_not_found() -> AppError:
     return not_found(code="RUN_STEP_NOT_FOUND", title="步骤不存在")
 
 
+def run_file_not_found() -> AppError:
+    return not_found(code="RUN_FILE_NOT_FOUND", title="文件不存在")
+
+
+def run_file_expired() -> AppError:
+    return AppError(
+        status_code=HTTPStatus.GONE, code="RUN_FILE_EXPIRED", title="文件已过期，不能再下载"
+    )
+
+
 def run_not_paused() -> AppError:
     return conflict("RUN_NOT_PAUSED", "运行没有在等待处理")
 

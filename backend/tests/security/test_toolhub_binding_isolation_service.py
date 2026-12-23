@@ -76,7 +76,7 @@ async def test_owner_still_works_with_canonical_forms(test_settings: Settings) -
 
     for agent_id in (str(AGENT_A), str(AGENT_A).upper(), AGENT_A.hex):
         result = await harness.service.call_operation(
-            binding_id, "op", {}, harness.ctx(agent_id=agent_id)
+            binding_id, "op", {}, harness.ctx(agent_id=agent_id, confirmed=True)
         )
         assert result.status == "succeeded"
 

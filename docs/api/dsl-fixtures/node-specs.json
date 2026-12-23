@@ -97,12 +97,40 @@
       "context": null,
       "knowledge": null,
       "tool_binding_ids": [],
+      "skill_binding_ids": [],
       "agent_tools": [],
       "history_turns": 0,
       "limits": {"max_steps": 8, "max_tool_calls": 10, "max_output_tokens": 2000}
     },
     "handles": ["out"],
     "outputs": [{"name": "text", "type": "string"}, {"name": "citations", "type": "array[object]"}]
+  },
+  {
+    "type": "agent",
+    "kind": "task",
+    "config": {
+      "harness": "agent-loop/2",
+      "model": {
+        "model_or_route": "@default/chat",
+        "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+      },
+      "fallback_models": [],
+      "system_prompt": "",
+      "query": "{{#start.doc#}}",
+      "context": null,
+      "knowledge": null,
+      "tool_binding_ids": [],
+      "skill_binding_ids": ["bind_s"],
+      "agent_tools": [],
+      "history_turns": 0,
+      "limits": {"max_steps": 8, "max_tool_calls": 10, "max_output_tokens": 2000}
+    },
+    "handles": ["out"],
+    "outputs": [
+      {"name": "text", "type": "string"},
+      {"name": "citations", "type": "array[object]"},
+      {"name": "files", "type": "array[file]"}
+    ]
   },
   {
     "type": "llm",
@@ -584,5 +612,56 @@
     },
     "handles": ["out"],
     "outputs": [{"name": "items", "type": "array[object]"}, {"name": "ok", "type": "boolean"}]
+  },
+  {
+    "type": "skill",
+    "kind": "chat",
+    "config": {
+      "skill_binding_id": "",
+      "model": {
+        "model_or_route": null,
+        "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+      },
+      "instruction": "",
+      "files": null,
+      "limits": {"max_steps": 8, "max_tool_calls": 20, "max_output_tokens": 2000},
+      "output_schema": null
+    },
+    "handles": ["out"],
+    "outputs": [{"name": "text", "type": "string"}, {"name": "files", "type": "array[file]"}]
+  },
+  {
+    "type": "skill",
+    "kind": "task",
+    "config": {
+      "skill_binding_id": "bind_s",
+      "model": {
+        "model_or_route": "@default/chat",
+        "params": {"temperature": null, "top_p": null, "reasoning_effort": null}
+      },
+      "instruction": "按数据生成周报：{{#start.doc#}}",
+      "files": {"ref": ["agent", "files"]},
+      "limits": {"max_steps": 12, "max_tool_calls": 30, "max_output_tokens": 4000},
+      "output_schema": {
+        "fields": [
+          {
+            "name": "title",
+            "type": "string",
+            "label": "",
+            "description": "",
+            "required": true,
+            "default": null,
+            "options": [],
+            "max_length": null
+          }
+        ]
+      }
+    },
+    "handles": ["out"],
+    "outputs": [
+      {"name": "text", "type": "string"},
+      {"name": "files", "type": "array[file]"},
+      {"name": "data", "type": "object"}
+    ]
   }
 ]

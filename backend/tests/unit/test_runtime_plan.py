@@ -146,13 +146,14 @@ def test_answer_template_is_split_at_the_first_source_text() -> None:
     assert plan.stream_sources() == frozenset({"llm"})
 
 
-def test_agent_nodes_stream_too() -> None:
+@pytest.mark.parametrize("node_type", ["agent", "skill"])
+def test_agent_and_skill_nodes_stream_too(node_type: str) -> None:
     graph = graph_of(
         AgentKind.CHAT,
-        [START, {"id": "agent", "type": "agent"}, _answer("ans", "{{#agent.text#}}")],
-        [("start", "agent"), ("agent", "ans")],
+        [START, {"id": "source", "type": node_type}, _answer("ans", "{{#source.text#}}")],
+        [("start", "source"), ("source", "ans")],
     )
-    split = compile_plan(graph).streams["ans"]["agent"]
+    split = compile_plan(graph).streams["ans"]["source"]
     assert (split.prefix, split.suffix, split.prefix_refs) == ("", "", ())
 
 

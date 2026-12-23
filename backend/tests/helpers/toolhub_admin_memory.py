@@ -1,20 +1,25 @@
 """工具中心后台仓储的内存实现（app/toolhub/repo/ 的 OperationStore、BindingStore、CredentialStore、
-EgressStore、FunctionStore，以及工作单元 AdminStores）。
+EgressStore、FunctionStore，以及工作单元 AdminStores）。从仓库装的工具和版本、仓库目录在
+toolhub_package_memory.py。
 
 单测用 app.dependency_overrides[admin_stores] 换成 MemoryAdminStores。行为和 SQL 实现一致的部分由
 tests/helpers/toolhub_admin_contract.py 钉住（两套都跑）：排序、只认本智能体的行、唯一约束转成的
 409、删绑定时级联删它的操作；函数工具的草稿、版本另由 toolhub_function_contract.py 钉住。
 
-和真实库不同的地方：没有事务，请求失败时已经改过的行不会回滚；函数名的唯一约束在这里直接断言
-（服务层先查后写，撞上就是服务层的 bug）。outbox 事件记在 ToolhubMemory.events 里。
+和真实库不同的地方：没有事务，请求失败时已经改过的行不会回滚，只有服务层自己调 rollback 时回到
+请求开始或者上一次提交时的样子；函数名的唯一约束在这里直接断言（服务层先查后写，撞上就是服务层的
+bug）。outbox 事件记在 ToolhubMemory.events 里。
 """
 
 from __future__ import annotations
 
 import uuid
 from collections.abc import Collection, Sequence
+from copy import copy
 from dataclasses import dataclass, field
 from typing import Any
+
+from sqlalchemy import inspect
 
 from app.toolhub.errors import (
     binding_alias_duplicate,
@@ -23,6 +28,12 @@ from app.toolhub.errors import (
     tool_name_duplicate,
 )
 from app.toolhub.function_tables import ToolFunctionDraftTable, ToolFunctionVersionTable
+from app.toolhub.package_tables import ToolPackageVersionTable
+from app.toolhub.store_tables import (
+    StorePackageTable,
+    StorePackageVersionTable,
+    StoreSyncStateTable,
+)
 from app.toolhub.tables import (
     EgressRuleTable,
     HttpCredentialTable,
@@ -31,6 +42,25 @@ from app.toolhub.tables import (
     ToolBindingTable,
     ToolOperationTable,
 )
+from tests.helpers.toolhub_package_memory import MemoryPackageStore
+
+# rollback 要恢复的几张“表”
+_TABLES = (
+    "tools",
+    "operations",
+    "bindings",
+    "links",
+    "drafts",
+    "versions",
+    "package_versions",
+    "events",
+)
+
+
+@dataclass(frozen=True)
+class MemorySnapshot:
+    tables: dict[str, Any]
+    rows: list[tuple[Any, dict[str, Any]]]  # 行和它当时各列的值
 
 
 @dataclass
@@ -45,9 +75,14 @@ class ToolhubMemory:
     rules: dict[str, EgressRuleTable] = field(default_factory=dict)
     drafts: dict[str, ToolFunctionDraftTable] = field(default_factory=dict)
     versions: dict[str, ToolFunctionVersionTable] = field(default_factory=dict)
+    package_versions: dict[str, ToolPackageVersionTable] = field(default_factory=dict)
+    store_packages: dict[str, StorePackageTable] = field(default_factory=dict)
+    store_versions: dict[tuple[str, str], StorePackageVersionTable] = field(default_factory=dict)
+    sync_state: StoreSyncStateTable | None = None
     events: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
     commits: int = 0
     agent_locks: list[uuid.UUID] = field(default_factory=list)
+    package_locks: list[str] = field(default_factory=list)
 
     def add_tool(self, tool: InstalledToolTable, *operations: ToolOperationTable) -> None:
         self.tools[tool.id] = tool
@@ -73,6 +108,14 @@ class ToolhubMemory:
         for link in links:
             self.links[(link.binding_id, link.operation)] = link
 
+    def add_catalog(self, *rows: StorePackageTable | StorePackageVersionTable) -> None:
+        """仓库目录里的行，用 agentpkg.catalog_rows 造；已有的换成新的。"""
+        for row in rows:
+            if isinstance(row, StorePackageTable):
+                self.store_packages[row.id] = row
+            else:
+                self.store_versions[(row.package_id, row.version)] = row
+
     def topics(self) -> list[str]:
         return [topic for topic, _ in self.events]
 
@@ -83,6 +126,23 @@ class ToolhubMemory:
             for (owner, _), link in self.links.items()
             if owner == binding_id
         }
+
+    def snapshot(self) -> MemorySnapshot:
+        tables = {name: copy(getattr(self, name)) for name in _TABLES}
+        rows = [
+            (row, {item.key: getattr(row, item.key) for item in inspect(type(row)).column_attrs})
+            for name, table in tables.items()
+            if name != "events"
+            for row in (table.values() if isinstance(table, dict) else table)
+        ]
+        return MemorySnapshot(tables, rows)
+
+    def restore(self, snapshot: MemorySnapshot) -> None:
+        for name, table in snapshot.tables.items():
+            setattr(self, name, copy(table))
+        for row, columns in snapshot.rows:
+            for key, value in columns.items():
+                setattr(row, key, value)
 
 
 class MemoryOperationStore:
@@ -113,6 +173,13 @@ class MemoryBindingStore:
 
     def _of(self, agent_id: uuid.UUID) -> list[ToolBindingTable]:
         return [row for row in self._m.bindings.values() if row.agent_id == agent_id]
+
+    async def hold_tool(self, tool_id: str) -> InstalledToolTable | None:
+        return self._m.tools.get(tool_id)
+
+    async def hold_tool_of(self, agent_id: uuid.UUID, binding_id: str) -> InstalledToolTable | None:
+        row = await self.lock_binding(agent_id, binding_id)
+        return self._m.tools.get(row.tool_id) if row is not None else None
 
     async def lock_agent_bindings(self, agent_id: uuid.UUID) -> None:
         self._m.agent_locks.append(agent_id)
@@ -303,21 +370,27 @@ class MemoryFunctionStore:
 
 
 class MemoryAdminStores:
-    """一次请求的工作单元；flush 什么也不做，commit 只计数。"""
+    """一次请求的工作单元；flush 什么也不做。"""
 
     def __init__(self, memory: ToolhubMemory) -> None:
         self._m = memory
+        self._saved = memory.snapshot()
         self.operations = MemoryOperationStore(memory)
         self.bindings = MemoryBindingStore(memory)
         self.credentials = MemoryCredentialStore(memory)
         self.egress = MemoryEgressStore(memory)
         self.functions = MemoryFunctionStore(memory)
+        self.packages = MemoryPackageStore(memory)
 
     async def flush(self) -> None:
         return None
 
     async def commit(self) -> None:
         self._m.commits += 1
+        self._saved = self._m.snapshot()
+
+    async def rollback(self) -> None:
+        self._m.restore(self._saved)
 
     async def enqueue_event(self, topic: str, payload: dict[str, Any]) -> None:
         self._m.events.append((topic, payload))

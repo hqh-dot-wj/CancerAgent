@@ -1,23 +1,18 @@
 """函数工具的一次执行（docs/design/executor-v1.md 10.3、10.5、10.6）：调用、试运行、analyze 共用。
 
-后台接口（试运行、从代码生成、发布时核对签名）和调用（function_calls.py）都经 FunctionExecutor
-连 executor。实现是 FunctionRunner，ToolhubServiceImpl 装配后挂在 app.state.toolhub_functions；
-测试换成假的。
+后台接口（试运行、从代码生成、发布时核对签名）和调用（function_calls.py、package_calls.py）都经
+FunctionExecutor 连 executor。实现是 FunctionRunner，ToolhubServiceImpl 装配后挂在
+app.state.toolhub_functions；测试换成假的。请求在 function_requests.py 里组。
 
-- run：kind 是 FUNCTION，入口固定是 main。超时由调用方算好：调用时取工具的 timeout_ms 和
-  ctx.deadline 剩余时间中较小的那个，试运行取工具的 timeout_ms。返回前对输出（键和值）、错误信息、
-  traceback、stdout、stderr 做第二道脱敏（第 7 节，executor/redact.py），名单是这次发出去的密钥值。
-  有 output_schema 时按它校验输出：不合格的问题放进 output_issues，status 照样是 succeeded，
-  由调用方决定怎么报（调用报 TOOL_FAILED，试运行照实显示）；
+- run：kind 是 FUNCTION，跑后台编写的源码或者包里的函数，超时由调用方算好。返回前对输出（键和
+  值）、错误信息、traceback、stdout、stderr 做第二道脱敏（第 7 节，executor/redact.py），名单是这次
+  发出去的密钥值。有 output_schema 时按它校验输出：不合格的问题放进 output_issues，status 照样是
+  succeeded，由调用方决定怎么报（调用报 TOOL_FAILED，试运行照实显示）；
 - analyze：kind 是 ANALYZE，断网，不带密钥和配置；成功时返回签名信息和按类型注解推出的 schema；
 - 连不上 executor、executor 返回 5xx 或回复不合协议，都放进结果里（error_code 的映射同 run_code），
   不抛异常。取消照样抛出去。
 
 实现上的约定（P3）：
-- 请求：密钥的键用 function_rules.env_name 转成大写；arguments_json、config_json 总是对象（没有
-  配置时是 {}），序列化时 ensure_ascii=False、allow_nan=False，转不成 JSON（NaN、孤立的代理字符、
-  不是 JSON 的值）就不发，报 EXECUTOR_ERROR；超时不到 1 ms 不发，报 TIMEOUT；请求序列化后超过
-  executor 的请求体上限 1 MiB 不发，报 RESOURCE_LIMIT。都同 run_code（17.3）；
 - 输出：先脱敏再校验。output_schema 的问题里会带输出的键（如「不允许的字段 X」），先脱敏，密钥才不会
   经问题的路径和说明带出去；嵌套太深脱敏不了的整份丢掉，按 EXECUTOR_ERROR；
 - 成功但输出不是对象时报 EXECUTOR_ERROR，stdout、stderr 照样给（已脱敏）；error_type 也过一遍脱敏；
@@ -30,29 +25,30 @@ from __future__ import annotations
 import dataclasses
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Literal, Protocol, runtime_checkable
 
 from app.core.transport.generated.executor.v1.executor_pb2 import (
-    EXECUTION_KIND_ANALYZE,
-    EXECUTION_KIND_FUNCTION,
     EXECUTION_STATUS_SUCCEEDED,
-    ISOLATION_SANDBOX,
     Analysis,
     ExecuteRequest,
     ExecuteResponse,
-    ExecutionLimits,
     Parameter,
     StreamPreview,
 )
-from app.toolhub.execution.code_calls import REQUEST_MAX_BYTES
+from app.toolhub.execution.function_requests import (
+    ANALYZE_MEMORY_MB,
+    FUNCTION_ENTRY,
+    FunctionCode,
+    FunctionInvocation,
+    analyze_request,
+    run_request,
+)
 from app.toolhub.execution.reading import ExecutionBase
 from app.toolhub.execution.schemas import ISSUES_MAX, schema_issues
 from app.toolhub.executor.client import ExecutorCaller, ExecutorReply
 from app.toolhub.executor.errors import ExecutorCode, ExecutorFailure
 from app.toolhub.executor.redact import Redactor
-from app.toolhub.function_rules import env_name
-from app.toolhub.function_tables import FUNCTION_MEMORY_DEFAULT_MB
 from app.toolhub.service import StreamText
 
 __all__ = [
@@ -68,46 +64,15 @@ __all__ = [
     "FunctionRunResult",
     "FunctionRunner",
     "OutputIssue",
-    "encode_object",
 ]
 
-FUNCTION_ENTRY = "main"
-ANALYZE_MEMORY_MB = FUNCTION_MEMORY_DEFAULT_MB
 OUTPUT_ISSUES_MAX = ISSUES_MAX
 _MS_PER_SECOND = 1000
-_EMPTY_OBJECT = b"{}"
 _NO_OUTPUT = StreamText(text="", truncated=False, total_bytes=0)
-_NO_TIME_LEFT = "剩余时间不够执行函数"
-_TOO_LARGE = "代码、参数和配置合计超过 1 MiB"
-_ARGUMENTS_NOT_JSON = "函数的参数转不成 JSON"
-_CONFIG_NOT_JSON = "函数的配置转不成 JSON"
 _BAD_OUTPUT = "工具执行服务返回的结果不是 JSON 对象"
 _BAD_ANALYSIS = "工具执行服务返回的分析结果不合协议"
 
 Status = Literal["succeeded", "failed", "timeout"]
-
-
-@dataclass(frozen=True, slots=True)
-class FunctionCode:
-    """要跑的代码：版本或草稿里的几列。"""
-
-    source: str
-    memory_mb: int
-    allowed_domains: tuple[str, ...] = ()  # 为空就完全断网
-    output_schema: Mapping[str, Any] | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class FunctionInvocation:
-    """一次调用的参数、配置和密钥。"""
-
-    arguments: Mapping[str, Any]
-    timeout_ms: int
-    request_id: str  # 幂等键：调用时取 ctx.idempotency_key，试运行时新生成；用户代码从 ctx 读
-    config: Mapping[str, Any] = field(default_factory=dict)  # 非密钥配置，用户代码从 ctx.config 读
-    # {配置项名: 值}；沙箱里的环境变量名是配置项名转大写（function_rules.env_name）
-    secrets: Mapping[str, str] = field(default_factory=dict, repr=False)
-    run_id: str = ""  # 只用于日志；试运行为空
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,14 +155,6 @@ def _reject_constant(name: str) -> Any:
     raise ValueError(name)
 
 
-def encode_object(value: Mapping[str, Any]) -> bytes | None:
-    """参数、配置转成的 JSON 对象（UTF-8）；有 NaN、孤立的代理字符或不是 JSON 的值时为 None。"""
-    try:
-        return json.dumps(dict(value), ensure_ascii=False, allow_nan=False).encode()
-    except (TypeError, ValueError, RecursionError):
-        return None
-
-
 def _loaded(raw: bytes) -> tuple[bool, Any]:
     """(解得开, 值)：空字节、不是 JSON、有 NaN 的都解不开。"""
     if not raw:
@@ -206,49 +163,6 @@ def _loaded(raw: bytes) -> tuple[bool, Any]:
         return True, json.loads(raw, parse_constant=_reject_constant)
     except (ValueError, RecursionError):
         return False, None
-
-
-# ---------------------------------------------------------------- 请求
-
-
-def _run_request(
-    code: FunctionCode, invocation: FunctionInvocation
-) -> ExecuteRequest | ExecutorFailure:
-    """FUNCTION 的请求；不用发就知道失败的，给出 ExecutorFailure。"""
-    if invocation.timeout_ms < 1:
-        return ExecutorFailure(ExecutorCode.TIMEOUT, _NO_TIME_LEFT)
-    arguments = encode_object(invocation.arguments)
-    if arguments is None:
-        return ExecutorFailure(ExecutorCode.EXECUTOR_ERROR, _ARGUMENTS_NOT_JSON)
-    config = encode_object(invocation.config)
-    if config is None:
-        return ExecutorFailure(ExecutorCode.EXECUTOR_ERROR, _CONFIG_NOT_JSON)
-    return ExecuteRequest(
-        request_id=invocation.request_id,
-        run_id=invocation.run_id,
-        kind=EXECUTION_KIND_FUNCTION,
-        isolation=ISOLATION_SANDBOX,
-        source=code.source,
-        entry=FUNCTION_ENTRY,
-        arguments_json=arguments,
-        config_json=config,
-        secrets={env_name(name): value for name, value in invocation.secrets.items()},
-        allowed_domains=list(code.allowed_domains),
-        limits=ExecutionLimits(timeout_ms=invocation.timeout_ms, memory_mb=code.memory_mb),
-    )
-
-
-def _analyze_request(source: str, request_id: str, timeout_ms: int) -> ExecuteRequest:
-    """ANALYZE 的请求：断网，不带密钥和配置，arguments 是 {}。"""
-    return ExecuteRequest(
-        request_id=request_id,
-        kind=EXECUTION_KIND_ANALYZE,
-        isolation=ISOLATION_SANDBOX,
-        source=source,
-        entry=FUNCTION_ENTRY,
-        arguments_json=_EMPTY_OBJECT,
-        limits=ExecutionLimits(timeout_ms=timeout_ms, memory_mb=ANALYZE_MEMORY_MB),
-    )
 
 
 # ---------------------------------------------------------------- 响应：run
@@ -423,20 +337,19 @@ class FunctionRunner:
         self._base = base
         self._client = client
 
-    async def _execute(self, request: ExecuteRequest) -> tuple[ExecutorReply, int]:
-        """发一次，返回 (响应, 平台这边量的毫秒数)；超过 executor 请求体上限的不发。"""
-        if request.ByteSize() > REQUEST_MAX_BYTES:
-            return ExecutorFailure(ExecutorCode.RESOURCE_LIMIT, _TOO_LARGE), 0
+    async def _execute(
+        self, request: ExecuteRequest | ExecutorFailure
+    ) -> tuple[ExecutorReply, int]:
+        """发一次，返回 (响应, 平台这边量的毫秒数)；组请求时就失败的不发。"""
+        if isinstance(request, ExecutorFailure):
+            return request, 0
         started = self._base.clock()
         reply = await self._client.execute(request)
         measured_ms = max(0, round((self._base.clock() - started) * _MS_PER_SECOND))
         return reply, measured_ms
 
     async def run(self, code: FunctionCode, invocation: FunctionInvocation) -> FunctionRunResult:
-        request = _run_request(code, invocation)
-        if isinstance(request, ExecutorFailure):
-            return _run_failed(request.code.value, request.message, 0)
-        reply, measured_ms = await self._execute(request)
+        reply, measured_ms = await self._execute(run_request(code, invocation))
         if isinstance(reply, ExecutorFailure):
             return _run_failed(reply.code.value, reply.message, measured_ms)
         # 第二道脱敏的名单：这次发出去的密钥值（第 7 节）
@@ -446,9 +359,8 @@ class FunctionRunner:
     async def analyze(
         self, source: str, *, request_id: str, timeout_ms: int
     ) -> FunctionAnalyzeResult:
-        if timeout_ms < 1:
-            return _analyze_failed(ExecutorCode.TIMEOUT.value, _NO_TIME_LEFT, 0)
-        reply, measured_ms = await self._execute(_analyze_request(source, request_id, timeout_ms))
+        request = analyze_request(source, request_id=request_id, timeout_ms=timeout_ms)
+        reply, measured_ms = await self._execute(request)
         if isinstance(reply, ExecutorFailure):
             return _analyze_failed(reply.code.value, reply.message, measured_ms)
         return _analyze_result(reply, measured_ms)

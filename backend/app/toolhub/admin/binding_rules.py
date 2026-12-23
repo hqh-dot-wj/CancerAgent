@@ -1,13 +1,14 @@
-"""绑定的规则与响应（docs/design/toolhub-v1.md 第 2.7、6、7.1、9.2 节「绑定」）。
+"""绑定的规则与响应（docs/design/toolhub-v1.md 第 2.7、6、7.1、9.2 节「绑定」，store-v1.md 7.6）。
 
 纯函数，不读库：
 - 能不能调用（2.7）：binding_issue 看工具和绑定（停用、吊销、缺自带凭据），operation_issue 看
   操作（已移除、待复核、被停用）；先看前者。available 为假时 unavailable_code 是第一个原因；
+- 要不要用户确认：needs_confirmation，页面上显示的、交给 runtime 的、调用时把关的是同一个判断；
 - 绑定自带的凭据（7.1、9.2）：只有 per_binding 的工具能带，写法按工具的 auth_kind 二选一，
   headers 的请求头名要和工具的 auth_header_names 一一对应（不区分大小写，存成工具上的写法）；
 - 响应：操作按工具里的顺序排，字段取自复核过的定义（没复核过的取当前定义），凭据只给提示。
-  per_binding 的函数工具另带 function_config（绑定上的配置和密钥提示，config_schema 取工具当前
-  版本的）；函数工具的绑定没有 credential，configured 恒为假。
+  per_binding 的函数工具和技能另带 function_config（绑定上的配置和密钥提示，config_schema 取工具
+  当前版本的），它们的绑定没有 credential，configured 恒为假。
 """
 
 from __future__ import annotations
@@ -69,6 +70,7 @@ __all__ = [
     "binding_out",
     "binding_secret",
     "is_callable",
+    "needs_confirmation",
     "not_callable",
     "operation_issue",
     "ordered_operations",
@@ -95,7 +97,7 @@ class BindingSecret:
 class BindingView:
     """组一个绑定的响应要用的行：工具、工具的全部操作（按名字）、绑定启用的操作。
 
-    config_schema 只有 per_binding 的函数工具有：工具当前版本的，校验和响应都按它。
+    config_schema 只有 per_binding 的函数工具和技能有：工具当前版本的，校验和响应都按它。
     """
 
     binding: ToolBindingTable
@@ -137,13 +139,13 @@ def ordered_operations(
 
 
 def binding_issue(tool: InstalledToolTable, binding: ToolBindingTable) -> _Issue | None:
-    """2.7 的第 1、4 条：工具启用；per_binding 的 MCP 工具，绑定要有自带凭据。函数工具换成
-    executor-v1.md 10.4 的两条：发布过，必填的配置都有值（function_rules.function_issue）。"""
+    """2.7 的第 1、4 条：工具启用；per_binding 的 MCP 工具，绑定要有自带凭据。函数工具和技能换成
+    另外两条：后台编写的要发布过，必填的配置都有值（function_rules.function_issue）。"""
     if tool.status == ToolStatus.REVOKED:
         return _Issue.TOOL_REVOKED
     if tool.status != ToolStatus.ENABLED:
         return _Issue.TOOL_DISABLED
-    if tool.type == ToolType.FUNCTION:
+    if tool.type != ToolType.MCP:
         return function_issue(tool, binding)
     if tool.credential_mode == CredentialMode.PER_BINDING and binding.secret_enc is None:
         return _Issue.CREDENTIAL_NOT_FOUND
@@ -162,6 +164,16 @@ def operation_issue(row: ToolOperationTable | None) -> _Issue | None:
 
 
 # ---------------------------------------------------------------- 绑定自带的凭据
+
+
+def _has_side_effect(row: ToolOperationTable | None) -> bool:
+    """工具里已经没有这个操作的，按有副作用处理：宁可多一次确认。"""
+    return row is None or row.side_effect
+
+
+def needs_confirmation(binding: ToolBindingTable, row: ToolOperationTable | None) -> bool:
+    """调用前要不要用户确认：操作有副作用，或者绑定设了需确认。"""
+    return _has_side_effect(row) or binding.require_confirmation
 
 
 def _headers_secret(tool: InstalledToolTable, credential: HeadersCredentialIn) -> BindingSecret:
@@ -209,8 +221,6 @@ def _operation_out(
 ) -> BindingOperationOut:
     row = view.operations.get(link.operation)
     definition = _definition(row)
-    # 工具里已经没有这个操作的，按有副作用处理：宁可多一次确认
-    side_effect = row.side_effect if row is not None else True
     issue = base_issue or operation_issue(row)
     return BindingOperationOut(
         operation=link.operation,
@@ -218,8 +228,8 @@ def _operation_out(
         title=display_title(definition, link.operation),
         input_schema=input_schema_of(definition),
         output_schema=output_schema_of(definition),
-        side_effect=side_effect,
-        requires_confirmation=side_effect or view.binding.require_confirmation,
+        side_effect=_has_side_effect(row),
+        requires_confirmation=needs_confirmation(view.binding, row),
         available=issue is None,
         unavailable_code=issue,
         timeout_ms=view.tool.timeout_ms,
@@ -240,7 +250,7 @@ def _tool_out(tool: InstalledToolTable) -> BindingToolOut:
 
 def _function_config(view: BindingView) -> FunctionConfigOut | None:
     tool, binding = view.tool, view.binding
-    if tool.type != ToolType.FUNCTION or tool.credential_mode != CredentialMode.PER_BINDING:
+    if tool.type == ToolType.MCP or tool.credential_mode != CredentialMode.PER_BINDING:
         return None
     return config_out(view.config_schema, binding.config_override, binding.secret_hints)
 
@@ -250,7 +260,7 @@ def binding_out(view: BindingView) -> ToolBindingOut:
     links = {link.operation: link for link in view.links}
     order = ordered_operations(links, view.operations)
     base_issue = binding_issue(view.tool, binding)
-    mcp = view.tool.type != ToolType.FUNCTION
+    mcp = view.tool.type == ToolType.MCP
     return ToolBindingOut(
         id=binding.id,
         alias=binding.alias,

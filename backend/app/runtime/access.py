@@ -7,7 +7,8 @@
   智能体工具调用的智能体（快照 resources.agents）不存在、已删除、发布人失去 use，或者 subflows
   里锁定的版本找不到（SUBFLOW_NOT_FOUND、SUBFLOW_NOT_USABLE，M2.4）也是这一类；
 - 模型停用：MODEL_UNAVAILABLE；
-- 工具停用、操作待复核或被停用、绑定还没配凭据：TOOL_UNAVAILABLE（处理后立即恢复，不用重新发布）；
+- 工具停用、操作待复核或被停用、绑定还没配凭据或必填的配置：TOOL_UNAVAILABLE（处理后立即恢复，
+  不用重新发布）；
 - HTTP 请求的地址不再被出网策略允许，或凭据的源和地址对不上：HTTP_TARGET_NOT_ALLOWED。
 
 智能体节点用到的操作返回 TOOL_OPERATION_NOT_FOUND 的，是搭建者已经从绑定里去掉的，不算失败。
@@ -60,6 +61,8 @@ _SPECIFIC: Mapping[IssueCode, RunErrorCode] = MappingProxyType(
         IssueCode.MODEL_DISABLED: _MODEL_UNAVAILABLE,
         IssueCode.TOOL_DISABLED: _TOOL_UNAVAILABLE,
         IssueCode.TOOL_OPERATION_PENDING_REVIEW: _TOOL_UNAVAILABLE,
+        IssueCode.FUNCTION_CONFIG_MISSING: _TOOL_UNAVAILABLE,
+        IssueCode.PACKAGE_CONFIG_MISSING: _TOOL_UNAVAILABLE,
         IssueCode.HTTP_TARGET_NOT_ALLOWED: _HTTP_TARGET,
         # 和执行时一样（toolhub-v1.md 5.4）：改凭据的源就能恢复，不用重新发布
         IssueCode.CREDENTIAL_ORIGIN_MISMATCH: _HTTP_TARGET,

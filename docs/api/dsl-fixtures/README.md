@@ -18,6 +18,8 @@
 - id 是 `sys`、`conv`、`start` 的普通节点不进作用域。
 - 选了失败分支（`on_error = fail_branch`）的节点：从它的 `error` 出口走得到的节点（汇合点也算）多 `error_code`、`error_message` 两个变量，类型是 string；只在 `out` 一侧的看不到。
 - 代码节点（M3）的输出就是 `outputs` 的声明，类型是声明的类型；类型是文件、名字是保留名的也照样列出，这些问题由取值校验报（executor-v1.md 9.2，样例 `task-code-values`、`chat-code-node`）。
+- 智能体节点的输出看运行框架：`agent-loop/2`（M4）比 `agent-loop/1` 多一个 `files`（array[file]），有没有选技能都一样（store-v1.md 10.5）。
+- 技能节点（M4）的输出是 `text`、`files`；设了 `output_schema` 时另有 `data`（object），里面的字段不单独列出（store-v1.md 11.1，样例 `task-skill-refs`）。
 - 类型跟着引用走的输出按引用推导（agent-v1.md 28.1）：结束节点的输出同所引用的变量；迭代的 `output` 是被收集输出的数组，被收集的是数组或推不出来时为 `null`；聚合 `first` 同第一个引用，`all` 是它的数组，第一个引用是数组时为 `null`。引用推不出类型、引用之间绕成环时也是 `null`。
 
 容器（迭代、循环）的作用域（agent-v1.md 28.1）：

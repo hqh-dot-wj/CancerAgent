@@ -48,7 +48,9 @@ from app.runtime.engine.context import (
     AgentCallResult,
     BodyResult,
     BodyRound,
+    FileValue,
     HistoryTurn,
+    InputFile,
     NodeContext,
     NodeExecutionError,
     NodeOutcome,
@@ -69,7 +71,7 @@ from app.runtime.engine.events import (
     ToolConfirmationItem,
 )
 from app.runtime.enums import RunErrorCode
-from app.toolhub.service import ToolCallContext, ToolhubService
+from app.toolhub.service import SkillOutputFile, ToolCallContext, ToolhubService
 from tests.helpers.toolhub_fakes import UnusedToolhub
 
 if TYPE_CHECKING:
@@ -193,6 +195,10 @@ class FakeNodeContext:
     # call_agent 按它给子运行的结果（子流程、智能体工具的单测，M2.4）；没配时调到就失败
     agents: Callable[[AgentCall], Awaitable[AgentCallResult]] | None = None
     agent_calls: list[AgentCall] = field(default_factory=list)
+    saved: list[SkillOutputFile] = field(default_factory=list)  # save_output_files 记下的
+    # load_input_files 按文件值的 id 从 stored 里取，没有的按过期失败；loaded 是每次要的
+    stored: dict[str, InputFile] = field(default_factory=dict)
+    loaded: list[list[Any]] = field(default_factory=list)
 
     def set(self, namespace: str, name: str, value: Any) -> FakeNodeContext:
         """放一个变量，返回自己，方便连写。"""
@@ -279,6 +285,7 @@ class FakeNodeContext:
             node_path=self.node_path,
             call_id=call_id,
             deadline=self.remaining,
+            attempt=self.attempt,
         )
 
     async def run_body(self, iteration: BodyRound) -> BodyResult:
@@ -292,6 +299,19 @@ class FakeNodeContext:
         if self.agents is None:
             raise NodeExecutionError(RunErrorCode.SUBFLOW_FAILED, "FakeNodeContext 没有配 agents")
         return await self.agents(call)
+
+    async def save_output_files(self, files: Sequence[SkillOutputFile]) -> tuple[FileValue, ...]:
+        self.saved.extend(files)
+        return tuple(
+            {"id": file.id, "name": file.name, "mime_type": file.mime_type, "size": file.size}
+            for file in files
+        )
+
+    async def load_input_files(self, values: Sequence[Any]) -> tuple[InputFile, ...]:
+        self.loaded.append(list(values))
+        if any(value["id"] not in self.stored for value in values):
+            raise NodeExecutionError(RunErrorCode.TOOL_FAILED, "FakeNodeContext 里没有这个文件")
+        return tuple(self.stored[value["id"]] for value in values)
 
     def emitted(self, event: RunEventName) -> list[EventModel]:
         """某一种事件的 data，按发出的顺序。"""

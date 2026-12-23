@@ -8,6 +8,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from opentelemetry import trace
@@ -24,6 +27,11 @@ from prometheus_client import (
 )
 
 from app.core.config import Settings
+
+logger = logging.getLogger("app.telemetry")
+
+# 抓取前更新一组指标最多等这么久：数据库卡住时，别的指标照常导出
+SCRAPE_REFRESH_SECONDS = 5.0
 
 # 集中式 GenAI 语义约定映射单点（后续规范调整只改此字典）
 GENAI_ATTR_KEYS: dict[str, str] = {
@@ -95,6 +103,7 @@ class TelemetryManager:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
         self._tracer_provider: TracerProvider | None = None
+        self._refreshers: list[Callable[[], Awaitable[None]]] = []
         self.registry = CollectorRegistry(auto_describe=True)
 
         self.http_requests_total = Counter(
@@ -163,6 +172,20 @@ class TelemetryManager:
         if self._tracer_provider is not None:
             self._tracer_provider.shutdown()
             self._tracer_provider = None
+
+    def refresh_on_scrape(self, refresh: Callable[[], Awaitable[None]]) -> None:
+        """登记抓取时才更新的指标：worker 没有指标出口，它写进数据库的由 api 代为导出。"""
+        self._refreshers.append(refresh)
+
+    async def scrape(self) -> tuple[bytes, str]:
+        """先更新登记的指标再导出；更新失败只记日志，这一组沿用上一次的值。"""
+        for refresh in self._refreshers:
+            try:
+                async with asyncio.timeout(SCRAPE_REFRESH_SECONDS):
+                    await refresh()
+            except Exception:
+                logger.warning("抓取前更新指标失败", exc_info=True)
+        return self.render_prometheus_metrics()
 
     def render_prometheus_metrics(self) -> tuple[bytes, str]:
         return generate_latest(self.registry), CONTENT_TYPE_LATEST

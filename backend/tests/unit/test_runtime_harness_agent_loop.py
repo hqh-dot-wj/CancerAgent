@@ -1,4 +1,6 @@
-"""运行框架 agent-loop/1：检索、没检索到、资料合并、消息顺序、循环上限（agent-v1.md 第 15 节）。"""
+"""运行框架 agent-loop/1、agent-loop/2：检索、没检索到、资料合并、消息顺序、循环上限
+（agent-v1.md 第 15 节，store-v1.md 10.3）。agent-loop/2 的技能见 test_runtime_harness_skills.py。
+"""
 
 from __future__ import annotations
 
@@ -8,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from app.agent.dsl import AGENT_HARNESS, NodeType
+from app.agent.dsl import AGENT_HARNESS, SKILL_HARNESS, NodeType
 from app.knowledge.errors import query_empty
 from app.model_hub.domain import (
     ChatRequest,
@@ -21,7 +23,7 @@ from app.model_hub.domain import (
 from app.runtime.engine.context import HistoryTurn, NodeOutcome
 from app.runtime.engine.events import Citation, RetrievalDoneData, RunEventName
 from app.runtime.enums import RunErrorCode
-from app.runtime.harness import AgentLoopV1, harness_for
+from app.runtime.harness import AgentLoopV1, AgentLoopV2, harness_for
 from app.runtime.nodes.agent import AgentExecutor
 from tests.helpers.knowledge_fakes import FakeModelHub
 from tests.helpers.runtime_fakes import TEST_PRINCIPAL, FakeNodeContext
@@ -44,6 +46,20 @@ BASE: dict[str, Any] = {
 }
 LEAVE = paragraph("年假 5 天。", paragraph_id=uuid.UUID(int=1))
 EXPENSE = paragraph("发票 30 天内提交。", document_name="报销制度", paragraph_id=uuid.UUID(int=2))
+
+
+@pytest.fixture(autouse=True, params=[AGENT_HARNESS, SKILL_HARNESS])
+def harness(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
+    """没绑技能时两个版本一样：每个用例对两个版本各跑一遍。"""
+    version: str = request.param
+    monkeypatch.setitem(BASE, "harness", version)
+    return version
+
+
+def _outputs(text: str) -> dict[str, Any]:
+    """没有引用时的输出；agent-loop/2 多一个 files，没跑过脚本时是空数组。"""
+    files: dict[str, Any] = {"files": []} if BASE["harness"] == SKILL_HARNESS else {}
+    return {"text": text, "citations": [], **files}
 
 
 def _knowledge(**extra: Any) -> dict[str, Any]:
@@ -88,7 +104,7 @@ async def test_agent_without_knowledge_calls_the_model_once() -> None:
     ctx = _ctx(hub)
     outcome = await _run(ctx)
     assert outcome.status == "succeeded"
-    assert outcome.outputs == {"text": "年假 5 天。", "citations": []}
+    assert outcome.outputs == _outputs("年假 5 天。")
     (request,) = hub.chat_calls
     assert _texts(request) == [("system", "你是人事助手"), ("user", QUESTION)]
     assert request.max_output_tokens == 2000
@@ -98,7 +114,7 @@ async def test_agent_without_knowledge_calls_the_model_once() -> None:
     assert outcome.usage is not None
     assert outcome.usage.models == ("mdl_main",)
     assert outcome.detail is not None
-    assert outcome.detail["harness"] == AGENT_HARNESS
+    assert outcome.detail["harness"] == BASE["harness"]
     assert [step["model"] for step in outcome.detail["steps"]] == ["mdl_main"]
 
 
@@ -209,7 +225,7 @@ async def test_no_hit_with_fixed_reply_answers_without_the_model() -> None:
     ctx = _ctx(retrieval=FakeRetrieval(), streaming=True)
     outcome = await _run(ctx, knowledge=_knowledge())
     assert outcome.status == "succeeded"
-    assert outcome.outputs == {"text": FIXED_REPLY, "citations": []}
+    assert outcome.outputs == _outputs(FIXED_REPLY)
     assert ctx.streamed == [FIXED_REPLY]
     assert ctx.missed == [((KB_ID,), QUESTION)]
     assert _retrieval_done(ctx) == []
@@ -230,7 +246,7 @@ async def test_no_hit_with_allow_model_calls_the_model_without_references() -> N
     ctx = _ctx(hub, FakeRetrieval())
     knowledge = _knowledge(no_hit_policy={"mode": "allow_model"})
     outcome = await _run(ctx, knowledge=knowledge)
-    assert outcome.outputs == {"text": "我不确定", "citations": []}
+    assert outcome.outputs == _outputs("我不确定")
     assert _texts(hub.chat_calls[0]) == [("system", "你是人事助手"), ("user", QUESTION)]
     assert ctx.missed == [((KB_ID,), QUESTION)]
     assert outcome.detail is not None
@@ -281,7 +297,7 @@ async def test_context_only_agent_has_no_no_hit_policy() -> None:
     hub = _hub(routed_response("好"))
     ctx = _ctx(hub).set("kr", "result", None)
     outcome = await _run(ctx, context={"ref": ["kr", "result"]})
-    assert outcome.outputs == {"text": "好", "citations": []}
+    assert outcome.outputs == _outputs("好")
     assert _retrieval_done(ctx) == []
     assert ctx.missed == []
 
@@ -391,7 +407,8 @@ async def test_token_limit_of_the_run_fails_the_node() -> None:
     assert outcome.usage is not None
 
 
-def test_harness_is_picked_by_version() -> None:
-    assert isinstance(harness_for(AGENT_HARNESS), AgentLoopV1)
+def test_harness_is_picked_by_version(harness: str) -> None:
+    expected = {AGENT_HARNESS: AgentLoopV1, SKILL_HARNESS: AgentLoopV2}
+    assert isinstance(harness_for(harness), expected[harness])
     with pytest.raises(RuntimeError, match="agent-loop/9"):
         harness_for("agent-loop/9")

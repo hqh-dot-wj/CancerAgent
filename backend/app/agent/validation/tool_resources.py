@@ -1,28 +1,31 @@
-"""工具绑定和 HTTP 目标的资源校验（agent-v1.md 第 12.3、13.3、13.4 节；toolhub-v1.md 第 8 节）。
+"""工具、技能绑定和 HTTP 目标的资源校验（agent-v1.md 第 12.3、13.3、13.4 节；toolhub-v1.md
+第 8 节；store-v1.md 11.2）。
 
-图里没有工具节点、HTTP 请求节点，智能体节点也没绑工具时，一次都不调 toolhub。
+图里没有工具、技能、HTTP 请求节点，智能体节点也没绑工具和技能时，一次都不调 toolhub。
 用到时每类一次批量调用：
 
 - describe_bindings 一次：可调用的操作。查智能体节点暴露的函数数、工具节点的参数和输出（tools.py），
   也是编快照 bindings 的依据，同一个检查器里只取一次；
-- check_bindings 一次：智能体节点按绑定整体查（operation 为 None），工具节点查选的操作，问题码按名字
-  对到 IssueCode。保存草稿时（with_permissions 为假）照样调用，丢掉 TOOL_NOT_USABLE：保存草稿只查
-  存在和状态，不报使用权（13.3）。toolhub 查到没有使用权就不再往下查，这些引用只查定义；
+- describe_skills 一次：图里用到的绑定哪些是技能、各有哪些脚本（store-v1.md 11.2，skills.py）；
+- check_bindings 一次：智能体节点、技能按绑定整体查（operation 为 None），工具节点查选的操作，
+  问题码按名字对到 IssueCode。保存草稿时（with_permissions 为假）照样调用，丢掉 TOOL_NOT_USABLE：
+  保存草稿只查存在和状态，不报使用权（13.3）。toolhub 查到没有使用权就不再往下查，这些引用只查
+  定义；
 - check_http_target 没有批量接口：按 (地址模板, 凭据) 去重后并发调用，保存草稿时也查。
 
 按谁的权限查的人已经不在了（principal 为 None，比如回滚时目标版本的发布人已停用）：不调
 check_bindings，绑定存在的报 TOOL_NOT_USABLE，不存在的报 TOOL_BINDING_NOT_FOUND。
 
-问题的位置：智能体节点在 /config/tool_binding_ids/{i}；工具节点绑定一级的在 /config/binding_id，
-操作一级的在 /config/operation；HTTP 请求节点地址的在 /config/url，
-凭据的在 /config/auth/credential_id。
+问题的位置：智能体节点在 /config/tool_binding_ids/{i}、/config/skill_binding_ids/{i}；技能节点在
+/config/skill_binding_id；工具节点绑定一级的在 /config/binding_id，操作一级的在
+/config/operation；HTTP 请求节点地址的在 /config/url，凭据的在 /config/auth/credential_id。
 参数：binding_id、operation（智能体节点整体查时为空串）；HTTP 的选了凭据时带 credential_id。
 查到 toolhub 问题的工具节点不再查定义：先把绑定和操作修好。
 
 运行时复查（check_snapshot）用快照的图：工具节点查它的操作，智能体节点按快照 bindings 里记的操作
-逐个查（13.4），HTTP 请求节点查地址和凭据。问题同样带节点位置，不查定义。
+逐个查（13.4），技能按绑定整体查，HTTP 请求节点查地址和凭据。问题同样带节点位置，不查定义。
 
-容器里的工具节点、智能体节点用到要确认的操作：CONTAINER_PAUSE_UNSUPPORTED（M2.4，pausing.py），
+容器里的节点用到要确认的操作、脚本：CONTAINER_PAUSE_UNSUPPORTED（M2.4，pausing.py），
 按同一份描述判断。
 """
 
@@ -40,6 +43,7 @@ from app.agent.validation.http import CREDENTIAL_PATH, URL_PATH
 from app.agent.validation.ordering import node_order
 from app.agent.validation.pausing import container_pause_issues
 from app.agent.validation.report import Issue, IssueCode, make_issue
+from app.agent.validation.skills import Skills, skill_name_issues, split_by_kind, with_scripts
 from app.agent.validation.tool_uses import (
     BindingRef,
     BindingUse,
@@ -53,7 +57,12 @@ from app.agent.validation.tool_uses import (
 )
 from app.agent.validation.tools import functions_issue, tool_definition_issues
 from app.iam.principal import Principal
-from app.toolhub.service import BindingIssue, OperationDescriptor, ToolhubService
+from app.toolhub.service import (
+    BindingIssue,
+    OperationDescriptor,
+    SkillDescriptor,
+    ToolhubService,
+)
 
 __all__ = ["ToolhubCheck", "ToolhubUnavailableError"]
 
@@ -70,6 +79,8 @@ _BINDING_CODES = frozenset(
         IssueCode.TOOL_OPERATION_NOT_FOUND,
         IssueCode.TOOL_OPERATION_REMOVED,
         IssueCode.TOOL_OPERATION_PENDING_REVIEW,
+        IssueCode.FUNCTION_CONFIG_MISSING,
+        IssueCode.PACKAGE_CONFIG_MISSING,
     }
 )
 _OPERATION_CODES = frozenset(
@@ -227,21 +238,29 @@ class ToolhubCheck:
         self._agent_id = agent_id
         self._principal = principal
         self._described: dict[str, tuple[OperationDescriptor, ...]] = {}
+        self._skills: dict[str, SkillDescriptor] = {}
         self._asked: set[str] = set()
 
     async def check(self, graph: Graph, kind: AgentKind, *, with_permissions: bool) -> list[Issue]:
         uses = graph_tool_uses(graph)
         if not uses:
             return []
-        described = await self.describe(uses.binding_ids)
+        described, skills = await self.describe(uses.binding_ids)
         flagged, masked = await self._flag(
             uses.bindings, described=described, with_permissions=with_permissions
         )
+        missing = {
+            ref[0] for ref, code in flagged.items() if code == IssueCode.TOOL_BINDING_NOT_FOUND
+        }
+        mismatched, uses = split_by_kind(uses, skills, missing)
         findings = _Findings(described, flagged, masked, await self._http_codes(uses.http))
+        callables = with_scripts(described, skills)
         issues = [
+            *mismatched,
             *_toolhub_issues(uses, findings),
+            *skill_name_issues(uses, skills),
             *_definition_issues(graph, kind, uses, findings),
-            *container_pause_issues(graph, uses, described, findings.flagged.keys()),
+            *container_pause_issues(graph, uses, callables, findings.flagged.keys()),
         ]
         return node_order(graph, issues)
 
@@ -259,17 +278,22 @@ class ToolhubCheck:
         uses = graph_tool_uses(graph)
         if not uses.bindings:
             return {}
-        return compile_bindings(uses.bindings, await self.describe(uses.binding_ids))
+        described, skills = await self.describe(uses.binding_ids)
+        return compile_bindings(uses.bindings, with_scripts(described, skills))
 
-    async def describe(self, binding_ids: Collection[str]) -> Described:
+    async def describe(self, binding_ids: Collection[str]) -> tuple[Described, Skills]:
+        """(绑定的操作, 其中的技能)；技能绑定在前一份里是空元组。"""
         wanted = list(dict.fromkeys(binding_ids))
         missing = [binding_id for binding_id in wanted if binding_id not in self._asked]
         if missing:
             toolhub, agent_id = self._require()
             found = await toolhub.describe_bindings(agent_id, missing)
             self._described.update({key: tuple(items) for key, items in found.items()})
+            self._skills.update(await toolhub.describe_skills(agent_id, missing))
             self._asked.update(missing)
-        return {key: self._described[key] for key in wanted if key in self._described}
+        described = {key: self._described[key] for key in wanted if key in self._described}
+        skills = {key: self._skills[key] for key in wanted if key in self._skills}
+        return described, skills
 
     async def _flag(
         self, uses: Sequence[BindingUse], *, described: Described | None, with_permissions: bool

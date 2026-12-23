@@ -7,13 +7,16 @@
 - parsed/{document_id}/local.json              需要 OCR 时先存的本地解析页
 - parsed/{document_id}/ocr/{n}.json            第 n 个 OCR 作业的归一化结果
 - parsed/{document_id}/images/{n}.png          抽取出的图片
-- packages/{package_id}/{version}.agentpkg     已下载的包（只读）
+- packages/{package_id}/{version}/{version_row_id}.agentpkg  已下载的包（只读）
+- runs/{run_id}/skills/{session_key}/{seq}-{token}.tar.gz  技能会话的工作区快照
+- runs/{run_id}/files/{file_id}                运行产出的文件
 """
 
 from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
@@ -29,8 +32,11 @@ _SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 # Content-Disposition 的 ASCII 兜底文件名里不能出现的字符
 _UNSAFE_ASCII_RE = re.compile(r'[^\x20-\x7e]|["\\]')
+# 文件名规整后什么都不剩时用它
+UNNAMED_FILE = "未命名"
 # S3 DeleteObjects 一次最多 1000 个键
 _DELETE_BATCH_SIZE = 1000
+_SNAPSHOT_SEQ_RE = re.compile(r"/(\d+)-[^/]+$")
 _NOT_FOUND_CODES = frozenset({"404", "NoSuchKey", "NotFound"})
 _CONNECT_TIMEOUT_SECONDS = 5
 _READ_TIMEOUT_SECONDS = 30
@@ -42,6 +48,14 @@ class ObjectNotFoundError(LookupError):
     def __init__(self, key: str) -> None:
         super().__init__(f"对象不存在: {key}")
         self.key = key
+
+
+class ObjectsNotDeletedError(RuntimeError):
+    """批量删除里有对象没删掉。S3 对这种失败不报错，只写在响应里；keys 是没删掉的那些。"""
+
+    def __init__(self, keys: Sequence[str], reasons: Collection[str]) -> None:
+        super().__init__(f"{len(keys)} 个对象没有删掉：{'、'.join(sorted(reasons))}")
+        self.keys = tuple(keys)
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +102,14 @@ def sanitize_filename(filename: str) -> str:
         raise ValueError(f"非法文件名: {filename!r}")
     cleaned = re.sub(r"[\x00-\x1f\x7f]+", "_", base)
     return cleaned[:255]
+
+
+def filename_or_unnamed(filename: str) -> str:
+    """规整过的文件名；规整后什么都不剩的（只有空白，或者空白加点）给兜底名，不抛错。"""
+    try:
+        return sanitize_filename(filename)
+    except ValueError:
+        return UNNAMED_FILE
 
 
 def attachment_disposition(filename: str) -> str:
@@ -158,6 +180,33 @@ def package_archive_key(package_id: str, version: str) -> str:
     safe_pkg = "/".join(_validate_segment(p, "package_id") for p in parts)
     safe_ver = _validate_segment(version, "version")
     return f"packages/{safe_pkg}/{safe_ver}.agentpkg"
+
+
+def skill_workspace_prefix(run_id: str, session_key: str) -> str:
+    """一个技能会话的全部工作区快照（store-v1.md 10.1），以 / 结尾。"""
+    safe_run = _validate_segment(run_id, "run_id")
+    return f"runs/{safe_run}/skills/{_validate_segment(session_key, 'session_key')}/"
+
+
+def skill_workspace_key(run_id: str, session_key: str, seq: int, token: str) -> str:
+    """token 每写一份现造一个：两次执行撞上时序号一样，各写各的，不会盖掉对方的。用哪一份以库里记的
+    键为准。"""
+    if seq < 1:
+        raise ValueError("工作区快照的序号从 1 起")
+    prefix = skill_workspace_prefix(run_id, session_key)
+    return f"{prefix}{seq}-{_validate_segment(token, 'token')}.tar.gz"
+
+
+def skill_workspace_seq(key: str) -> int | None:
+    """快照的对象键里的序号；不是快照的键为 None。"""
+    found = _SNAPSHOT_SEQ_RE.search(key)
+    return int(found.group(1)) if found else None
+
+
+def run_file_key(run_id: str, file_id: str) -> str:
+    """运行产出的文件（store-v1.md 10.5）；原名只存库里，不进对象键。"""
+    safe_run = _validate_segment(run_id, "run_id")
+    return f"runs/{safe_run}/files/{_validate_segment(file_id, 'file_id')}"
 
 
 def generated_media_key(date_bucket: str, artifact_id: str, ext: str) -> str:
@@ -321,25 +370,51 @@ class S3StorageClient:
 
         return await anyio.to_thread.run_sync(_head)
 
-    async def delete_prefix(self, prefix: str) -> int:
-        """删除前缀下的全部对象，返回删除个数。前缀必须以 / 结尾，防止误删同名前缀的兄弟目录。"""
+    def _keys_under(self, prefix: str) -> list[str]:
+        """前缀必须以 / 结尾，免得带上同名前缀的兄弟目录。"""
         if not prefix.endswith("/") or prefix.strip("/") == "":
-            raise ValueError(f"非法的删除前缀: {prefix!r}")
+            raise ValueError(f"非法的对象前缀: {prefix!r}")
+        paginator = self._client.get_paginator("list_objects_v2")
+        pages = paginator.paginate(Bucket=self.bucket, Prefix=prefix)
+        return [str(item["Key"]) for page in pages for item in page.get("Contents", [])]
+
+    async def list_keys(self, prefix: str) -> list[str]:
+        """前缀下全部对象的键；前缀以 / 结尾。"""
+        return await anyio.to_thread.run_sync(self._keys_under, prefix)
+
+    async def delete_prefix(self, prefix: str) -> int:
+        """删除前缀下的全部对象，返回删除个数；有没删掉的抛 ObjectsNotDeletedError。
+
+        前缀以 / 结尾。
+        """
 
         def _delete_all() -> int:
-            paginator = self._client.get_paginator("list_objects_v2")
-            keys: list[str] = []
-            for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix):
-                keys.extend(str(item["Key"]) for item in page.get("Contents", []))
-            for start in range(0, len(keys), _DELETE_BATCH_SIZE):
-                batch = keys[start : start + _DELETE_BATCH_SIZE]
-                self._client.delete_objects(
-                    Bucket=self.bucket,
-                    Delete={"Objects": [{"Key": k} for k in batch], "Quiet": True},
-                )
+            keys = self._keys_under(prefix)
+            self._delete_batches(keys)
             return len(keys)
 
         return await anyio.to_thread.run_sync(_delete_all)
+
+    async def delete_objects(self, keys: Sequence[str]) -> None:
+        """一次删多个对象，不存在的不算错；有没删掉的抛 ObjectsNotDeletedError。"""
+        if keys:
+            await anyio.to_thread.run_sync(self._delete_batches, list(keys))
+
+    def _delete_batches(self, keys: list[str]) -> None:
+        """每一批都删过再报错：个别删不掉的，不耽误后面的。"""
+        errors: list[dict[str, Any]] = []
+        for start in range(0, len(keys), _DELETE_BATCH_SIZE):
+            batch = keys[start : start + _DELETE_BATCH_SIZE]
+            response = self._client.delete_objects(
+                Bucket=self.bucket,
+                Delete={"Objects": [{"Key": k} for k in batch], "Quiet": True},
+            )
+            errors += response.get("Errors", [])
+        if errors:
+            raise ObjectsNotDeletedError(
+                [str(item.get("Key", "")) for item in errors],
+                {str(item.get("Code", "")) for item in errors},
+            )
 
     async def delete_object(self, key: str) -> None:
         await anyio.to_thread.run_sync(

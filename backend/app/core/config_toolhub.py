@@ -1,5 +1,7 @@
 """工具中心的设置（docs/design/toolhub-v1.md 第 3–5 节），由 app/core/config.py 的 Settings 继承。
 
+仓库的设置（TOOLHUB_STORE_*，store-v1.md 6.1）也在这里。
+
 不单独实例化：环境变量文件、大小写等加载方式由 Settings 定。地址规则（5.2）：只放行 https，
 目标 IP 全在内网放行网段里时才允许 http；端口要在 TOOLHUB_ALLOWED_PORTS 里。
 """
@@ -95,9 +97,46 @@ class ToolhubSettings(BaseSettings):
         default=300, ge=10, le=_DAY_SECONDS, description="调用触发的同步，同一工具的最短间隔（秒）"
     )
 
-    @field_validator("toolhub_ca_bundle", mode="before")
+    # 仓库（store-v1.md 6.1）：关着时仓库的接口返回 404，同步任务直接返回
+    toolhub_store_enabled: bool = Field(default=False, description="启用工具与技能仓库")
+    toolhub_store_metadata_url: str | None = Field(
+        default=None, description="签名元数据的地址，如 https://dl.store.example.com/metadata/"
+    )
+    toolhub_store_targets_url: str | None = Field(
+        default=None, description="目标文件的地址，如 https://dl.store.example.com/targets/"
+    )
+    toolhub_store_root_file: str | None = Field(
+        default=None, description="初始 root.json 的路径，随部署下发"
+    )
+    toolhub_store_sync_minutes: int = Field(
+        default=10, ge=1, le=60, description="同步周期（分钟），也是吊销最晚生效的时间"
+    )
+    toolhub_store_stale_alert_hours: int = Field(
+        default=24, ge=1, le=720, description="连续这么久同步不成功就报警（小时）"
+    )
+    toolhub_store_allowed_publishers: str = Field(
+        default="", description="只允许安装这些发布者的包（逗号分隔），空表示不限"
+    )
+    toolhub_store_min_age_hours: int = Field(
+        default=0, ge=0, le=720, description="新版本发布满这么多小时才能安装或升级"
+    )
+    toolhub_store_web_url: str | None = Field(
+        default=None, description="仓库页面的地址，包详情页上「在仓库查看」用"
+    )
+    toolhub_package_versions_kept: int = Field(
+        default=5, ge=1, le=50, description="每个包保留的已安装版本数，含当前版本"
+    )
+
+    @field_validator(
+        "toolhub_ca_bundle",
+        "toolhub_store_metadata_url",
+        "toolhub_store_targets_url",
+        "toolhub_store_root_file",
+        "toolhub_store_web_url",
+        mode="before",
+    )
     @classmethod
-    def _empty_ca_bundle_to_none(cls, value: object) -> object:
+    def _blank_to_none(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():
             return None
         return value
@@ -119,7 +158,23 @@ class ToolhubSettings(BaseSettings):
             raise ValueError(
                 "TOOLHUB_MCP_MAX_SSE_EVENT_BYTES 不能大于 TOOLHUB_MCP_MAX_RESPONSE_BYTES"
             )
+        self._validate_store()
         return self
+
+    def _validate_store(self) -> None:
+        """启用仓库时，两个地址和初始的 root 文件都要配上。"""
+        required = {
+            "TOOLHUB_STORE_METADATA_URL": self.toolhub_store_metadata_url,
+            "TOOLHUB_STORE_TARGETS_URL": self.toolhub_store_targets_url,
+            "TOOLHUB_STORE_ROOT_FILE": self.toolhub_store_root_file,
+        }
+        missing = [name for name, value in required.items() if value is None]
+        if self.toolhub_store_enabled and missing:
+            raise ValueError(f"TOOLHUB_STORE_ENABLED=true 时必须配置 {'、'.join(missing)}")
+
+    def toolhub_store_publisher_set(self) -> frozenset[str]:
+        """允许安装的发布者；空集合表示不限。"""
+        return frozenset(_csv_items(self.toolhub_store_allowed_publishers))
 
     def toolhub_private_cidr_list(self) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
         """TOOLHUB_PRIVATE_CIDRS 解析成网段（5.2）：只能是内网网段，比 SELF_HOSTED_ALLOWED_CIDRS

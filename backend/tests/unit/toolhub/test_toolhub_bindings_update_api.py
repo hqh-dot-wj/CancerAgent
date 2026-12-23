@@ -1,8 +1,9 @@
 """绑定的修改与删除（不连数据库，docs/design/toolhub-v1.md 第 7.1、7.3、9.2 节）。
 
 - If-Match：不带 428，和当前的不一致 412；alias、tool_id 不能改（422）；
-- 加的操作要可调用（工具停用时不能加）；去掉线上版本的工具节点还在用的操作 409
-  TOOL_BINDING_IN_USE，只被智能体节点整体使用的照样允许；这次去掉的函数名不在同一次修改里复用；
+- 加的操作要可调用（工具停用时不能加），全去掉 400 TOOL_OPERATIONS_REQUIRED；去掉线上版本的工具节点
+  还在用的操作 409 TOOL_BINDING_IN_USE，只被智能体节点整体使用的照样允许；这次去掉的函数名不在同
+  一次修改里复用；
 - 凭据：更换只换密文和提示；config_override.credential 显式传 null 是清空；shared 的工具不能带；
 - 没有任何变化时不加 version、不记审计；有变化时 version 加 1，审计记增减和新旧值；
 - 删除：线上版本还引用时 409（带 references）并记失败审计；否则连同绑定的操作一起删掉。
@@ -174,6 +175,16 @@ async def test_added_operations_must_be_callable(harness: ToolhubAdminApp) -> No
         "toolhub.binding.update",
         "TOOL_OPERATION_NOT_CALLABLE",
     )
+
+
+async def test_the_last_operation_cannot_be_removed(harness: ToolhubAdminApp) -> None:
+    builder, _, out = await _created(harness)
+    response = await _patch(builder, out, {"enabled_operations": []})
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    assert response.json()["code"] == "TOOL_OPERATIONS_REQUIRED"
+    assert set(harness.memory.binding_links(out["id"])) == {"search"}
+    (failure,) = harness.audit.detached_rows
+    assert failure.error_code == "TOOL_OPERATIONS_REQUIRED"
 
 
 async def test_disabled_tools_only_lose_operations(harness: ToolhubAdminApp) -> None:

@@ -6,6 +6,7 @@
 - 写失败的行放回缓冲区，下一轮再写；期间同一步骤有了新状态，以新的为准。
 - input、output、detail 各自序列化后不超过 runtime_step_io_max_bytes，超出时存成
   {"_truncated": true, "_text": 截断的 JSON 文本}：输出名、引用都不以下划线开头，不会撞名。
+  detail 先截短里面的长文本，还放不下才这样存。库里的 detail 只用来显示，恢复不读它。
 - usage 存成 {input_tokens, output_tokens, cost_cny, models}。
 """
 
@@ -27,6 +28,7 @@ from app.core.utils.json_util import dumps_str
 from app.runtime.engine.context import StepUsage
 from app.runtime.engine.publisher import cut_utf8
 from app.runtime.enums import StepStatus
+from app.runtime.json_values import storable_json
 from app.runtime.tables import RunStepTable
 
 __all__ = [
@@ -36,6 +38,7 @@ __all__ = [
     "StepBuffer",
     "StepRecord",
     "StepSink",
+    "clip_detail",
     "clip_json",
     "is_truncated",
     "usage_json",
@@ -46,6 +49,8 @@ FLUSH_INTERVAL_SECONDS = 0.5
 FLUSH_BATCH_ROWS = 500
 TRUNCATED_KEY = "_truncated"
 TRUNCATED_TEXT_KEY = "_text"
+# 详情放不下时，里面的长文本一次次截短一半；短到这么多字还放不下，就不再试
+DETAIL_TEXT_MIN_CHARS = 100
 # 结束后会变的列；id、run_id、node_id、started_at 这些开始时就定了
 _UPDATED_COLUMNS = (
     "status",
@@ -89,13 +94,15 @@ class StepSink(Protocol):
 
 
 def clip_json(value: Mapping[str, Any] | None, max_bytes: int) -> Any:
-    """转成能存进 JSONB 的值，超长时换成截断标记。认不出的类型按字符串存，免得整批写入失败。"""
+    """转成能存进 JSONB 的值，超长时换成截断标记。认不出的类型按字符串存，NUL、孤立的代理字符换成
+    U+FFFD，免得整批写入失败。"""
     if value is None:
         return null()
+    kept = storable_json(value)
     try:
-        text = dumps_str(value)
+        text = dumps_str(kept)
     except TypeError:
-        text = json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str)
+        text = json.dumps(kept, ensure_ascii=False, separators=(",", ":"), default=str)
     if len(text.encode("utf-8")) <= max_bytes:
         return json.loads(text)
     return {TRUNCATED_KEY: True, TRUNCATED_TEXT_KEY: cut_utf8(text, max_bytes)}
@@ -104,6 +111,30 @@ def clip_json(value: Mapping[str, Any] | None, max_bytes: int) -> Any:
 def is_truncated(stored: Any) -> bool:
     """库里存的 input、output 是不是截断过（步骤接口的 input_truncated、output_truncated）。"""
     return isinstance(stored, dict) and stored.get(TRUNCATED_KEY) is True
+
+
+def _shortened(value: Any, max_chars: int) -> Any:
+    """把里面的长文本截短；旁边记着截没截过的（如 stdout 的 stdout_truncated、args 的
+    args_truncated）一起改成真。"""
+    if isinstance(value, str):
+        return value if len(value) <= max_chars else f"{value[:max_chars]}…"
+    if isinstance(value, Mapping):
+        items = {key: _shortened(item, max_chars) for key, item in value.items()}
+        kept = [(key, item) for key, item in value.items() if isinstance(item, str | list)]
+        flags = [f"{key}_truncated" for key, item in kept if items[key] != item]
+        return items | {flag: True for flag in flags if flag in items}
+    if isinstance(value, list | tuple):
+        return [_shortened(item, max_chars) for item in value]
+    return value
+
+
+def clip_detail(value: Mapping[str, Any] | None, max_bytes: int) -> Any:
+    """详情里每次调用占一项，整个换成截断标记，就哪一次的状态、退出码都看不到了：先截短长文本。"""
+    stored, max_chars = clip_json(value, max_bytes), max_bytes
+    while is_truncated(stored) and max_chars > DETAIL_TEXT_MIN_CHARS:
+        max_chars //= 2
+        stored = clip_json(_shortened(value, max_chars), max_bytes)
+    return stored
 
 
 def usage_json(usage: StepUsage | None) -> Any:
@@ -177,7 +208,7 @@ class StepBuffer:
             "status": record.status.value,
             "input": clip_json(record.input, limit),
             "output": clip_json(record.output, limit),
-            "detail": clip_json(record.detail, limit),
+            "detail": clip_detail(record.detail, limit),
             "error_code": record.error_code,
             "error_message": record.error_message,
             "usage": usage_json(record.usage),

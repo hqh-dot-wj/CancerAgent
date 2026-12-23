@@ -5,12 +5,13 @@
 
 M2.4 多两件事，也经 NodeContext：容器的一轮（run_body，引擎的 BodyRuns 实现），
 子运行（call_agent，引擎的 ChildRuns 实现）。没装配的运行用 NoBodyRuns、NoChildRuns，调到就失败。
+M4.3 的产出文件也一样（store-v1.md 10.5）：save_output_files、load_input_files 由 RunFiles 实现。
 """
 
 from __future__ import annotations
 
 import hashlib
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
@@ -29,7 +30,12 @@ from app.runtime.engine.events import (
     ToolConfirmationItem,
 )
 from app.runtime.enums import RunErrorCode
-from app.toolhub.service import ToolCallContext, ToolhubService
+from app.toolhub.service import (
+    SkillInputFile,
+    SkillOutputFile,
+    ToolCallContext,
+    ToolhubService,
+)
 
 if TYPE_CHECKING:
     # 只用作注解（RunMeta.targets）：执行器只依赖这里的协议，不跟着 agent 的服务层导入
@@ -38,6 +44,8 @@ if TYPE_CHECKING:
 NodeStatus = Literal["succeeded", "failed", "paused"]
 # 变量池的键：（命名空间, 名字）
 VarKey = tuple[str, str]
+# 文件值 {id, name, mime_type, size}（store-v1.md 10.5）。用到的地方只认 id，再去库里查
+FileValue = dict[str, Any]
 
 
 class RunCancelledError(Exception):
@@ -189,6 +197,14 @@ class AgentCallResult:
     error: NodeError | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class InputFile:
+    """技能节点的一个输入文件，都取自 run_file 的记录：source 交给 toolhub，类型给模型看。"""
+
+    source: SkillInputFile
+    mime_type: str
+
+
 class BodyRuns(Protocol):
     """跑容器的一轮（engine/body.py）。step_id 是容器的步骤，内部节点的步骤挂在它下面。"""
 
@@ -205,6 +221,16 @@ class ChildRuns(Protocol):
     ) -> AgentCallResult: ...
 
 
+class RunFiles(Protocol):
+    """技能产出的文件（engine/files.py）：记下来换成文件值，再按文件值取回。"""
+
+    async def save(
+        self, meta: RunMeta, step_id: str, files: Sequence[SkillOutputFile]
+    ) -> tuple[FileValue, ...]: ...
+
+    async def load(self, meta: RunMeta, values: Sequence[Any]) -> tuple[InputFile, ...]: ...
+
+
 class NoBodyRuns:
     """没装配容器的运行（如单元测试里的替身）：调到就是引擎的错。"""
 
@@ -219,6 +245,18 @@ class NoChildRuns:
         self, parent: RunMeta, call: AgentCall, *, remaining_seconds: float
     ) -> AgentCallResult:
         raise NodeExecutionError(RunErrorCode.SUBFLOW_FAILED, "这次运行不能调用子流程")
+
+
+class NoRunFiles:
+    """没装配文件的运行：调到就是引擎的错。"""
+
+    async def save(
+        self, meta: RunMeta, step_id: str, files: Sequence[SkillOutputFile]
+    ) -> tuple[FileValue, ...]:
+        raise NodeExecutionError(RunErrorCode.INTERNAL_ERROR, "这次运行不能保存文件")
+
+    async def load(self, meta: RunMeta, values: Sequence[Any]) -> tuple[InputFile, ...]:
+        raise NodeExecutionError(RunErrorCode.INTERNAL_ERROR, "这次运行不能读取文件")
 
 
 class RuntimeModelHub(Protocol):
@@ -320,6 +358,15 @@ class NodeContext(Protocol):
         """新建一个子运行并等它跑完：子流程节点、智能体工具用（第 28.5 节）。"""
         ...
 
+    async def save_output_files(self, files: Sequence[SkillOutputFile]) -> tuple[FileValue, ...]:
+        """把技能产出的文件记进 run_file，返回文件值，顺序不变。立即写库，不等步骤攒批。"""
+        ...
+
+    async def load_input_files(self, values: Sequence[Any]) -> tuple[InputFile, ...]:
+        """按文件值取文件，顺序不变，重复的只留一个。只认发起人自己发起的运行产出的；
+        有一个找不到、不是他的、过期或已经清掉，就让节点失败（TOOL_FAILED），不说是哪一种。"""
+        ...
+
 
 class NodeExecutor(Protocol):
     async def run(self, node: PlannedNode, ctx: NodeContext) -> NodeOutcome: ...
@@ -351,9 +398,18 @@ TOOL_NODE_CALL_ID = "node"
 
 
 def tool_call_context(
-    meta: RunMeta, *, step_id: str, node_path: str, call_id: str, deadline: float
+    meta: RunMeta,
+    *,
+    step_id: str,
+    node_path: str,
+    call_id: str,
+    deadline: float,
+    attempt: int = 1,
 ) -> ToolCallContext:
-    """组装 ToolCallContext（agent-v1.md 第 7 节）。deadline 是整次运行的截止时刻（monotonic）。"""
+    """组装 ToolCallContext（agent-v1.md 第 7 节）。deadline 是整次运行的截止时刻（monotonic）。
+
+    技能会话是一个步骤的一次尝试（store-v1.md 10.1）：暂停后恢复不变，重试换一个。
+    """
     seed = f"{meta.run_id}\n{node_path}\n{call_id}".encode()
     key = hashlib.sha256(seed).hexdigest()[:IDEMPOTENCY_KEY_LENGTH]
     return ToolCallContext(
@@ -366,4 +422,5 @@ def tool_call_context(
         agent_id=meta.agent_id,
         agent_version_id=meta.agent_version_id,
         deadline=deadline,
+        session_key=f"{step_id}-{attempt}",
     )

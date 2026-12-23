@@ -15,7 +15,9 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY app ./app
 COPY worker ./worker
 COPY migrations ./migrations
-COPY alembic.ini ./
+# 运维命令：建账号、store reset-trust 等，见 cli.py 开头的说明
+COPY scripts ./scripts
+COPY alembic.ini cli.py ./
 
 FROM python:3.13-slim AS runtime
 

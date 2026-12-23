@@ -7,24 +7,26 @@
 - FakeExecutor：ExecutorCaller 的替身，记下每个请求，按顺序给回复，用完了重复最后一个；回复是
   异常时抛出去（测取消）；可以让时钟走一段；
 - build_function_harness：同 build_harness，仓储换成 FunctionRepo，executor 换成 FakeExecutor
-  （build_harness 自己传 repo_factory，换不掉）。
+  （build_harness 自己传 repo_factory，换不掉）。从仓库装的包见 toolhub_package_fakes.py。
 """
 
 from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
 from app.core.config import Settings
+from app.core.storage import S3StorageClient
 from app.core.telemetry import TelemetryManager
 from app.core.transport.generated.executor.v1.executor_pb2 import (
     EXECUTION_STATUS_FAILED,
     EXECUTION_STATUS_SUCCEEDED,
     ExecuteRequest,
     ExecuteResponse,
+    ListRuntimesResponse,
     StreamPreview,
 )
 from app.toolhub.enums import AuthKind, CredentialMode, ToolType
@@ -36,7 +38,7 @@ from app.toolhub.execution.secrets import (
     function_secrets_plaintext,
 )
 from app.toolhub.execution.service_impl import ExecutionOverrides, ToolhubServiceImpl
-from app.toolhub.executor.client import ExecutorReply
+from app.toolhub.executor.client import ExecutorReply, RuntimesReply
 from app.toolhub.function_rules import required_config_names
 from app.toolhub.service import ToolhubDeps
 from app.toolhub.tables import InstalledToolTable, ToolBindingTable, ToolOperationTable
@@ -138,11 +140,11 @@ class FunctionWorld(World):
     ) -> tuple[InstalledToolTable, ToolOperationTable, FunctionVersionRow]:
         """发布过的函数工具和它唯一的操作。shared 时 config、secrets 存在工具上；per_binding 时
         工具上为空，交给 add_function_binding。secrets 不给时用 {"api_key": SECRET_VALUE}。"""
-        tool = self.add_tool(secret=None, **(_function_columns(mode) | overrides))
+        tool = self.add_tool(secret=None, **(function_columns(mode) | overrides))
         tool.server_url_enc = None
         if mode == CredentialMode.SHARED:
             tool.config = dict(config if config is not None else {"limit": 5})
-            _set_secrets(tool, {"api_key": SECRET_VALUE} if secrets is None else secrets)
+            set_secrets(tool, {"api_key": SECRET_VALUE} if secrets is None else secrets)
         version = self.add_version(tool, config_schema=config_schema, output_schema=output_schema)
         operation = self.add_operation(tool, OPERATION, input_schema=INPUT_SCHEMA)
         return tool, operation, version
@@ -161,11 +163,11 @@ class FunctionWorld(World):
         binding.secret_hints = {}
         if tool.credential_mode == CredentialMode.PER_BINDING:
             binding.config_override = dict(config if config is not None else {"limit": 7})
-            _set_secrets(binding, {"api_key": OTHER_SECRET_VALUE} if secrets is None else secrets)
+            set_secrets(binding, {"api_key": OTHER_SECRET_VALUE} if secrets is None else secrets)
         return binding
 
 
-def _function_columns(mode: CredentialMode) -> dict[str, Any]:
+def function_columns(mode: CredentialMode) -> dict[str, Any]:
     """函数工具在 installed_tool 上的列（_FUNCTION_TOOL_CHECK）；没发布时的样子。"""
     return {
         "type": ToolType.FUNCTION.value,
@@ -181,7 +183,7 @@ def _function_columns(mode: CredentialMode) -> dict[str, Any]:
     }
 
 
-def _set_secrets(owner: InstalledToolTable | ToolBindingTable, values: Mapping[str, str]) -> None:
+def set_secrets(owner: InstalledToolTable | ToolBindingTable, values: Mapping[str, str]) -> None:
     """密钥配置按真实的 AAD 加密；全部清空时不加密（同后台）。"""
     owner.secret_hint = None
     if not values:
@@ -217,6 +219,7 @@ class FakeExecutor:
     """ExecutorCaller 的替身：按顺序给回复，用完了重复最后一个；takes 秒拨一次时钟。"""
 
     replies: list[Reply] = field(default_factory=lambda: [ok_reply()])
+    runtimes: RuntimesReply = field(default_factory=ListRuntimesResponse)
     clock: ManualClock | None = None
     takes: float = 0.0
     requests: list[ExecuteRequest] = field(default_factory=list)
@@ -230,6 +233,9 @@ class FakeExecutor:
         if isinstance(reply, BaseException):
             raise reply
         return reply
+
+    async def list_runtimes(self) -> RuntimesReply:
+        return self.runtimes
 
     async def aclose(self) -> None:
         self.closed += 1
@@ -247,9 +253,11 @@ def build_function_harness(
     world: FunctionWorld | None = None,
     *replies: Reply,
     telemetry: TelemetryManager | None = None,
+    repo: Callable[[Any], FunctionRepo] = FunctionRepo,
+    storage: S3StorageClient | None = None,
     **overrides: Any,
 ) -> FunctionHarness:
-    """overrides 原样交给 ExecutionOverrides（limiter、claims 等）。"""
+    """repo 按 world 造仓储；overrides 原样交给 ExecutionOverrides（limiter、claims 等）。"""
     world = world or FunctionWorld()
     clock = ManualClock()
     sessions = FakeSessionFactory()
@@ -263,9 +271,10 @@ def build_function_harness(
         cipher=CIPHER,
         grant_store_factory=lambda _session: grants,
         telemetry=telemetry,
+        storage=storage,
     )
     extra = ExecutionOverrides(
-        repo_factory=lambda _session: FunctionRepo(world),
+        repo_factory=lambda _session: repo(world),
         audit=audit,
         target_check=allow_target,
         clock=clock,

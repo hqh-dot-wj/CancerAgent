@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from http import HTTPStatus
-from typing import Annotated
+from typing import Annotated, Protocol
 
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,10 +28,13 @@ from app.runtime.tables import RunTable
 
 __all__ = [
     "LOGS_ACTION",
+    "FileLinks",
+    "FileLinksDep",
     "RunsContext",
     "RunsContextDep",
     "RuntimeDep",
     "api_runtime",
+    "file_links",
     "runtime_uninitialized",
     "visible_run",
 ]
@@ -81,6 +84,30 @@ def api_runtime(request: Request) -> ApiRuntime:
 
 
 RuntimeDep = Annotated[ApiRuntime, Depends(api_runtime)]
+
+
+class FileLinks(Protocol):
+    """给产出文件签下载地址；S3StorageClient 满足它。"""
+
+    def presign_get_url(
+        self, key: str, *, expires_in: int | None = None, filename: str | None = None
+    ) -> str: ...
+
+
+def file_links(request: Request) -> FileLinks:
+    """lifespan 里挂到 app.state.storage 的对象存储客户端。"""
+    storage: FileLinks | None = getattr(request.app.state, "storage", None)
+    if storage is None:
+        raise AppError(
+            status_code=HTTPStatus.SERVICE_UNAVAILABLE,
+            code="STORAGE_UNINITIALIZED",
+            title="对象存储尚未完成初始化",
+            detail="app.state.storage 未装配",
+        )
+    return storage
+
+
+FileLinksDep = Annotated[FileLinks, Depends(file_links)]
 
 
 async def _may_view(ctx: RunsContext, row: RunTable) -> bool:

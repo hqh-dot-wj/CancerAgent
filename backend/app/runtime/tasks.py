@@ -1,4 +1,5 @@
-"""runtime 模块的 Celery 任务（docs/design/agent-v1.md 第 11.5、14.7、14.9、14.11 节）。
+"""runtime 模块的 Celery 任务（docs/design/agent-v1.md 第 11.5、14.7、14.9、14.11 节，
+产出文件的清理见 docs/design/store-v1.md 10.5）。
 
 任务名被 worker/celery_app.py 的路由、beat_schedule.py 的定时项按名引用，不要改。
 任务函数只是壳：解析参数后交给同名的异步函数，集成测试直接调异步函数。
@@ -8,15 +9,17 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
+from typing import Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import RUNTIME_GRAPH_LIMIT_FACTOR, Settings
 from app.core.locking import DistributedLockManager
 from app.core.redis import RunEventStream
+from app.core.storage import ObjectsNotDeletedError
 from app.core.utils import gather_bounded, utcnow
 from app.core.worker_runtime import CeleryTaskQueue, register_task, worker_resources
 from app.runtime import endings, pending, purge_repo, repo
@@ -32,6 +35,7 @@ from app.runtime.deps import (
 )
 from app.runtime.engine import EngineDeps
 from app.runtime.enums import RunErrorCode
+from app.runtime.purge_repo import PurgeableFile
 from app.runtime.repo import EndedRun
 
 __all__ = [
@@ -42,11 +46,15 @@ __all__ = [
     "PURGE_BATCH_SIZE",
     "QUEUED_DEBUG_MAX_SECONDS",
     "RESUME_RUN_TASK",
+    "FileObjects",
+    "FilePurgeReport",
     "PurgeReport",
     "execute_run",
     "expire_pending_items",
     "expire_pending_once",
+    "purge_expired_run_files",
     "purge_expired_runs",
+    "purge_run_files",
     "purge_runs",
     "reap_stale_runs",
     "reap_stale_runs_once",
@@ -77,6 +85,8 @@ PURGE_MAX_BATCHES = 100
 
 SessionFactory = async_sessionmaker[AsyncSession]
 DeleteBatch = Callable[[AsyncSession], Awaitable[int]]
+PickFiles = Callable[[AsyncSession], Awaitable[Sequence[PurgeableFile]]]
+SettleFiles = Callable[[AsyncSession, Sequence[str]], Awaitable[None]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +94,19 @@ class PurgeReport:
     expired: int
     over_limit: int
     orphans: int  # 父运行已经删掉的子运行
+
+
+@dataclass(frozen=True, slots=True)
+class FilePurgeReport:
+    expired: int  # 过期、删了对象的
+    orphans: int  # 运行已经删掉、连行一起删的
+
+
+class FileObjects(Protocol):
+    """对象存储里清理要用的部分（core/storage.py 的 S3StorageClient）。不存在的对象不算错，
+    有没删掉的抛 ObjectsNotDeletedError。"""
+
+    async def delete_objects(self, keys: Sequence[str]) -> None: ...
 
 
 # ---------------------------------------------------------------- 执行
@@ -225,12 +248,16 @@ async def _delete_batch(factory: SessionFactory, delete: DeleteBatch) -> int:
     return deleted
 
 
-async def _drain(factory: SessionFactory, delete: DeleteBatch) -> int:
+async def _drain(run_batch: Callable[[], Awaitable[int]], *, skips: bool = False) -> int:
+    """一批接一批，直到清不满一批，或者到了一次的上限。
+
+    skips：一批里会有清不掉、跳过去的，这时清不满不说明后面没有了，一个都没清掉才停。
+    """
     total = 0
     for _ in range(PURGE_MAX_BATCHES):
-        deleted = await _delete_batch(factory, delete)
-        total += deleted
-        if deleted < PURGE_BATCH_SIZE:
+        done = await run_batch()
+        total += done
+        if done == 0 or (done < PURGE_BATCH_SIZE and not skips):
             break
     return total
 
@@ -256,9 +283,9 @@ async def purge_expired_runs(
         return await purge_repo.delete_orphan_child_runs(session, limit=PURGE_BATCH_SIZE)
 
     return PurgeReport(
-        expired=await _drain(factory, expired),
-        over_limit=await _drain(factory, over_limit),
-        orphans=await _drain(factory, orphans),
+        expired=await _drain(lambda: _delete_batch(factory, expired)),
+        over_limit=await _drain(lambda: _delete_batch(factory, over_limit)),
+        orphans=await _drain(lambda: _delete_batch(factory, orphans)),
     )
 
 
@@ -276,4 +303,73 @@ def purge_runs() -> dict[str, int]:
         report.over_limit,
         report.orphans,
     )
+    return asdict(report)
+
+
+# ---------------------------------------------------------------- 产出文件的清理
+
+
+async def _undeleted(objects: FileObjects, files: Sequence[PurgeableFile]) -> frozenset[str]:
+    """删掉这些文件的对象，返回没删掉的键；整个请求失败时，全部算没删掉。"""
+    keys = [file.object_key for file in files if file.object_key is not None]
+    try:
+        await objects.delete_objects(keys)
+    except Exception as exc:
+        left = exc.keys if isinstance(exc, ObjectsNotDeletedError) else keys
+        logger.warning("产出文件的对象没删成，%d 个留到下次", len(left), exc_info=True)
+        return frozenset(left)
+    return frozenset()
+
+
+async def _purge_files(
+    factory: SessionFactory, objects: FileObjects, pick: PickFiles, settle: SettleFiles
+) -> int:
+    """清一批：先删对象再改行，删对象时不开着事务。对象没删掉的行不动，留给下一次。"""
+    async with factory() as session:
+        files = await pick(session)
+    if not files:
+        return 0
+    left = await _undeleted(objects, files)
+    done = [file.id for file in files if file.object_key not in left]
+    if done:
+        async with factory() as session:
+            await settle(session, done)
+            await session.commit()
+    return len(done)
+
+
+async def purge_expired_run_files(
+    factory: SessionFactory, objects: FileObjects, *, now: datetime
+) -> FilePurgeReport:
+    """过了保留期的删对象、写 purged_at，行留着：下载时能说清是过期，不是不存在；
+    运行已经删掉的，连行一起删。"""
+
+    async def expired(session: AsyncSession) -> Sequence[PurgeableFile]:
+        return await purge_repo.list_expired_files(session, now=now, limit=PURGE_BATCH_SIZE)
+
+    async def mark(session: AsyncSession, file_ids: Sequence[str]) -> None:
+        await purge_repo.mark_files_purged(session, file_ids, now)
+
+    async def orphans(session: AsyncSession) -> Sequence[PurgeableFile]:
+        return await purge_repo.list_orphan_files(session, limit=PURGE_BATCH_SIZE)
+
+    return FilePurgeReport(
+        expired=await _drain(lambda: _purge_files(factory, objects, expired, mark), skips=True),
+        orphans=await _drain(
+            lambda: _purge_files(factory, objects, orphans, purge_repo.delete_file_rows),
+            skips=True,
+        ),
+    )
+
+
+async def _purge_run_files(ctx: RuntimeWorkerContext) -> FilePurgeReport:
+    storage = worker_resources().storage
+    return await purge_expired_run_files(ctx.deps.session_factory, storage, now=utcnow())
+
+
+@register_task("app.runtime.tasks.purge_run_files")
+def purge_run_files() -> dict[str, int]:
+    """每天一次，在 purge_runs 之后：它删掉的运行留下的文件，当天就能清掉。"""
+    report = run_runtime_task(_purge_run_files)
+    logger.info("产出文件清理：过期 %d 个，运行已删的 %d 个", report.expired, report.orphans)
     return asdict(report)

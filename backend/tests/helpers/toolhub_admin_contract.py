@@ -130,6 +130,24 @@ async def bindings_belong_to_their_agent(h: ContractHarness) -> None:
     assert await bindings.list_function_names(theirs) == set()
 
 
+async def the_tool_is_found_through_its_binding(h: ContractHarness) -> None:
+    tool, other = make_tool(), make_tool()
+    mine, theirs = uuid.uuid4(), uuid.uuid4()
+    binding, foreign = make_binding(tool, mine, "mine"), make_binding(other, theirs, "foreign")
+    await h.seed(tool, other)
+    await h.seed(binding, foreign)
+    bindings = h.stores.bindings
+    held = await bindings.hold_tool(other.id)
+    assert held is not None
+    assert held.id == other.id
+    assert await bindings.hold_tool("tool_missing") is None
+    held = await bindings.hold_tool_of(mine, binding.id)
+    assert held is not None
+    assert held.id == tool.id
+    assert await bindings.hold_tool_of(mine, foreign.id) is None
+    assert await bindings.hold_tool_of(mine, "bind_missing") is None
+
+
 async def alias_conflicts_are_409(h: ContractHarness) -> None:
     tool = make_tool()
     agent_id = uuid.uuid4()
@@ -244,6 +262,7 @@ async def egress_rules_can_be_deleted(h: ContractHarness) -> None:
 CONTRACT: tuple[ContractCase, ...] = (
     operations_follow_the_server_order,
     bindings_belong_to_their_agent,
+    the_tool_is_found_through_its_binding,
     alias_conflicts_are_409,
     binding_operations_come_and_go,
     deleting_a_binding_removes_its_operations,

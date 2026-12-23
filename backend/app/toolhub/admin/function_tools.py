@@ -1,6 +1,7 @@
 """函数工具后台服务共用的几样（docs/design/executor-v1.md 10.2–10.8）。
 
-- 找工具：不存在 404 TOOL_NOT_FOUND，不是函数工具 409 TOOL_TYPE_MISMATCH；写之前用锁住的那一份；
+- 找工具：不存在 404 TOOL_NOT_FOUND，不是后台编写的函数工具 409 TOOL_TYPE_MISMATCH（从仓库装的
+  函数包没有草稿和版本，换版本、改配置走 packages 的接口）；写之前用锁住的那一份；
 - 草稿的 ETag 和工具的是两个：改草稿、发布带草稿的，改配置带工具的；
 - 审计动作和审计目标：事件都记在工具上，摘要里不放代码和密钥。
 """
@@ -9,7 +10,7 @@ from __future__ import annotations
 
 from app.core.utils import utcnow
 from app.toolhub.admin.context import AdminContext
-from app.toolhub.enums import ToolType
+from app.toolhub.enums import ToolSource, ToolType
 from app.toolhub.errors import tool_not_found, tool_type_mismatch
 from app.toolhub.function_tables import ToolFunctionDraftTable, ToolFunctionVersionTable
 from app.toolhub.schemas.common import row_etag
@@ -38,7 +39,7 @@ ACTIVATE_ACTION = "toolhub.function.activate"
 TEST_ACTION = "toolhub.function.test"
 CONFIG_ACTION = "toolhub.function.config"
 DRAFT_TABLE = ToolFunctionDraftTable.__tablename__
-_NOT_FUNCTION = "这个接口只用于函数工具"
+_NOT_AUTHORED = "这个接口只用于后台编写的函数工具"
 
 
 def draft_etag(draft: ToolFunctionDraftTable) -> str:
@@ -46,8 +47,8 @@ def draft_etag(draft: ToolFunctionDraftTable) -> str:
 
 
 def ensure_function(tool: InstalledToolTable) -> InstalledToolTable:
-    if tool.type != ToolType.FUNCTION:
-        raise tool_type_mismatch(_NOT_FUNCTION)
+    if tool.type != ToolType.FUNCTION or tool.source == ToolSource.STORE:
+        raise tool_type_mismatch(_NOT_AUTHORED)
     return tool
 
 

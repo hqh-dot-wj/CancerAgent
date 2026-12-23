@@ -5,7 +5,8 @@
   CREDENTIAL_MODE_MISMATCH），MCP 工具的绑定带了 400 CREDENTIAL_KIND_MISMATCH；
 - 按当前版本的 config_schema 校验：不合 400 FUNCTION_CONFIG_INVALID（路径相对请求体），密钥太短
   400 SECRET_TOO_SHORT；config 存进 config_override，secrets 加密（AAD 是绑定 ID）、只留提示；
-- 修改：config 整份替换，secrets 给值的改、给 null 的清、没给的不动；
+- 修改：config 整份替换，secrets 给值的改、给 null 的清、没给的不动；存着的解不开时当作没有旧值，
+  照样能重新填；
 - per_binding 的函数工具的绑定在响应里带 function_config；审计只记配置项名。
 """
 
@@ -29,11 +30,13 @@ from app.toolhub.tables import InstalledToolTable
 from tests.helpers.toolhub_admin_app import CIPHER, ToolhubAdminApp, build_toolhub_admin_app
 from tests.helpers.toolhub_bindings_support import Builder, bearer, builder_of, seed_tool
 from tests.helpers.toolhub_function_support import (
+    LOST_CIPHER,
     OTHER_SECRET_VALUE,
     SECRET_VALUE,
     function_draft,
     function_tool,
     published,
+    sealed,
     secret_config_schema,
 )
 
@@ -186,3 +189,38 @@ async def test_updates_replace_config_and_patch_secrets(harness: ToolhubAdminApp
     assert (binding.secret_enc, binding.secret_hints) == (None, {})
     assert cleared.json()["function_config"]["missing"] == ["api_key"]
     assert SECRET_VALUE not in str([row.summary for row in harness.audit.rows])
+
+
+async def test_unreadable_secrets_on_a_binding_can_be_filled_in_again(
+    harness: ToolhubAdminApp, caplog: pytest.LogCaptureFixture
+) -> None:
+    """改别的、只改 config 时不碰密文；重新填了，解不开的旧值就换掉。"""
+    tool = _seed(harness, credential_mode=PER_BINDING)
+    builder = await builder_of(harness, tool)
+    created = (await _create(harness, builder, _body(tool, config={"region": "us"}))).json()
+    binding = harness.memory.bindings[created["id"]]
+    old = {"api_key": SECRET_VALUE, "token": SECRET_VALUE}
+    binding.secret_enc, binding.secret_hints = sealed(
+        LOST_CIPHER, SecretColumn.BINDING_CREDENTIAL, binding.id, old
+    )
+    before = binding.secret_enc
+    url = builder.url(f"/{binding.id}")
+
+    async def patch(etag: str, **change: Any) -> Any:
+        body = {"config_override": change}
+        return await builder.client.patch(url, json=body, headers={"If-Match": etag})
+
+    kept = await patch(created["etag"], config={"region": "eu"})
+    assert kept.status_code == HTTPStatus.OK, kept.text
+    assert (binding.config_override, binding.secret_enc) == ({"region": "eu"}, before)
+    filled = await patch(kept.json()["etag"], secrets={"api_key": OTHER_SECRET_VALUE})
+    assert filled.status_code == HTTPStatus.OK, filled.text
+    assert filled.json()["function_config"]["missing"] == []
+    assert list(binding.secret_hints) == ["api_key"]
+    assert _secrets(harness, binding.id) == {"api_key": OTHER_SECRET_VALUE}
+
+    audit = harness.audit.rows[-1]
+    assert audit.summary["changes"] == {"secrets": {"set": ["api_key"], "cleared": ["token"]}}
+    assert f"toolhub.config.secret_unreadable: tool_binding_secret {binding.id}" in caplog.messages
+    logged = caplog.text + str([vars(record) for record in caplog.records])
+    assert before not in logged + str([row.summary for row in harness.audit.rows])

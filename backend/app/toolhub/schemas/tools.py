@@ -44,6 +44,7 @@ from app.toolhub.schemas.common import (
     unique_header_names,
 )
 from app.toolhub.schemas.function_config import FunctionToolOut
+from app.toolhub.schemas.package_summary import PackageToolOut
 from app.toolhub.tables import (
     AUTH_HEADERS_MAX,
     OPERATIONS_PER_TOOL_MAX,
@@ -228,6 +229,8 @@ class ToolUsableItem(BaseSchema):
 class ToolListItem(ToolUsableItem):
     """GET /tools（不带 action=use）的一项，要 tool.read。"""
 
+    source: ToolSource
+    update_available: bool = Field(description="仓库里有更高的正式版；只有从仓库装的才会为真")
     server_origin: str | None
     pending_review_count: int = Field(description="启用着的、待复核或已变更的操作数")
     sync_status: SyncStatus
@@ -267,7 +270,11 @@ class ToolOut(BaseSchema):
     my_actions: list[str]
     etag: str
     function: FunctionToolOut | None = Field(
-        default=None, description="只有函数工具有：当前版本和工具级的配置（executor-v1.md 10.4）"
+        default=None,
+        description="后台编写的函数工具才有：当前版本和工具级的配置（executor-v1.md 10.4）",
+    )
+    package: PackageToolOut | None = Field(
+        default=None, description="从仓库装的工具才有：包、当前版本和工具级的配置"
     )
 
 

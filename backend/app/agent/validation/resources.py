@@ -33,6 +33,7 @@ from app.agent.dsl import (
     ModelSelection,
     ParameterExtractorNode,
     QuestionClassifierNode,
+    SkillNode,
     Snapshot,
     SnapshotBinding,
     SnapshotResources,
@@ -138,8 +139,9 @@ def _selection_uses(
 def _model_uses(node: AnyNode) -> list[ModelUse]:
     if isinstance(node, AgentNode):
         config = node.config
-        # 绑了工具、配了智能体工具，都要把函数交给模型
-        needs = (TOOL_CALLING,) if config.tool_binding_ids or config.agent_tools else ()
+        # 绑了工具、技能，配了智能体工具，都要把函数交给模型
+        functions = config.tool_binding_ids or config.skill_binding_ids or config.agent_tools
+        needs = (TOOL_CALLING,) if functions else ()
         return _selection_uses(node.id, config.model, config.fallback_models, needs)
     if isinstance(node, LlmNode):
         json_output = isinstance(node.config.response_format, JsonResponseFormat)
@@ -147,6 +149,9 @@ def _model_uses(node: AnyNode) -> list[ModelUse]:
         return _selection_uses(node.id, node.config.model, node.config.fallback_models, needs)
     if isinstance(node, QuestionClassifierNode | ParameterExtractorNode):
         return _selection_uses(node.id, node.config.model, (), (JSON_OUTPUT,))
+    if isinstance(node, SkillNode):
+        structured = () if node.config.output_schema is None else (JSON_OUTPUT,)
+        return _selection_uses(node.id, node.config.model, (), (TOOL_CALLING, *structured))
     return []
 
 

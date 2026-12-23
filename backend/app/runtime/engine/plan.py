@@ -3,8 +3,8 @@
 - 每个节点一个 PlannedNode：出口用 node_handles，输出声明用 NODE_SPECS[type].outputs；
 - 连线按顺序编号，按节点记出线和入线，调度器按编号记每条线的状态（未定、通、断）；
 - 层次是从开始节点算起的最长路径：多个回复节点按（层次，节点 id）的顺序输出；
-- 回复节点的模板在这里切段（第 14.6 节第 1 步）：找出能流式转发的直接上游 S（智能体或大模型，
-  只有 out 一个出口），在模板里第一个 S.text 处切成前后两段；
+- 回复节点的模板在这里切段（第 14.6 节第 1 步）：找出能流式转发的直接上游 S（智能体、大模型或
+  技能，只有 out 一个出口），在模板里第一个 S.text 处切成前后两段；
 - scope 是容器作用域：主图为 None，只收 parent_id 为空的节点；迭代、循环的内部子图按容器 id
   各编一份（M2.4，第 28.5 节），编主图时一起编好放进 bodies，主图的计划里没有容器内的节点。
   跨作用域的连线（容器的 body 出口）两份都不进，所以内部计划的起点就是没有内部入线的节点，
@@ -54,7 +54,7 @@ __all__ = [
 ]
 
 # 文本增量能被回复节点流式转发的节点类型，转发的是它们的 text 输出（第 14.6 节）
-STREAM_SOURCE_TYPES = frozenset({NodeType.AGENT, NodeType.LLM})
+STREAM_SOURCE_TYPES = frozenset({NodeType.AGENT, NodeType.LLM, NodeType.SKILL})
 STREAM_OUTPUT = "text"
 
 VarKey = tuple[str, str]
@@ -280,7 +280,7 @@ def _stream_splits(
     incoming: Mapping[str, tuple[int, ...]],
     answer_id: str,
 ) -> dict[str, StreamSplit]:
-    """回复节点的每个直接上游 S：是智能体或大模型、只有 out 出口、模板里引用了 S.text。"""
+    """回复节点的每个直接上游 S：能流式转发、只有 out 出口、模板里引用了 S.text。"""
     answer = nodes[answer_id].node
     segments = template_segments(answer.config.text if isinstance(answer, AnswerNode) else "")
     splits: dict[str, StreamSplit] = {}

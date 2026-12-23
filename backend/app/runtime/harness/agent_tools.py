@@ -5,7 +5,7 @@
   required），对话型是必填的 query（string）。目标取 RunMeta.targets（准备时按快照的 subflows
   一次取好），调用点是「节点 id/目标智能体 id」；快照里没有这个调用点、或者目标已经不在了，
   节点失败（SUBFLOW_FAILED），同配置里的工具绑定快照里没有时一样。
-- 调用：值为 null 的参数当作没给；解析不成 JSON 对象、不合生成的 JSON Schema 的作为
+- 调用：值为 null 的参数当作没给；解析时就看出问题的（arguments.py）、不合生成的 JSON Schema 的作为
   TOOL_ARGUMENTS_INVALID 交回，不建子运行。合法的经 ctx.call_agent 跑一个子运行，不请用户确认；
   还没建子运行就失败的（调用链太深、输入不合目标的声明）同样作为结果交回。
 - 结果交回模型：任务型是输出的 JSON，对话型是回答的文本，按工具结果的上限截断；失败时是
@@ -47,11 +47,9 @@ from app.runtime.engine.events import RunEventName, ToolCallData, ToolResultData
 from app.runtime.engine.pool import encode_json
 from app.runtime.engine.publisher import preview
 from app.runtime.enums import RunErrorCode
-from app.runtime.tool_calls import (
-    NOT_AN_OBJECT_MESSAGE,
-    RESULT_CONTENT_MAX_CHARS,
-    TRUNCATED_NOTE,
-)
+from app.runtime.harness.arguments import GivenArguments
+from app.runtime.json_values import storable
+from app.runtime.tool_calls import RESULT_CONTENT_MAX_CHARS, TRUNCATED_NOTE
 from app.toolhub.service import validate_arguments
 
 __all__ = [
@@ -169,18 +167,12 @@ def agent_functions(
 
 @dataclass(frozen=True, slots=True)
 class AgentToolCall:
-    """模型的一次调用。call_id 是节点里唯一的那个；arguments 解析不成 JSON 对象时为 None，
-    raw_arguments 是模型给的原文。"""
+    """模型的一次调用。call_id 是节点里唯一的那个。"""
 
     node_id: str
     call_id: str
     function: AgentFunction
-    arguments: Mapping[str, Any] | None
-    raw_arguments: str
-
-    @property
-    def shown_arguments(self) -> Any:
-        return self.raw_arguments if self.arguments is None else dict(self.arguments)
+    given: GivenArguments
 
 
 @dataclass(frozen=True, slots=True)
@@ -203,16 +195,19 @@ class _Settled:
 
 
 def _clip(text: str) -> str:
-    if len(text) <= RESULT_CONTENT_MAX_CHARS:
-        return text
-    return f"{text[:RESULT_CONTENT_MAX_CHARS]}\n{TRUNCATED_NOTE}"
+    """存不下的字符换掉（json_values.py），再按上限截断。"""
+    kept = storable(text)
+    if len(kept) <= RESULT_CONTENT_MAX_CHARS:
+        return kept
+    return f"{kept[:RESULT_CONTENT_MAX_CHARS]}\n{TRUNCATED_NOTE}"
 
 
 def _failure(error: NodeError, *, child: AgentCallResult | None = None) -> _Settled:
-    content = _clip(f"调用失败（{error.code.value}）：{error.message}")
+    kept = NodeError(error.code, storable(error.message))
+    content = _clip(f"调用失败（{kept.code.value}）：{kept.message}")
     if child is None:
-        return _Settled("failed", content, error)
-    return _Settled("failed", content, error, child.run_id, child.usage)
+        return _Settled("failed", content, kept)
+    return _Settled("failed", content, kept, child.run_id, child.usage)
 
 
 def _settled(function: AgentFunction, result: AgentCallResult) -> _Settled:
@@ -234,10 +229,9 @@ def _given(arguments: Mapping[str, Any]) -> dict[str, Any]:
 
 
 async def _invoke(ctx: NodeContext, call: AgentToolCall) -> _Settled:
-    if call.arguments is None:
-        return _failure(NodeError(RunErrorCode.TOOL_ARGUMENTS_INVALID, NOT_AN_OBJECT_MESSAGE))
-    inputs = _given(call.arguments)
-    problem = validate_arguments(call.function.parameters, inputs)
+    given = call.given
+    inputs = _given(given.values)
+    problem = given.problem or validate_arguments(call.function.parameters, inputs)
     if problem is not None:
         return _failure(NodeError(RunErrorCode.TOOL_ARGUMENTS_INVALID, problem))
     ctx.check_cancelled()
@@ -257,7 +251,7 @@ def _record(call: AgentToolCall, settled: _Settled, elapsed_ms: int) -> dict[str
         "binding_id": None,
         "operation": None,
         "agent_id": call.function.agent_id,
-        "arguments": preview(call.shown_arguments),
+        "arguments": preview(call.given.shown),
         "status": settled.status,
         "elapsed_ms": elapsed_ms,
         "result_preview": preview(settled.content) if settled.content else None,
@@ -273,7 +267,7 @@ async def call_agent_tool(ctx: NodeContext, call: AgentToolCall) -> AgentToolOut
         node_id=call.node_id,
         call_id=call.call_id,
         agent_id=function.agent_id,
-        arguments_preview=preview(call.shown_arguments),
+        arguments_preview=preview(call.given.shown),
     )
     await ctx.emit(RunEventName.TOOL_CALL, announced)
     started = time.monotonic()
