@@ -471,7 +471,7 @@ DSL 由 `app/agent/dsl` 里的 Pydantic 模型定义，经接口导出进 OpenAP
 
 ### 3.5 M3、M4 的节点
 
-代码节点 `code`、技能节点 `skill` 的类型名先占住，配置分别在 executor-v1.md、store-v1.md 里定。M2 的校验遇到这两种类型，报 `NODE_TYPE_UNAVAILABLE`。
+代码节点 `code` 的配置、校验和运行见 executor-v1.md 第 9 节，M3.1 开放。技能节点 `skill` 的类型名先占住，配置在 store-v1.md 里定。校验遇到还没开放的类型，报 `NODE_TYPE_UNAVAILABLE`。
 
 ## 4 校验问题
 
@@ -851,6 +851,11 @@ HTTP 请求节点的凭据按智能体保存：`GET`、`POST /agents/{id}/http-c
 | `REPUBLISH_REQUIRED` | 否 | 运行时复查发现引用的资源被删除、移除或吊销，或者发布人失去了权限。模型停用报 `MODEL_UNAVAILABLE`，工具停用报 `TOOL_UNAVAILABLE` |
 | `TOOL_UNAVAILABLE` | 否 | 工具被停用，用到的操作待复核或被停用，或者绑定还没配凭据；处理后立即恢复，不用重新发布 |
 | `TOOL_ARGUMENTS_INVALID` | 否 | 工具节点的参数不符合操作的输入 JSON Schema。智能体节点里的这种错误交回模型修正，不让节点失败 |
+| `CODE_FAILED` | 否 | 代码节点的代码抛了异常，包括语法错、参数和签名对不上（executor-v1.md 8.4） |
+| `CODE_TIMEOUT` | 否 | 代码节点超时 |
+| `CODE_RESOURCE_LIMIT` | 否 | 代码节点超出内存、进程数、写文件或输出大小的上限 |
+| `CODE_OUTPUT_INVALID` | 否 | 代码节点的返回值不合法，或者和声明的输出对不上 |
+| `SANDBOX_UNAVAILABLE` | 是 | executor 忙、沙箱起不来或连不上 |
 | `SUBFLOW_FAILED` | 否 | 子流程失败，原因在子运行里 |
 | `ITERATION_TOO_MANY_ITEMS` | 否 | 迭代的列表超过 100 项 |
 | `END_NOT_REACHED` | 否 | 任务型运行结束时，结束节点没有执行 |

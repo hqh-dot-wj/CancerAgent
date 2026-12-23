@@ -61,7 +61,7 @@
 | `id` | str(64) | 主键，`tool_…` |
 | `name` | str(50) | 显示名，全局唯一，规则同 `app/iam/schemas/names.py` |
 | `description` | str(500) | 可空 |
-| `type` | str(16) | `mcp`；M3 加 `function`，M4 加 `skill` |
+| `type` | str(16) | `mcp`；M3.2 加 `function`（新列和新表见 executor-v1.md 10.1），M4 加 `skill` |
 | `source` | str(16) | `manual`（后台注册）；M4 加 `store`（仓库安装） |
 | `status` | str(16) | `enabled`、`disabled`；`revoked` 只由 M4 的吊销同步写入 |
 | `server_origin` | str(255) | `scheme://host:port`，明文，用于显示、日志和同源校验 |
@@ -193,7 +193,9 @@
 1. 工具 `status = enabled`；
 2. 操作 `review_status = approved` 且 `enabled`；
 3. 操作在这个绑定的 `tool_binding_operation` 里；
-4. 工具是 `per_binding` 时，绑定有自带凭据。
+4. 工具是 `per_binding` 时，绑定有自带凭据；
+5. 函数工具发布过；
+6. 函数工具必填的配置都有值，`per_binding` 的配在绑定上（executor-v1.md 10.4）。
 
 发布人对工具有没有 `use`，由 `check_bindings` 另外查（8.3）。
 
@@ -456,7 +458,8 @@ sequenceDiagram
 - 平台流量走默认策略：
   - 拒绝的网段沿用 `deploy/egress/whitelist.conf` 的 `DENY_CIDR`；
   - `TOOLHUB_PRIVATE_CIDRS` 用 `--allow-range` 放行。
-  - 端口和按域名的放行先在平台侧执行（5.2、5.3），代理侧以后再加（15.1）。executor 的出网规则在 M3 定。
+  - 端口和按域名的放行先在平台侧执行（5.2、5.3），代理侧以后再加（15.1）。
+- 沙箱的流量不经这个代理：executor 另有沙箱出口代理，按每次执行登记的令牌放行域名，见 executor-v1.md 第 6 节。
 - HTTPS 经 CONNECT 隧道，代理看不到路径和请求头，凭据不会落在代理日志里。明文 `http` 的目标（只限内网放行网段）按普通代理转发，代理看得到请求头，部署时关掉代理的请求头日志。
 - 生产和预发：`EGRESS_PROXY_URL` 必填，启动时校验。知识库的网页抓取已经在用这个设置，也会一并经代理。开发环境可以不配，按 4.1 直连。`deploy/compose/docker-compose.dev.yml` 加一个可选的 smokescreen 服务。
 
@@ -1148,7 +1151,7 @@ C 集成由主控做：
 | 1 | OAuth 做不做 | M2.3 不做。M6 先做 client-credentials：SDK 2.4 已经支持，适合机器对机器的服务。按用户走授权码的流程再往后放，到时按规范校验 `iss`（RFC 9207），用 Client ID Metadata Documents |
 | 2 | 凭据归属 | MCP 默认平台级共用，可以设成每个绑定自带；HTTP 凭据按智能体，并绑定目标源。架构文档 11.4 写的是「按绑定加密保存」，要同步改 |
 | 3 | 白名单从哪来 | MCP 以注册的地址为准，不进白名单；HTTP 请求节点用平台级白名单，由 `tool.manage` 管 |
-| 4 | 出口代理选型 | Smokescreen，生产和预发强制配置，知识库的网页抓取也一并经它。代理先只拦地址（内网、环回、元数据网段），端口和域名的放行在平台侧做；代理侧按域名强制放行，等 M3 executor 接入时一起做，由 toolhub 生成名单文件。架构文档第 6 节写的是 Squid、Envoy，要同步改 |
+| 4 | 出口代理选型 | Smokescreen，生产和预发强制配置，知识库的网页抓取也一并经它。代理先只拦地址（内网、环回、元数据网段），端口和域名的放行在平台侧做；代理侧按域名强制放行，等 M3 executor 接入时一起做，由 toolhub 生成名单文件。M3 改为：沙箱另用一个出口代理，由 executor 按每次执行登记授权，不用名单文件（executor-v1.md 第 6 节）。架构文档第 6 节写的是 Squid、Envoy，要同步改 |
 | 5 | 内网 MCP 服务 | 用 `TOOLHUB_PRIVATE_CIDRS` 显式放行，默认为空；代理同步放行这些网段 |
 | 6 | 迁移编号 | 用 0011，排在 agent、runtime 的 0010 之后，可以调整 |
 | 7 | ID 写法 | 用带前缀的写法，和 model_hub 一致；绑定用 `bind_`，和架构文档的示例一致。agent-v1.md 5.3 的示例已改成 `bind_…` |
