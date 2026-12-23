@@ -699,6 +699,9 @@ class ToolhubService(Protocol):
     ) -> str | None: ...
 
     async def http_request(self, call: HttpCall, ctx: ToolCallContext) -> HttpCallResult: ...
+
+    # M3：代码节点经它在沙箱里执行代码，CodeCall、CodeCallResult 见 executor-v1.md 8.3
+    async def run_code(self, call: CodeCall, ctx: ToolCallContext) -> CodeCallResult: ...
 ```
 
 分工：

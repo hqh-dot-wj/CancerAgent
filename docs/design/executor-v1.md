@@ -1,6 +1,6 @@
 # 工具执行服务、代码节点与函数工具 v1（M3）
 
-> 状态：已定。第 15 节的待确认项都按推荐定下（2026-12-23），按第 1 节分两期实现。
+> 状态：已定。第 15 节的待确认项都按推荐定下（2026-12-23），按第 1 节分两期实现。M3.1 已实现，实现时定下的细节见第 17 节；M3.2 待开发。
 > 依据：`docs/architecture.md` 第 11.1–11.3 节、12.1、ADR-10、ADR-18；`docs/design/toolhub-v1.md`；`docs/design/agent-v1.md` 第 3.5 节。调研的来源列在附录 A。
 > 范围：
 > - executor 本身：沙箱、预热池、运行器、出网、脱敏；
@@ -253,10 +253,10 @@ message ExecuteResponse {
 - `executor/images/python313/Dockerfile`：
   - 基于 `python:3.13-slim`，按摘要钉住；
   - 装预装的库（第 15 节第 9 项）；
-  - 运行器放在 `/opt/runner`，属主 root，只读；
-  - 卸掉 pip，不带编译器。能不能去掉 shell 要实测，Python 的 `subprocess` 不依赖它。
-- 由 CI 构建，推到内部镜像仓库；executor 按摘要拉取。开发机本地 `docker build`，`RUNTIME_IMAGE` 写标签。
-- 构建后扫描：发现 setuid、setgid 文件或设备节点就失败。2026 年 gVisor 的两起能拿到宿主 root 的逃逸，前提都是攻击者能控制镜像（附录 A）。
+  - 运行器是一个包，装在 `/opt/runner/runner/`，属主 root，只读。site-packages 里放一个 `.pth` 指向 `/opt/runner`，`python -I` 也找得到它；
+  - 卸掉 pip，不带编译器；去掉 sh、dash、bash、rbash，Python 的 `subprocess` 不依赖它们。
+- 由 CI 构建，推到内部镜像仓库；executor 按摘要拉取。开发机本地 `docker build`，`EXECUTOR_RUNTIME_IMAGE` 写标签。
+- 构建的最后一步跑 `check_image.py`，不通过就构建失败。它检查：没有 setuid、setgid 文件和设备节点；没有 shell、pip、编译器；运行器只读；预装的库都能导入。2026 年 gVisor 的两起能拿到宿主 root 的逃逸，前提都是攻击者能控制镜像（附录 A）。
 
 ### 5.4 运行器
 
@@ -276,13 +276,13 @@ message ExecuteResponse {
   - `env` 由 executor 组好，里面是密钥和代理变量（6.1）；
   - `limits` 里后三项是 executor 的固定值，不由平台传。
 - **子进程**：
-  - 运行器把 `source` 写进 `/workspace/main.py`，然后起子进程 `python -I -B -X int_max_str_digits=4300 /opt/runner/child.py`：
+  - 运行器把 `source` 写进 `/workspace/main.py`，任务（入口、参数、配置等）写进 `/workspace/tmp` 下一个已删除的临时文件，然后起子进程 `python -I -B -X int_max_str_digits=4300 -m runner.child <任务fd> <结果fd>`：
     - stdin 接 `/dev/null`，stdout、stderr 接到运行器读的管道；
-    - 结果写进用 `pass_fds` 传进去的 fd 3；
+    - 两个描述符用 `pass_fds` 传进去。子进程读完任务就关掉任务描述符，把结果通道挪到 fd 3；
     - `start_new_session=True`；
     - 环境里只有精简的基础变量，加上请求里的 `env`。运行器自己的环境里没有密钥。
   - 子进程依次做这几件事：
-    1. 设 rlimit：AS 取内存档的 80%，CPU 取超时加 1 秒，FSIZE 取 `/workspace` 的上限，NOFILE 256，NPROC 64，CORE 0；
+    1. 设 rlimit：AS 取内存档的 80%，CPU 取超时加 1 秒，FSIZE 取 `statvfs("/workspace")` 算出的实际大小（拿不到时取 64 MiB），NOFILE 256，NPROC 64，CORE 0；
     2. 设 `OPENBLAS_NUM_THREADS=1`、`OMP_NUM_THREADS=1`；
     3. 装 seccomp 过滤，拒绝 `execve`、`execveat`（第 15 节第 11 项，要在 gVisor 下实测）；
     4. 按路径导入 `/workspace/main.py`；
@@ -306,13 +306,16 @@ message ExecuteResponse {
   1. 运行器按墙钟杀掉子进程组，这样能拿到已有的输出，分类也准；
   2. RLIMIT_CPU 兜底；
   3. executor 在截止时间加 3 秒后 `docker kill`。
-- **结果帧**：运行器在 stdout 上写一个 JSON，然后退出。stderr 只放运行器自己的诊断信息。
+- **结果帧**：
+  - 运行器在 stdout 上写一行紧凑的 JSON，正好 7 个键，以 `\n` 结尾，写完以退出码 0 退出；
+  - 其余退出码都不写帧：10 是空等超时，或者请求之前 stdin 就关了；11 是请求不合协议；12 是隔离或工作目录设不起来。executor 一律记 `RUNNER_ERROR`，退出码记进执行日志；
+  - stderr 只放运行器自己的诊断信息，executor 不收。
 
   ```json
-  {"v": 1, "status": "error", "output": null,
+  {"v": 1, "status": "failed", "output": null,
    "error": {"code": "CODE_ERROR", "type": "ValueError", "message": "…", "traceback": "…"},
-   "stdout": {"text": "…", "truncated": false, "bytes": 812},
-   "stderr": {"text": "…", "truncated": true, "bytes": 90412},
+   "stdout": {"text": "…", "truncated": false, "total_bytes": 812},
+   "stderr": {"text": "…", "truncated": true, "total_bytes": 90412},
    "analysis": null}
   ```
 
@@ -510,11 +513,11 @@ runtime 的 `RunErrorCode` 新增五个：`CODE_FAILED`、`CODE_TIMEOUT`、`CODE
 | executor 的错误码 | 代码节点的 `error_code` | 节点能否重试 |
 | --- | --- | --- |
 | `CODE_ERROR` | `CODE_FAILED` | 否 |
-| `TIMEOUT` | `CODE_TIMEOUT` | 否 |
-| `MEMORY_LIMIT`、`RESOURCE_LIMIT`、`OUTPUT_TOO_LARGE` | `CODE_RESOURCE_LIMIT` | 否 |
+| `TIMEOUT`；平台等响应读超时 | `CODE_TIMEOUT` | 否 |
+| `MEMORY_LIMIT`、`RESOURCE_LIMIT`、`OUTPUT_TOO_LARGE`；413 | `CODE_RESOURCE_LIMIT` | 否 |
 | `OUTPUT_INVALID`；平台侧发现输出类型不对 | `CODE_OUTPUT_INVALID` | 否 |
 | `SANDBOX_BUSY`、`SANDBOX_ERROR`、连接失败、503 | `SANDBOX_UNAVAILABLE` | 是 |
-| `RUNNER_ERROR`、`ISOLATION_UNAVAILABLE`、其他 | `INTERNAL_ERROR` | 否 |
+| `RUNNER_ERROR`、`ISOLATION_UNAVAILABLE`、平台判定的 `EXECUTOR_ERROR`（17.3）、其他 | `INTERNAL_ERROR` | 否 |
 
 不沿用已有的 `OUTPUT_INVALID`：它在可重试的名单里，模型的输出不合格时重试有意义；代码节点的输出不合格是确定性的，重试没用。
 
@@ -823,7 +826,7 @@ def main(arg1: str) -> dict:
   - 后端在本机连 `EXECUTOR_BASE_URL=http://localhost:8001`，开发环境不开 mTLS。
 - **三类测试**：
   - 单元测试：用 `fake` 驱动，测运行器和代理规则的纯函数，在哪都能跑；
-  - `sandbox` 标记：要真的 Docker，runc 也行，在 compose 的 executor 容器里跑；
+  - `sandbox` 标记：要真的 Docker，runc 也行。executor 的镜像里没有测试依赖，在开发机上另起一个装了 uv 的 Linux 容器来跑，挂上 docker.sock 和源码，命令见 `deploy/README.md`；
   - `gvisor` 标记：只在有 runsc 的 Linux 上跑，找不到 runsc 就跳过。第 13 节的隔离和出网测试都属于这一类。
 - **CI**：要在 GitHub Actions 的工作流目录里加一个 job。那是受保护文件，由你来加，步骤见附录 B：
   - ubuntu-24.04；
@@ -833,22 +836,33 @@ def main(arg1: str) -> dict:
 
 ## 13 安全测试与验收
 
+安全测试只验证本平台沙箱的限额和隔离是否生效，用最小、无害的探测。例如超出内存档、进程数到上限、超时、写只读目录被拒、读不到别的执行的文件。
+
+不做这几件事：
+- 不写真实的容器逃逸或 gVisor 逃逸的利用代码；
+- 不查找、复现公开漏洞的利用方法；
+- 不访问外部的真实目标。
+
+测试用到的网络目标都由测试自己搭建：本地的测试服务、受控的解析结果。需要一个公网地址时，用文档保留地址（如 192.0.2.1）代替。
+
 ### 13.1 隔离（M3.1）
 
 - 执行 A 在 `/workspace` 里写的文件，执行 B 读不到；同时在跑的两个执行，在 `/proc` 里互相看不到对方的进程。
 - 写根文件系统失败；写满 `/workspace` 得到 ENOSPC；在 `/workspace` 上执行文件失败。
 - 资源超限：
   - 分配超过内存档，进程被杀，归为 `MEMORY_LIMIT`。顺带验证 runsc 下 `OOMKilled` 能不能如实观测到；
-  - fork 炸弹被进程数上限挡住；
+  - 起进程到进程数上限时被挡住；
   - CPU 空转被超时杀掉。
 - 子进程打不开 `/proc/1/fd/*`。打印伪造的结果帧、调 `os._exit(0)`，都得不到成功的结果。
-- 起子进程被拒（如果采纳第 15 节第 11 项）。
+- 起子进程被拒（第 15 节第 11 项）。
 - 执行正常结束、超时、executor 被 `kill -9` 后重启，这三种情况之后宿主上都没有残留容器。
-- 断网：连公网 IP、内网 IP、元数据地址都失败；`getaddrinfo("example.com")` 失败。
+- 断网：容器里只有 `lo` 网卡；连文档保留地址 192.0.2.1 失败。不去连真实的域名、内网地址和元数据地址：隔离一旦失效，这些探测就真的打出去了。
 
 ### 13.2 出网（M3.2）
 
-- 不经代理直连，下面的目标全部失败：公网 IP、内网 IP、元数据地址（169.254.169.254、100.100.100.200）、宿主网关上代理以外的端口、别的沙箱。
+- 不经代理直连，下面这些测试自己起的目标全部连不上：文档保留地址（代替公网 IP）、测试在宿主网关上另起的端口（代理以外的端口）、另一个测试沙箱。
+- 内网段和元数据地址（169.254.169.254、100.100.100.200）不去真的连，查配置来验证：沙箱网络里没有到这些地址的路由，沙箱出口代理的拒绝名单里有它们。
+- 「授权域名」指测试自己起的本地 HTTPS 服务，域名由测试控制解析，不连真实的第三方服务。
 - 经代理：
   - 授权域名的 443 端口能连通；
   - 这些都被拒绝：授权域名的 22 端口、未授权的域名、IP 字面量、明文 http、解析到内网地址的授权域名（测试里控制解析结果）。
@@ -887,11 +901,16 @@ executor/
   app/
     config.py          # 第 3 节
     main.py            # 路由、生命周期：池、清理、自检
+    serve.py           # 进程入口：uvicorn，开 mTLS 时要求客户端证书
+    service.py         # 启动装配、每分钟的维护
     api.py             # POST /v1/executions
     validation.py      # 4.3
+    plan.py            # 一次执行的参数
     execution.py       # 5.1 的流程
-    redact.py          # 第 7 节的第一道脱敏
-    egress_client.py   # 经 control.sock 登记、撤销授权
+    frame.py           # 读结果帧
+    jsonsafe.py
+    redact.py          # 第 7 节的第一道脱敏（M3.2）
+    egress_client.py   # 经 control.sock 登记、撤销授权；M3.1 是总是登记失败的实现
     sandbox/
       driver.py        # 窄接口：create、start、attach、wait、kill、remove、list
       docker.py        # aiodocker 实现
@@ -901,11 +920,19 @@ executor/
       reaper.py        # 5.6 的清理
       selfcheck.py     # 第 3 节的自检
   runner/              # 进镜像的运行器，只用标准库
-    runner.py  child.py  protocol.py  analyze.py  limits.py  forward.py
-  egress/              # 沙箱出口代理，独立进程
+    protocol.py        # 运行器和 executor 共用的常量和数据形状
+    runner.py          # 1 号进程
+    child.py           # 子进程入口
+    supervise.py       # 起子进程、计时、杀进程组
+    request.py  usercode.py  outcome.py  channel.py
+    analyze.py  jsonsafe.py  streams.py  tracebacks.py
+    limits.py          # rlimit、seccomp、prctl，只在 Linux 上导入
+    forward.py         # 运行器里的转发（M3.2）
+  egress/              # 沙箱出口代理，独立进程（M3.2）
     main.py  proxy.py  policy.py  registry.py  control.py
-  images/python313/Dockerfile
-  tests/
+  images/python313/    # Dockerfile、requirements.in/.lock、.pth、check_image.py
+  tests/               # tests/runner/ 是运行器的测试
+    sandbox_image/     # sandbox 测试用的最小镜像（假运行器）
 ```
 
 - backend：
@@ -977,6 +1004,183 @@ executor/
 | `deploy/egress/whitelist.conf` | 注明只给平台出口用，沙箱出口的拒绝名单另配 |
 | `protos/executor/v1/executor.proto` | 见 4.1 |
 
+## 17 M3.1 实现时定下的细节
+
+### 17.1 executor 的沙箱层（`executor/app/`）
+
+- **模块**：
+  - `api.py` 是接口，`validation.py` 做 4.3 的校验，`execution.py` 是 5.1 的流程；
+  - `frame.py` 读结果帧；`plan.py` 定一次执行的参数；
+  - `service.py` 管启动装配和每分钟的维护；
+  - `egress_client.py` 在 M3.1 是总是登记失败的实现；
+  - `serve.py` 是进程入口；
+  - `sandbox/` 下：`driver.py` 是窄接口，`docker.py` 用 aiodocker 实现，`fake.py` 给单元测试用，另有 `spec.py`、`pool.py`、`reaper.py`、`selfcheck.py`。
+- **新增的设置**：
+  - `EXECUTOR_EXTRA_LABELS`：给容器多打的标签，测试用；
+  - `EXECUTOR_RUNSC_PATH`：默认 `/usr/local/bin/runsc`；
+  - `EXECUTOR_RUNSC_MIN_RELEASE`：`YYYYMMDD`；
+  - `EXECUTOR_HOST`：默认 127.0.0.1，服务镜像里设成 0.0.0.0；
+  - `EXECUTOR_PORT`：默认 8001。
+- **池**：
+  - 池键多一项「是否出网」，写成 `runc/256`、`runc-egress/256`。runc 开发模式下，两种网络方式的容器不会混进同一个池。M3.1 不预热出网的池；
+  - 池键里的镜像是自检时解析出的本地镜像 ID。每分钟维护时重新解析一次，变了就整池回收，对应开发机上重建了镜像标签的情况；
+  - 创建速率每秒最多 10 个，冷启动和补池共用；
+  - 空闲 540 秒就提前换掉，因为运行器空等 600 秒会自己退出。
+- **清扫**：每 60 秒一次。
+  - 强删这几种：取出后超过截止时间加 30 秒的、空闲超过 15 分钟的、空闲但已经不在运行的；
+  - 不在登记里、建了超过 60 秒的也删。
+- **请求校验**：比 4.3 多查下面这些，不合格的都返回 422：
+  - `entry` 不超过 128 个字符，而且是 NFKC 规范形式；
+  - 只有函数工具能声明域名。域名至少两级，不能是 IP，顶级不能是纯数字；
+  - `timeout_ms` 至少 1；`memory_mb` 为 0 时取最小档；
+  - 参数里不能有非有限的数和孤立代理项；
+  - 编码后的整行连换行不超过 `REQUEST_MAX_BYTES`；声明了域名时，给 M3.2 的代理变量预留 1 KiB。
+
+  另外：空的 `arguments_json`、`config_json` 按 `{}` 处理；字符串字段里有不合法的 UTF-8 时，protobuf 就解不开，返回 400。
+- **状态码**：
+  - 请求体超过 1 MiB：413 `REQUEST_BODY_TOO_LARGE`；
+  - Content-Length 不合法：400 `INVALID_CONTENT_LENGTH`；
+  - 没就绪：503 `EXECUTOR_NOT_READY`；
+  - 平台断开：取消这次执行，容器在后台强删；响应记 499，只进访问日志。
+- **启动**：生产和预发下，基线或自检不过就拒绝启动。开发环境自检不过照样起来，但不就绪；自检不自动重试，要重启。
+- **结果帧**：
+  - 读取上限 `FRAME_MAX_BYTES` 约 3.9 MiB，按 JSON 转义的最坏情况算；
+  - 键必须正好是协议里的 7 个；
+  - OOMKilled 优先判 `MEMORY_LIMIT`；退出码不是 0 时，帧再合规也判 `RUNNER_ERROR`；
+  - `duration_ms` 从写完请求开始量，到 stdout 读到 EOF 为止。
+- **容器参数**：
+  - 比 5.2 多 `IpcMode=private`、`Hostname=sandbox`、`Init=false`；
+  - 容器的 `TMPDIR` 是 `/workspace/tmp`，目录由运行器建；
+  - executor 不半关 stdin（aiodocker 不支持），运行器读完一行就开始，不等 EOF；
+  - 运行器自己的 stderr 没人收：日志驱动是 none，也不 attach stderr。要让平台看到的都放进结果帧。
+- **runsc 自检**：
+  - 两个运行时的路径都要等于 `EXECUTOR_RUNSC_PATH`；
+  - 都要带 `--network=none`，只有 `runsc-egress` 带 `--host-uds=open`；
+  - 不能带 `allow-flag-override`、`ignore-cgroups`、`net-raw`、`oci-seccomp` 和任何 TESTONLY 参数；
+  - 从 `runsc --version` 解析出 `release-YYYYMMDD`，早于 `EXECUTOR_RUNSC_MIN_RELEASE` 算不过；runsc 模式下这项设置为空也算不过。
+- **日志**：每次执行一行，只有 ID、池、是否冷启动、各阶段耗时、错误码、退出码。平台给的 `request_id`、`run_id` 去掉特殊字符，截到 64 个字符。
+- **开发环境**：
+  - 服务镜像以非 root 用户运行；
+  - compose 里映射 `127.0.0.1:8001`，`group_add` 取 `DOCKER_SOCKET_GID`，Docker Desktop 上是 0；
+  - 镜像里不写 HEALTHCHECK，因为开了 mTLS 以后探针要带证书。开发环境的探针写在 compose 里。
+- **测试**：
+  - sandbox 测试的公共件在 `tests/sandbox_support.py`，只碰带 `agentplatform.test=x1` 标签的容器；
+  - `tests/sandbox_image/` 是一个最小的测试镜像，ENTRYPOINT 是假运行器，只为测容器管理。
+
+### 17.2 运行器与运行镜像（`executor/runner/`、`executor/images/python313/`）
+
+- **协议里新增的**（`runner/protocol.py`）：
+  - `SOURCE_MAX_BYTES`；
+  - 退出码 `EXIT_FRAME=0`、`EXIT_IDLE=10`、`EXIT_BAD_REQUEST=11`、`EXIT_SETUP_FAILED=12`；
+  - `env_name_allowed()`；
+  - 保留的环境变量名多了 `GLIBC_TUNABLES`，保留的前缀多了 `LD_`。这两类和 `PYTHON*` 一样，在子进程启动时就会改变解释器或动态链接器的行为。
+- **入口**：`ENTRYPOINT ["/usr/local/bin/python3.13", "-I", "-B", "-m", "runner.runner"]`，`USER 65534:65534`，`WORKDIR /workspace`，Cmd 为空。运行器的文件是 0444，目录是 0555，字节码在构建镜像时编好。
+- **子进程的环境**：只有基础变量、`HOME`、`TMPDIR`，加上请求里的 `env`；运行器自己的环境不往下传。
+- **traceback**：只留用户代码的帧；栈上一帧用户代码都没有时，一帧也不留。
+- **镜像**：
+  - 基础镜像 `python:3.13-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534`，Debian 13，Python 3.13.18；
+  - 预装的库只装 wheel，用 `--require-hashes` 校验哈希：httpx 0.29.0、requests 2.34.2、python-dateutil 4.0.0、pyyaml 6.0.5、numpy 2.5.5、pandas 3.1.2，以及它们的依赖，版本见 `requirements.lock`；
+  - 构建上下文用镜像旁边的白名单 `Dockerfile.dockerignore`；
+  - 镜像 276 MB。`perl-base` 是 Debian 的必需包，删不掉，但 exec 被 seccomp 拦了，跑不起来；
+  - 256 MB 的内存档下（AS 上限是 80%），numpy 和 pandas 能导入、能运行；
+  - 构建命令：`docker build -f executor/images/python313/Dockerfile -t agent-platform/sandbox-python313:dev executor`，要 BuildKit。
+- **测试**：
+  - 单元测试在哪都能跑；
+  - `linux` 测试在测试进程里直接调 `runner.execute()`，子进程照样由 asyncio 起。要 fork 的几个测试先数当前 uid 的任务数，余量不够就跳过；
+  - `sandbox` 测试走 aiodocker 的 Engine API，按 runc、runsc 各参数化一份，runsc 那一份带 `gvisor` 标记。
+- **已知的限制**：
+  - **runc 下 RLIMIT_NPROC 按 uid 全机共用**：所有以 65534 运行的沙箱共用这 64 个名额。开发模式下并发高时，用户代码起进程或线程可能因为名额被别的执行占了而失败，报 `RESOURCE_LIMIT`。生产用 runsc，每个沙箱有自己的内核，不受影响。M3.1 先不改，开发环境碰到时再让 executor 在 runc 下不设 NPROC，只靠每个容器的 `PidsLimit`；
+  - **`/dev/shm` 不受 RLIMIT_AS 约束**：它（`IpcMode=private`，默认 64 MiB）和 `/workspace` 都计入 cgroup 的内存，但不计入 RLIMIT_AS，极端情况下 cgroup 的 OOM 会先到。子进程被 SIGKILL 时运行器记 `MEMORY_LIMIT`；运行器自己被杀就没有帧，executor 看到 OOMKilled 也记 `MEMORY_LIMIT`。以后可以再设 `ShmSize`；
+  - **gVisor 下还没验证**：RLIMIT_NPROC 是否生效、`/proc` 是否遵守 dumpable，以 CI 的结果为准。
+
+### 17.3 平台侧（`app/toolhub/executor/`、`execution/code_calls.py`、代码节点）
+
+- **客户端**：
+  - 应用级的 `httpx.AsyncClient`，第一次执行时才建；直连，不读代理环境变量，不跟随重定向；
+  - 不复用连接：一次执行一条连接，最多 100 条。连接断开就是 executor 杀容器的信号，不复用也就不会遇到空闲连接被对方关掉、分不清代码跑没跑的情况；
+  - 超时：建连、写请求、等连接都取 `EXECUTOR_CONNECT_TIMEOUT_MS`（100–60000）；读取取 `timeout_ms` 加 5 秒；响应最多读 4 MiB；
+  - 只有 https 时才建 TLS 上下文。证书第一次执行时才读，读不了按 `INTERNAL_ERROR` 记；
+  - 日志字段是 `idempotency_key`、`run_id`、`error_code`、`cause`，不记地址、源码、参数和输出。不用 `request_id` 这个名字，免得和 HTTP 请求的 `request_id` 混淆。
+- **没拿到响应时的错误码**（`executor/errors.py`）：
+  - `SANDBOX_ERROR`，可重试：建连失败、建连超时、等连接超时、请求没写完、503。TLS 证书校验失败也算建连失败；
+  - `TIMEOUT`：请求发出后读超时；
+  - `RESOURCE_LIMIT`：413；
+  - 平台侧新增的 `EXECUTOR_ERROR`，不可重试，运行错误码是 `INTERNAL_ERROR`。用于：请求发出后连接断了（代码可能已经跑过）、其余 4xx 和 5xx、响应解不开、`status` 未指定、响应超过 4 MiB、成功但输出不是 JSON 对象（含 NaN、Infinity）；
+  - executor 返回失败但 `error_code` 为空：按 `RUNNER_ERROR`。
+- **不发请求就返回**：
+  - 剩余时间不到 1 ms：按 `TIMEOUT`；
+  - 输入转不成 JSON：`EXECUTOR_ERROR`；
+  - 请求序列化后超过 1 MiB：`RESOURCE_LIMIT`，说明「代码和输入合计超过 1 MiB」。
+- **请求**：代码节点的 `config_json` 是空字节，executor 按 `{}` 处理。`arguments_json` 总是对象，没有输入时是 `{}`，序列化时 `ensure_ascii=False`、`allow_nan=False`。
+- **耗时**：拿到响应时用 executor 的 `duration_ms`，否则用平台量的时间。
+- **启动校验**（`app/core/config.py`）：
+  - `EXECUTOR_BASE_URL` 只能是 `http(s)://主机[:端口]`，不带用户名密码、路径和查询串；证书和私钥要么都配，要么都不配；
+  - staging、prod 必须是 https，必须配证书和私钥；
+  - 报错不回显配置值；不检查证书文件在不在，同 `TOOLHUB_CA_BUNDLE`。
+- **平台出口拒绝 executor**（`toolhub/execution/egress.py`）：
+  - 按主机名：放在静态检查里，所以发布时的检查和 MCP 注册也会拒；不论端口，大小写、末尾的点、IPv4 映射写法规范化以后再比；
+  - 按 IP：放在运行时的检查里，executor 的主机名用同一份解析缓存来解析；解析不到时只比主机名；
+  - 拒绝原因记 `host`，说明「不能访问平台内部的服务」；
+  - 发布时不解析域名：executor 配的是域名、节点里写它的 IP 时，发布能过，运行时拦下；
+  - 知识库的网页抓取、模型供应商的地址走 core 的 `http_safety`，不经这道检查。它们靠三层兜底：内网段默认拒绝；平台出口代理的拒绝名单，`deploy/egress/whitelist.conf` 写明要单独拒绝 executor 的地址；executor 的 mTLS。
+- **代码节点的运行**：
+  - 输出值为 null 算类型一致，同变量池的规则；
+  - 缺键的说明是「返回值里没有 X（应为 T）」，类型不对的是「返回值里的 X 应为 T」；
+  - `file`、`array[file]` 运行时一律不收，防止伪造的文件对象；
+  - `status` 是 timeout 时一律记 `CODE_TIMEOUT`；不认识的错误码记 `INTERNAL_ERROR`；
+  - 错误说明用 executor 给的，最多 2000 个字符；没给时用各错误码的默认说明，措辞和前端的错误码文案一致；
+  - 成功、失败都写 `detail.code`。executor 截过，或者平台截到 8 KiB，`*_truncated` 都为真。
+- **输入名的保留名**：只用 `keyword.kwlist`，不含软关键字，和前端一致。
+- **以后再补**：嵌套超过 32 层的输入，executor 回 422，平台现在记成 `INTERNAL_ERROR`，没有提前检查。
+
+### 17.4 后台页面（`workflow/nodes/code/`、`views/agents/debug/`）
+
+- **入口**：图标 `Cpu`，放在节点库「转换」组的末尾；前端的 `CURRENT_MILESTONE` 改为 M3。
+- **输出推导**：取名字不为空的声明，类型用声明的类型，缺了按 `string`。重名、文件类型、保留名照样列出，问题由校验来报，和样例的 README 一致。
+- **就地检查**：只查名字。
+  - 输入名是 Python 3.13 的硬关键字（`keyword.kwlist` 里的 32 个小写项），标「保留名」；
+  - 软关键字 `match`、`case`、`type`、`_` 是合法的参数名，放行；`True`、`False`、`None` 本来就过不了名字的输入掩码；
+  - 输出名是 `error_code`、`error_message`，标「保留名」；
+  - 重名标「重名」；
+  - 代码为空、取值没填、文件类型由后端报，落在对应字段下。
+- **增删行**：
+  - 新输入名取 `arg{n}`，新输出名取 `result{n}`，n 是最小的没被占用的数；
+  - 新输入的取值为空，新输出的类型是 `string`；
+  - 输入、输出各 0–20 行，满了「添加」变灰；空态「暂无输入」「暂无输出」。
+- **输入的取值**：用 `ValueOrRefInput`，不限类型。常量默认按文本填，可以引用任意类型的变量。
+- **超时**：按秒显示，1–300，存成 `Math.round(秒 × 1000)` 毫秒；清空回到 30 秒。
+- **编辑器**（`nodes/code/CodeEditor.vue`）：
+  - CodeMirror 6 加 Python 模式，带行号、撤销、括号匹配、自动缩进；
+  - Tab 缩进 4 个空格，按 Esc 再按 Tab 离开编辑器；
+  - 超过 65536 字的改动不接受；不做补全，不查语法；
+  - 右上角「放大」打开全屏弹窗，编辑同一个值；只读时弹窗里也只读；
+  - M3.2 函数工具要复用时，挪到公共位置，再加 JSON 模式。
+- **卡片**：「Python」，不认识的语言显示原值；下面是非空的输出名。
+- **步骤详情**：
+  - 代码节点的步骤展开时取一次详情；
+  - stdout、stderr 是上下两块等宽字体，放在输出之后；空的不显示，截断的标「已截断」；
+  - traceback 放在错误之后；
+  - `elapsed_ms` 不单独显示，步骤行已经有耗时。
+
+### 17.5 集成时的验证和遗留
+
+- **真实镜像**：用 `agent-platform/sandbox-python313:dev` 在 runc 下跑了全部 `sandbox` 测试，X1 的和 X2 的都跑。X1 的测试原本用假运行器的镜像，换成真运行器也都通过，所以 CI 只需要构建这一个镜像。
+- **端到端**：平台的 `CodeRunner` 和 `ExecutorClient`，连一个从源码起的 executor（runc 开发模式），再进真的沙箱。五种情况都符合 8.4 和 5.7：
+  - 正常返回；
+  - 代码抛异常：`CODE_ERROR`，带 traceback；
+  - 超时：`TIMEOUT`，进程组被杀；
+  - 用 numpy、pandas；
+  - 返回值不是对象：`OUTPUT_INVALID`。
+
+  executor 优雅停机后，预热的容器全部删掉。
+- **要人来改的受保护文件**：
+  - CI 的两处改动见附录 B；
+  - `scripts/hooks/check_code_shape.py` 的 `SCAN_ROOTS` 要加上 `executor/runner`，现在钩子、pre-commit、CI 都查不到运行器的代码形状。集成时用同一套规则手动查过，0 处问题；
+  - `check_code_shape.py --all` 在 Windows 上起不来：所有文件的路径拼成一条命令行交给 ruff，超过了 Windows 的长度上限。CI 在 Linux 上不受影响。集成时用它的函数分批查过，没有超出基线的。
+- **以后再补**：
+  - 运行器退出码 12（隔离设不起来）现在记 `RUNNER_ERROR`，可以改成 `ISOLATION_UNAVAILABLE`；
+  - executor 和运行器的测试标签值是 `x1`、`x2`，可以统一改名。
+
 ## 附录 A 参考资料
 
 - **gVisor**：
@@ -1013,18 +1217,35 @@ executor/
 
 ## 附录 B CI 里装 runsc 的步骤
 
-加在 GitHub Actions 工作流里的一个新 job，由你来加。日期和生产钉同一个；下载的文件名按 gVisor 安装页现在的写法，落地时再核对一次。
+两处改动都在 GitHub Actions 的工作流文件里，由你来加。
+
+1. 现有的 executor job：类型检查从 `uv run mypy app` 改成 `uv run mypy app runner`，`runner/` 也要查。
+2. 新加一个 job，跑 `sandbox` 和 `gvisor` 两类测试。
+   - 运行镜像经 `EXECUTOR_TEST_RUNTIME_IMAGE` 交给测试，见 `executor/tests/conftest.py`；
+   - 日期和生产钉同一个；
+   - 下载的文件名按 gVisor 安装页现在的写法，落地时再核对一次。
 
 ```yaml
 sandbox-tests:
+  name: Executor sandbox (gVisor)
   runs-on: ubuntu-24.04
+  defaults:
+    run:
+      working-directory: executor
   steps:
     - uses: actions/checkout@v4
+    - uses: astral-sh/setup-uv@v5
+      with:
+        enable-cache: true
+        cache-dependency-glob: "executor/uv.lock"
+    - name: Install dependencies
+      run: uv sync --frozen
     - name: Install gVisor
       env:
         GVISOR_DATE: "20261130"   # 与生产钉同一个发布日期
       run: |
         set -euo pipefail
+        cd "$RUNNER_TEMP"
         URL="https://storage.googleapis.com/gvisor/releases/release/${GVISOR_DATE}/$(uname -m)"
         wget -q "${URL}/runsc" "${URL}/runsc.sha512"
         sha512sum -c runsc.sha512
@@ -1035,10 +1256,10 @@ sandbox-tests:
         runsc --version
         docker run --rm --runtime=runsc hello-world
     - name: Build sandbox image
-      run: docker build -t agent-platform/sandbox-python313:ci executor/images/python313
+      run: docker build -t agent-platform/sandbox-python313:ci -f images/python313/Dockerfile .
     - name: Sandbox tests
       env:
-        EXECUTOR_RUNTIME_IMAGE: agent-platform/sandbox-python313:ci
-      run: uv run --directory executor pytest -m "sandbox or gvisor"
+        EXECUTOR_TEST_RUNTIME_IMAGE: agent-platform/sandbox-python313:ci
+      run: uv run pytest -m "sandbox or gvisor"
 ```
 
