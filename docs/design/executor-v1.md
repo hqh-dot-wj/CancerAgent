@@ -1,6 +1,6 @@
 # 工具执行服务、代码节点与函数工具 v1（M3）
 
-> 状态：已定。第 15 节的待确认项都按推荐定下（2026-12-23），按第 1 节分两期实现。M3.1 已实现，实现时定下的细节见第 17 节；M3.2 待开发。
+> 状态：已定。第 15 节的待确认项都按推荐定下（2026-12-23），按第 1 节分两期实现。M3.1、M3.2 都已实现，实现时定下的细节分别见第 17、18 节。
 > 依据：`docs/architecture.md` 第 11.1–11.3 节、12.1、ADR-10、ADR-18；`docs/design/toolhub-v1.md`；`docs/design/agent-v1.md` 第 3.5 节。调研的来源列在附录 A。
 > 范围：
 > - executor 本身：沙箱、预热池、运行器、出网、脱敏；
@@ -388,7 +388,7 @@ message ExecuteResponse {
 
 ### 6.2 沙箱出口代理
 
-用什么实现见第 15 节第 1 项。推荐在 executor 里自己写一个只做 CONNECT 的 asyncio 代理（`executor/egress/`），以独立的进程和用户运行：
+用什么实现见第 15 节第 1 项。推荐在 executor 里自己写一个只做 CONNECT 的 asyncio 代理（实现放在 `executor/app/egress_proxy/`，见 18.1），以独立的进程和用户运行：
 
 - **方法和端口**：只接受 `CONNECT host:443`，别的方法、别的端口返回 403。
 - **令牌**：从 `Proxy-Authorization: Basic base64("exec:<令牌>")` 里取，哈希后用常数时间比较。查不到或已撤销返回 407。
@@ -958,7 +958,7 @@ executor/
 
 | 组 | 文件 | 内容 |
 | --- | --- | --- |
-| X3 出口代理 | `executor/egress/`、`egress_client.py`、`redact.py`、`runsc-egress` 的接线、运行器里的转发 | 代理、令牌、授权，executor 侧的第一道脱敏 |
+| X3 出口代理 | `executor/app/egress_proxy/`（见 18.1）、`egress_client.py`、`redact.py`、`runsc-egress` 的接线、运行器里的转发 | 代理、令牌、授权，executor 侧的第一道脱敏 |
 | P2 函数工具后端 | toolhub 的表、迁移、admin、接口、调用、analyze、试运行、第二道脱敏 | 函数工具 |
 | F2 函数工具页面 | `views/tools/` 里函数工具的部分 | 编辑、试运行、配置、版本 |
 
@@ -1180,6 +1180,267 @@ executor/
 - **以后再补**：
   - 运行器退出码 12（隔离设不起来）现在记 `RUNNER_ERROR`，可以改成 `ISOLATION_UNAVAILABLE`；
   - executor 和运行器的测试标签值是 `x1`、`x2`，可以统一改名。
+
+## 18 M3.2 实现时定下的细节
+
+### 18.1 契约骨架（主控）
+
+- **出口代理的位置**：
+  - 放在 `executor/app/egress_proxy/`，不是第 14 节写的 `executor/egress/`。代码形状的扫描范围、`mypy app runner`、CI 都已覆盖 `executor/app`，不用另加检查目标。
+  - 仍是独立进程：`python -m app.egress_proxy`，以 egress 用户运行，只导入本包和标准库。
+  - 和 executor 之间的约定在 `protocol.py`：
+    - 控制命令 register、revoke、ping：一个连接一条，executor 写一行 JSON，代理回一行 `{ok, error?}` 后关掉连接；
+    - 同一个 execution_id 再登记就整份替换；
+    - 代理变量写成 `http://exec:<令牌>@127.0.0.1:3128`；
+    - 控制命令的总时限 2 秒，限额也是这里的常量。
+- **proto**：`ExecuteResponse` 加 `string error_type = 10`，CODE_ERROR 时是用户代码抛出的异常类名。平台给模型的「函数出错：<异常类型>：<消息>」靠它拼，不用去解析 traceback。
+- **表**（迁移 0012）：
+  - `installed_tool` 另加 `required_config`（jsonb 数组），存当前版本里必填的配置项，发布、回滚时一起改。判断能不能调用时只看工具和绑定两行，不用再查版本。
+  - 两张新表放在 `app/toolhub/function_tables.py`，因为再放进 `tables.py` 就超过 500 行。
+  - `current_version_id` 不设外键：版本表已经引用工具表，再反过来引用就成环。版本是否属于这个工具，由服务层保证。
+  - `installed_tool` 的约束按 type 分开：
+    - MCP 的凭据规则和 per_binding 规则只对 MCP 生效；
+    - `function_tool` 管函数工具的列：没有地址、认证、同步；per_binding 时工具上没有配置值；没发布过就没有必填项；
+    - `mcp_function_columns` 规定 MCP 工具上这几列为空；
+    - `secret_hint` 与 `secret_hints` 成对出现的约束，两张表都适用。
+  - 新加的 NOT NULL 列先带默认值补齐已有的行，再去掉默认值，和 ORM 保持一致。
+  - 降级时先删函数工具的绑定、授权行和工具本身。
+- **能不能调用**：
+  - `function_rules.function_issue` 接在 `binding_issue` 里。函数工具不看「per_binding 缺自带凭据」那一条，因为 per_binding 的函数工具可能根本没有密钥项。
+  - 换成两条：
+    - 发布过。没发布过的工具没有操作，按 TOOL_OPERATION_NOT_FOUND 处理；
+    - 必填的配置都有值。没有时报新问题码 FUNCTION_CONFIG_MISSING，线上运行报 TOOL_UNAVAILABLE。
+  - 必填项是写在 `required` 里、又没有 `default` 的项。
+- **密钥配置的明文**：`{配置项名: 值}` 的紧凑 JSON，AAD 同 MCP 的凭据。提示每项一个，规则用 MCP 同一个 `mask_secret`。
+- **接口**（10.7 之外定下的）：
+  - 409 `TOOL_TYPE_MISMATCH`：在 MCP 工具上调函数工具的接口，或者在函数工具上调换连接、同步。
+  - 新增三个 400：
+    - `FUNCTION_ANALYZE_FAILED`：代码导入时就出错；
+    - `FUNCTION_ARGUMENTS_INVALID`：试运行的参数不合规；
+    - `FUNCTION_CONFIG_INVALID`：配置值不合 config_schema。
+  - 400 带的 `issues` 每项是 `{path, message}`，path 是相对请求体的 JSON Pointer。
+  - 发布：
+    - 返回 200 和新版本，If-Match 带草稿的 etag；
+    - 草稿和当前版本完全相同时不建新版本，原样返回当前版本，所以重试不会多出版本。
+  - 版本列表是 CursorPage，新的在前。
+  - 草稿和工具各有一个 etag：改草稿、发布带草稿的，改配置带工具的。
+- **执行接口**：
+  - `execution/function_runs.py` 的 `FunctionExecutor`（run、analyze），由调用、试运行、analyze、发布共用。
+  - 实现 `FunctionRunner` 和 run_code 共用一个 executor 客户端，挂在 `app.state.toolhub_functions`，后台经 `AdminContext.functions` 取用。
+- **脱敏的样例**：
+  - 在 `docs/api/executor-fixtures/`，规则写在那里的 README。两边各自实现，照同一组样例测。
+  - 第 7 节没写死的几处这样定：
+    - 变体对每个值本身、以及 `str.splitlines()` 切出的每一行分别生成；
+    - URL 编码用 `quote`、`quote_plus` 的默认参数；
+    - base64 另带一份整段编码；
+    - 首尾相接的命中也合成一段；
+    - JSON 里两个键脱敏后相同的，后出现的覆盖先出现的；
+    - 数字不处理。
+- **分组**：M3.2 拆成五组。
+  - X3 出口代理；
+  - X4 executor 接线：客户端、代理变量、运行器里的转发、第一道脱敏；
+  - P2 函数工具的后台管理；
+  - P3 函数工具的调用：执行器、调用链路、第二道脱敏；
+  - F2 页面。
+
+### 18.2 沙箱出口代理（`executor/app/egress_proxy/`）
+
+- **模块**：
+  - `policy.py`：主机名、域名、拒绝名单，都是纯函数；
+  - `request.py`：请求头；
+  - `registry.py`：授权、隧道和限额；
+  - `relay.py`：转发；
+  - `proxy.py`：沙箱 socket 的处理；
+  - `control.py`、`config.py`、`logs.py`、`server.py`、`__main__.py`。
+- **一个请求的处理顺序**：
+  1. 读请求头：最长 8 KiB，10 秒没读完回 408。有折行或坏的头字段回 400；`Proxy-Authorization` 出现两次的，按没带处理。
+  2. 方法、端口不对，回 403。
+  3. 主机名不是 ASCII 的回 400。6.2 写的是「转 punycode」，实际由客户端库先转好，代理只比 ASCII 形式。
+  4. IP 字面量回 403。
+  5. 认证不过回 407。
+  6. 域名不匹配回 403。
+  7. 解析一次。按绝对名 `host.` 解析，不走搜索域；有一个地址落在拒绝名单里就整个回 403。
+  8. 按顺序连校验过的地址，带 `AI_NUMERICHOST`，不再解析。解析不出或者全连不上，回 502。
+  9. 回 200，然后原样转发；单向 EOF 时半关闭。
+- **拒绝名单**：
+  - 判定按这个顺序：固定网段、`EGRESS_EXTRA_DENY_CIDRS`、内嵌的 IPv4、「不是全局地址」。
+  - 固定网段在 6.2 之外另加两项，都是因为 Python 3.13 把其中的地址算作全局地址：
+    - 整个 `::/8`，`::a00:1` 就在里面；
+    - 显式写上 `64:ff9b::/96`。
+  - IPv4 映射、NAT64、IPv4 兼容、6to4、Teredo 地址，都取出内嵌的 IPv4 再查一遍。
+  - 测试里，每个固定网段的首尾地址都要被拒绝，0.0.0.0 和 :: 就在其中。
+- **登记的约束**，6.2 之外另加：
+  - 授权最长 3600 秒（`GRANT_TTL_MAX_SECONDS`）。executor 最长 1800 + 3 + 30 秒，在这以内；`max_timeout_ms` 调到接近 3600 秒时，这个上限要一起调。
+  - 同时有效的授权最多 1024 份。
+  - 一个令牌哈希只能登记给一个执行。
+  - 命令里的字段必须恰好是约定的那几个。
+  - `execution_id` 要匹配 `[A-Za-z0-9][A-Za-z0-9._-]{0,127}`。
+  - `domains` 1 到 20 个，重复的去掉。
+  - `expires_at` 是有限数字，不能是布尔值。
+- **进程**：
+  - 收到 SIGTERM：停止接新连接，关掉在途隧道，删掉两个 socket，退出码 0。配置错退出码 2，启动失败退出码 1。
+  - socket 的路径上已有文件时，是 socket 就先删掉，不是 socket 就拒绝启动，文件不动。
+  - 内核已经接受、asyncio 还没建出传输的连接，`stop()` 关不到，要等进程退出才断。
+- **日志**：每条隧道结束时记一行。字段是 execution_id、host、port、bytes_up、bytes_down、duration_ms、result，分文本和 JSON 两种格式。
+- **部署**：
+  - executor 镜像里加了系统用户 egress。`/run/agent-egress` 的权限是 2750，属主 egress、属组 executor，设了 setgid。
+  - 开发环境的 compose 新增服务 `sandbox-egress`：
+    - profile executor，只读根文件系统，去掉全部 capability，no-new-privileges；
+    - 健康检查是 ping control.sock；
+    - 和 executor 共用命名卷 `agent-platform-dev-egress-sockets`，executor 等它健康后再起。
+  - 生产的 unit、tmpfiles、`EGRESS_EXTRA_DENY_CIDRS` 该写哪些地址，见 `deploy/README.md`。
+- **开发环境挂 sandbox.sock**：
+  - `spec.py` 用 `Binds` 按 Docker 主机上的路径挂。compose 里的 executor 本身跑在容器里，默认路径在 Docker 主机上不存在，Docker 会建一个空目录挂进去，出网就连不上。
+  - 所以 compose 把 `EXECUTOR_EGRESS_SANDBOX_SOCKET` 设成这个卷在 Docker 主机上的路径。
+  - 更干净的做法是改用 `Mounts`：type 为 volume，带 `VolumeOptions.Subpath`。这要 Docker 26 以上，留到以后。
+
+### 18.3 executor 的出网接线和第一道脱敏（`executor/app/`、`executor/runner/`）
+
+- **运行器协议**：
+  - `RunnerRequest` 加两个字段：
+    - `redact`：脱敏名单，缺省为空；
+    - `egress`：是否起转发，缺省为假。
+  - 子进程的 `ChildJob` 也带 `redact`。
+  - 新常量：`EGRESS_SOCKET_PATH`、`PROXY_HOST`、`PROXY_PORT`；`ERROR_TYPE_MAX_CHARS` 为 200。
+- **代理变量**：
+  - 只有声明了域名的执行才加。HTTPS_PROXY、HTTP_PROXY 各有大小写两个，四个都写成 `http://exec:<令牌>@127.0.0.1:3128`；NO_PROXY、no_proxy 置空。
+  - 令牌只在 stdin 那一行里，同时进脱敏名单。
+  - 请求大小按不带令牌的那一行算，出网的执行另外预留 `EGRESS_ENV_RESERVE_BYTES`。密钥值在 `redact` 和 `env` 里各有一份，都算进大小。
+- **授权**：
+  - 在取容器之前登记。有效期是截止时刻加 `KILL_GRACE`，再加 30 秒（`ACQUIRE_ALLOWANCE_S`），留给冷启动取容器。
+  - 成功、失败、超时、取消，都在 finally 里撤销。撤销放进 shield 的后台任务；撤销失败只记日志，响应照旧。
+- **代理可不可用**：
+  - `available` 取最近一次 ping 的结果。启动时 ping 一次，每分钟维护时再 ping 一次。
+  - 不可用时，声明了域名的执行直接报 SANDBOX_ERROR，不去试登记，也不起容器。
+  - 以下情况用 `UnavailableEgress`：关了出网（`EXECUTOR_EGRESS_ENABLED`）、用的是 fake 驱动、平台没有 AF_UNIX。
+- **代理重启**：
+  - 每次 ping 成功后记下 control.sock 的 `(st_dev, st_ino, st_ctime_ns)`，变了就把 `generation` 加一。带上 ctime，是因为删掉重建后 inode 号可能被复用。
+  - 维护时发现 `generation` 变了，就换掉空闲的出网沙箱，正在跑的不动。
+  - 只看 control.sock 不看 sandbox.sock：开发环境里后者写的是 Docker 主机上的路径。
+- **域名规则**：`validation.domain_allowed` 直接调用代理的 `pattern_allowed`，executor 和代理用同一个判定。backend 的 `admin/function_domains.py` 是照抄的一份。
+- **转发**（`runner/forward.py`）：
+  - 只在出网的执行里起，在运行器进程里监听 127.0.0.1:3128。
+  - 每个 TCP 连接新开一条到 `/run/egress.sock` 的连接，原样双向转发，最多 32 条，不解析域名。
+  - 用户代码结束后，关掉监听和在途的连接。端口被占用时报 SetupError。
+- **第一道脱敏**：
+  - 实现在 `runner/redact.py`，只用标准库，运行器和 app 共用。`app/redact.py` 组名单：全部密钥值加出网令牌。
+  - 运行器里先脱敏、后截断：
+    - stdout、stderr 比上限多留「最长变体」那么多字节，脱敏后再截到 64 KiB；
+    - 截断处跨着的命中整段换掉；
+    - 错误的类型、信息、traceback 也是先脱敏后截断。
+  - app 返回前对整个响应再过一遍：输出（含键）、错误信息、traceback、stdout、stderr、analyze 的结果。
+  - 8 个字符的变体换成 11 字节的标记，所以输出可能比原来略长。
+- **error_type**：CODE_ERROR 时取结果帧里 `error.type`，别的错误留空。
+- **部署要设的**：
+  - `EXECUTOR_EGRESS_ENABLED`；
+  - `EXECUTOR_EGRESS_CONTROL_SOCKET`：executor 自己看得到的路径；
+  - `EXECUTOR_EGRESS_SANDBOX_SOCKET`：Docker 守护进程那边看到的路径。
+
+### 18.4 函数工具的后台管理（`app/toolhub/admin/function_*.py`、`repo/functions.py`）
+
+- **文件**：
+  - 按职责拆成这几个：`function_tools`（公共件）、`function_views`、`function_schema`（可移植子集、config_schema）、`function_domains`、`function_analysis`（analyze 和签名核对）、`function_values`（配置值和密钥）、`function_drafts`（新建和草稿）、`function_publish`（发布、版本、回滚）、`function_trial`、`function_config`、`binding_function_config`；
+  - `functions_service.py` 只做重新导出。
+- **新建**：
+  - 审计沿用 MCP 实际在用的 `toolhub.tool.register`，摘要里 type 是 function。10.8 写的 `toolhub.tool.create` 其实是 MCP 新建的幂等作用域；函数工具的幂等作用域是 `toolhub.function.create`。
+  - 给全员的「使用」授权经 `ctx.iam.upsert_resource_grant` 写，和 MCP 的写法效果一样。
+- **发布**：
+  - 先判断草稿和当前版本是否相同，再 analyze，所以重试不需要执行服务。
+  - 库里草稿的域名原样校验、不再规范化，因为版本是原样复制草稿的。
+  - 操作行的 approved_by、approved_at 取这个版本的发布人和发布时间，回滚时也一样。
+- **自己定的几条**：
+  - MCP 工具的绑定带 config 或 secrets：400 CREDENTIAL_KIND_MISMATCH。
+  - 工具级配置和绑定上的配置，保存时不要求必填项都填，缺的列在 `missing` 里，调用时由 FUNCTION_CONFIG_MISSING 挡住。
+  - secrets 里给 null，能清掉 schema 里已经没有的旧项。
+  - 停用、吊销的工具也能试运行；analyze 不记审计。
+  - 默认值是 None 的参数，生成的 schema 里不写 default。
+  - 一次最多返回 20 条 issues。
+- **两份抄来的规则**，出处写在注释里，原处改了要跟着改：
+  - 域名规则抄自 `egress_proxy/policy.py`；
+  - 沙箱保留的变量名抄自 `runner/protocol.py`。
+- **凭据归属的切换**：
+  - 「auth_kind 为 none 不能设成 per_binding」只对 MCP 工具生效。
+  - 切成 per_binding 时清掉工具上的配置和密钥；切回 shared 时清掉各绑定上的配置和密钥。`clear_binding_credentials` 也清 config_override 和 secret_hints。
+  - 启用工具时，只有 MCP 工具设 next_sync_at。
+- **函数工具的操作**：不走复核和改开关，`review.py` 报 409 TOOL_TYPE_MISMATCH。这两处一改，下次发布或回滚就会被覆盖：副作用在草稿里改，要停用就停用工具。
+- **接口**：
+  - 函数工具上调换连接、同步：409 TOOL_TYPE_MISMATCH。
+  - 绑定的新建和修改另有两个 400：FUNCTION_CONFIG_INVALID、SECRET_TOO_SHORT。前者带 issues，路径如 `/config_override/config/<名>`、`/config_override/secrets/<名>`。
+  - 列表项 `ToolListItem` 不带 `function`，详情和各写接口返回的 `ToolOut` 带。
+
+### 18.5 函数工具的调用（`execution/function_runs.py`、`function_calls.py`、`executor/redact.py`）
+
+- **分派**：
+  - `calls.py` 的 `_attempt` 按 `tool.type` 分派，函数工具交给 `FunctionCalls`。
+  - 两边共用的件挪进了 `call_effects.py`：`AcceptedCall`、`Stop`、`failure_result`、截止时刻和取消的常量。不挪的话 `calls.py` 和 `function_calls.py` 会互相导入。
+- **取数**：
+  - 每次调用都按 `(tool_id, current_version_id)` 取版本，只取要用的列，不缓存。取不到报 `TOOL_UNAVAILABLE`。
+  - 配置只传 config_schema 里的非密钥项，没填的项有 default 就补上。合成的函数 `function_config` 试运行也用。
+  - 密钥只取标了 `x-secret` 的项。schema 里没有密钥项时不解密。
+- **参数和超时**：
+  - 参数里有转不成 JSON 的值（NaN、孤立的代理字符），在取版本之前就报 `TOOL_ARGUMENTS_INVALID`，交回模型改。
+  - 超时取 `min(timeout_ms, 剩余时间)`。不到 1 ms 时，按运行的剩余时间用完处理。
+- **结果**：
+  - 先脱敏，再按 output_schema 校验，所以问题说明里带出的键也是脱敏过的。`error_type` 也脱敏。
+  - executor 回了成功，输出却不是对象、解不开：按违反协议处理，报 `EXECUTOR_ERROR`，stdout、stderr 照常带回。运行器保证成功时输出是对象。
+  - 超时的说明和 MCP 一样，是「调用超时」。
+  - 「执行服务暂时不可用」：写进 `last_call_error` 时带上 executor 的错误码，如「执行服务暂时不可用（SANDBOX_ERROR）」，交给模型的不带。
+- **熔断**：计入的错误码在 `limits.EXECUTOR_BREAKER_FAILURES`，是 `SANDBOX_*` 和 `TIMEOUT`，连不上也映射成 `SANDBOX_ERROR` 计入。
+- **指标**：
+  - `ap_tool_executions_total` 区分 `tool_type`，函数工具记 `function`。
+  - 另记两项：`ap_toolhub_executor_duration_seconds{tool_id,status}`；`ap_toolhub_executor_errors_total{tool_id,error_code}`，不认识的错误码记成 `OTHER`。
+  - 只在调用链路里记，试运行和代码节点不记。
+- **analyze**：
+  - 请求里不带配置、密钥、域名，内存 256。
+  - executor 回了成功却没带 analysis 时，报 `EXECUTOR_ERROR`。
+
+### 18.6 后台页面（`views/tools/function/`、`components/code/`）
+
+- **编辑器共用**：
+  - 代码节点的 CodeMirror 编辑器挪到 `components/code/`，代码节点和函数工具共用。
+  - 能选语言（Python、JSON），能按 JSON Pointer 在编辑器里标出问题：画波浪线，悬停看说明。
+  - 编辑器还在用 `workflow/controls/templateExtensions` 里的辅助函数，以后可以挪到 components 下。
+- **接口**：
+  - 函数工具的十个接口在 `api/toolFunctions.ts`，带 issues 的几个走 `requestWithMeta`，用 `schemaIssues(error)` 取出 issues。
+  - 绑定的新建和修改也改走 `requestWithMeta`。配置不合规时，issues 按路径标到绑定弹窗里对应的配置项上。
+- **发布弹窗**：
+  - 标题就是「发布」，不带版本号，因为发布前不知道下一个号。
+  - 草稿和当前版本相同时不能发布。
+- **新建绑定**：
+  - 先建好，再接着编辑配置。可用工具的列表项 `ToolUsableItem` 不带 config_schema，新建时没法填配置。
+  - 建好后 `function_config.missing` 不为空，弹窗就留着，转成编辑。
+- **试运行的配置**：
+  - 逐项覆盖：表单先填好工具上的值，只发非空的项；密钥只发这一次填了的。
+  - 后端的规则是「config 整份替换这一次，secrets 逐项覆盖」，所以前端要发完整的非空配置。
+- **其他**：
+  - 版本列表的 `created_by` 只有用户 id，名字用 `useUserNames` 查。
+  - 审计目录加了 `toolhub.function.*` 五个动作。
+  - 「放大」的文案挪到 `common.expand`。
+
+### 18.7 集成验证和遗留
+
+- **出网的端到端**（`executor/tests/test_sandbox_egress_proxy.py`，标 sandbox）：
+  - 链路是：沙箱里的用户代码 → 运行器里的转发 → `/run/egress.sock` → 真的出口代理 → 测试上游。
+  - executor 用真的 `SocketEgress`，经 control.sock 登记和撤销授权，所以 X4 的客户端和 X3 的控制协议是接在一起测的。
+  - 代理在测试进程里起，注入解析器、地址策略和连接器：测试域名解析成文档地址，再接到本机的回显服务。不连任何外部主机。
+  - 用户代码带这次的令牌，对授权的域名发 CONNECT，拿到 200，回显也对得上。对没授权的域名回 403，令牌不对回 407。
+  - 执行结束时授权已经撤销，代理的日志和响应里都没有令牌。
+  - 在 runc 下连跑四遍都通过。
+- **沙箱测试**：用重新构建的运行镜像，在 runc 下跑了全部 `sandbox` 测试，X1、X2、X4 的都在内。gVisor 那几条因为本机没注册 runsc 而跳过。
+- **全量**：
+  - backend：ruff、mypy（611 个文件）、依赖方向契约（13 条都守住），unit、security、contract 测试 5380 个通过；
+  - 集成测试 711 个通过；
+  - frontend：lint、格式、类型检查、构建都过，测试 2509 个通过；
+  - executor：Windows 上 723 个通过，要 Linux 的跳过；Linux 容器里 838 个通过。
+- **遗留**：
+  - executor 预热池的 `egress_enabled` 在构造时就定了。启动时代理不可用、之后才恢复的，不会再预热出网池，冷启动照常。
+  - `spec.py` 用 `Binds` 挂 socket，源路径不存在时 Docker 会建一个同名目录。可以改用 `Mounts`，type 为 bind 或 volume。
+  - gVisor 和 runsc-egress 没在本机验过，runc 下验过。CI 装 runsc 的步骤见附录 B，要人改 workflow。
+  - 代码节点（run_code）没记 executor 的耗时和错误码，10.8 只要求函数工具记。
+  - 给全员「使用」授权有两种写法（`resources.grant_everyone_use` 走会话，函数工具用 `ctx.iam.upsert_resource_grant`），可以统一。
+  - `ToolUsableItem` 补上 config_schema 以后，新建绑定时就能直接填配置。
+  - 版本列表可以直接返回发布人的名字。
+  - 第 17.5 节 M3.1 的遗留还在。
 
 ## 附录 A 参考资料
 
