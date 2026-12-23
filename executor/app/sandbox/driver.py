@@ -124,6 +124,13 @@ class SandboxDriver(Protocol):
         """按标签或摘要拉镜像。"""
         ...
 
+    async def read_image_file(self, image: str, path: str, labels: Mapping[str, str]) -> bytes:
+        """读镜像里的一个小文件：建一个带 labels 的容器，不启动，读完就删。
+
+        没有这个文件时抛 NotFound，不是普通文件或者太大时抛 DriverError。
+        """
+        ...
+
     async def close(self) -> None: ...
 
 

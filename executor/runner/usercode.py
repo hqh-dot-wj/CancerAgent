@@ -2,6 +2,7 @@
 
 - code：调 main(**arguments)；
 - function：签名里有仅关键字参数 ctx 时，调 main(**arguments, ctx=ctx)；
+  带包的（store-v1.md 8.2）从包的 src/ 里导入「模块:函数」，调法一样；
 - analyze：只导入模块、分析入口，不调用；
 - 入口可以是 async def，返回值是可等待对象时用 asyncio.run 等它。
 错误码：MemoryError 是 MEMORY_LIMIT；写文件超限、进程数或文件数超限是 RESOURCE_LIMIT；
@@ -13,6 +14,8 @@ from __future__ import annotations
 
 import asyncio
 import errno
+import importlib
+import importlib.machinery
 import importlib.util
 import inspect
 import os
@@ -39,6 +42,11 @@ from runner.protocol import (
 from runner.redact import NO_REDACTION, Redactor
 
 USER_MODULE = "main"
+RUNNER_PACKAGE = "runner"
+# 直接跑 python 脚本时，脚本开始之前就已经载入的：脚本自己，和解码用的 encodings。启动时载入的
+# 别的标准库模块都是内建的或者冻结的，本来就先于 sys.path
+LOADED_AT_STARTUP = frozenset({"__main__", "encodings"})
+BEFORE_PATH = (importlib.machinery.BuiltinImporter, importlib.machinery.FrozenImporter)
 # 写文件超限（RLIMIT_FSIZE、/workspace 写满）、文件数超限（RLIMIT_NOFILE）、
 # 进程数超限（RLIMIT_NPROC、pids 上限，fork 报 EAGAIN）
 RESOURCE_ERRNOS = frozenset(
@@ -79,6 +87,39 @@ def load_module(path: str) -> types.ModuleType:
     sys.modules[USER_MODULE] = module
     spec.loader.exec_module(module)
     return module
+
+
+def _found_first(name: str, directory: str) -> bool:
+    """directory 在 sys.path 最前面，直接跑 python 脚本时，import name 找到的是不是它里面的。"""
+    if name in LOADED_AT_STARTUP or any(finder.find_spec(name) for finder in BEFORE_PATH):
+        return False
+    spec = importlib.machinery.PathFinder.find_spec(name, [directory])
+    return spec is not None and spec.origin is not None  # 没有 __init__.py 的目录让给后面的标准库
+
+
+def put_first_on_path(directory: str) -> None:
+    """把包里的目录放在 sys.path 最前面，import 找到的和直接跑 python 脚本一样。
+
+    运行器在用户代码之前就载入了自己和几十个标准库模块，import 见到载入过的就不再去找。所以运行器
+    自己的，和 directory 里有同名模块的，都从 sys.modules 里拿掉。运行器的代码已经导入过它们，
+    照常能用。
+    """
+    loaded = {name.partition(".")[0] for name in sys.modules}
+    dropped = {name for name in loaded if name == RUNNER_PACKAGE or _found_first(name, directory)}
+    for name in list(sys.modules):
+        if name.partition(".")[0] in dropped:
+            del sys.modules[name]
+    sys.path.insert(0, directory)
+
+
+def load_entry(job: ChildJob) -> tuple[str, object]:
+    """导入用户代码，返回入口的名字和入口；没有这个名字时入口为 None。"""
+    import_dir = job.get("import_dir")
+    if not import_dir:
+        return job["entry"], getattr(load_module(job["source_path"]), job["entry"], None)
+    module_name, _, name = job["entry"].partition(":")
+    put_first_on_path(import_dir)
+    return name, getattr(importlib.import_module(module_name), name, None)
 
 
 def takes_ctx(entry: Callable[..., object]) -> bool:
@@ -155,14 +196,17 @@ def _free_memory(exc: BaseException | None) -> None:
 
 
 def exception_message(
-    exc: BaseException, source_path: str, redactor: Redactor = NO_REDACTION
+    exc: BaseException, job: ChildJob, redactor: Redactor = NO_REDACTION
 ) -> bytes:
     """用户代码抛出的异常整理成的消息。"""
     code = classify(exc)
     if code == MEMORY_LIMIT:
         _free_memory(exc)
+    package_dir = job.get("package_dir", "")
     try:
-        text = tracebacks.format_user_traceback(exc, source_path, redactor)
+        text = tracebacks.format_user_traceback(
+            exc, job["source_path"], redactor, package_dir=package_dir
+        )
     except Exception:  # 整理 traceback 本身失败时只报异常类型和消息
         text = ""
     return failure_message(code, type(exc).__name__, _safe_str(exc), text, redactor=redactor)
@@ -187,14 +231,13 @@ def value_message(value: object, job: ChildJob, redactor: Redactor = NO_REDACTIO
 
 def invoke(job: ChildJob) -> object:
     """导入用户代码，按 kind 调入口或者分析入口。"""
-    module = load_module(job["source_path"])
-    entry = getattr(module, job["entry"], None)
+    name, entry = load_entry(job)
     if job["kind"] == KIND_ANALYZE:
         return analyze.analyze(entry)
     if entry is None:
-        raise AttributeError(f"代码里没有入口函数 {job['entry']}")
+        raise AttributeError(f"代码里没有入口函数 {name}")
     if not callable(entry):
-        raise TypeError(f"{job['entry']} 不是函数")
+        raise TypeError(f"{name} 不是函数")
     return call_entry(entry, job)
 
 
@@ -206,7 +249,7 @@ def run_job(job: ChildJob) -> bytes:
         value = invoke(job)
     except BaseException as exc:  # 用户代码的一切异常，含 SystemExit、KeyboardInterrupt
         try:
-            return exception_message(exc, job["source_path"], redactor)
+            return exception_message(exc, job, redactor)
         except MemoryError:
             return MEMORY_FALLBACK
     finally:

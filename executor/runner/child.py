@@ -3,9 +3,11 @@
 1. 读任务，关掉任务描述符；把结果通道挪到 RESULT_FD（3）；
 2. 设 rlimit，装 seccomp（拒绝 execve、execveat）。设不上就在结果通道上报 setup_failed，
    不跑用户代码；
-3. 导入 /workspace/main.py，调入口（usercode.py）；
+3. 导入 /workspace/main.py 或者包里的模块，调入口（usercode.py）；
 4. 把消息写进 RESULT_FD 后直接 _exit：不跑用户注册的 atexit，也不等用户起的线程。
 用户代码 fork 出来的进程也会走到第 4 步：只有最初的那个进程写消息，别的静默退出。
+脚本不走 3、4：隔离设好就在结果通道上报 started 并关掉它，再跑脚本（script.py），
+由解释器照常收尾，结果看进程的退出码。
 stdin 是 /dev/null，stdout 改成按行缓冲，被杀时已经打印的行不丢。
 """
 
@@ -18,9 +20,15 @@ import os
 import sys
 
 from runner import usercode
-from runner.channel import STATUS_SETUP_FAILED, ChildJob, SetupError, write_all
+from runner.channel import (
+    STATUS_SETUP_FAILED,
+    STATUS_STARTED,
+    ChildJob,
+    SetupError,
+    write_all,
+)
 from runner.jsonsafe import dumps_compact
-from runner.protocol import RESULT_FD
+from runner.protocol import KIND_SCRIPT, RESULT_FD
 
 ARGUMENT_COUNT = 2
 SETUP_FAILED_EXIT = 1
@@ -60,6 +68,14 @@ def flush_std_streams() -> None:
                 stream.flush()
 
 
+def run_script(job: ChildJob) -> None:
+    from runner import script  # 只有脚本才用到
+
+    write_all(RESULT_FD, dumps_compact({"status": STATUS_STARTED}).encode())
+    os.close(RESULT_FD)
+    script.run(job)
+
+
 def main(argv: list[str]) -> None:
     if len(argv) != ARGUMENT_COUNT:
         raise SystemExit("用法：python -m runner.child <任务fd> <结果fd>")
@@ -74,6 +90,9 @@ def main(argv: list[str]) -> None:
         os._exit(SETUP_FAILED_EXIT)
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(line_buffering=True)
+    if job["kind"] == KIND_SCRIPT:
+        run_script(job)
+        return
     result = usercode.run_job(job)
     flush_std_streams()
     if os.getpid() == pid:

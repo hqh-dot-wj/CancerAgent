@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from app.config import ExecutorSettings
 from app.sandbox.driver import MANAGED_LABEL, POOL_LABEL, managed_labels
 from app.sandbox.spec import PoolKey, container_config, runtime_for, workspace_tmpfs
+from runner.protocol import MIB, WORKSPACE_MAX_BYTES, WORKSPACE_MAX_FILES
 
 LABELS = managed_labels({"agentplatform.test": "unit"})
+PAGE_BYTES = 4096
 
 
 def _config(*, egress: bool = False, runtime: str = "runsc") -> dict[str, object]:
@@ -30,6 +33,13 @@ def test_workspace_tmpfs_options() -> None:
     assert workspace_tmpfs(64) == ("rw,size=64m,noexec,nosuid,nodev,uid=65534,gid=65534,mode=0700")
 
 
+def test_default_workspace_holds_everything_within_the_limits() -> None:
+    """合计没超过上限的工作区，下一次一定放得回去：tmpfs 按页记账，每个文件最多多占不到一页。"""
+    size = ExecutorSettings(_env_file=None).workspace_mb * MIB
+    rounded = WORKSPACE_MAX_BYTES + WORKSPACE_MAX_FILES * PAGE_BYTES
+    assert size >= rounded + MIB  # 另外留一点给脚本自己的临时文件
+
+
 def test_container_config_follows_5_2() -> None:
     config = _config()
     assert config["Image"] == "sha256:abc"
@@ -50,7 +60,7 @@ def test_container_config_follows_5_2() -> None:
     assert host["Runtime"] == "runsc"
     assert host["NetworkMode"] == "none"
     assert host["ReadonlyRootfs"] is True
-    assert host["Tmpfs"] == {"/workspace": workspace_tmpfs(64)}
+    assert host["Tmpfs"] == {"/workspace": workspace_tmpfs(64), "/pkg": workspace_tmpfs(40)}
     assert host["Memory"] == host["MemorySwap"] == 512 * 1024 * 1024
     assert host["NanoCpus"] == 1_000_000_000
     assert host["PidsLimit"] == 64

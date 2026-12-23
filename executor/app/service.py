@@ -5,7 +5,7 @@
 2. 建驱动，按标签强删残留的沙箱容器；
 3. 自检（sandbox/selfcheck.py）：生产和预发不过就拒绝启动；开发环境照样起来，但不就绪；
 4. 探一次沙箱出口代理（egress_client.py），装配预热池和执行服务，在后台预热；
-   每分钟清扫一次、跟一次镜像、补池、探一次出口代理、记一行汇总；
+   每分钟清扫一次、跟一次镜像（连同里面的运行环境清单）、补池、探一次出口代理、记一行汇总；
    探活时发现代理重启过（重建了 socket），换掉空闲的出网沙箱。
 出口代理不可用不影响就绪：断网的执行照常，声明了域名的执行返回 SANDBOX_ERROR，也不预热出网池。
 runc 是开发模式：启动日志和 /readyz 的 runtime 里写明，生产和预发的配置下拒绝启动。
@@ -18,8 +18,14 @@ import logging
 
 from app.config import ExecutorSettings, baseline_problems
 from app.egress_client import EgressClient, build_egress
-from app.execution import MS_PER_SECOND, ExecutionCounters, ExecutionService
+from app.execution import (
+    MS_PER_SECOND,
+    ConcurrencyGate,
+    ExecutionCounters,
+    ExecutionService,
+)
 from app.generated.executor.v1 import executor_pb2
+from app.runtimes import ManifestError, RuntimeManifest, read_runtime
 from app.sandbox.docker import DockerDriver
 from app.sandbox.driver import DriverError, SandboxDriver, managed_labels
 from app.sandbox.fake import FakeDriver
@@ -65,6 +71,11 @@ class ExecutorService:
         self.problems: list[str] = []
         self.pools: PoolManager | None = None
         self.executions: ExecutionService | None = None
+        self.runtime: RuntimeManifest | None = None  # 运行镜像里的运行环境，自检时读出来
+        # 同时占着内存的大请求（body.py、api.py）；等名额和等执行名额用同一个时限
+        self.bodies = ConcurrencyGate(
+            settings.max_large_bodies, settings.queue_wait_ms / MS_PER_SECOND
+        )
         self._kill_grace_s = kill_grace_s
         self._reaper: Reaper | None = None
         self._loop_task: asyncio.Task[None] | None = None
@@ -93,18 +104,18 @@ class ExecutorService:
         check = await run_selfcheck(self.driver, self.settings, read_version=read_version)
         self.problems = list(dict.fromkeys([*self.problems, *check.problems]))
         self._refuse_if_production()
-        if self.problems or check.image_id is None:
+        if self.problems or check.image_id is None or check.runtime is None:
             logger.warning("executor 没有就绪：%s", "；".join(self.problems))
             return
         egress = await self.egress.ping()
-        self._assemble(check.image_id)
+        self._assemble(check.image_id, check.runtime)
         logger.info("executor 就绪：runtime=%s egress=%s", self.settings.sandbox_runtime, egress)
 
     def _refuse_if_production(self) -> None:
         if self.problems and self.settings.is_production:
             raise StartupRefused(self.problems)
 
-    def _assemble(self, image_id: str) -> None:
+    def _assemble(self, image_id: str, runtime: RuntimeManifest) -> None:
         pools = PoolManager(
             self.driver,
             settings=self.settings,
@@ -112,12 +123,14 @@ class ExecutorService:
             egress_enabled=self.egress.available,
         )
         self.pools = pools
+        self.runtime = runtime
         self.executions = ExecutionService(
             driver=self.driver,
             pools=pools,
             egress=self.egress,
             settings=self.settings,
             kill_grace_s=self._kill_grace_s,
+            runtimes=(runtime.name,),
         )
         self._reaper = Reaper(self.driver, pools)
         pools.fill()
@@ -171,12 +184,28 @@ class ExecutorService:
         logger.warning("沙箱出口代理重启过，换掉了 %d 个空闲的出网沙箱", replaced)
 
     async def _follow_image(self, pools: PoolManager) -> None:
-        """开发机重建了运行镜像的标签时，旧池整个回收。生产按摘要引用，不会变。"""
+        """开发机重建了运行镜像的标签时，旧池整个回收，运行环境清单也重读。生产按摘要引用，不会变。
+
+        新镜像的清单读不出来就先不换：换过去以后，报给平台的库和实际的对不上。
+        """
         image_id = await self.driver.image_id(self.settings.runtime_image)
         if image_id is None:
             logger.warning("运行镜像不在本地了，新的容器会建不起来")
             return
+        if image_id == pools.image:
+            return
+        try:
+            runtime = await read_runtime(self.driver, image_id, pools.labels)
+        except ManifestError as exc:
+            logger.warning("运行镜像换了，但里面的运行环境清单不可用，先不换：%s", exc)
+            return
+        self._use_runtime(runtime)
         pools.retarget(image_id)
+
+    def _use_runtime(self, runtime: RuntimeManifest) -> None:
+        self.runtime = runtime
+        if self.executions is not None:
+            self.executions.runtimes = (runtime.name,)
 
     def _log_summary(self, pools: PoolManager) -> None:
         stats = pools.take_stats()

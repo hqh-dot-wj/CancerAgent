@@ -1,6 +1,6 @@
 """子进程的限额与隔离（5.4）：rlimit、seccomp、prctl。只在 Linux 上导入。
 
-- rlimit：AS 取内存档的 80%，CPU 取超时加 1 秒，FSIZE 取 /workspace 的上限，
+- rlimit：AS 取内存档的 80%，CPU 取超时加 1 秒，FSIZE 取 /workspace 的大小，
   NOFILE 256，NPROC 64，CORE 0。环境里的硬上限本来就更低时，取更低的那个；
 - seccomp：装一个 BPF 过滤，execve、execveat 返回 EPERM；系统调用的架构和本机不一致时
   （比如 x86_64 上走 int 0x80 的 32 位调用）一律 EPERM，x86_64 上 x32 ABI 的调用也一样。

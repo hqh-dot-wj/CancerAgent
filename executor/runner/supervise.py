@@ -12,6 +12,7 @@ import asyncio
 import contextlib
 import os
 import signal
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -25,6 +26,9 @@ DRAIN_SECONDS = 0.5
 REAP_SECONDS = 2.0  # 杀掉之后等子进程退出的时间
 CHANNEL_SLACK_BYTES = 256 * 1024  # 结果通道比返回值上限多留的余量：外层的状态、错误信息
 MS_PER_SECOND = 1000
+INIT_PID = 1
+LEFTOVER_SECONDS = 5.0  # 清掉脚本留下的进程最多用这么久
+LEFTOVER_POLL_SECONDS = 0.01
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,3 +169,30 @@ async def watch_child(spawn: Spawn, limits: RunnerLimits, *, slack: int = 0) -> 
     cpu_used = rlimits.children_cpu_seconds() - cpu_before
     watch.cpu_exhausted = cpu_used >= rlimits.cpu_seconds(limits["timeout_ms"])
     return watch
+
+
+def _no_children() -> bool:
+    """回收已经退出的后代；一个都不剩时返回 True。"""
+    try:
+        while os.waitpid(-1, os.WNOHANG)[0]:
+            continue
+    except ChildProcessError:
+        return True
+    return False
+
+
+def stop_leftovers() -> None:
+    """杀掉容器里剩下的全部进程，等它们退出：接着要读工作区，不能还有进程在改它。
+
+    逃出进程组的后代都过继给 1 号进程，没有子进程就是都清掉了。只在自己是 1 号进程时做：
+    测试在普通进程里调运行器，那时 kill(-1) 会杀到不相干的进程。
+    """
+    if os.getpid() != INIT_PID:
+        return
+    deadline = time.monotonic() + LEFTOVER_SECONDS
+    while not _no_children():
+        if time.monotonic() > deadline:
+            raise SetupError("清不掉脚本留下的进程")
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(-1, signal.SIGKILL)
+        time.sleep(LEFTOVER_POLL_SECONDS)

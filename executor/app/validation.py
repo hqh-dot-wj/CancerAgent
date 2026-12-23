@@ -1,9 +1,9 @@
-"""执行请求的边界检查（docs/design/executor-v1.md 4.3）。
+"""执行请求的边界检查（docs/design/executor-v1.md 4.3）。带包的几个字段在 bundle.py。
 
 平台发来的请求也要查，不合格返回 422 EXECUTION_REQUEST_INVALID。错误说明里只写哪一项不对，
 不回显源码、参数和密钥的值。比 4.3 多查的几项：
 - entry 不超过 ENTRY_MAX_CHARS 个字符，并且是 NFKC 规范形式（Python 按 NFKC 规范标识符）；
-- 只有函数工具能声明域名（第 0 节）：代码节点和分析带了 allowed_domains 也是 422；
+- 只有函数工具和技能脚本能声明域名（第 0 节）：代码节点和分析带了 allowed_domains 也是 422；
 - limits.timeout_ms 至少 1；memory_mb 为 0 时取最小的资源档；
 - arguments_json、config_json 里的数要有限（1e400 会被解析成无穷大），字符串要能按 UTF-8 编码；
 - 编码后的那一行请求不超过运行器读的上限（含换行）；声明了域名的执行给令牌和代理变量留出位置。
@@ -17,9 +17,9 @@ import keyword
 import unicodedata
 from collections.abc import Iterable, Mapping
 
+from app.bundle import INVALID_CODE, Program, invalid, read_program, script_env
 from app.config import ExecutorSettings
 from app.egress_proxy.policy import pattern_allowed
-from app.errors import ExecutorError
 from app.generated.executor.v1 import executor_pb2
 from app.jsonsafe import finite_number, loads_strict, walk_problem
 from app.plan import ExecutionPlan, request_line
@@ -28,14 +28,15 @@ from runner.protocol import (
     KIND_ANALYZE,
     KIND_CODE,
     KIND_FUNCTION,
+    KIND_SCRIPT,
     OUTPUT_MAX_DEPTH,
     REQUEST_MAX_BYTES,
     RunnerKind,
     secret_name_allowed,
 )
 
-INVALID_CODE = "EXECUTION_REQUEST_INVALID"
-UNPROCESSABLE = 422
+__all__ = ["INVALID_CODE", "domain_allowed", "validate_request"]
+
 SOURCE_MAX_KIB = 256
 SOURCE_MAX_BYTES = SOURCE_MAX_KIB * 1024
 ENTRY_MAX_CHARS = 128
@@ -50,14 +51,10 @@ KINDS: dict[int, RunnerKind] = {
     executor_pb2.EXECUTION_KIND_CODE: KIND_CODE,
     executor_pb2.EXECUTION_KIND_FUNCTION: KIND_FUNCTION,
     executor_pb2.EXECUTION_KIND_ANALYZE: KIND_ANALYZE,
+    executor_pb2.EXECUTION_KIND_SCRIPT: KIND_SCRIPT,
 }
+EGRESS_KINDS = (KIND_FUNCTION, KIND_SCRIPT)
 ISOLATIONS = frozenset({executor_pb2.ISOLATION_SANDBOX, executor_pb2.ISOLATION_MICROVM})
-
-
-def invalid(detail: str) -> ExecutorError:
-    return ExecutorError(
-        status_code=UNPROCESSABLE, code=INVALID_CODE, title="执行请求不合规", detail=detail
-    )
 
 
 def _source(source: str) -> str:
@@ -116,8 +113,8 @@ def _domains(domains: Iterable[str], kind: RunnerKind) -> tuple[str, ...]:
     picked = tuple(domains)
     if not picked:
         return ()
-    if kind != KIND_FUNCTION:
-        raise invalid("只有函数工具能声明 allowed_domains")
+    if kind not in EGRESS_KINDS:
+        raise invalid("只有函数工具和技能脚本能声明 allowed_domains")
     if len(picked) > DOMAINS_MAX:
         raise invalid(f"allowed_domains 超过 {DOMAINS_MAX} 个")
     if not all(domain_allowed(domain) for domain in picked):
@@ -146,6 +143,16 @@ def _with_line(plan: ExecutionPlan) -> ExecutionPlan:
     return dataclasses.replace(plan, line=line)
 
 
+def _with_program(plan: ExecutionPlan, program: Program) -> ExecutionPlan:
+    """带包的执行：补上包和脚本。脚本的配置改放进环境变量，不再随 config 传一份。"""
+    plan = dataclasses.replace(
+        plan, payload=program.payload, script=program.script, args=program.args
+    )
+    if plan.kind != KIND_SCRIPT:
+        return plan
+    return dataclasses.replace(plan, config={}, config_env=script_env(plan.config, plan.secrets))
+
+
 def validate_request(
     message: executor_pb2.ExecuteRequest, settings: ExecutorSettings
 ) -> ExecutionPlan:
@@ -156,18 +163,20 @@ def validate_request(
     if message.isolation not in ISOLATIONS:
         raise invalid("isolation 不是已知的值")
     timeout_ms, tier_mb = _limits(message.limits, settings)
+    program = read_program(message, kind)
     plan = ExecutionPlan(
         request_id=message.request_id,
         run_id=message.run_id,
         kind=kind,
         isolation=message.isolation,
-        entry=_entry(message.entry),
+        entry=_entry(message.entry) if program is None else program.entry,
         allowed_domains=_domains(message.allowed_domains, kind),
         timeout_ms=timeout_ms,
         tier_mb=tier_mb,
-        source=_source(message.source),
+        source=_source(message.source) if program is None else "",
         arguments=_json_object(message.arguments_json, "arguments_json"),
         config=_json_object(message.config_json, "config_json"),
         secrets=_secrets(message.secrets),
+        runtime=message.runtime,
     )
-    return _with_line(plan)
+    return _with_line(plan if program is None else _with_program(plan, program))

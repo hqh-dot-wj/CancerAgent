@@ -8,10 +8,12 @@ from typing import Any
 import pytest
 
 from runner import runner
+from runner.bundle import BundleError
 from runner.channel import SetupError
 from runner.jsonsafe import ELLIPSIS
-from runner.outcome import Watch, build_frame, classify_exit
+from runner.outcome import Watch, build_frame, classify_exit, judge, rejected, script_frame
 from runner.protocol import (
+    BUNDLE_ERROR_CODES,
     CODE_ERROR,
     ERROR_MESSAGE_MAX_CHARS,
     MEMORY_LIMIT,
@@ -20,6 +22,7 @@ from runner.protocol import (
     RESOURCE_LIMIT,
     TIMEOUT,
     TRACEBACK_MAX_BYTES,
+    WORKSPACE_TOO_LARGE,
     RunnerKind,
     RunnerLimits,
 )
@@ -237,3 +240,80 @@ def test_runner_messages_are_redacted_too() -> None:
     frame = build_frame("code", watch, LIMITS, redactor)
     assert frame["error"] is not None
     assert frame["error"]["message"] == f"超时 {MARKER}"
+
+
+# ---------------------------------------------------------------- 脚本（store-v1.md 8.2）
+
+STARTED = {"status": "started"}
+
+
+def test_script_outcome_is_the_exit_code() -> None:
+    """自己退出就算成功：退出码不是 0 由调用方看，不算执行失败。"""
+    for code in (0, 1, 3, 120):
+        verdict = judge("script", _watch(STARTED, exit_code=code), LIMITS)
+        assert (verdict.error, verdict.exit_code) == (None, code)
+
+
+@pytest.mark.parametrize(
+    ("fields", "code"),
+    [
+        ({"exit_signal": "SIGKILL"}, MEMORY_LIMIT),
+        ({"exit_signal": "SIGKILL", "cpu_exhausted": True}, TIMEOUT),
+        ({"exit_signal": "SIGXCPU"}, TIMEOUT),
+        ({"exit_signal": "SIGXFSZ"}, RESOURCE_LIMIT),
+        ({"exit_signal": "SIGSEGV"}, CODE_ERROR),
+        ({"kill_code": TIMEOUT, "kill_message": "超时"}, TIMEOUT),
+        ({"kill_code": OUTPUT_TOO_LARGE, "exit_code": 0}, OUTPUT_TOO_LARGE),
+    ],
+)
+def test_script_that_did_not_finish(fields: dict[str, Any], code: str) -> None:
+    verdict = judge("script", _watch(STARTED, **fields), LIMITS)
+    assert verdict.error is not None
+    assert (verdict.error["code"], verdict.exit_code) == (code, None)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [b"", b"nope", {"status": "setup_failed", "message": "seccomp"}, {"status": "succeeded"}],
+)
+def test_script_that_never_started_is_a_setup_failure(message: object) -> None:
+    """隔离设好才报 started：没报就退出，不能当成脚本跑完了。"""
+    with pytest.raises(SetupError):
+        judge("script", _watch(message, exit_code=0), LIMITS)
+
+
+def test_script_frame_has_the_extra_keys() -> None:
+    watch = _watch(STARTED, exit_code=3)
+    watch.stdout.feed(b"done\n")
+    frame = script_frame(
+        judge("script", watch, LIMITS),
+        watch,
+        Redactor([]),
+        changes=[{"path": "a.txt", "size": 1, "kind": "added"}],
+        snapshot_bytes=10,
+    )
+    assert set(frame) == FRAME_KEYS | {"exit_code", "changes", "blocks"}
+    assert (frame["status"], frame["output"], frame["exit_code"]) == ("succeeded", None, 3)
+    assert frame["changes"] == [{"path": "a.txt", "size": 1, "kind": "added"}]
+    assert frame["blocks"] == {"workspace": 10}
+    assert runner.encode_frame(frame).count(b"\n") == 1
+
+
+def test_rejection_after_the_script_ran_keeps_code_and_streams() -> None:
+    """工作区超限是跑完才发现的：退出码和两路输出照样带上，快照和变化没有。"""
+    watch = _watch(STARTED, exit_code=0)
+    watch.stdout.feed(b"done\n")
+    verdict = rejected(BundleError(WORKSPACE_TOO_LARGE, f"文件 {SECRET} 太多"), exit_code=0)
+    frame = script_frame(verdict, watch, Redactor([SECRET]), changes=[], snapshot_bytes=0)
+    assert (frame["status"], frame["exit_code"]) == ("failed", 0)
+    assert frame["error"] is not None
+    assert frame["error"]["code"] == WORKSPACE_TOO_LARGE
+    assert frame["error"]["message"] == f"文件 {MARKER} 太多"
+    assert frame["stdout"]["text"] == "done\n"
+
+
+def test_children_cannot_report_bundle_errors() -> None:
+    """包、工作区的错误码只有运行器自己能报：子进程交回来的当作不合协议。"""
+    for code in BUNDLE_ERROR_CODES:
+        error = {"code": code, "type": "", "message": "", "traceback": ""}
+        assert _error(_watch({"status": "failed", "error": error}))["code"] == OUTPUT_INVALID

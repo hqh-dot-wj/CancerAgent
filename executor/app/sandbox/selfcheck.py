@@ -5,7 +5,8 @@
   只有 runsc-egress 带 --host-uds=open，不带 --network=host、--allow-flag-override、
   --ignore-cgroups、--net-raw、--oci-seccomp 和任何 TESTONLY-* 参数（参数要写成 --名字=值）；
 - 运行镜像在本地，没有就拉（生产和预发按摘要），拿到本地镜像 ID 给池用；
-- runsc --version 的发布日期不早于 EXECUTOR_RUNSC_MIN_RELEASE（没钉住也算不过）。
+- runsc --version 的发布日期不早于 EXECUTOR_RUNSC_MIN_RELEASE（没钉住也算不过）；
+- 运行镜像里有写法正确的运行环境清单（store-v1.md 8.3），读出来给 GET /v1/runtimes 用。
 """
 
 from __future__ import annotations
@@ -17,7 +18,8 @@ from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 
 from app.config import ExecutorSettings
-from app.sandbox.driver import DriverError, EngineInfo, SandboxDriver
+from app.runtimes import ManifestError, RuntimeManifest, read_runtime
+from app.sandbox.driver import DriverError, EngineInfo, SandboxDriver, managed_labels
 from app.sandbox.spec import RUNC, RUNSC, RUNSC_EGRESS
 
 logger = logging.getLogger(__name__)
@@ -35,6 +37,7 @@ VersionReader = Callable[[str], Awaitable[bytes]]
 class SelfCheck:
     problems: tuple[str, ...]
     image_id: str | None  # 运行镜像的本地 ID；拿不到时为空
+    runtime: RuntimeManifest | None = None  # 镜像里的运行环境；拿不到镜像、读不出来时为空
 
 
 def _flags(args: Iterable[str]) -> dict[str, str]:
@@ -134,6 +137,16 @@ async def ensure_image(driver: SandboxDriver, image: str) -> tuple[str | None, l
     return image_id, []
 
 
+async def _runtime(
+    driver: SandboxDriver, settings: ExecutorSettings, image_id: str
+) -> tuple[RuntimeManifest | None, list[str]]:
+    try:
+        labels = managed_labels(settings.extra_label_map)
+        return await read_runtime(driver, image_id, labels), []
+    except ManifestError as exc:
+        return None, [f"运行镜像里的运行环境清单不可用：{exc}"]
+
+
 async def run_selfcheck(
     driver: SandboxDriver,
     settings: ExecutorSettings,
@@ -147,6 +160,10 @@ async def run_selfcheck(
     problems = runtime_problems(info, settings)
     image_id, image_problems = await ensure_image(driver, settings.runtime_image)
     problems += image_problems
+    runtime: RuntimeManifest | None = None
+    if image_id is not None:
+        runtime, runtime_file_problems = await _runtime(driver, settings, image_id)
+        problems += runtime_file_problems
     if settings.sandbox_runtime == RUNSC:
         problems += await runsc_release_problems(settings, read_version)
-    return SelfCheck(problems=tuple(problems), image_id=image_id)
+    return SelfCheck(problems=tuple(problems), image_id=image_id, runtime=runtime)

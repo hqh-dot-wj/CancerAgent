@@ -153,6 +153,14 @@ async def read_until(process: asyncio.subprocess.Process, marker: str) -> str:
     return "".join(seen)
 
 
+async def read_to_close(reader: asyncio.StreamReader) -> bytes:
+    """读到连接关掉为止。代理停下时还有没读走的请求，内核给的是复位而不是 EOF，也算关掉了。"""
+    try:
+        return await asyncio.wait_for(reader.read(), WAIT_SECONDS)
+    except ConnectionResetError:
+        return b""
+
+
 async def test_process_stops_on_sigterm(tmp_path: Path) -> None:
     env = proxy_env(tmp_path, EGRESS_LOG_JSON="true")
     process = await start_process(env)
@@ -168,7 +176,7 @@ async def test_process_stops_on_sigterm(tmp_path: Path) -> None:
         await read_until(process, "沙箱出口代理已停止")
         async with asyncio.timeout(WAIT_SECONDS):
             assert await process.wait() == 0
-        assert await asyncio.wait_for(reader.read(), WAIT_SECONDS) == b""
+        assert await read_to_close(reader) == b""
         writer.close()
         assert not await exists(tmp_path / "sandbox.sock")
         assert not await exists(tmp_path / "control.sock")

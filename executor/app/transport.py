@@ -36,7 +36,7 @@ def wants_protobuf(accept_header: str | None) -> bool:
     return False
 
 
-def _too_large(max_bytes: int) -> ExecutorError:
+def body_too_large(max_bytes: int) -> ExecutorError:
     return ExecutorError(
         status_code=HTTP_CONTENT_TOO_LARGE,
         code="REQUEST_BODY_TOO_LARGE",
@@ -45,26 +45,18 @@ def _too_large(max_bytes: int) -> ExecutorError:
     )
 
 
-async def read_body_limited(request: Request, max_bytes: int) -> bytes:
-    """按上限读请求体：先看 Content-Length，分块传输时边读边数，超了就 413。"""
+def declared_length(request: Request) -> int:
+    """Content-Length 声明的长度；没有声明（分块传输）时是 0，写法不对报 400。"""
     declared = request.headers.get("content-length")
-    if declared is not None:
-        if not declared.isdigit():
-            raise ExecutorError(
-                status_code=HTTP_BAD_REQUEST,
-                code="INVALID_CONTENT_LENGTH",
-                title="Content-Length 不合法",
-            )
-        if int(declared) > max_bytes:
-            raise _too_large(max_bytes)
-    chunks: list[bytes] = []
-    size = 0
-    async for chunk in request.stream():
-        size += len(chunk)
-        if size > max_bytes:
-            raise _too_large(max_bytes)
-        chunks.append(chunk)
-    return b"".join(chunks)
+    if declared is None:
+        return 0
+    if not declared.isdigit():
+        raise ExecutorError(
+            status_code=HTTP_BAD_REQUEST,
+            code="INVALID_CONTENT_LENGTH",
+            title="Content-Length 不合法",
+        )
+    return int(declared)
 
 
 async def decode_proto_request[T: ProtobufMessage](request: Request, message_cls: type[T]) -> T:

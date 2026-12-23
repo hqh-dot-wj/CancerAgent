@@ -56,8 +56,16 @@ class ExecutorSettings(BaseSettings):
     warm_pool_size: int = Field(default=2, ge=0, le=50, description="每个池保持的空闲容器数")
     max_concurrency: int = Field(default=16, ge=1, le=256, description="同时在跑的执行数")
     queue_wait_ms: int = Field(default=2000, ge=0, le=60000, description="排队最多等多久")
+    max_large_bodies: int = Field(
+        default=4,
+        ge=1,
+        le=64,
+        description="同时占着内存的大请求（超过 1 MiB，带包或工作区）数，从开始读算到写进沙箱",
+    )
     max_timeout_ms: int = Field(default=300000, ge=1000, le=1800000, description="单次执行的上限")
-    workspace_mb: int = Field(default=64, ge=8, le=1024, description="/workspace 的上限")
+    # 比工作区的上限（合计 64 MiB，runner/protocol.py）多留 8 MiB：文件按页占空间，零碎的文件一多，
+    # 合计没超过上限的工作区，下一次也可能放不回去
+    workspace_mb: int = Field(default=72, ge=8, le=1024, description="/workspace 的大小")
     extra_labels: Annotated[tuple[str, ...], NoDecode] = Field(
         default=(),
         description=(

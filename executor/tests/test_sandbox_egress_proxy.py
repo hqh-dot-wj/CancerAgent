@@ -6,7 +6,8 @@
   测试域名解析成文档地址，只有这个地址算公网，连接器把它接到本机的回显服务。
   不碰真实网络，也不连外部主机；
 - 用户代码只访问 .test 结尾的保留域名，自己按 HTTPS_PROXY 里的令牌发 CONNECT。回显服务不是
-  HTTPS，所以不握 TLS，直接收发字节。
+  HTTPS，所以不握 TLS，直接收发字节；
+- 函数工具和技能脚本（store-v1.md 8.2）各跑一遍，出网的规则是同一套。
 
 socket 所在目录的两个环境变量同 test_sandbox_egress.py。默认不跑：-m sandbox。
 """
@@ -37,6 +38,7 @@ from app.sandbox.docker import DockerDriver
 from app.sandbox.driver import managed_labels
 from app.service import ExecutorService
 from tests.egress_proxy.support import Echo, FakeDns, FakeNet, LogWatch, is_test_public
+from tests.package_support import script_fields, skill_package
 from tests.sandbox_support import execute
 
 pytestmark = [pytest.mark.sandbox, pytest.mark.linux]
@@ -106,6 +108,9 @@ def main():
         "bad_token": bad_token,
     }
 """
+SCRIPT_PROBE = f"{CONNECT_PROBE}\n\nimport json\n\nprint(json.dumps(main()))\n"
+EXPECTED = {"allowed": 200, "echo": PAYLOAD, "undeclared": 403, "bad_token": 407}
+LIMITS = executor_pb2.ExecutionLimits(timeout_ms=TIMEOUT_MS, memory_mb=256)
 
 
 class RecordingEgress(SocketEgress):
@@ -214,6 +219,19 @@ async def _service(
             await cleanup.close()
 
 
+def _check_tunnels(
+    egress: RecordingEgress, logs: LogWatch, response: executor_pb2.ExecuteResponse
+) -> None:
+    """代理放行一条、拒绝两条；令牌不在日志里，也不在响应里。"""
+    # 隧道结束时才记日志：放行的那条要等两头都关掉，可能排在后面
+    results = sorted(item["result"] for item in logs.tunnels())
+    assert results == sorted([OK, DENIED_DOMAIN, AUTH_FAILED])
+    (grant,) = egress.grants
+    assert grant.domains == (DOMAIN,)
+    assert grant.token not in logs.formatted()
+    assert grant.token.encode() not in response.SerializeToString()
+
+
 async def test_a_declared_domain_tunnels_through_the_real_proxy(
     runtime_image: str, paths: Paths, logs: LogWatch
 ) -> None:
@@ -227,21 +245,29 @@ async def test_a_declared_domain_tunnels_through_the_real_proxy(
             kind=executor_pb2.EXECUTION_KIND_FUNCTION,
             source=CONNECT_PROBE,
             allowed_domains=[DOMAIN],
-            limits=executor_pb2.ExecutionLimits(timeout_ms=TIMEOUT_MS, memory_mb=256),
+            limits=LIMITS,
         )
         assert registry.grant_count == 0  # 执行结束就撤销了
         assert await echo.finished(1) == [len(PAYLOAD)]
     assert response.status == executor_pb2.EXECUTION_STATUS_SUCCEEDED, response
-    assert json.loads(response.output_json) == {
-        "allowed": 200,
-        "echo": PAYLOAD,
-        "undeclared": 403,
-        "bad_token": 407,
-    }
-    # 隧道结束时才记日志：放行的那条要等两头都关掉，可能排在后面
-    results = sorted(item["result"] for item in logs.tunnels())
-    assert results == sorted([OK, DENIED_DOMAIN, AUTH_FAILED])
-    (grant,) = egress.grants
-    assert grant.domains == (DOMAIN,)
-    assert grant.token not in logs.formatted()
-    assert grant.token.encode() not in response.SerializeToString()
+    assert json.loads(response.output_json) == EXPECTED
+    _check_tunnels(egress, logs, response)
+
+
+async def test_a_script_reaches_only_its_declared_domains(
+    runtime_image: str, paths: Paths, logs: LogWatch
+) -> None:
+    package = skill_package({"run.py": SCRIPT_PROBE})
+    async with (
+        _proxy(paths) as (registry, echo),
+        _service(runtime_image, paths) as (service, egress),
+    ):
+        response = await execute(
+            service, **script_fields(package, allowed_domains=[DOMAIN], limits=LIMITS)
+        )
+        assert registry.grant_count == 0
+        assert await echo.finished(1) == [len(PAYLOAD)]
+    assert response.status == executor_pb2.EXECUTION_STATUS_SUCCEEDED, response
+    assert response.exit_code == 0, response.stderr.text
+    assert json.loads(response.stdout.text) == EXPECTED
+    _check_tunnels(egress, logs, response)

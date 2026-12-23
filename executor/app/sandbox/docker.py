@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import tarfile
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from typing import Any
@@ -44,6 +45,8 @@ INSPECT_TIMEOUT_S = 10.0
 LIST_TIMEOUT_S = 15.0
 INFO_TIMEOUT_S = 10.0
 PULL_TIMEOUT_S = 600.0
+ARCHIVE_TIMEOUT_S = 15.0
+IMAGE_FILE_MAX_BYTES = 1024 * 1024
 # asyncio 侧比 HTTP 侧多等一点，让 aiohttp 先按自己的超时报错
 OUTER_EXTRA_S = 2.0
 
@@ -80,7 +83,10 @@ class _DockerStream:
 
     async def write(self, data: bytes) -> None:
         async with _call("write", WRITE_TIMEOUT_S):
-            await self._stream.write_in(data)
+            try:
+                await self._stream.write_in(data)
+            except AssertionError as exc:  # 连接断了以后，aiodocker 的断言先不成立
+                raise DriverError("write", "连接已经断开") from exc
 
     async def read(self) -> bytes | None:
         async with _call("read", None):
@@ -115,6 +121,17 @@ def _runtimes(data: Mapping[str, Any]) -> dict[str, RuntimeInfo]:
         args = tuple(str(arg) for arg in spec.get("runtimeArgs") or ())
         found[str(name)] = RuntimeInfo(path=str(spec.get("path", "")), args=args)
     return found
+
+
+def _single_file(archive: tarfile.TarFile) -> bytes:
+    """GET /containers/{id}/archive 给的是 tar，里面就是要的那个文件。"""
+    member = archive.next()
+    if member is None or not member.isreg():
+        raise DriverError("archive", "不是普通文件")
+    if member.size > IMAGE_FILE_MAX_BYTES:
+        raise DriverError("archive", f"超过 {IMAGE_FILE_MAX_BYTES} 字节")
+    source = archive.extractfile(member)
+    return source.read() if source is not None else b""
 
 
 class DockerDriver:
@@ -212,6 +229,18 @@ class DockerDriver:
     async def pull(self, image: str) -> None:
         async with _call("pull", PULL_TIMEOUT_S + OUTER_EXTRA_S):
             await self._docker.images.pull(image, timeout=PULL_TIMEOUT_S)
+
+    async def read_image_file(self, image: str, path: str, labels: Mapping[str, str]) -> bytes:
+        container_id = await self.create(
+            {"Image": image, "Labels": dict(labels), "HostConfig": {"NetworkMode": "none"}}
+        )
+        try:
+            container = self._docker.containers.container(container_id)
+            async with _call("archive", ARCHIVE_TIMEOUT_S):
+                archive = await container.get_archive(path)
+            return _single_file(archive)
+        finally:
+            await self.remove(container_id)
 
     async def close(self) -> None:
         await self._docker.close()

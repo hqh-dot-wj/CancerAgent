@@ -13,6 +13,7 @@ class ExecutionKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     EXECUTION_KIND_CODE: _ClassVar[ExecutionKind]
     EXECUTION_KIND_FUNCTION: _ClassVar[ExecutionKind]
     EXECUTION_KIND_ANALYZE: _ClassVar[ExecutionKind]
+    EXECUTION_KIND_SCRIPT: _ClassVar[ExecutionKind]
 
 class Isolation(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -29,6 +30,7 @@ EXECUTION_KIND_UNSPECIFIED: ExecutionKind
 EXECUTION_KIND_CODE: ExecutionKind
 EXECUTION_KIND_FUNCTION: ExecutionKind
 EXECUTION_KIND_ANALYZE: ExecutionKind
+EXECUTION_KIND_SCRIPT: ExecutionKind
 ISOLATION_UNSPECIFIED: Isolation
 ISOLATION_SANDBOX: Isolation
 ISOLATION_MICROVM: Isolation
@@ -45,7 +47,7 @@ class ExecutionLimits(_message.Message):
     def __init__(self, timeout_ms: _Optional[int] = ..., memory_mb: _Optional[int] = ...) -> None: ...
 
 class ExecuteRequest(_message.Message):
-    __slots__ = ("request_id", "run_id", "kind", "isolation", "source", "entry", "arguments_json", "config_json", "secrets", "allowed_domains", "limits")
+    __slots__ = ("request_id", "run_id", "kind", "isolation", "source", "entry", "arguments_json", "config_json", "secrets", "allowed_domains", "limits", "package", "package_sha256", "script", "args", "workspace", "runtime")
     class SecretsEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -64,6 +66,12 @@ class ExecuteRequest(_message.Message):
     SECRETS_FIELD_NUMBER: _ClassVar[int]
     ALLOWED_DOMAINS_FIELD_NUMBER: _ClassVar[int]
     LIMITS_FIELD_NUMBER: _ClassVar[int]
+    PACKAGE_FIELD_NUMBER: _ClassVar[int]
+    PACKAGE_SHA256_FIELD_NUMBER: _ClassVar[int]
+    SCRIPT_FIELD_NUMBER: _ClassVar[int]
+    ARGS_FIELD_NUMBER: _ClassVar[int]
+    WORKSPACE_FIELD_NUMBER: _ClassVar[int]
+    RUNTIME_FIELD_NUMBER: _ClassVar[int]
     request_id: str
     run_id: str
     kind: ExecutionKind
@@ -75,7 +83,13 @@ class ExecuteRequest(_message.Message):
     secrets: _containers.ScalarMap[str, str]
     allowed_domains: _containers.RepeatedScalarFieldContainer[str]
     limits: ExecutionLimits
-    def __init__(self, request_id: _Optional[str] = ..., run_id: _Optional[str] = ..., kind: _Optional[_Union[ExecutionKind, str]] = ..., isolation: _Optional[_Union[Isolation, str]] = ..., source: _Optional[str] = ..., entry: _Optional[str] = ..., arguments_json: _Optional[bytes] = ..., config_json: _Optional[bytes] = ..., secrets: _Optional[_Mapping[str, str]] = ..., allowed_domains: _Optional[_Iterable[str]] = ..., limits: _Optional[_Union[ExecutionLimits, _Mapping]] = ...) -> None: ...
+    package: bytes
+    package_sha256: str
+    script: str
+    args: _containers.RepeatedScalarFieldContainer[str]
+    workspace: bytes
+    runtime: str
+    def __init__(self, request_id: _Optional[str] = ..., run_id: _Optional[str] = ..., kind: _Optional[_Union[ExecutionKind, str]] = ..., isolation: _Optional[_Union[Isolation, str]] = ..., source: _Optional[str] = ..., entry: _Optional[str] = ..., arguments_json: _Optional[bytes] = ..., config_json: _Optional[bytes] = ..., secrets: _Optional[_Mapping[str, str]] = ..., allowed_domains: _Optional[_Iterable[str]] = ..., limits: _Optional[_Union[ExecutionLimits, _Mapping]] = ..., package: _Optional[bytes] = ..., package_sha256: _Optional[str] = ..., script: _Optional[str] = ..., args: _Optional[_Iterable[str]] = ..., workspace: _Optional[bytes] = ..., runtime: _Optional[str] = ...) -> None: ...
 
 class StreamPreview(_message.Message):
     __slots__ = ("text", "truncated", "total_bytes")
@@ -121,8 +135,18 @@ class Analysis(_message.Message):
     summary: str
     def __init__(self, found: _Optional[bool] = ..., is_async: _Optional[bool] = ..., parameters: _Optional[_Iterable[_Union[Parameter, _Mapping]]] = ..., takes_ctx: _Optional[bool] = ..., has_var_args: _Optional[bool] = ..., has_positional_only: _Optional[bool] = ..., summary: _Optional[str] = ...) -> None: ...
 
+class WorkspaceChange(_message.Message):
+    __slots__ = ("path", "size", "kind")
+    PATH_FIELD_NUMBER: _ClassVar[int]
+    SIZE_FIELD_NUMBER: _ClassVar[int]
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    path: str
+    size: int
+    kind: str
+    def __init__(self, path: _Optional[str] = ..., size: _Optional[int] = ..., kind: _Optional[str] = ...) -> None: ...
+
 class ExecuteResponse(_message.Message):
-    __slots__ = ("status", "output_json", "error_code", "error_message", "error_traceback", "stdout", "stderr", "duration_ms", "analysis", "error_type")
+    __slots__ = ("status", "output_json", "error_code", "error_message", "error_traceback", "stdout", "stderr", "duration_ms", "analysis", "error_type", "exit_code", "workspace", "changes")
     STATUS_FIELD_NUMBER: _ClassVar[int]
     OUTPUT_JSON_FIELD_NUMBER: _ClassVar[int]
     ERROR_CODE_FIELD_NUMBER: _ClassVar[int]
@@ -133,6 +157,9 @@ class ExecuteResponse(_message.Message):
     DURATION_MS_FIELD_NUMBER: _ClassVar[int]
     ANALYSIS_FIELD_NUMBER: _ClassVar[int]
     ERROR_TYPE_FIELD_NUMBER: _ClassVar[int]
+    EXIT_CODE_FIELD_NUMBER: _ClassVar[int]
+    WORKSPACE_FIELD_NUMBER: _ClassVar[int]
+    CHANGES_FIELD_NUMBER: _ClassVar[int]
     status: ExecutionStatus
     output_json: bytes
     error_code: str
@@ -143,7 +170,10 @@ class ExecuteResponse(_message.Message):
     duration_ms: int
     analysis: Analysis
     error_type: str
-    def __init__(self, status: _Optional[_Union[ExecutionStatus, str]] = ..., output_json: _Optional[bytes] = ..., error_code: _Optional[str] = ..., error_message: _Optional[str] = ..., error_traceback: _Optional[str] = ..., stdout: _Optional[_Union[StreamPreview, _Mapping]] = ..., stderr: _Optional[_Union[StreamPreview, _Mapping]] = ..., duration_ms: _Optional[int] = ..., analysis: _Optional[_Union[Analysis, _Mapping]] = ..., error_type: _Optional[str] = ...) -> None: ...
+    exit_code: int
+    workspace: bytes
+    changes: _containers.RepeatedCompositeFieldContainer[WorkspaceChange]
+    def __init__(self, status: _Optional[_Union[ExecutionStatus, str]] = ..., output_json: _Optional[bytes] = ..., error_code: _Optional[str] = ..., error_message: _Optional[str] = ..., error_traceback: _Optional[str] = ..., stdout: _Optional[_Union[StreamPreview, _Mapping]] = ..., stderr: _Optional[_Union[StreamPreview, _Mapping]] = ..., duration_ms: _Optional[int] = ..., analysis: _Optional[_Union[Analysis, _Mapping]] = ..., error_type: _Optional[str] = ..., exit_code: _Optional[int] = ..., workspace: _Optional[bytes] = ..., changes: _Optional[_Iterable[_Union[WorkspaceChange, _Mapping]]] = ...) -> None: ...
 
 class PoolStatus(_message.Message):
     __slots__ = ("key", "idle")
@@ -168,3 +198,27 @@ class HealthCheckResponse(_message.Message):
     problems: _containers.RepeatedScalarFieldContainer[str]
     pools: _containers.RepeatedCompositeFieldContainer[PoolStatus]
     def __init__(self, status: _Optional[str] = ..., service: _Optional[str] = ..., version: _Optional[str] = ..., runtime: _Optional[str] = ..., problems: _Optional[_Iterable[str]] = ..., pools: _Optional[_Iterable[_Union[PoolStatus, _Mapping]]] = ...) -> None: ...
+
+class Distribution(_message.Message):
+    __slots__ = ("name", "version")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    VERSION_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    version: str
+    def __init__(self, name: _Optional[str] = ..., version: _Optional[str] = ...) -> None: ...
+
+class Runtime(_message.Message):
+    __slots__ = ("name", "python_version", "distributions")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    PYTHON_VERSION_FIELD_NUMBER: _ClassVar[int]
+    DISTRIBUTIONS_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    python_version: str
+    distributions: _containers.RepeatedCompositeFieldContainer[Distribution]
+    def __init__(self, name: _Optional[str] = ..., python_version: _Optional[str] = ..., distributions: _Optional[_Iterable[_Union[Distribution, _Mapping]]] = ...) -> None: ...
+
+class ListRuntimesResponse(_message.Message):
+    __slots__ = ("runtimes",)
+    RUNTIMES_FIELD_NUMBER: _ClassVar[int]
+    runtimes: _containers.RepeatedCompositeFieldContainer[Runtime]
+    def __init__(self, runtimes: _Optional[_Iterable[_Union[Runtime, _Mapping]]] = ...) -> None: ...

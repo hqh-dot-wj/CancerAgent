@@ -1,11 +1,12 @@
 """一次执行（docs/design/executor-v1.md 5.1）。
 
-1. 按 isolation 选运行时，做不到就是 ISOLATION_UNAVAILABLE；
+1. 按 isolation 选运行时，做不到就是 ISOLATION_UNAVAILABLE；runtime 不认识是 RUNTIME_UNAVAILABLE，
+   包和摘要对不上是 PACKAGE_INVALID（store-v1.md 8.1），都不起容器；
 2. 取执行名额，排队超过 QUEUE_WAIT_MS 就是 SANDBOX_BUSY；
 3. 声明了域名的先登记出网授权，出口代理不可用或者登记失败就是 SANDBOX_ERROR，不起容器；
    令牌放进这次请求的代理变量和脱敏名单，只随 stdin 上的那一行进沙箱（plan.request_line）；
 4. 从池里取容器，池空了同步冷启动；
-5. attach，先挂上 wait，再写一行请求；
+5. attach，先挂上 wait，再写一行请求，带包的接着写包和工作区（exchange.py）；
 6. 按上限读 stdout 上的结果帧，到截止时间加 KILL_GRACE 还没读完就 kill；
 7. 等容器退出，inspect 取退出码和 OOMKilled，强删容器；
 8. 撤销出网授权；
@@ -18,34 +19,42 @@
 from __future__ import annotations
 
 import asyncio
-import enum
 import logging
 import re
 import time
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Collection
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from typing import Self
 
 from app.config import ExecutorSettings
 from app.egress_client import EgressClient, EgressError, EgressGrant, new_grant
-from app.frame import FRAME_MAX_BYTES, failure_response, parse_frame, response_from_frame
+from app.exchange import (
+    Launch,
+    Observation,
+    ReadStatus,
+    frame_limit,
+    interpret,
+    read_frame,
+    write_request,
+)
+from app.frame import failure_response
 from app.generated.executor.v1 import executor_pb2
 from app.plan import ExecutionPlan, request_line
-from app.redact import Redactor, execution_redactor
-from app.sandbox.driver import AttachedStream, ContainerState, DriverError, SandboxDriver
+from app.redact import execution_redactor
+from app.sandbox.driver import AttachedStream, DriverError, SandboxDriver
 from app.sandbox.pool import PoolManager, Sandbox, SandboxState
 from runner.protocol import (
     ISOLATION_UNAVAILABLE,
     KILL_GRACE_MS,
-    MEMORY_LIMIT,
-    RUNNER_ERROR,
+    PACKAGE_INVALID,
+    RUNTIME_UNAVAILABLE,
     SANDBOX_BUSY,
     SANDBOX_ERROR,
-    TIMEOUT,
-    RunnerKind,
-    RunnerResult,
 )
+
+__all__ = ["ExecutionCounters", "ExecutionService", "ReadStatus", "read_frame"]
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +65,10 @@ WAIT_MARGIN_S = 30.0  # wait 请求自己的超时：截止时间之后再多给
 # 授权在取容器之前登记，有效期在执行截止加 KILL_GRACE 之外再多给取容器（冷启动）的时间；
 # 正常由撤销作废，这个时限只兜撤销失败的底
 ACQUIRE_ALLOWANCE_S = 30.0
+# 带包的执行在截止时间之外再多给的：写包和工作区，运行器解开它们，执行后扫一遍、打快照。
+# 用户代码自己的超时由运行器按 timeout_ms 计，不受它影响。平台的读超时跟着多等这么久
+# （store-v1.md 8.1），所以写请求的时间也要算在里面，再慢也赶在平台放弃之前答复
+PAYLOAD_ALLOWANCE_S = 15.0
 LOG_ID_MAX_CHARS = 64
 LOG_ID_UNSAFE = re.compile(r"[^A-Za-z0-9._:-]")
 
@@ -73,24 +86,6 @@ def _log_id(value: str) -> str:
 
 class SandboxBusy(Exception):
     """排队超时。"""
-
-
-class ReadStatus(enum.Enum):
-    COMPLETE = "complete"  # 读到 EOF
-    TOO_LARGE = "too_large"  # 超过 FRAME_MAX_BYTES
-    TIMEOUT = "timeout"  # 截止时间加 KILL_GRACE 还没读完
-    BROKEN = "broken"  # 连接出错
-
-
-@dataclass(slots=True)
-class Observation:
-    """在沙箱外看到的这次执行。"""
-
-    started: bool = False  # 请求已经写进去了
-    read: ReadStatus = ReadStatus.BROKEN
-    frame: bytes = b""
-    killed: bool = False
-    duration_ms: int = 0
 
 
 @dataclass(slots=True)
@@ -138,91 +133,57 @@ class ExecutionCounters:
     queue_ms_max: int = 0
 
 
+class Lease:
+    """一个名额，用在 with 里：要用时才占（acquire），可以提前还（release），出了 with 一定还掉。
+
+    没占着就还、还过了又还，都不多出名额。
+    """
+
+    def __init__(self, semaphore: asyncio.Semaphore, wait_s: float) -> None:
+        self._semaphore = semaphore
+        self._wait_s = wait_s
+        self._held = False
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.release()
+
+    async def acquire(self) -> None:
+        """排队占一个名额；等不到抛 SandboxBusy。"""
+        try:
+            async with asyncio.timeout(self._wait_s):
+                await self._semaphore.acquire()
+        except TimeoutError:
+            raise SandboxBusy from None
+        self._held = True
+
+    def release(self) -> None:
+        if self._held:
+            self._held = False
+            self._semaphore.release()
+
+
 class ConcurrencyGate:
-    """最多 MAX_CONCURRENCY 个执行同时跑，排队最多等 QUEUE_WAIT_MS。"""
+    """最多 limit 个同时占着名额，排队最多等 wait_s 秒。执行和大请求（body.py）各用一个。"""
 
     def __init__(self, limit: int, wait_s: float, *, clock: Clock = time.monotonic) -> None:
         self._semaphore = asyncio.Semaphore(limit)
         self._wait_s = wait_s
         self._clock = clock
 
+    def lease(self) -> Lease:
+        """还没占上的名额。"""
+        return Lease(self._semaphore, self._wait_s)
+
     @asynccontextmanager
     async def slot(self) -> AsyncIterator[int]:
         """进入时拿到名额，产出排队等了多少毫秒；等不到抛 SandboxBusy。"""
         started = self._clock()
-        try:
-            async with asyncio.timeout(self._wait_s):
-                await self._semaphore.acquire()
-        except TimeoutError:
-            raise SandboxBusy from None
-        try:
+        with self.lease() as lease:
+            await lease.acquire()
             yield _ms(self._clock() - started)
-        finally:
-            self._semaphore.release()
-
-
-@dataclass(frozen=True, slots=True)
-class Launch:
-    """写给运行器的那一行，和这次执行的脱敏名单。都不进 repr。"""
-
-    line: bytes = field(repr=False)
-    redactor: Redactor = field(repr=False)
-
-
-@dataclass(frozen=True, slots=True)
-class FrameRead:
-    status: ReadStatus
-    data: bytes = b""
-
-
-async def read_frame(stream: AttachedStream, *, timeout_s: float, max_bytes: int) -> FrameRead:
-    """读 stdout 直到 EOF：超时、超过上限、连接出错都不抛，按状态返回。"""
-    chunks: list[bytes] = []
-    size = 0
-    try:
-        async with asyncio.timeout(timeout_s):
-            while (chunk := await stream.read()) is not None:
-                size += len(chunk)
-                if size > max_bytes:
-                    return FrameRead(ReadStatus.TOO_LARGE)
-                chunks.append(chunk)
-    except TimeoutError:
-        return FrameRead(ReadStatus.TIMEOUT)
-    except DriverError as exc:
-        logger.warning("读结果帧时连接出错：%s", exc)
-        return FrameRead(ReadStatus.BROKEN)
-    return FrameRead(ReadStatus.COMPLETE, b"".join(chunks))
-
-
-def _verdict(
-    observation: Observation, state: ContainerState | None, frame: RunnerResult | None
-) -> str | None:
-    """executor 自己判定的错误码；以沙箱外看到的为准，结果帧只当数据。"""
-    if state is not None and state.oom_killed:
-        return MEMORY_LIMIT
-    if observation.read is ReadStatus.TIMEOUT:
-        return TIMEOUT
-    if observation.read is not ReadStatus.COMPLETE or state is None or state.exit_code != 0:
-        return RUNNER_ERROR
-    return RUNNER_ERROR if frame is None else None
-
-
-def interpret(
-    observation: Observation, state: ContainerState | None, kind: RunnerKind, redactor: Redactor
-) -> executor_pb2.ExecuteResponse:
-    """把沙箱外看到的和结果帧合成响应，按这次执行的名单脱敏。"""
-    if not observation.started:
-        return failure_response(SANDBOX_ERROR)
-    frame = None
-    if observation.read is ReadStatus.COMPLETE:
-        frame = parse_frame(observation.frame, kind)
-    code = _verdict(observation, state, frame)
-    duration_ms = observation.duration_ms
-    if code is not None or frame is None:
-        return failure_response(
-            code or RUNNER_ERROR, duration_ms=duration_ms, frame=frame, redactor=redactor
-        )
-    return response_from_frame(frame, duration_ms=duration_ms, redactor=redactor)
 
 
 def _consume(task: asyncio.Task[int]) -> None:
@@ -242,7 +203,9 @@ class ExecutionService:
         egress: EgressClient,
         settings: ExecutorSettings,
         kill_grace_s: float = KILL_GRACE_MS / MS_PER_SECOND,
+        runtimes: Collection[str] = (),
     ) -> None:
+        self.runtimes = runtimes  # 认识的运行环境；换了运行镜像时由 service.py 更新
         self._driver = driver
         self._pools = pools
         self._egress = egress
@@ -272,9 +235,10 @@ class ExecutionService:
     async def _execute(
         self, plan: ExecutionPlan, record: ExecutionRecord
     ) -> executor_pb2.ExecuteResponse:
-        if plan.isolation != executor_pb2.ISOLATION_SANDBOX:
-            record.error_code = ISOLATION_UNAVAILABLE
-            return failure_response(ISOLATION_UNAVAILABLE)
+        refused = self._refusal(plan)
+        if refused is not None:
+            record.error_code = refused
+            return failure_response(refused)
         try:
             async with self._gate.slot() as waited:
                 record.queue_ms = waited
@@ -286,18 +250,33 @@ class ExecutionService:
         record.error_code = response.error_code
         return response
 
+    def _refusal(self, plan: ExecutionPlan) -> str | None:
+        """不用起容器就知道跑不了的：隔离级别、运行环境、包的摘要。"""
+        if plan.isolation != executor_pb2.ISOLATION_SANDBOX:
+            return ISOLATION_UNAVAILABLE
+        if plan.runtime and plan.runtime not in self.runtimes:
+            return RUNTIME_UNAVAILABLE
+        if plan.payload is not None and not plan.payload.intact:
+            return PACKAGE_INVALID
+        return None
+
+    def _deadline_s(self, plan: ExecutionPlan) -> float:
+        """开始执行以后最多等多久读完结果帧；带包的从写包和工作区算起。"""
+        allowance = 0.0 if plan.payload is None else PAYLOAD_ALLOWANCE_S
+        return plan.timeout_ms / MS_PER_SECOND + self._kill_grace_s + allowance
+
     async def _execute_in_slot(
         self, plan: ExecutionPlan, record: ExecutionRecord
     ) -> executor_pb2.ExecuteResponse:
         if not plan.egress:
-            launch = Launch(line=plan.line, redactor=execution_redactor(plan.secrets))
+            launch = Launch(
+                line=plan.line, redactor=execution_redactor(plan.secrets), payload=plan.payload
+            )
             return await self._start(plan, record, launch)
         if not self._egress.available:
             logger.warning("沙箱出口代理不可用，声明了域名的执行不起容器")
             return failure_response(SANDBOX_ERROR)
-        expires_at = (
-            time.time() + plan.timeout_ms / MS_PER_SECOND + self._kill_grace_s + ACQUIRE_ALLOWANCE_S
-        )
+        expires_at = time.time() + self._deadline_s(plan) + ACQUIRE_ALLOWANCE_S
         grant = new_grant(record.execution_id, plan.allowed_domains, expires_at)
         try:
             return await self._start_with_grant(plan, record, grant)
@@ -316,6 +295,7 @@ class ExecutionService:
         launch = Launch(
             line=request_line(plan, grant.token),
             redactor=execution_redactor(plan.secrets, grant.token),
+            payload=plan.payload,
         )
         return await self._start(plan, record, launch)
 
@@ -350,10 +330,10 @@ class ExecutionService:
     async def _run(
         self, sandbox: Sandbox, plan: ExecutionPlan, record: ExecutionRecord, *, launch: Launch
     ) -> executor_pb2.ExecuteResponse:
-        deadline_s = plan.timeout_ms / MS_PER_SECOND + self._kill_grace_s
+        deadline_s = self._deadline_s(plan)
         sandbox.expires_at = time.monotonic() + deadline_s
         try:
-            observation = await self._drive(sandbox, launch.line, deadline_s)
+            observation = await self._drive(sandbox, plan, launch, deadline_s)
             cleanup_started = time.monotonic()
             state = await self._pools.finish(sandbox)
         except BaseException:
@@ -363,9 +343,11 @@ class ExecutionService:
         record.run_ms = observation.duration_ms
         record.cleanup_ms = _ms(time.monotonic() - cleanup_started)
         record.exit_code = state.exit_code if state is not None else None
-        return interpret(observation, state, plan.kind, launch.redactor)
+        return interpret(observation, state, plan, launch.redactor)
 
-    async def _drive(self, sandbox: Sandbox, line: bytes, deadline_s: float) -> Observation:
+    async def _drive(
+        self, sandbox: Sandbox, plan: ExecutionPlan, launch: Launch, deadline_s: float
+    ) -> Observation:
         observation = Observation()
         try:
             async with self._driver.attach(sandbox.id) as stream:
@@ -374,8 +356,15 @@ class ExecutionService:
                 )
                 waiter.add_done_callback(_consume)
                 try:
-                    await self._converse(
-                        stream, sandbox, line=line, deadline_s=deadline_s, observation=observation
+                    spent_s = await write_request(stream, launch, payload_s=PAYLOAD_ALLOWANCE_S)
+                    sandbox.advance(SandboxState.RUNNING)
+                    observation.started = True
+                    await self._read(
+                        stream,
+                        sandbox,
+                        observation,
+                        deadline_s=deadline_s - spent_s,
+                        max_bytes=frame_limit(plan.kind),
                     )
                     await self._settle(sandbox, waiter, observation)
                 finally:
@@ -385,20 +374,17 @@ class ExecutionService:
             logger.warning("沙箱容器 attach 或写请求失败：%s", exc)
         return observation
 
-    async def _converse(
+    async def _read(
         self,
         stream: AttachedStream,
         sandbox: Sandbox,
-        *,
-        line: bytes,
-        deadline_s: float,
         observation: Observation,
+        *,
+        deadline_s: float,
+        max_bytes: int,
     ) -> None:
-        await stream.write(line)
-        sandbox.advance(SandboxState.RUNNING)
-        observation.started = True
         begin = time.monotonic()
-        read = await read_frame(stream, timeout_s=deadline_s, max_bytes=FRAME_MAX_BYTES)
+        read = await read_frame(stream, timeout_s=deadline_s, max_bytes=max_bytes)
         observation.duration_ms = _ms(time.monotonic() - begin)
         observation.read = read.status
         observation.frame = read.data

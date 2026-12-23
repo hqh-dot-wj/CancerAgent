@@ -11,6 +11,7 @@ enum ExecutionKind {
   EXECUTION_KIND_CODE = 1;      // 代码节点
   EXECUTION_KIND_FUNCTION = 2;  // 函数工具的调用和试运行
   EXECUTION_KIND_ANALYZE = 3;   // 读函数工具的签名，生成 schema 草稿
+  EXECUTION_KIND_SCRIPT = 4;    // 技能脚本（docs/design/store-v1.md 第 8 节）
 }
 
 enum Isolation {
@@ -29,13 +30,20 @@ message ExecuteRequest {
   string run_id = 2;                     // 只用于日志；试运行、分析时为空
   ExecutionKind kind = 3;
   Isolation isolation = 4;
-  string source = 5;                     // 用户代码，UTF-8，上限 256 KiB
-  string entry = 6;                      // 入口函数名，空时取 main
+  string source = 5;                     // 用户代码，UTF-8，上限 256 KiB；带 package 时为空
+  string entry = 6;                      // 入口函数名，空时取 main；带 package 时写成 模块:函数
   bytes arguments_json = 7;              // 对象
   bytes config_json = 8;                 // 非密钥配置，对象；代码节点为空
   map<string, string> secrets = 9;       // 只设进子进程的环境，见第 7 节
   repeated string allowed_domains = 10;  // 为空就完全断网
   ExecutionLimits limits = 11;
+  // 以下是仓库的包用的（store-v1.md 8.1）
+  bytes package = 12;                    // 包的制品（zip），FUNCTION、SCRIPT 用，上限 8 MiB
+  string package_sha256 = 13;            // executor 按它校验 package，小写十六进制
+  string script = 14;                    // SCRIPT：技能目录里的脚本，如 scripts/publish.py
+  repeated string args = 15;             // SCRIPT：命令行参数，最多 64 个，每个最多 4 KiB
+  bytes workspace = 16;                  // SCRIPT：工作区快照（tar.gz），上限 16 MiB；会话的第一次为空
+  string runtime = 17;                   // 运行环境，如 python-3.13；空时取默认
 }
 
 enum ExecutionStatus {
@@ -69,6 +77,13 @@ message Analysis {
   string summary = 7;       // docstring 的第一段
 }
 
+// 执行前后工作区里的一处变化
+message WorkspaceChange {
+  string path = 1;   // 相对 /workspace
+  int64 size = 2;    // 变化后的字节数，删除的为 0
+  string kind = 3;   // added、modified、deleted
+}
+
 message ExecuteResponse {
   ExecutionStatus status = 1;
   bytes output_json = 2;       // 成功时是对象
@@ -80,6 +95,9 @@ message ExecuteResponse {
   uint64 duration_ms = 8;      // executor 自己量的
   Analysis analysis = 9;       // 只有 ANALYZE 才有
   string error_type = 10;      // CODE_ERROR 时用户代码抛出的异常类名，别的错误为空
+  int32 exit_code = 11;                   // SCRIPT：脚本的退出码，不是 0 也算执行成功
+  bytes workspace = 12;                   // SCRIPT：执行后的工作区快照（tar.gz），没有变化时为空
+  repeated WorkspaceChange changes = 13;  // SCRIPT：新增、修改、删除的文件，按路径排序
 }
 
 message PoolStatus {
@@ -94,4 +112,21 @@ message HealthCheckResponse {
   string runtime = 4;                 // runsc；开发模式是 runc
   repeated string problems = 5;       // 自检没通过的项，通过时为空
   repeated PoolStatus pools = 6;      // 只有 /readyz 给
+}
+
+// 运行镜像里的一个发行版
+message Distribution {
+  string name = 1;      // PEP 503 规范化后的名字
+  string version = 2;
+}
+
+message Runtime {
+  string name = 1;                          // python-3.13
+  string python_version = 2;                // 3.13.x
+  repeated Distribution distributions = 3;  // 按名字排序
+}
+
+// GET /v1/runtimes：平台据此检查包的 runtime.requires（store-v1.md 8.3）
+message ListRuntimesResponse {
+  repeated Runtime runtimes = 1;
 }

@@ -6,6 +6,8 @@
 # - 预装的库按 requirements.lock 装，版本和哈希都钉死，只装 wheel；
 # - 运行器装在 /opt/runner/runner，属主 root、只读；site-packages 里的 .pth 把 /opt/runner
 #   加进 sys.path，所以 python -I 也能 -m runner.runner、-m runner.child；
+# - /opt/agentplatform/runtime.json 是运行环境清单（docs/design/store-v1.md 8.3），按装好的库现生成；
+# - /pkg 是解包用的 tmpfs 的挂载点（store-v1.md 8.2），镜像里是空目录，谁都不能写；
 # - 卸掉 pip，不带编译器，删掉 shell，去掉所有 setuid、setgid 位；最后一步检查没有残留。
 
 FROM python:3.13-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534
@@ -24,10 +26,13 @@ COPY runner /opt/runner/runner
 
 # 字节码在镜像里现编（上下文里的本机缓存不要）；文件 0444、目录 0555。
 # 删掉 shell 之后，后面的 RUN 只能用 exec 形式
-RUN find /opt/runner -name __pycache__ -prune -exec rm -rf {} + \
+RUN --mount=type=bind,source=images/python313/runtime_manifest.py,target=/tmp/runtime_manifest.py \
+    find /opt/runner -name __pycache__ -prune -exec rm -rf {} + \
  && python3.13 -m compileall -q /opt/runner/runner \
- && chown -R root:root /opt/runner \
- && chmod -R a=r,a+X /opt/runner \
+ && mkdir /opt/agentplatform /pkg \
+ && python3.13 -I -B /tmp/runtime_manifest.py /opt/agentplatform/runtime.json \
+ && chown -R root:root /opt/runner /opt/agentplatform /pkg \
+ && chmod -R a=r,a+X /opt/runner /opt/agentplatform /pkg \
  && find / -xdev -perm /6000 -exec chmod u-s,g-s {} + \
  && rm -f /usr/bin/sh /usr/bin/dash /usr/bin/bash /usr/bin/rbash
 

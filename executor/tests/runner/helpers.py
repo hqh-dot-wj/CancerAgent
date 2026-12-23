@@ -28,7 +28,8 @@ TEST_LABEL_VALUE = "x2"
 SANDBOX_USER = "65534:65534"
 MIB = 1024 * 1024
 DEFAULT_MEMORY_MB = 256
-DEFAULT_WORKSPACE_MB = 64
+DEFAULT_WORKSPACE_MB = 72  # 和 EXECUTOR_WORKSPACE_MB 的默认值一致
+PACKAGE_MB = 40
 DEFAULT_TIMEOUT_MS = 10_000
 RUN_TIMEOUT_SECONDS = 90  # 一次沙箱运行（创建、启动、执行、退出）最多等这么久
 CPU_NANOS = 1_000_000_000
@@ -117,7 +118,10 @@ def container_config(
             "NetworkMode": "none",
             "IpcMode": "private",
             "ReadonlyRootfs": True,
-            "Tmpfs": {"/workspace": workspace_tmpfs(workspace_mb)},
+            "Tmpfs": {
+                "/workspace": workspace_tmpfs(workspace_mb),
+                "/pkg": workspace_tmpfs(PACKAGE_MB),
+            },
             "Memory": memory,
             "MemorySwap": memory,
             "NanoCpus": CPU_NANOS,

@@ -1,8 +1,21 @@
-# 运行镜像里预装的库（docs/design/executor-v1.md 第 15 节第 9 项）。
+# 运行镜像里预装的库（docs/design/executor-v1.md 第 15 节第 9 项，docs/design/store-v1.md 8.3）。
 # 改了这里要重新生成 requirements.lock，命令见它的开头。
+# 只增不减：平台按镜像里的 runtime.json 检查包的依赖，去掉或者降级一个库之前，先确认没有已安装的包要用它。
 httpx
 requests
 python-dateutil
 pyyaml
 numpy
 pandas
+# 文档处理，技能脚本和函数包常用。都要有 manylinux 的 wheel
+python-docx
+python-pptx
+openpyxl
+xlsxwriter
+pypdf
+pillow
+lxml
+beautifulsoup4
+jinja2
+markdown-it-py
+charset-normalizer

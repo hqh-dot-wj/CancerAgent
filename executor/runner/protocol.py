@@ -1,8 +1,10 @@
-"""运行器和 executor 之间的协议（docs/design/executor-v1.md 5.4、5.7）。
+"""运行器和 executor 之间的协议（docs/design/executor-v1.md 5.4、5.7，store-v1.md 第 8 节）。
 
 两边共用这里的常量和数据形状：运行器在沙箱里只用标准库，executor 在沙箱外读同一份。
 - 请求：executor attach 之后在 stdin 上写一行 JSON，以 \\n 结尾。协议不依赖 stdin 的 EOF。
-- 结果：运行器在 stdout 上写一个结果帧（一个 JSON 对象）后退出；stderr 只放运行器自己的诊断。
+  带包、带工作区的执行，这一行里的 blocks 写着后面两块原始字节的长度，先包后工作区。
+- 结果：运行器在 stdout 上写一个结果帧（一行 JSON）后退出；stderr 只放运行器自己的诊断。
+  脚本的结果帧后面可以跟一块工作区快照，长度也写在 blocks 里。
 - executor 不信结果帧：退出码、是否 OOM、耗时都以沙箱外看到的为准。帧缺失或不合协议记为
   RUNNER_ERROR。用户代码伪造结果帧，最多只能改自己这次执行的输出，而输出本来就由它决定。
 """
@@ -14,10 +16,11 @@ from typing import Literal, NotRequired, TypedDict
 
 PROTOCOL_VERSION = 1
 
-RunnerKind = Literal["code", "function", "analyze"]
+RunnerKind = Literal["code", "function", "analyze", "script"]
 KIND_CODE: RunnerKind = "code"
 KIND_FUNCTION: RunnerKind = "function"
 KIND_ANALYZE: RunnerKind = "analyze"
+KIND_SCRIPT: RunnerKind = "script"  # 技能包里的脚本
 
 DEFAULT_ENTRY = "main"
 CTX_PARAMETER = "ctx"  # 函数工具入口的仅关键字参数，不进 schema
@@ -36,9 +39,25 @@ ERROR_TYPE_MAX_CHARS = 200  # 异常类名
 KILL_GRACE_MS = 3000  # executor 在截止时间之后再等这么久，还没读完结果就 docker kill
 SOURCE_MAX_BYTES = 256 * 1024  # 用户代码按 UTF-8 编码后的上限（4.3），运行器再查一次
 
+# 包和工作区的上限（store-v1.md 3.5、8.4）
+MIB = 1024 * 1024
+PACKAGE_MAX_BYTES = 8 * MIB  # 制品（zip）
+PACKAGE_UNPACKED_MAX_BYTES = 32 * MIB
+PACKAGE_FILE_MAX_BYTES = 8 * MIB
+PACKAGE_MAX_ENTRIES = 500  # 含目录
+PACKAGE_MAX_RATIO = 100  # 每个条目的压缩比
+SNAPSHOT_MAX_BYTES = 16 * MIB  # 工作区快照（tar.gz）
+WORKSPACE_MAX_BYTES = 64 * MIB  # 工作区里全部文件的合计
+WORKSPACE_MAX_FILES = 1000
+WORKSPACE_MAX_DIRS = 1000
+SCRIPT_MAX_ARGS = 64
+SCRIPT_ARG_MAX_BYTES = 4 * 1024
+SCRIPT_PATH_MAX_CHARS = 255
+
 # 沙箱里的路径和结果描述符
 WORKSPACE_DIR = "/workspace"
 SOURCE_PATH = "/workspace/main.py"
+PACKAGE_DIR = "/pkg"  # 包解开的地方；每次执行都重新解开
 RESULT_FD = 3  # 子进程把结果写进这个描述符，不和用户的 stdout 混在一起
 
 # 出网（6.1）：出口代理的 socket 只读挂在 EGRESS_SOCKET_PATH
@@ -56,8 +75,10 @@ EXIT_IDLE = 10  # 等请求超时，或者请求到来之前 stdin 就关了；�
 EXIT_BAD_REQUEST = 11  # 请求不合协议
 EXIT_SETUP_FAILED = 12  # 隔离或工作目录设不起来（prctl、rlimit、seccomp），拒绝执行
 
-# 错误码（5.7）。前六个由运行器判定，executor 也可能给出 TIMEOUT、MEMORY_LIMIT；
-# 后四个只由 executor 给
+# 错误码（5.7，store-v1.md 8.1）。前六个由运行器判定，executor 也可能给出 TIMEOUT、MEMORY_LIMIT；
+# PACKAGE_INVALID（发来的包、工作区不合规或者超限，用户代码没有运行）、WORKSPACE_TOO_LARGE
+# （脚本跑完以后工作区超限）由运行器判定，子进程报不出来，sha256 不符的 PACKAGE_INVALID 由
+# executor 给；其余只由 executor 给
 CODE_ERROR = "CODE_ERROR"
 TIMEOUT = "TIMEOUT"
 MEMORY_LIMIT = "MEMORY_LIMIT"
@@ -68,9 +89,13 @@ SANDBOX_BUSY = "SANDBOX_BUSY"
 SANDBOX_ERROR = "SANDBOX_ERROR"
 RUNNER_ERROR = "RUNNER_ERROR"
 ISOLATION_UNAVAILABLE = "ISOLATION_UNAVAILABLE"
+PACKAGE_INVALID = "PACKAGE_INVALID"
+WORKSPACE_TOO_LARGE = "WORKSPACE_TOO_LARGE"
+RUNTIME_UNAVAILABLE = "RUNTIME_UNAVAILABLE"
 RUNNER_ERROR_CODES = frozenset(
     {CODE_ERROR, TIMEOUT, MEMORY_LIMIT, RESOURCE_LIMIT, OUTPUT_TOO_LARGE, OUTPUT_INVALID}
 )
+BUNDLE_ERROR_CODES = frozenset({PACKAGE_INVALID, WORKSPACE_TOO_LARGE})
 RETRYABLE_ERROR_CODES = frozenset({SANDBOX_BUSY, SANDBOX_ERROR})
 
 # 密钥名（第 7 节）：大写，不能和基础变量重名。函数工具的配置项名转大写后就是它
@@ -117,6 +142,13 @@ def env_name_allowed(name: str) -> bool:
     return name in PROXY_ENV_NAMES or secret_name_allowed(name)
 
 
+# 脚本的环境变量（store-v1.md 8.2），运行器设；配置和密钥不能用这个前缀
+SCRIPT_ENV_PREFIX = "AGENTPKG_"
+ENV_SKILL_DIR = "AGENTPKG_SKILL_DIR"
+ENV_WORKSPACE = "AGENTPKG_WORKSPACE"
+ENV_IDEMPOTENCY_KEY = "AGENTPKG_IDEMPOTENCY_KEY"
+
+
 class RunnerLimits(TypedDict):
     timeout_ms: int
     memory_mb: int
@@ -125,10 +157,18 @@ class RunnerLimits(TypedDict):
     stream_total_bytes: int
 
 
-class RunnerRequest(TypedDict):
-    """stdin 上的那一行。env 由 executor 组好：密钥，以及出网的执行的代理变量。
+class BlockSizes(TypedDict):
+    """请求那一行后面两块原始字节的长度，没有的为 0。"""
 
-    redact、egress 是 M3.2 加的，缺省时分别是空列表和 false（运行器读请求时补上）。
+    package: int
+    workspace: int
+
+
+class RunnerRequest(TypedDict):
+    """stdin 上的那一行。env 由 executor 组好：密钥，以及出网的执行的代理变量；脚本再加配置。
+
+    redact、egress 是 M3.2 加的，缺省时分别是空列表和 false（运行器读请求时补上）；
+    script、args、blocks 只有带包的执行才写，运行器读请求时补上空值。
     """
 
     v: int
@@ -142,6 +182,9 @@ class RunnerRequest(TypedDict):
     limits: RunnerLimits
     redact: list[str]  # 脱敏名单：这次的全部密钥值和出网令牌，只随 stdin 走（第 7 节）
     egress: bool  # 声明了域名的执行：运行器起 127.0.0.1:3128 的转发（6.1）
+    script: NotRequired[str]  # script：技能目录里的脚本，如 scripts/publish.py
+    args: NotRequired[list[str]]  # script：命令行参数
+    blocks: NotRequired[BlockSizes]
 
 
 class StreamCapture(TypedDict):
@@ -176,8 +219,22 @@ class AnalysisInfo(TypedDict):
     summary: str  # docstring 的第一段
 
 
+class ChangeInfo(TypedDict):
+    """工作区里变了的一个文件，按执行前后的大小和 sha256 得出。"""
+
+    path: str
+    size: int  # 删除的为 0
+    kind: Literal["added", "modified", "deleted"]
+
+
+class ResultBlocks(TypedDict):
+    """结果那一行后面的原始字节的长度，没有时为 0。"""
+
+    workspace: int
+
+
 class RunnerResult(TypedDict):
-    """stdout 上的结果帧。"""
+    """stdout 上的结果帧。后三项只有脚本才有。"""
 
     v: int
     status: Literal["succeeded", "failed"]
@@ -186,3 +243,6 @@ class RunnerResult(TypedDict):
     stdout: StreamCapture
     stderr: StreamCapture
     analysis: AnalysisInfo | None  # 只有 analyze 才有
+    exit_code: NotRequired[int | None]  # 脚本自己退出时的退出码；被杀、没跑起来时为空
+    changes: NotRequired[list[ChangeInfo]]  # 按路径排序
+    blocks: NotRequired[ResultBlocks]

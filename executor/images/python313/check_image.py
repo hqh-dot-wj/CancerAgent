@@ -4,15 +4,22 @@
   /dev 等不在根文件系统上，这一步看不到，由 tests/runner/test_sandbox.py 从容器的归档里补查 /dev；
 - 没有 shell、pip、编译器；
 - 运行器装好了：属主 root，谁都不能写，python -I 找得到 runner.runner 和它要的子模块
-  （子进程 runner.child、出网的转发 runner.forward、脱敏 runner.redact）；
-- 预装的库都能导入。
+  （子进程 runner.child、出网的转发 runner.forward、脱敏 runner.redact、解包 runner.packaged、
+  跑脚本 runner.script）；
+- 预装的库都能导入；
+- 运行环境清单（docs/design/store-v1.md 8.3）和装着的发行版逐项对得上，写法规范，谁都不能写；
+- 解包用的挂载点 /pkg 是空目录。
 """
 
 from __future__ import annotations
 
 import importlib
+import importlib.metadata
 import importlib.util
+import json
 import os
+import platform
+import re
 import shutil
 import stat
 import sys
@@ -23,9 +30,21 @@ FORBIDDEN_PROGRAMS = (
     *("cc", "gcc", "g++", "c++", "clang", "tcc", "ld", "as"),
 )
 FORBIDDEN_MODULES = ("pip", "ensurepip")
-PREINSTALLED = ("httpx", "requests", "dateutil", "yaml", "numpy", "pandas")
+PREINSTALLED = (
+    *("httpx", "requests", "dateutil", "yaml", "numpy", "pandas"),
+    *("docx", "pptx", "openpyxl", "xlsxwriter", "pypdf", "PIL.Image", "lxml.etree"),
+    *("bs4", "jinja2", "markdown_it", "charset_normalizer"),
+)
 RUNNER_HOME = "/opt/runner"
-RUNNER_MODULES = ("runner.runner", "runner.child", "runner.forward", "runner.redact")
+RUNNER_MODULES = (
+    *("runner.runner", "runner.child", "runner.forward", "runner.redact"),
+    *("runner.packaged", "runner.script"),
+)
+RUNTIME_HOME = "/opt/agentplatform"
+RUNTIME_FILE = f"{RUNTIME_HOME}/runtime.json"
+RUNTIME_KEYS = {"name", "python_version", "distributions"}
+CANONICAL_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")  # PEP 503 的规范写法
+PACKAGE_MOUNT = "/pkg"
 SEARCH_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 SPECIAL_BITS = stat.S_ISUID | stat.S_ISGID
 WRITE_BITS = stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH
@@ -69,13 +88,21 @@ def forbidden_things() -> list[str]:
     return found
 
 
+def writable_things(home: str) -> list[str]:
+    """home 自己和里面的条目：要属主 root、谁都不能写。"""
+    paths = [home]
+    for top, dirs, files in os.walk(home):
+        paths += [os.path.join(top, name) for name in [*dirs, *files]]
+    states = [(path, os.lstat(path)) for path in paths]
+    return [
+        f"要属主 root、谁都不能写：{path}"
+        for path, info in states
+        if info.st_uid != 0 or info.st_mode & WRITE_BITS
+    ]
+
+
 def runner_problems() -> list[str]:
-    problems: list[str] = []
-    for top, dirs, files in os.walk(RUNNER_HOME):
-        for name in [*dirs, *files]:
-            info = os.lstat(os.path.join(top, name))
-            if info.st_uid != 0 or info.st_mode & WRITE_BITS:
-                problems.append(f"运行器的文件要属主 root、谁都不能写：{os.path.join(top, name)}")
+    problems = writable_things(RUNNER_HOME)
     problems += [
         f"python -I 找不到 {name}"
         for name in RUNNER_MODULES
@@ -94,8 +121,54 @@ def import_problems() -> list[str]:
     return problems
 
 
+def listed_problems(listed: dict[str, str]) -> list[str]:
+    """清单里的名字和版本，和装着的逐项比：少写、多写、版本不对都算。"""
+    problems = [
+        f"运行环境清单里的 {name} 写法不规范"
+        for name in listed
+        if CANONICAL_NAME.fullmatch(name) is None
+    ]
+    count = sum(1 for _ in importlib.metadata.distributions())
+    if count != len(listed):
+        problems.append(f"装着 {count} 个发行版，运行环境清单里有 {len(listed)} 个")
+    for name, version in listed.items():
+        try:
+            actual = importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            actual = "没有装"
+        if actual != version:
+            problems.append(f"运行环境清单里的 {name} 是 {version}，实际是 {actual}")
+    return problems
+
+
+def runtime_problems() -> list[str]:
+    try:
+        with open(RUNTIME_FILE, encoding="utf-8") as stream:
+            data = json.load(stream)
+        listed = {item["name"]: item["version"] for item in data["distributions"]}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return [f"运行环境清单读不出来：{type(exc).__name__}：{exc}"]
+    problems = writable_things(RUNTIME_HOME) + listed_problems(listed)
+    if set(data) != RUNTIME_KEYS:
+        problems.append("运行环境清单的字段不对")
+    if list(listed) != sorted(listed) or len(listed) != len(data["distributions"]):
+        problems.append("运行环境清单没有按名字排序，或者有重复的")
+    version = platform.python_version()
+    name = f"python-{version.rpartition('.')[0]}"
+    if (data["name"], data["python_version"]) != (name, version):
+        problems.append(f"运行环境清单的名字或版本和 Python {version} 对不上")
+    return problems
+
+
+def mount_problems() -> list[str]:
+    if not os.path.isdir(PACKAGE_MOUNT) or os.listdir(PACKAGE_MOUNT):
+        return [f"{PACKAGE_MOUNT} 要是空目录"]
+    return writable_things(PACKAGE_MOUNT)
+
+
 def main() -> int:
     problems = [*scan_root(), *forbidden_things(), *runner_problems(), *import_problems()]
+    problems += [*runtime_problems(), *mount_problems()]
     for problem in problems:
         print(problem, file=sys.stderr)
     if problems:

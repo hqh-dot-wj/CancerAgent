@@ -1,9 +1,11 @@
 """单元测试用的假驱动：在内存里模拟容器、attach、运行器的输出和退出。
 
-- 每个容器收到一行请求后，按 behavior 决定写什么到 stdout、怎么退出；
+- 每个容器收到一行请求（带包的还要收齐后面的块）后，按 behavior 决定写什么到 stdout、怎么退出；
 - hang 的容器一直不退出，直到被 kill（退出码 137）；
-- 记下每个容器的创建参数和收到的那一行请求，测试据此检查密钥不进创建参数；
+- 记下每个容器的创建参数、收到的那一行请求和后面的块，测试据此检查密钥不进创建参数；
 - fail 里放「操作名 → 异常」，那个操作就一直失败，测试据此模拟 Docker 出错；
+  break_after 是收到多少字节以后连接断开，模拟运行器在收包的中途退出；
+- image_files 是镜像里的文件，默认有一份运行环境清单；
 - until 等到条件成立：容器每次变化（创建、启动、收到请求、退出、删除）时重查，不轮询。
 EXECUTOR_SANDBOX_DRIVER=fake 时也用它：默认的 behavior 回一个成功的空结果。
 """
@@ -19,6 +21,7 @@ from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
+from app.runtimes import RUNTIME_FILE
 from app.sandbox.driver import (
     AttachedStream,
     ContainerState,
@@ -29,7 +32,7 @@ from app.sandbox.driver import (
     NotFound,
     RuntimeInfo,
 )
-from runner.protocol import KIND_ANALYZE, PROTOCOL_VERSION
+from runner.protocol import KIND_ANALYZE, KIND_SCRIPT, PROTOCOL_VERSION, ChangeInfo
 
 SIGKILL_EXIT = 137
 UNTIL_TIMEOUT_S = 5.0
@@ -45,6 +48,11 @@ DEFAULT_RUNTIMES = {
         path="/usr/local/bin/runsc",
         args=("--platform=systrap", "--network=none", "--host-uds=open"),
     ),
+}
+DEFAULT_RUNTIME = {
+    "name": "python-3.13",
+    "python_version": "3.13.0",
+    "distributions": [{"name": "httpx", "version": "0.28.1"}],
 }
 
 
@@ -95,6 +103,23 @@ def failure_frame(code: str, message: str = "", *, error_type: str = "") -> byte
     return json.dumps(frame).encode("utf-8")
 
 
+def script_reply(
+    *,
+    exit_code: int = 0,
+    stdout: str = "",
+    changes: Sequence[ChangeInfo] = (),
+    snapshot: bytes = b"",
+) -> bytes:
+    """脚本的结果帧，后面跟着新的快照。"""
+    frame = json.loads(success_frame(None, stdout=stdout))
+    extra = {
+        "exit_code": exit_code,
+        "changes": list(changes),
+        "blocks": {"workspace": len(snapshot)},
+    }
+    return json.dumps({**frame, **extra}).encode("utf-8") + LINE_END + snapshot
+
+
 EMPTY_ANALYSIS = {
     "found": False,
     "is_async": False,
@@ -109,6 +134,8 @@ EMPTY_ANALYSIS = {
 def default_behavior(request: dict[str, object]) -> FakeRun:
     if request.get("kind") == KIND_ANALYZE:
         return FakeRun(stdout=success_frame(None, analysis=EMPTY_ANALYSIS))
+    if request.get("kind") == KIND_SCRIPT:
+        return FakeRun(stdout=script_reply())
     return FakeRun(stdout=success_frame({}))
 
 
@@ -126,20 +153,32 @@ class FakeContainer:
     output: asyncio.Queue[bytes | None] = field(default_factory=asyncio.Queue)
 
 
+def _complete_request(received: bytearray) -> tuple[bytes, bytes] | None:
+    """收齐了就拆成（那一行，后面的块），没收齐返回 None。"""
+    line, newline, rest = bytes(received).partition(LINE_END)
+    if not newline:
+        return None
+    sizes = json.loads(line).get("blocks") or {}
+    return (line + newline, rest) if len(rest) >= sum(sizes.values()) else None
+
+
 class FakeStream:
     def __init__(self, driver: FakeDriver, container: FakeContainer) -> None:
         self._driver = driver
         self._container = container
-        self._buffer = b""
+        self._buffer = bytearray()
 
     async def write(self, data: bytes) -> None:
         self._driver.check("write")
         if self._container.state != "running":
             raise DriverError("write", "容器已经退出")
         self._buffer += data
-        if LINE_END in self._buffer and not self._container.received:
-            line, _, _ = self._buffer.partition(LINE_END)
-            self._driver.deliver(self._container, line + LINE_END)
+        limit = self._driver.break_after
+        if limit is not None and len(self._buffer) > limit:
+            raise DriverError("write", "连接已经断开")
+        request = None if self._container.received else _complete_request(self._buffer)
+        if request is not None:
+            self._driver.deliver(self._container, *request)
 
     async def read(self) -> bytes | None:
         item = await self._container.output.get()
@@ -166,6 +205,9 @@ class FakeDriver:
         self.containers: dict[str, FakeContainer] = {}
         self.created: list[JsonObject] = []
         self.requests: list[bytes] = []
+        self.blocks: list[bytes] = []  # 每次请求那一行后面的字节，没有就是空的
+        self.break_after: int | None = None
+        self.image_files = {RUNTIME_FILE: json.dumps(DEFAULT_RUNTIME).encode("utf-8")}
         self.pulled: list[str] = []
         self.calls: Counter[str] = Counter()
         self.fail: dict[str, DriverError] = {}
@@ -202,9 +244,10 @@ class FakeDriver:
         """模拟运行器自己退出（比如空等 10 分钟）。"""
         self._finish(self.containers[container_id], exit_code)
 
-    def deliver(self, container: FakeContainer, line: bytes) -> None:
+    def deliver(self, container: FakeContainer, line: bytes, blocks: bytes = b"") -> None:
         container.received = line
         self.requests.append(line)
+        self.blocks.append(blocks)
         self.changed()
         run = self.behavior(json.loads(line))
         task = asyncio.create_task(self._play(container, run))
@@ -329,6 +372,13 @@ class FakeDriver:
         self.check("pull")
         self.pulled.append(image)
         self.missing_images.discard(image)
+
+    async def read_image_file(self, image: str, path: str, labels: Mapping[str, str]) -> bytes:
+        self.check("read_image_file")
+        content = self.image_files.get(path)
+        if content is None:
+            raise NotFound("archive", f"Could not find the file {path}", status=HTTP_NOT_FOUND)
+        return content
 
     async def close(self) -> None:
         for task in list(self._tasks):
