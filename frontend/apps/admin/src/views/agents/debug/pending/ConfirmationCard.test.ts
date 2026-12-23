@@ -29,6 +29,11 @@ const ORDER = confirmationItem('c1', {
   arguments: { note: '长'.repeat(3000), sku: 'A-1' },
   side_effect: true,
 });
+const TRANSFER = confirmationItem('c3', {
+  title: '发送邮件',
+  operation: 'send_mail',
+  arguments: { to: 'alice\u200b@example.test', file: 'report\u202efdp.sh' },
+});
 const SEARCH = confirmationItem('c2', {
   title: '查询订单',
   tool_name: '',
@@ -113,6 +118,16 @@ describe('confirmation card', () => {
     expect(buttonIn(search, t('agentRuns.pending.approve')).className).toContain(
       'el-button--primary',
     );
+  });
+
+  it('marks characters in the arguments that cannot be seen', () => {
+    setup([TRANSFER]);
+    const args = cardOf('发送邮件').querySelector('pre');
+    expect([...(args?.querySelectorAll('mark') ?? [])].map((mark) => mark.textContent)).toEqual([
+      '\\u200b',
+      '\\u202e',
+    ]);
+    expect(args?.textContent).toContain('"to": "alice\\u200b@example.test"');
   });
 
   it('sends one decision per card and keeps what the response leaves', async () => {

@@ -30,6 +30,7 @@ function confirmation(itemId: string, stepId = 's1'): DataOf<'tool.confirm_requi
       operation: 'create_order',
       title: '下单',
       tool_name: '订单系统',
+      description: '',
       arguments: { sku: itemId },
       side_effect: true,
     },

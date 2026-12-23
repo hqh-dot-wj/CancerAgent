@@ -18,13 +18,13 @@ import { confirmed } from '@/components/common/confirm';
 import {
   CREDENTIAL_MODES,
   perBindingAllowed,
-  TIMEOUT_SECONDS_MAX,
   TIMEOUT_SECONDS_MIN,
   TOOL_DESCRIPTION_MAX_LENGTH,
   TOOL_NAME_MAX_LENGTH,
 } from '../list/toolForm';
 import { configItems } from '../function/configForm';
 import FunctionConfigCard from '../function/FunctionConfigCard.vue';
+import { useTimeoutLimit } from '../package/useTimeoutLimit';
 import { showToolProblem, toolProblemText } from '../problems';
 import { agentsBound } from '../toolStatus';
 import ConnectionCard from './ConnectionCard.vue';
@@ -39,10 +39,11 @@ import {
 } from './settingsForm';
 
 /**
- * 设置页签（toolhub-v1.md 9.2、12.4，executor-v1.md 11.3）：名称、说明、凭据范围、超时、并发上限、限流，
- * 下面是连接卡片；函数工具换成配置卡片，凭据范围管的是配置和密钥填在工具上还是各绑定上。
+ * 设置页签（toolhub-v1.md 9.2、12.4，executor-v1.md 11.3，store-v1.md 7.1、7.6）：名称、说明、凭据范围、超时、
+ * 并发上限、限流，下面是连接卡片。函数工具换成配置卡片，凭据范围管的是配置和密钥填在工具上还是各绑定上；
+ * 从仓库装的函数包、技能也这样，只是配置单独有页签，超时不能超过包声明的。
  * 「保存」只提交改了的字段（带 If-Match，412 是被别人改过）；改凭据范围要先确认：改成共用会清掉各绑定自带的
- * 凭据（函数工具是密钥），改成自带时写出受影响的智能体数（函数工具只在有必填配置时）。没有 tool.manage 时只读。
+ * 凭据（填配置的工具是密钥），改成自带时写出受影响的智能体数（填配置的只在有必填项时）。没有 tool.manage 时只读。
  */
 defineOptions({ name: 'ToolSettingsTab' });
 
@@ -65,9 +66,11 @@ const form = ref(settingsFormOf(props.tool));
 const errors = reactive({ name: '', description: '' });
 const saving = ref(false);
 const patch = computed(() => settingsPatch(form.value, baseline.value));
-const isFunction = computed(() => props.tool.type === 'function');
-/** MCP 工具认证方式是 none 时没有可以自带的凭据；函数工具自带的是配置 */
-const perBindingOk = computed(() => isFunction.value || perBindingAllowed(props.tool.auth.kind));
+const fromStore = computed(() => props.tool.source === 'store');
+/** 函数工具、技能填的是配置；MCP 工具带的是凭据，认证方式是 none 时没有可以自带的 */
+const configurable = computed(() => props.tool.type !== 'mcp');
+const perBindingOk = computed(() => configurable.value || perBindingAllowed(props.tool.auth.kind));
+const timeoutMax = useTimeoutLimit(() => props.tool);
 const dirty = computed(() => Object.keys(patch.value).length > 0);
 const canSave = computed(() => editable.value && dirty.value && form.value.name.trim() !== '');
 
@@ -86,14 +89,15 @@ watch(
   },
 );
 
-/** 改成每个智能体自带：MCP 工具的绑定都要补凭据；函数工具的绑定只在有必填的配置时要补 */
+/** 改成每个智能体自带：MCP 工具的绑定都要补凭据；填配置的工具，绑定只在有必填项时要补 */
 function perBindingConfirm(n: number): { message: string; danger: boolean } {
-  if (!isFunction.value) {
+  if (!configurable.value) {
     return n > 0
       ? { message: t('tools.settings.toPerBindingInUse', { n }), danger: true }
       : { message: t('tools.settings.toPerBindingPlain'), danger: false };
   }
-  const schema = props.tool.function?.config?.config_schema;
+  const { package: pkg, function: fn } = props.tool;
+  const schema = (pkg?.config ?? fn?.config)?.config_schema;
   const required = configItems(schema).some((item) => item.required);
   return n > 0 && required
     ? { message: t('tools.settings.toPerBindingFunctionInUse', { n }), danger: true }
@@ -105,7 +109,7 @@ async function confirmMode(mode: CredentialMode): Promise<boolean> {
     return confirmed({
       title: t('tools.settings.toSharedTitle'),
       message: t(
-        isFunction.value
+        configurable.value
           ? 'tools.settings.toSharedFunctionConfirm'
           : 'tools.settings.toSharedConfirm',
       ),
@@ -197,7 +201,7 @@ async function save(): Promise<void> {
             name="timeout"
             :aria-label="t('tools.settings.timeout')"
             :min="TIMEOUT_SECONDS_MIN"
-            :max="TIMEOUT_SECONDS_MAX"
+            :max="timeoutMax"
             step-strictly
             :value-on-clear="TIMEOUT_SECONDS_MIN"
             controls-position="right"
@@ -238,13 +242,15 @@ async function save(): Promise<void> {
         </ElButton>
       </div>
     </ElForm>
-    <FunctionConfigCard
-      v-if="isFunction"
-      :tool="tool"
-      :editable="editable"
-      @changed="emit('changed')"
-    />
-    <ConnectionCard v-else :tool="tool" :editable="editable" @changed="emit('changed')" />
+    <template v-if="!fromStore">
+      <FunctionConfigCard
+        v-if="configurable"
+        :tool="tool"
+        :editable="editable"
+        @changed="emit('changed')"
+      />
+      <ConnectionCard v-else :tool="tool" :editable="editable" @changed="emit('changed')" />
+    </template>
   </div>
 </template>
 

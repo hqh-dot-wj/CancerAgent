@@ -19,6 +19,7 @@ import AgentToolsSection from './AgentToolsSection.vue';
 import KnowledgeSection from './KnowledgeSection.vue';
 import PromptSection from './PromptSection.vue';
 import { AGENT_NODE_ID, agentNodeOf, startNodeOf } from './simpleShape';
+import SkillsSection from './SkillsSection.vue';
 import ToolsSection from './ToolsSection.vue';
 
 /**
@@ -29,8 +30,8 @@ import ToolsSection from './ToolsSection.vue';
  * disabled 交给 ElForm，下面的控件（含模板编辑器）都跟着它，子组件不再各自传 disabled。
  * 各段按节点 id 改智能体节点（画布的智能体面板也用它们），这里给的是简单形状固定的 agent。
  * 回复、结束节点在简单形状里固定，不显示。对外的 props、emits、expose 是契约，不改。
- * 「工具」一组（M2.3）要页面提供的绑定上下文（provideAgentTools），没有时不放；「智能体工具」（M2.4）不要。
- * 绑了工具或加了智能体工具时，模型只列能调工具的。
+ * 「工具」（M2.3）、「技能」（M4.3）两组要页面提供的绑定上下文（provideAgentTools），没有时不放；
+ * 「智能体工具」（M2.4）不要。绑了工具、技能或加了智能体工具时，模型只列能调工具的。
  */
 defineOptions({ name: 'SimpleForm' });
 
@@ -116,6 +117,10 @@ defineExpose({ focusField });
       <section v-if="tools" class="simple-form__group">
         <h3 class="simple-form__title">{{ t('agentNodes.groups.tools') }}</h3>
         <ToolsSection :node-id="AGENT_NODE_ID" :config="agentConfig" @apply="apply" />
+      </section>
+      <section v-if="tools" class="simple-form__group">
+        <h3 class="simple-form__title">{{ t('agentNodes.groups.skills') }}</h3>
+        <SkillsSection :node-id="AGENT_NODE_ID" :config="agentConfig" @apply="apply" />
       </section>
       <section class="simple-form__group">
         <h3 class="simple-form__title">{{ t('agentNodes.groups.agentTools') }}</h3>

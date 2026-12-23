@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import openapiText from '../../../../../../docs/api/openapi.json?raw';
 import { FIELD_LABEL_MAX_LENGTH, FIELD_NAME_MAX_LENGTH, FIELD_OPTIONS_MAX } from './fieldDecl';
+import { SKILL_BINDING_IDS_MAX } from '@/views/agents/bindings/bindingKinds';
 import {
   AGENT_LIMIT_SPECS,
+  type AgentLimitSpec,
   END_OUTPUTS_MAX,
   FALLBACK_MODELS_MAX,
   FIELD_DECL_MAX,
@@ -11,6 +13,8 @@ import {
   NO_HIT_TEXT_MAX_LENGTH,
   OUTPUT_TOKENS,
   REASONING_EFFORTS,
+  SKILL_INSTRUCTION_MAX_LENGTH,
+  SKILL_LIMIT_SPECS,
   TEMPERATURE,
   TEMPLATE_MAX_LENGTH,
   TOP_P,
@@ -42,16 +46,17 @@ function property(schema: string, name: string): Property {
   return found.anyOf?.find((item) => item.maximum !== undefined || item.enum) ?? found;
 }
 
+function expectLimits(schema: string, specs: readonly AgentLimitSpec[]): void {
+  for (const spec of specs) {
+    const { maximum, default: fallback } = property(schema, spec.key);
+    expect([spec.key, spec.max, spec.fallback]).toEqual([spec.key, maximum, fallback]);
+  }
+}
+
 describe('control bounds match the DSL schema', () => {
-  it('agent limits: maximum and default', () => {
-    for (const spec of AGENT_LIMIT_SPECS) {
-      const schema = property('AgentLimits', spec.key);
-      expect([spec.key, spec.max, spec.fallback]).toEqual([
-        spec.key,
-        schema.maximum,
-        schema.default,
-      ]);
-    }
+  it('agent and skill limits: maximum and default', () => {
+    expectLimits('AgentLimits', AGENT_LIMIT_SPECS);
+    expectLimits('SkillLimits', SKILL_LIMIT_SPECS);
   });
 
   it('model params', () => {
@@ -69,6 +74,12 @@ describe('control bounds match the DSL schema', () => {
     expect(FIELD_NAME_MAX_LENGTH).toBe(property('FieldDecl', 'name').maxLength);
     expect(FIELD_LABEL_MAX_LENGTH).toBe(property('FieldDecl', 'label').maxLength);
     expect(FIELD_OPTIONS_MAX).toBe(property('FieldDecl', 'options').maxItems);
+  });
+
+  it('skills', () => {
+    expect(SKILL_BINDING_IDS_MAX).toBe(property('AgentConfig', 'skill_binding_ids').maxItems);
+    expect(SKILL_INSTRUCTION_MAX_LENGTH).toBe(property('SkillConfig', 'instruction').maxLength);
+    expect(FIELD_DECL_MAX).toBe(property('SkillOutputSchema', 'fields').maxItems);
   });
 
   it('content nodes of the canvas', () => {

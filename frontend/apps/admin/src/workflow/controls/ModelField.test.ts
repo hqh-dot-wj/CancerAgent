@@ -84,6 +84,10 @@ function ops(onApply: ReturnType<typeof vi.fn>): unknown[] {
   return onApply.mock.calls.map(([op]) => op);
 }
 
+function isUnusable(): boolean {
+  return document.querySelector('.model-field__target')?.classList.contains('is-unusable') ?? false;
+}
+
 describe('ModelField', () => {
   beforeEach(() => {
     listUsableModels.mockResolvedValue([model('think', ['text', 'reasoning']), model('plain')]);
@@ -161,6 +165,32 @@ describe('ModelField', () => {
       path: ['fallback_models'],
       value: ['gone', 'think'],
     });
+  });
+
+  it('lists only models that can both call tools and give JSON when both are needed', async () => {
+    listUsableModels.mockResolvedValue([
+      model('tools', ['tool_call']),
+      model('json', ['json_object']),
+      model('loose', ['tool_call', 'json_object']),
+      model('strict', ['tool_call', 'json_schema']),
+    ]);
+    listUsableRoutes.mockResolvedValue([route('@tools', 'tools'), route('@strict', 'strict')]);
+    const { props } = setup({ model: selection('strict'), capability: 'tool_call' });
+    await flush();
+    expect(options('模型')).toEqual([
+      '@tools',
+      '@strict',
+      '名tools · m-tools',
+      '名loose · m-loose',
+      '名strict · m-strict',
+    ]);
+    Object.assign(props, { jsonOutput: true });
+    await flush();
+    expect(options('模型')).toEqual(['@strict', '名loose · m-loose', '名strict · m-strict']);
+    expect(isUnusable()).toBe(false);
+    Object.assign(props, { model: selection('tools') });
+    await flush();
+    expect(isUnusable()).toBe(true);
   });
 
   it('has no fallbacks when not asked', async () => {

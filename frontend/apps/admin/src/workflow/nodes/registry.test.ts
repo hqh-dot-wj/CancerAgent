@@ -52,8 +52,8 @@ describe('node registry', () => {
     expect(registry.lookup('answer')).toBe(answer);
     expect(types(registry.all())).toEqual(['start', 'answer']);
     expect(registry.get('llm')).toBeUndefined();
-    // 以后的版本建的节点（skill）没有登记项
-    expect(registry.lookup('skill')).toBeUndefined();
+    // 以后的版本建的节点没有登记项
+    expect(registry.lookup('future_node')).toBeUndefined();
   });
 
   it('refuses to register a type twice', () => {

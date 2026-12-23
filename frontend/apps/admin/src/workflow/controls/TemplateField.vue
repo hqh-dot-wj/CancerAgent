@@ -23,8 +23,10 @@ const props = withDefaults(
     multiline?: boolean;
     trustedOnly?: boolean;
     placeholder?: string;
+    /** 不给时是模板通用的上限 */
+    maxLength?: number;
   }>(),
-  { value: '', multiline: false, trustedOnly: false, placeholder: '' },
+  { value: '', multiline: false, trustedOnly: false, placeholder: '', maxLength: undefined },
 );
 
 const emit = defineEmits<{ apply: [op: GraphOp] }>();
@@ -45,6 +47,7 @@ function set(value: string): void {
       :multiline="multiline"
       :trusted-only="trustedOnly"
       :placeholder="placeholder"
+      :max-length="maxLength"
       :aria-label="label"
       @update:model-value="set"
     />

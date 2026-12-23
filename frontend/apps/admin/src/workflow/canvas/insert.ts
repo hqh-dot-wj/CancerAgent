@@ -20,7 +20,8 @@ import {
 
 /**
  * 新建、复制节点的操作（admin-agent-v1.md 第 4.8、4.9 节的放置规则）。纯函数：节点现在的位置、尺寸由画布给。
- * 新节点的 id 用 dsl/ids.ts 的 nodeIdFor，配置用登记项的 defaultConfig；新建的容器带上默认宽高。
+ * 新节点的 id 用 dsl/ids.ts 的 nodeIdFor，配置用登记项的 newConfig（没给时用 defaultConfig）；新建的容器带上
+ * 默认宽高。
  * 往容器里放（body 出口、容器里节点的出口、选中容器时的节点库）：位置相对容器，不能放进容器的
  * （dsl/structure.ts 的 placementIssue）不建。
  */
@@ -38,15 +39,16 @@ export interface Placement {
   readonly sizeOf: SizeOf;
 }
 
-/** 新节点：标题空着（显示类型名），配置是登记项的默认配置 */
+/** 新节点：标题空着（显示类型名），配置是登记项给新节点的配置 */
 export function createNode(graph: Graph, spec: AnyNodeSpec, parentId: string | null): AnyNode {
+  const context = { kind: graph.kind };
   const node = {
     id: nodeIdFor(graph, spec),
     type: spec.type,
     title: '',
     parent_id: parentId,
     error_policy: null,
-    config: spec.defaultConfig({ kind: graph.kind }),
+    config: spec.newConfig?.(context) ?? spec.defaultConfig(context),
   };
   // spec 是各类型登记项的并集，拼出来的节点 TS 对不上是哪一种；type 和 config 出自同一个登记项
   return node as AnyNode;

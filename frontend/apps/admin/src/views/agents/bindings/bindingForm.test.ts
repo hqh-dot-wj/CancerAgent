@@ -13,10 +13,12 @@ import {
   credentialShape,
   emptyBindingForm,
   ENABLED_OPERATIONS_MAX,
+  isSkill,
   maskAlias,
   modelCapabilityFor,
   operationRows,
   operationStatusKey,
+  scriptRows,
   SECRET_MAX_LENGTH,
   TOOL_BINDING_IDS_MAX,
   TOOL_SEARCH_MAX_LENGTH,
@@ -199,6 +201,31 @@ describe('binding form', () => {
     expect(updatePayload(bindingFormOf(binding('b2')))).not.toHaveProperty('config_override');
   });
 
+  it('binds a skill as a whole, with or without scripts', () => {
+    const tool = usableTool('sk1', { type: 'skill', credential_mode: 'per_binding' });
+    const form = { ...emptyBindingForm(), tool };
+    expect(isSkill(tool)).toBe(true);
+    expect(isSkill(usableTool('t0'))).toBe(false);
+    expect(credentialShape(tool)).toBeNull();
+    expect(bindingFormReady(form, false)).toBe(true);
+    expect(createPayload(form)).toEqual({
+      tool_id: 'sk1',
+      enabled_operations: [],
+      require_confirmation: false,
+    });
+    const existing = binding('b1', { tool: { ...binding('b1').tool, type: 'skill' } });
+    expect(updatePayload(bindingFormOf(existing))).toEqual({ require_confirmation: false });
+  });
+
+  it('lists the scripts of a skill, falling back to the ones on the binding', () => {
+    const bound = [bindingOperation('publish', { side_effect: true })];
+    expect(scriptRows([toolOperation('check', { description: '检查' })], bound)).toEqual([
+      { name: 'check', description: '检查', sideEffect: false },
+    ]);
+    expect(scriptRows([], bound)).toEqual([{ name: 'publish', description: '', sideEffect: true }]);
+    expect(scriptRows([])).toEqual([]);
+  });
+
   it('lists bindable operations plus enabled ones that are no longer bindable', () => {
     const rows = operationRows(
       [toolOperation('search', { title: '查询' }), toolOperation('refund', { side_effect: true })],
@@ -231,6 +258,9 @@ describe('binding form', () => {
     expect(confirmLevel(binding('b1'))).toBe('none');
     expect(operationStatusKey('TOOL_OPERATION_PENDING_REVIEW')).toBe(
       'agentTools.operationStatus.TOOL_OPERATION_PENDING_REVIEW',
+    );
+    expect(operationStatusKey('PACKAGE_CONFIG_MISSING')).toBe(
+      'agentTools.operationStatus.PACKAGE_CONFIG_MISSING',
     );
     expect(operationStatusKey('SOMETHING_NEW')).toBe('agentTools.operationStatus.unavailable');
     expect(modelCapabilityFor(['b1'])).toBe('tool_call');

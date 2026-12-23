@@ -104,6 +104,7 @@ watch(
         :graph="graph"
       />
       <TaskResult
+        :run-id="item.id"
         :note="note"
         :state="stream.state"
         :failure="stream.failure"

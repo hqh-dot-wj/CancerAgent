@@ -6,11 +6,11 @@ import type { ToolBindingOut } from '@/api/toolBindings';
 import ConfirmAction from '@/components/common/ConfirmAction.vue';
 import StatusTag from '@/components/common/StatusTag.vue';
 import type { StatusTone } from '@/components/common/types';
-import { confirmLevel, toolUsable } from './bindingForm';
+import { confirmLevel, isSkill, toolUsable } from './bindingForm';
 
 /**
- * 绑定列表的一行：勾选框、工具名（别名在旁边）、启用的操作数、是否需要确认、工具的状态，
- * 函数工具的绑定缺必填配置时标「缺配置」（executor-v1.md 10.4），有 edit 时加编辑、删除。
+ * 绑定列表的一行：勾选框、工具名（别名在旁边）、启用的操作数（技能是脚本数）、是否需要确认、工具的状态，
+ * 函数工具、技能的绑定缺必填配置时标「缺配置」（executor-v1.md 10.4），有 edit 时加编辑、删除。
  * 工具停用、已吊销或绑定已删除时不能勾上，已勾上的可以取消；勾满 10 个后没勾的也不能再勾。
  */
 defineOptions({ name: 'BindingRow' });
@@ -47,6 +47,16 @@ const usable = computed(() => props.binding !== null && toolUsable(props.binding
 const checkDisabled = computed(
   () => props.disabled || (!props.checked && (!usable.value || props.full)),
 );
+const countText = computed(() => {
+  const { binding } = props;
+  if (!binding) {
+    return '';
+  }
+  const key = isSkill(binding.tool)
+    ? 'agentTools.bindings.scripts'
+    : 'agentTools.bindings.operations';
+  return t(key, { count: binding.operations.length });
+});
 const configMissing = computed(() => (props.binding?.function_config?.missing.length ?? 0) > 0);
 const confirmText = computed(() => {
   const level = props.binding ? confirmLevel(props.binding) : 'none';
@@ -82,9 +92,7 @@ const status = computed<Status | null>(() => {
       <span v-if="binding" class="binding-row__alias">{{ binding.alias }}</span>
     </ElCheckbox>
     <span class="binding-row__meta">
-      <span v-if="binding" class="binding-row__count">
-        {{ t('agentTools.bindings.operations', { count: binding.operations.length }) }}
-      </span>
+      <span v-if="countText" class="binding-row__count">{{ countText }}</span>
       <StatusTag v-if="confirmText" tone="warning" :label="confirmText" />
       <StatusTag
         v-if="configMissing"

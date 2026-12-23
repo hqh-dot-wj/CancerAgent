@@ -157,6 +157,17 @@ audit:
         create: 新建出网规则
         update: 修改出网规则
         delete: 删除出网规则
+      package:
+        install: 安装包
+        upgrade: 升级包
+        activate: 切换包版本
+        config: 修改包配置
+        revoked: 包版本被吊销
+      store:
+        sync: 同步仓库目录
+        stale: 仓库目录过期
+        recovered: 仓库目录恢复
+        reset_trust: 重置仓库信任
     knowledge:
       base:
         create: 新建知识库

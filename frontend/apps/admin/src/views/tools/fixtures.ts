@@ -40,6 +40,8 @@ export function toolItem(id: string, extra: Partial<ToolListItem> = {}): ToolLis
     id,
     name: `工具 ${id}`,
     type: 'mcp',
+    source: 'manual',
+    update_available: false,
     status: 'enabled',
     server_origin: `https://${id}.example.com:443`,
     auth_kind: 'bearer',

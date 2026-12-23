@@ -19,6 +19,7 @@ menus:
   modelRoutes: 路由
   modelUsage: 用量
   toolList: 工具
+  toolStore: 仓库
   egressRules: 出网白名单
 common:
   language: 语言

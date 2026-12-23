@@ -1,6 +1,6 @@
 import { EMPTY_VALUE } from '@agent-platform/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cancelRun, createDebugRun, submitHumanInput } from '@/api/agentRuns';
+import { cancelRun, createDebugRun, getRunFile, submitHumanInput } from '@/api/agentRuns';
 import { i18n } from '@/plugins/i18n';
 import { findByText, flush, mount, typeInto, unmountAll } from '@/testing';
 import { fakeDraftEditor, provideFakeEditor } from '@/testing/draftEditor';
@@ -14,6 +14,7 @@ vi.mock('@/api/agentRuns', async (original) => ({
   ...(await original<typeof import('@/api/agentRuns')>()),
   createDebugRun: vi.fn(),
   cancelRun: vi.fn(),
+  getRunFile: vi.fn(),
   submitHumanInput: vi.fn(),
 }));
 
@@ -138,6 +139,42 @@ describe('task debug', () => {
     ]);
     expect(document.querySelector('.run-summary')?.textContent).toContain('耗时 3.2 秒');
     expect(runButton()).toBeDefined();
+  });
+
+  it('lists outputs that are files as downloads of this run', async () => {
+    const doc = { id: 'rf_1', name: 'weekly.docx', mime_type: 'application/msword', size: 12_600 };
+    const cover = { id: 'rf_2', name: 'cover.png', mime_type: 'image/png', size: 300 };
+    vi.mocked(getRunFile).mockResolvedValue({
+      url: 'https://files.example.com/rf_2',
+      expires_at: '2026-12-22T02:10:00Z',
+      filename: 'cover.png',
+    });
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    mountTask([]);
+    await flush();
+    runButton()?.click();
+    await flush();
+    // 流已过期、只收到终止事件时 state 里没有运行 id：下载用调试面板记着的
+    lastStream().push('run.end', {
+      status: 'succeeded',
+      outputs: { report: doc, files: [doc, cover], items: [doc, 'x'] },
+      elapsed_ms: 10,
+    });
+    await flush();
+
+    const files = [...document.querySelectorAll('.task-result__files')].map((item) =>
+      [...item.querySelectorAll('.run-file-list__item')].map((file) => file.textContent?.trim()),
+    );
+    expect(files).toEqual([['weekly.docx13 KB'], ['weekly.docx13 KB', 'cover.png1 KB']]);
+    // 不全是文件的数组照旧是 JSON
+    expect(outputs()[2]).toMatchObject({ name: 'items', structured: true });
+
+    findByText('cover.png', 'button')?.click();
+    await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect(getRunFile).toHaveBeenCalledWith('r1', 'rf_2');
+    click.mockRestore();
   });
 
   it('stops a running task', async () => {

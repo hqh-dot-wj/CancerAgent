@@ -1,7 +1,9 @@
 import { ProblemDetailError } from '@agent-platform/api-client';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { unmountAll } from '@/testing';
+import { messageTexts } from '../models/shared/fixtures';
 import { toolProblem } from './fixtures';
-import { toolProblemText } from './problems';
+import { showStaleProblem, toolProblemText } from './problems';
 
 describe('toolProblemText', () => {
   it('appends the reason to connection and validation errors', () => {
@@ -26,6 +28,28 @@ describe('toolProblemText', () => {
     );
   });
 
+  it('says why a package cannot be installed or upgraded', () => {
+    expect(toolProblemText(toolProblem('PACKAGE_INCOMPATIBLE', 409, '要求平台 >=2'))).toBe(
+      '这个版本和当前平台不兼容：要求平台 >=2',
+    );
+    expect(toolProblemText(toolProblem('PERMISSIONS_CHANGED', 409, 'x'))).toBe(
+      '权限有变化，请重新确认',
+    );
+    expect(toolProblemText(toolProblem('TOOL_OPERATIONS_REQUIRED', 400))).toBe('至少选一个操作');
+    expect(toolProblemText(toolProblem('PACKAGE_TIMEOUT_EXCEEDED', 400, '最多 30 秒'))).toBe(
+      '超时不能超过包规定的上限：最多 30 秒',
+    );
+  });
+
+  it('says which binding needs its secrets entered again', () => {
+    expect(
+      toolProblemText(toolProblem('PACKAGE_SECRETS_UNREADABLE', 409, '绑定 text（智能体 a-1）')),
+    ).toBe('密钥配置无法解密，请先重新填写：绑定 text（智能体 a-1）');
+    expect(toolProblemText(toolProblem('PACKAGE_SECRETS_UNREADABLE', 409))).toBe(
+      '密钥配置无法解密，请先重新填写',
+    );
+  });
+
   it('adds the request id to server errors', () => {
     const error = new ProblemDetailError({
       type: 'about:blank',
@@ -46,5 +70,17 @@ describe('toolProblemText', () => {
     expect(toolProblemText(toolProblem('TOOLHUB_UNINITIALIZED', 503))).toBe(
       '工具中心尚未完成初始化',
     );
+  });
+});
+
+describe('showStaleProblem', () => {
+  afterEach(unmountAll);
+
+  it('tells once for each reload, whichever request fails first', () => {
+    const [first, second] = [{}, {}];
+    showStaleProblem(toolProblem('PACKAGE_ARCHIVE_UNAVAILABLE', 503), first);
+    showStaleProblem(toolProblem('TOOL_DISABLED', 409), first);
+    showStaleProblem(toolProblem('TOOL_DISABLED', 409), second);
+    expect(messageTexts()).toEqual(['读不到已安装的包', '工具已停用']);
   });
 });

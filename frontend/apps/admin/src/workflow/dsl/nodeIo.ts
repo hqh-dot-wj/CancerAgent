@@ -42,6 +42,10 @@ const TOOL_BASE_OUTPUTS: readonly NodeOutput[] = [
   { name: 'json', type: 'object' },
 ];
 const TOOL_RESERVED: ReadonlySet<string> = new Set(TOOL_BASE_OUTPUTS.map((item) => item.name));
+/** 能带技能的运行框架（store-v1.md 10.3）：比 agent-loop/1 多一个 files 输出，有没有选技能都一样 */
+export const SKILL_HARNESS = 'agent-loop/2';
+/** 工作区 outputs/ 下的产出文件：agent-loop/2 的智能体节点、技能节点都有 */
+const FILES_OUTPUT: NodeOutput = { name: 'files', type: 'array[file]' };
 
 /** 支持错误策略的节点（后端 supports_error_policy）：只有它们能选「走失败分支」 */
 export const ERROR_POLICY_TYPES: ReadonlySet<NodeType> = new Set<NodeType>([
@@ -54,6 +58,7 @@ export const ERROR_POLICY_TYPES: ReadonlySet<NodeType> = new Set<NodeType>([
   'http_request',
   'subflow',
   'code',
+  'skill',
 ]);
 
 type Outputs<T extends NodeType> = (config: NodeConfigOf<T>, kind: AgentKind) => NodeOutput[];
@@ -102,9 +107,10 @@ export function endOutputs(config: NodeConfigOf<'end'>): NodeOutput[] {
 
 const OUTPUTS: { [T in NodeType]: Outputs<T> } = {
   start: startOutputs,
-  agent: () => [
+  agent: (config) => [
     { name: 'text', type: 'string' },
     { name: 'citations', type: 'array[object]' },
+    ...(config.harness === SKILL_HARNESS ? [FILES_OUTPUT] : []),
   ],
   // text 是模型的原始输出；kind = json 时再加每个字段一个同名输出
   llm: (config) => {
@@ -161,6 +167,12 @@ const OUTPUTS: { [T in NodeType]: Outputs<T> } = {
     (config.outputs ?? [])
       .filter((item) => item.name)
       .map(({ name, type }) => ({ name, type: type ?? 'string' })),
+  // 设了结构化输出时，声明的字段合成一个对象放进 data（M4，store-v1.md 11.1）
+  skill: (config) => [
+    { name: 'text', type: 'string' },
+    FILES_OUTPUT,
+    ...(config.output_schema ? [{ name: 'data', type: 'object' } as const] : []),
+  ],
 };
 
 const HANDLES: { [T in NodeType]: Handles<T> } = {
@@ -183,6 +195,7 @@ const HANDLES: { [T in NodeType]: Handles<T> } = {
   aggregator: outOnly,
   subflow: outOnly,
   code: outOnly,
+  skill: outOnly,
 };
 
 /** 某种节点在这份配置下的输出 */

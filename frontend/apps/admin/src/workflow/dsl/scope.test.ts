@@ -32,6 +32,7 @@ describe('availableVariables', () => {
       'start.files',
       'agent.text',
       'agent.citations',
+      'agent.files',
     ]);
     // 开始节点自己不能用 start；只有 sys 可信
     expect(refs(availableVariables(graph, 'start'))).toEqual(SYS);

@@ -20,9 +20,10 @@ agentNodes:
     aggregator: Aggregator
     subflow: Subflow
     code: Code
+    skill: Skill
   hints:
     start: Where a run begins; the user's question and the input fields come in here
-    agent: Answers with a model, can use knowledge bases and tools over several steps
+    agent: Answers with a model, can use knowledge bases, tools and skills over several steps
     llm: Calls a model once and returns text or JSON
     knowledge_retrieval: Retrieves relevant paragraphs from knowledge bases
     if_else: Takes a branch by conditions
@@ -40,6 +41,7 @@ agentNodes:
     aggregator: Merges results from several branches into one variable
     subflow: Calls another published agent
     code: Runs a piece of Python in a sandbox
+    skill: Lets a model follow the instructions of a skill, run its scripts and produce files
   outlets:
     out: Next
     else: Else
@@ -84,6 +86,7 @@ agentNodes:
     runLimits: Whole run
     output: Output
     tools: Tools
+    skills: Skills
     arguments: Arguments
     agentTools: Agent tools
     onError: On error
@@ -143,6 +146,10 @@ agentNodes:
     codeInputs: Inputs
     codeOutputs: Outputs
     codeTimeout: Timeout (seconds)
+    skill: Skill
+    skillInstruction: Instructions
+    skillFiles: Input files
+    structuredOutput: Structured output
   values:
     default: Default
     sameAsQuery: Same as user message
@@ -168,6 +175,7 @@ agentNodes:
     userQuery: User question
     knowledgeBases: Knowledge {count}
     tools: Tools {count}
+    skills: Skills {count}
     moreKbs: '{count} in total'
   fieldDecl:
     name: Name

@@ -85,7 +85,8 @@ export const AUDIT_ACTIONS: Readonly<Record<AuditCategory, readonly string[]>> =
     'model_hub.route.delete',
     'model_hub.route.test',
   ],
-  // 工具中心（docs/design/toolhub-v1.md 第 10 节）；绑定、HTTP 凭据记在智能体上，白名单规则记在规则上
+  // 工具中心（docs/design/toolhub-v1.md 第 10 节，store-v1.md 7.8）；绑定、HTTP 凭据记在智能体上，
+  // 白名单规则记在规则上，仓库的包记在工具上
   toolhub: [
     'toolhub.tool.register',
     'toolhub.tool.update',
@@ -111,6 +112,15 @@ export const AUDIT_ACTIONS: Readonly<Record<AuditCategory, readonly string[]>> =
     'toolhub.egress_rule.create',
     'toolhub.egress_rule.update',
     'toolhub.egress_rule.delete',
+    'toolhub.package.install',
+    'toolhub.package.upgrade',
+    'toolhub.package.activate',
+    'toolhub.package.config',
+    'toolhub.package.revoked',
+    'toolhub.store.sync',
+    'toolhub.store.stale',
+    'toolhub.store.recovered',
+    'toolhub.store.reset_trust',
   ],
   knowledge: [
     'knowledge.base.create',

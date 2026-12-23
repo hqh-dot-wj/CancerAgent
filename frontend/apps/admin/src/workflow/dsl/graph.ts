@@ -30,14 +30,22 @@ import type {
 /** 节点 config 里的路径，如 ['model', 'model_or_route']、['knowledge', 'kb_ids'] */
 export type ConfigPath = readonly (string | number)[];
 
+/** config 里一个字段的新值；value 为 undefined 时删掉这个键，路径上缺的对象自动补上 */
+export interface ConfigEdit {
+  readonly path: ConfigPath;
+  readonly value: unknown;
+}
+
 export type GraphOp =
-  /** 改节点 config 里的一个字段；value 为 undefined 时删掉这个键，路径上缺的对象自动补上 */
-  | {
+  /**
+   * 改节点 config 里的一个字段。also 是必须在同一步里一起改的其他字段（选第一个技能时的 harness）：
+   * 一条历史，撤销一次全部还原；历史仍按 path 这个字段合并
+   */
+  | ({
       readonly type: 'node.config';
       readonly nodeId: string;
-      readonly path: ConfigPath;
-      readonly value: unknown;
-    }
+      readonly also?: readonly ConfigEdit[];
+    } & ConfigEdit)
   | { readonly type: 'node.title'; readonly nodeId: string; readonly title: string }
   /**
    * 改节点的错误策略（M2.4，admin-agent-v1.md 第 4.10 节）：path 是 error_policy 里的路径，为空时整份替换，
@@ -161,14 +169,23 @@ function touchedNodes(graph: Graph, op: GraphOp): string[] {
   }
 }
 
+/** 同一步里一起改的其他字段 */
+function alsoFields(op: GraphOp): OpField[] {
+  if (op.type !== 'node.config') {
+    return [];
+  }
+  return (op.also ?? []).map((edit) => ({ nodeId: op.nodeId, path: configPointer(edit.path) }));
+}
+
 /**
- * 操作改动的字段，自动保存前这些字段的问题先灰显（editor 的 staleFields）。改字段的操作是那个字段；
- * 结构操作是牵动的节点整个（path 为空串：这个节点的问题都灰显）。graph 是改之前的图。
+ * 操作改动的字段，自动保存前这些字段的问题先灰显（editor 的 staleFields）。改字段的操作是那个字段
+ * （和同一步里一起改的）；结构操作是牵动的节点整个（path 为空串：这个节点的问题都灰显）。
+ * graph 是改之前的图。
  */
 export function touchedFields(graph: Graph, op: GraphOp): OpField[] {
   const field = opField(op);
   if (field) {
-    return [field];
+    return [field, ...alsoFields(op)];
   }
   return [...new Set(touchedNodes(graph, op))].map((nodeId) => ({ nodeId, path: '' }));
 }
@@ -240,7 +257,7 @@ function updateNode(graph: Graph, nodeId: string, update: (node: AnyNode) => Any
   return { ...graph, nodes: nodes.map((item, position) => (position === index ? next : item)) };
 }
 
-function withConfig(node: AnyNode, path: ConfigPath, value: unknown): AnyNode {
+function withConfig(node: AnyNode, { path, value }: ConfigEdit): AnyNode {
   const config = setIn(node.config, path, value);
   // config 的类型随 type 变，按路径写出来的值由服务端校验
   return config === node.config ? node : ({ ...node, config } as AnyNode);
@@ -275,7 +292,8 @@ type OpOf<T extends GraphOp['type']> = Extract<GraphOp, { readonly type: T }>;
 /** 每种操作的执行；用表而不是 switch：操作种类多，switch 的分支数超过复杂度上限 */
 const OP_HANDLERS: { readonly [T in GraphOp['type']]: (graph: Graph, op: OpOf<T>) => Graph } = {
   'node.config': (graph, op) => {
-    const next = updateNode(graph, op.nodeId, (node) => withConfig(node, op.path, op.value));
+    const edits: readonly ConfigEdit[] = [op, ...(op.also ?? [])];
+    const next = updateNode(graph, op.nodeId, (node) => edits.reduce(withConfig, node));
     // 出口随配置变了（删了条件、类别）：从删掉的出口连出的线同一步删掉
     return next === graph ? graph : dropStaleOutletEdges(next, op.nodeId);
   },

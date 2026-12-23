@@ -10,7 +10,7 @@ import { REASONING_EFFORTS, TEMPERATURE, TOP_P } from './bounds';
 import FallbackModelSelect from './FallbackModelSelect.vue';
 import { configOp } from './fieldPath';
 import IssueFormItem from './IssueFormItem.vue';
-import { targetSelectable, targetSupports } from './modelChoices';
+import { targetOutputsJson, targetSelectable, targetSupports } from './modelChoices';
 
 /**
  * 模型选择（admin-agent-v1.md 第 3.3、4.5 节）：模型或路由（category 为 llm），温度、Top P、推理强度，
@@ -28,8 +28,10 @@ const props = withDefaults(
     fallbacks?: readonly string[];
     /** 绑了工具（M2.3）时要 tool_call */
     capability?: ModelCapability;
+    /** 还要能出结构化结果（技能节点的结构化输出）；备用模型不按它筛，技能节点没有备用模型 */
+    jsonOutput?: boolean;
   }>(),
-  { model: undefined, fallbacks: undefined, capability: undefined },
+  { model: undefined, fallbacks: undefined, capability: undefined, jsonOutput: false },
 );
 
 const emit = defineEmits<{ apply: [op: GraphOp] }>();
@@ -49,17 +51,22 @@ const params = computed<ModelParams>(() => props.model?.params ?? {});
 
 /** 目录还在加载、或加载失败时不标红 */
 const ready = computed(() => !catalog.loading && !catalog.failed);
-const unusable = computed(
-  () =>
-    ready.value &&
-    target.value !== null &&
-    !targetSelectable(target.value, catalog, props.capability),
-);
+const unusable = computed(() => ready.value && target.value !== null && !selectable(target.value));
 const reasoningShown = computed(
   () =>
     (target.value !== null && targetSupports(target.value, REASONING, catalog)) ||
     params.value.reasoning_effort != null,
 );
+
+function outputsJson(value: string): boolean {
+  return targetOutputsJson(value, catalog);
+}
+
+function selectable(value: string): boolean {
+  return (
+    targetSelectable(value, catalog, props.capability) && (!props.jsonOutput || outputsJson(value))
+  );
+}
 
 function paramPath(key: ParamKey): ConfigPath {
   return ['model', 'params', key];
@@ -97,6 +104,7 @@ function setParam(key: ParamKey, value: unknown): void {
         category="llm"
         :disabled="formDisabled"
         :capability="capability"
+        :accept="jsonOutput ? outputsJson : undefined"
         :placeholder="t('agentNodes.fields.model')"
         @update:model-value="setTarget"
       />

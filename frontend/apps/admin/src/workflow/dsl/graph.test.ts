@@ -115,6 +115,35 @@ describe('opField', () => {
   });
 });
 
+describe('node.config that also changes other fields', () => {
+  const pick: GraphOp = {
+    type: 'node.config',
+    nodeId: 'agent',
+    path: ['skill_binding_ids'],
+    value: ['sk-1'],
+    also: [{ path: ['harness'], value: 'agent-loop/3' }],
+  };
+
+  it('changes all of them in one operation', () => {
+    const graph = sampleGraph('chat');
+    const next = applyOp(graph, pick);
+    expect(agentConfig(next)).toEqual({
+      ...agentConfig(graph),
+      skill_binding_ids: ['sk-1'],
+      harness: 'agent-loop/3',
+    });
+    expect(applyOp(next, pick)).toBe(next);
+  });
+
+  it('merges on the main field, greys out every field it changed', () => {
+    expect(opField(pick)).toEqual({ nodeId: 'agent', path: '/config/skill_binding_ids' });
+    expect(touchedFields(sampleGraph('chat'), pick)).toEqual([
+      { nodeId: 'agent', path: '/config/skill_binding_ids' },
+      { nodeId: 'agent', path: '/config/harness' },
+    ]);
+  });
+});
+
 describe('structural operations', () => {
   const remove: GraphOp = { type: 'nodes.remove', nodeIds: ['agent'] };
   const move: GraphOp = { type: 'nodes.move', positions: { agent: { x: 16, y: 16 } } };

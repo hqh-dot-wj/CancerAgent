@@ -243,6 +243,32 @@ describe('BindingDialog', () => {
     });
   });
 
+  it('cannot be closed while saving', async () => {
+    let finish: (saved: ToolBindingOut) => void = () => undefined;
+    updateToolBinding.mockReturnValue(
+      new Promise<ToolBindingOut>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const existing = binding('b1');
+    const { onSaved, onUpdate } = setup(existing);
+    await flush();
+    saveButton().click();
+    await flush();
+    const cancel = findByText('取消', 'button', lastDialog()) as HTMLButtonElement;
+    expect(cancel.disabled).toBe(true);
+    expect(lastDialog().querySelector('.el-dialog__headerbtn')).toBeNull();
+    document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }));
+    await flush();
+    // 离场动画放完才 emit，所以另看它有没有开始关
+    expect(lastDialog().closest('.is-closing')).toBeNull();
+    expect(onUpdate).not.toHaveBeenCalled();
+
+    finish(existing);
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalledWith(existing));
+    expect(lastCallOf(onUpdate)).toBe(false);
+  });
+
   it('tells why an edit is refused while live versions use the binding', async () => {
     updateToolBinding.mockRejectedValue(problem('TOOL_BINDING_IN_USE'));
     const existing = binding('b1', {

@@ -9,6 +9,7 @@ export { default as FilterBar } from './FilterBar.vue';
 export { default as HiddenSubmit } from './HiddenSubmit.vue';
 export { default as OnceSecretDialog } from './OnceSecretDialog.vue';
 export { default as PageHeader } from './PageHeader.vue';
+export { default as PlainText } from './PlainText.vue';
 export { default as StatusTag } from './StatusTag.vue';
 export { default as TagListInput } from './TagListInput.vue';
 export { default as TrendChart } from './TrendChart.vue';

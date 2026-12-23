@@ -20,6 +20,7 @@ agentIssues:
   FIELD_INVALID: The value is invalid
   NAME_DUPLICATE: 'Duplicate name: {name}'
   HANDLE_RESERVED: 'Reserved name: {name}'
+  HARNESS_UNSUPPORTED: This version of the agent harness cannot use skills
   REF_NOT_FOUND: 'The referenced variable does not exist: {ref}'
   REF_NOT_UPSTREAM: 'The referenced node is not upstream: {ref}'
   REF_TYPE_MISMATCH: 'The referenced variable has the wrong type: {ref}'
@@ -41,6 +42,9 @@ agentIssues:
   TOOL_ARGUMENT_MISSING: 'Required argument missing: {argument}'
   TOOL_OUTPUTS_CHANGED: The operation's output schema changed. Pick the operation again or refresh its outputs
   TOOL_FUNCTIONS_TOO_MANY: '{count} functions exposed to the model, at most {max} allowed'
+  FUNCTION_CONFIG_MISSING: Required config of the function tool is missing
+  PACKAGE_CONFIG_MISSING: Required config of the tool is missing
+  SKILL_BINDING_INVALID: The selected binding is not a skill
   HTTP_TARGET_NOT_ALLOWED: The address is outside the allowed range
   CREDENTIAL_NOT_FOUND: Credential not found
   CREDENTIAL_ORIGIN_MISMATCH: The credential's target does not match the request address

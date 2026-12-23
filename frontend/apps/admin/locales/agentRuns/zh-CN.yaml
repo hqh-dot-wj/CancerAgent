@@ -111,6 +111,27 @@ agentRuns:
       timeout: 已超时
       cancelled: 已停止
       skipped: 未执行
+    # 技能的调用（M4，store-v1.md 12.4）：跟在技能名后面，再后面是路径或脚本名
+    skill:
+      activate: 激活
+      read: 读取
+      run: 运行
+  # 技能的脚本：执行详情、确认卡片（store-v1.md 10.4）
+  scripts:
+    args: 命令行参数
+    files: 写入的文件
+    filesToWrite: 要写入的文件
+    noArguments: 没有参数
+    exitCode: 退出码 {n}
+    changes: 工作区的变化
+    change:
+      added: 新增
+      modified: 修改
+      deleted: 删除
+  # 节点产出的文件（store-v1.md 10.5）
+  files:
+    skipped: 另有 {n} 个文件没有保存
+    invalidLink: 下载地址无效
   errorCodes:
     NODE_TIMEOUT: 节点超时
     RUN_TIMEOUT: 运行超时
@@ -144,6 +165,8 @@ agentRuns:
 errors:
   RUN_NOT_FOUND: 运行不存在或无权查看
   RUN_STEP_NOT_FOUND: 步骤不存在
+  RUN_FILE_NOT_FOUND: 文件不存在
+  RUN_FILE_EXPIRED: 文件已过期
   RUN_NOT_PAUSED: 运行没有在等待处理
   PENDING_ITEM_NOT_FOUND: 待处理项不存在或已经处理过
   RUN_ALREADY_ENDED: 运行已经结束

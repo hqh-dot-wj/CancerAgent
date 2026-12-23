@@ -21,9 +21,10 @@ agentNodes:
     aggregator: 聚合
     subflow: 子流程
     code: 代码
+    skill: 技能
   hints:
     start: 运行的入口，用户的问题和输入字段从这里进来
-    agent: 用模型回答，可以带知识库和工具，自己决定多步调用
+    agent: 用模型回答，可以带知识库、工具和技能，自己决定多步调用
     llm: 调一次模型，按提示词生成文本或 JSON
     knowledge_retrieval: 从知识库里检索相关段落
     if_else: 按条件走不同的分支
@@ -41,6 +42,7 @@ agentNodes:
     aggregator: 把几条分支的结果合成一个变量
     subflow: 调用另一个已发布的智能体
     code: 在沙箱里运行一段 Python
+    skill: 让模型按一个技能的说明做事，可以运行它的脚本、产出文件
   outlets:
     out: 下一步
     else: 否则
@@ -86,6 +88,7 @@ agentNodes:
     runLimits: 整次运行
     output: 输出
     tools: 工具
+    skills: 技能
     arguments: 参数
     agentTools: 智能体工具
     onError: 出错时
@@ -145,6 +148,10 @@ agentNodes:
     codeInputs: 输入
     codeOutputs: 输出
     codeTimeout: 超时（秒）
+    skill: 技能
+    skillInstruction: 说明
+    skillFiles: 输入文件
+    structuredOutput: 结构化输出
   # 占位文字：留空时用什么
   values:
     default: 默认
@@ -173,6 +180,7 @@ agentNodes:
     userQuery: 用户问题
     knowledgeBases: 知识库 {count}
     tools: 工具 {count}
+    skills: 技能 {count}
     moreKbs: 等 {count} 个
   fieldDecl:
     name: 名字

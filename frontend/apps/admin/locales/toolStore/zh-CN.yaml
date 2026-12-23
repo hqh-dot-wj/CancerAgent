@@ -1,0 +1,49 @@
+# 仓库页和安装对话框（docs/design/store-v1.md 12.1）。权限摘要、风险等级、吊销原因在 toolPackage，错误码在 tools。
+toolStore:
+  notEnabled: 没有启用仓库
+  empty: 暂无包
+  search: 名称
+  installed: 已安装
+  install: 安装
+  viewInstalled: 查看已安装
+  openStore: 仓库网页
+  columns:
+    name: 名称
+    publisher: 发布者
+    type: 类型
+    latest: 最新版本
+    publishedAt: 发布时间
+    status: 状态
+  sync:
+    now: 立即同步
+    health:
+      ok: 目录更新于 {time}
+      failed: 同步失败
+      expired: 目录已过期
+      never: 还没有同步
+    lastSuccess: 上次成功
+    expiresAt: 有效期至
+    error: 失败原因
+    revocations: 最近吊销
+    errors:
+      STORE_UNREACHABLE: 连不上仓库
+      STORE_METADATA_EXPIRED: 目录已过期
+      STORE_METADATA_INVALID: 目录没有通过校验
+  detail:
+    notFound: 仓库里没有这个包
+    readme: 说明
+    versions: 版本
+    noReadme: 暂无说明
+    versionStatus:
+      published: 已发布
+      withdrawn: 已撤回
+      revoked: 已吊销
+  dialog:
+    title: 安装「{name}」
+    version: 版本
+    name: 名称
+    installed: 已安装，填好配置后启用
+    risks:
+      network: 安装后，包里的代码会在沙箱里运行，能访问上面列出的域名
+      offline: 安装后，包里的代码会在沙箱里运行，不能访问网络
+      instructions: 安装后，智能体会照技能的说明做事

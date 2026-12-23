@@ -7,6 +7,7 @@ import AdvancedSection from '@/views/agents/build/AdvancedSection.vue';
 import AgentToolsSection from '@/views/agents/build/AgentToolsSection.vue';
 import KnowledgeSection from '@/views/agents/build/KnowledgeSection.vue';
 import PromptSection from '@/views/agents/build/PromptSection.vue';
+import SkillsSection from '@/views/agents/build/SkillsSection.vue';
 import ToolsSection from '@/views/agents/build/ToolsSection.vue';
 import ContextField from '../../controls/ContextField.vue';
 import FieldGroup from '../../controls/FieldGroup.vue';
@@ -22,8 +23,8 @@ import { defaultAgentConfig } from './defaults';
  * 外加「资料」：引用上游知识检索的 result（只列 array[object]），和自带检索的结果合在一起放进资料区。
  * 用户消息两种类型都放在「提示词」里（画布上新建的节点用户消息是空的，要填）；整次运行的上限在流程设置里，
  * 这里没有。修改一律 emit；disabled 时只读，不 emit。换了节点整个面板重建。
- * 「工具」（M2.3）要页面提供的绑定上下文（provideAgentTools），没有时不放；「智能体工具」（M2.4）不要。
- * 绑了工具或加了智能体工具时，模型只列能调工具的。
+ * 「工具」（M2.3）、「技能」（M4.3）要页面提供的绑定上下文（provideAgentTools），没有时不放；
+ * 「智能体工具」（M2.4）不要。绑了工具、技能或加了智能体工具时，模型只列能调工具的。
  */
 defineOptions({ name: 'AgentPanel' });
 
@@ -70,6 +71,9 @@ function apply(op: GraphOp): void {
     </FieldGroup>
     <FieldGroup v-if="tools" :title="t('agentNodes.groups.tools')">
       <ToolsSection :node-id="node.id" :config="config" @apply="apply" />
+    </FieldGroup>
+    <FieldGroup v-if="tools" :title="t('agentNodes.groups.skills')">
+      <SkillsSection :node-id="node.id" :config="config" @apply="apply" />
     </FieldGroup>
     <FieldGroup :title="t('agentNodes.groups.agentTools')">
       <AgentToolsSection :node-id="node.id" :config="config" @apply="apply" />

@@ -6,6 +6,7 @@ import {
   knowledgeBasesOp,
   noHitPolicyOp,
   noHitTextOf,
+  skillBindingsOp,
   startNodeOf,
 } from './simpleShape';
 
@@ -43,6 +44,20 @@ describe('simple shape helpers', () => {
 
   it('drops the whole knowledge block when no base is left', () => {
     expect(knowledgeBasesOp(KNOWLEDGE, [])).toMatchObject({ path: ['knowledge'], value: null });
+  });
+
+  it('switches the harness in the same step when skills need it, never back', () => {
+    const switching = [{ path: ['harness'], value: 'agent-loop/2' }];
+    expect(skillBindingsOp({ harness: 'agent-loop/1' }, ['sk-1'], 'agent_2')).toEqual({
+      type: 'node.config',
+      nodeId: 'agent_2',
+      path: ['skill_binding_ids'],
+      value: ['sk-1'],
+      also: switching,
+    });
+    expect(skillBindingsOp({ harness: 'agent-loop/2' }, ['sk-1'])).not.toHaveProperty('also');
+    expect(skillBindingsOp({ harness: 'agent-loop/2' }, [])).toMatchObject({ value: [] });
+    expect(skillBindingsOp({ harness: 'agent-loop/1' }, [])).not.toHaveProperty('also');
   });
 
   it('replaces the no-hit policy as a whole, text only for fixed replies', () => {

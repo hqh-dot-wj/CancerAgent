@@ -5,13 +5,14 @@ import { useI18n } from 'vue-i18n';
 import { type ConfigPath, configPointer, type GraphOp } from '../dsl/graph';
 import type { NodeConfigOf } from '../dsl/types';
 import { milestoneReached } from '../nodes/registry';
-import { AGENT_LIMIT_SPECS, type AgentLimitKey } from './bounds';
+import { AGENT_LIMIT_SPECS, type AgentLimitKey, type AgentLimitSpec } from './bounds';
 import { configOp } from './fieldPath';
 import IssueFormItem from './IssueFormItem.vue';
 
 /**
- * 智能体节点的上限（config.limits）：最大步数、最多工具调用、最大输出 token，范围由数字框的 min、max 表达。
- * 工具调用次数等 M2.3 有了工具才出现（按 CURRENT_MILESTONE）。都是必填，清空时回到后端的默认值。
+ * 智能体、技能节点的上限（config.limits）：最大步数、最多工具调用、最大输出 token，范围由数字框的 min、max 表达，
+ * 技能节点给自己的 specs（默认值不同）。工具调用次数等 M2.3 有了工具才出现（按 CURRENT_MILESTONE）。
+ * 都是必填，清空时回到后端的默认值。
  */
 defineOptions({ name: 'LimitsFields' });
 
@@ -21,14 +22,15 @@ const props = withDefaults(
   defineProps<{
     nodeId: string;
     limits?: Partial<AgentLimits> | null;
+    specs?: readonly AgentLimitSpec[];
   }>(),
-  { limits: null },
+  { limits: null, specs: () => AGENT_LIMIT_SPECS },
 );
 
 const emit = defineEmits<{ apply: [op: GraphOp] }>();
 
 const { t } = useI18n();
-const specs = computed(() => AGENT_LIMIT_SPECS.filter((spec) => milestoneReached(spec.milestone)));
+const shown = computed(() => props.specs.filter((spec) => milestoneReached(spec.milestone)));
 
 function path(key: AgentLimitKey): ConfigPath {
   return ['limits', key];
@@ -42,7 +44,7 @@ function set(key: AgentLimitKey, value: number | null | undefined, fallback: num
 <template>
   <div class="limits-fields">
     <IssueFormItem
-      v-for="spec in specs"
+      v-for="spec in shown"
       :key="spec.key"
       :node-id="nodeId"
       :path="configPointer(path(spec.key))"

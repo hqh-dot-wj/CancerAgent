@@ -3,13 +3,17 @@ import type { components } from '@agent-platform/api-client';
 import { ElButton } from 'element-plus';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import PlainText from '@/components/common/PlainText.vue';
 import StatusTag from '@/components/common/StatusTag.vue';
 import PendingCard from './PendingCard.vue';
+import { scriptRequestOf } from './scriptRequest';
+import ScriptRequestView from './ScriptRequestView.vue';
 import { useCountdown } from './useCountdown';
 
 /**
  * 工具确认卡片（admin-agent-v1.md 第 5.7 节）：「工具名 / 操作的标题」和操作名、参数（格式化的 JSON，原样显示，不截断）、
  * 剩余时间。卡片本身就是确认，不再弹二次确认框；有副作用时「执行」是 danger，「有副作用」紧贴按钮。
+ * 技能的脚本（store-v1.md 10.4）：「工具名 / 脚本名」、脚本的说明、命令行参数、要写入的文件和全部内容。
  */
 const props = defineProps<{
   item: components['schemas']['ToolConfirmationItem'];
@@ -28,9 +32,18 @@ const countdown = useCountdown(() => props.item.deadline_at);
 const pressed = ref<boolean | null>(null);
 const tool = computed(() => props.item.tool);
 const args = computed(() => JSON.stringify(tool.value.arguments, null, 2));
+const isScript = computed(() => Boolean(tool.value.skill));
+const script = computed(() => (isScript.value ? scriptRequestOf(tool.value.arguments) : null));
 const heading = computed(() => {
-  const name = tool.value.title || tool.value.operation;
-  return tool.value.tool_name ? `${tool.value.tool_name} / ${name}` : name;
+  const { title, operation, tool_name: toolName, skill } = tool.value;
+  const name = isScript.value ? operation : title || operation;
+  const owner = toolName || skill;
+  return owner ? `${owner} / ${name}` : name;
+});
+// 标题里是操作的标题时，旁边写操作名；脚本的标题里已经是脚本名
+const code = computed(() => {
+  const { title, operation } = tool.value;
+  return !isScript.value && title && title !== operation ? operation : '';
 });
 const disabled = computed(() => props.locked || countdown.expired);
 
@@ -49,11 +62,13 @@ function decide(approved: boolean): void {
   >
     <template #title>
       <span>{{ heading }}</span>
-      <code v-if="tool.title && tool.title !== tool.operation" class="confirmation-card__operation">
-        {{ tool.operation }}
-      </code>
+      <code v-if="code" class="confirmation-card__operation">{{ code }}</code>
     </template>
-    <pre class="confirmation-card__args">{{ args }}</pre>
+    <p v-if="isScript && tool.description" class="confirmation-card__description">
+      {{ tool.description }}
+    </p>
+    <ScriptRequestView v-if="script" :request="script" />
+    <pre v-else class="confirmation-card__args"><PlainText :text="args" /></pre>
     <template #actions>
       <StatusTag
         v-if="tool.side_effect"
@@ -82,6 +97,14 @@ function decide(approved: boolean): void {
     font-size: 12px;
     font-weight: 400;
     color: var(--ap-text-secondary);
+  }
+
+  &__description {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--ap-text-secondary);
+    overflow-wrap: anywhere;
   }
 
   &__args {

@@ -58,6 +58,14 @@ describe('createNode', () => {
     });
     expect(createNode(sampleGraph('task'), end, null).id).toBe('end');
   });
+
+  it('writes the config the spec gives to new nodes, when there is one', () => {
+    const spec = stubSpec('template', {
+      defaultConfig: () => ({ template: '' }),
+      newConfig: ({ kind }) => ({ template: kind }),
+    });
+    expect(createNode(GRAPH, spec, null).config).toEqual({ template: 'chat' });
+  });
 });
 
 describe('insertAfterOp', () => {

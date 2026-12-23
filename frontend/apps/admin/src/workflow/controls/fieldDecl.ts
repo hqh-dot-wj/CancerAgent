@@ -10,6 +10,16 @@ export const FIELD_LABEL_MAX_LENGTH = 50;
 export const FIELD_OPTIONS_MAX = 50;
 export const FIELD_OPTION_MAX_LENGTH = 100;
 
+/** 模型按字段输出 JSON 时能声明的类型（大模型节点的 JSON 输出、技能节点的结构化输出），同后端 LLM_JSON_FIELD_TYPES */
+export const JSON_FIELD_TYPES: readonly VarType[] = [
+  'string',
+  'number',
+  'boolean',
+  'array[string]',
+  'array[number]',
+  'object',
+];
+
 const STRING: VarType = 'string';
 
 /**

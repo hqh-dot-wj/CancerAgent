@@ -7,6 +7,7 @@ agentTools:
     remove: 删除
     removeConfirm: 删除后无法恢复，用到它的节点要重新选择工具。
     operations: '{count} 个操作'
+    scripts: '{count} 个脚本'
     confirmAll: 需确认
     confirmSome: 部分需确认
     empty: 暂无工具
@@ -20,6 +21,7 @@ agentTools:
     editTitle: 编辑工具
     tool: 工具
     operations: 操作
+    scripts: 脚本
     alias: 别名
     aliasInvalid: 不能以下划线结尾
     requireConfirmation: 需要确认
@@ -31,7 +33,16 @@ agentTools:
     needsConfirm: 需确认
     noTools: 暂无可用的工具
     noOperations: 暂无可绑定的操作
+    noScripts: 暂无脚本
     save: 保存
+  # 智能体节点的「技能」一组、技能节点，以及从那里打开的弹窗：和工具不一样的文案（views/agents/bindings/bindingKinds.ts）
+  skills:
+    add: 添加技能
+    empty: 暂无技能
+    addTitle: 添加技能
+    editTitle: 编辑技能
+    name: 技能
+    noTools: 暂无可用的技能
   # 操作不可用的原因（BindingOperationOut.unavailable_code），没有对应的用 unavailable
   operationStatus:
     TOOL_DISABLED: 已停用
@@ -40,6 +51,7 @@ agentTools:
     TOOL_OPERATION_REMOVED: 已移除
     CREDENTIAL_NOT_FOUND: 缺凭据
     FUNCTION_CONFIG_MISSING: 缺配置
+    PACKAGE_CONFIG_MISSING: 缺配置
     unavailable: 不可用
   credentials:
     manage: 管理凭据

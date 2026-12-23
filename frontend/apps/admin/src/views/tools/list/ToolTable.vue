@@ -6,15 +6,17 @@ import { RouterLink, type RouteLocationRaw } from 'vue-router';
 import type { ToolListItem } from '@/api/tools';
 import CursorTable from '@/components/common/CursorTable.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
+import StatusTag from '@/components/common/StatusTag.vue';
 import type { CursorList } from '@/composables/useCursorList';
 import { ROUTE_NAMES } from '@/router/routes';
 import ToolStateTag from '../ToolStateTag.vue';
 import type { ToolRef } from './useToolActions';
 
 /**
- * 工具列表（toolhub-v1.md 12.2、executor-v1.md 11.3）：名称链接到详情；类型是 MCP 或函数；地址只显示源
- * （函数工具没有地址，留空）；待复核大于 0 时是数字徽标。
- * manageable 时出现行操作：同步（函数工具没有）、停用或启用（已吊销的没有）、删除。空态在 creatable 时附「注册」。
+ * 工具列表（toolhub-v1.md 12.2、executor-v1.md 11.3、store-v1.md 12.2）：名称链接到详情，从仓库装的在后面标
+ * 「仓库」，有更高的版本时标「有新版本」；类型是 MCP、函数或技能；地址只显示源（只有 MCP 工具有，别的留空）；
+ * 待复核大于 0 时是数字徽标。
+ * manageable 时出现行操作：同步（只有 MCP 工具有）、停用或启用（已吊销的没有）、删除。空态在 creatable 时附「注册」。
  */
 defineOptions({ name: 'ToolTable' });
 
@@ -50,9 +52,17 @@ function detailRoute(toolId: string): RouteLocationRaw {
     <!-- @vue-generic {ToolListItem} -->
     <ElTableColumn :label="t('tools.columns.name')" min-width="200">
       <template #default="{ row }">
-        <RouterLink v-if="row.id" class="tool-table__name" :to="detailRoute(row.id)">
-          {{ row.name }}
-        </RouterLink>
+        <div v-if="row.id" class="tool-table__title">
+          <RouterLink class="tool-table__name" :to="detailRoute(row.id)">
+            {{ row.name }}
+          </RouterLink>
+          <StatusTag v-if="row.source === 'store'" :label="t('toolPackage.source')" />
+          <StatusTag
+            v-if="row.update_available"
+            tone="warning"
+            :label="t('toolPackage.updateAvailable')"
+          />
+        </div>
       </template>
     </ElTableColumn>
     <!-- @vue-generic {ToolListItem} -->
@@ -62,7 +72,7 @@ function detailRoute(toolId: string): RouteLocationRaw {
     <!-- @vue-generic {ToolListItem} -->
     <ElTableColumn :label="t('tools.columns.origin')" min-width="220" show-overflow-tooltip>
       <template #default="{ row }">
-        <code v-if="row.type !== 'function'" class="tool-table__origin">
+        <code v-if="row.type === 'mcp'" class="tool-table__origin">
           {{ row.server_origin || EMPTY_VALUE }}
         </code>
       </template>
@@ -100,7 +110,7 @@ function detailRoute(toolId: string): RouteLocationRaw {
       <template #default="{ row }">
         <div v-if="row.id" class="tool-table__actions">
           <ElButton
-            v-if="row.status !== 'revoked' && row.type !== 'function'"
+            v-if="row.status !== 'revoked' && row.type === 'mcp'"
             link
             type="primary"
             :disabled="busy.has(row.id)"
@@ -137,6 +147,13 @@ function detailRoute(toolId: string): RouteLocationRaw {
 
 <style scoped lang="scss">
 .tool-table {
+  &__title {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    align-items: center;
+  }
+
   &__name {
     font-weight: 500;
     color: var(--el-color-primary);

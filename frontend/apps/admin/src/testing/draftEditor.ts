@@ -42,7 +42,7 @@ function node(id: string, type: string, config: Record<string, unknown>) {
 function agentConfig(kind: AgentKind) {
   const chat = kind === 'chat';
   return {
-    harness: 'agent-loop/1',
+    harness: 'agent-loop/2',
     model: {
       model_or_route: null,
       params: { temperature: null, top_p: null, reasoning_effort: null },
@@ -53,6 +53,8 @@ function agentConfig(kind: AgentKind) {
     context: null,
     knowledge: null,
     tool_binding_ids: [],
+    skill_binding_ids: [],
+    agent_tools: [],
     history_turns: chat ? CHAT_HISTORY_TURNS : 0,
     limits: {
       max_steps: MAX_STEPS,

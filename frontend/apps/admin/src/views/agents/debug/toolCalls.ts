@@ -1,5 +1,13 @@
 import type { ToolCallState } from '@agent-platform/chat-ui';
 import type { StatusTone } from '@/components/common/types';
+import { type Json, numberOf, recordOf, stringOf, textOf } from './detailJson';
+import {
+  liveSkillCall,
+  type OutputStreams,
+  skillCallOf,
+  type SkillCallView,
+  streamsOf,
+} from './skillCalls';
 
 /**
  * 步骤里的工具调用（admin-agent-v1.md 第 17 节，结构见 agent-v1.md 第 26 节「步骤详情里的工具调用」）：
@@ -9,6 +17,7 @@ import type { StatusTone } from '@/components/common/types';
  * 步骤已经结束、运行已经结束时还在等确认（pending）的调用不会再执行，显示成「未执行」（skipped）。
  * 智能体工具（M2.4，agent-v1.md 第 28.5 节）的调用没有绑定和操作，另带目标智能体 agent_id，结果里带子运行
  * child_run_id。子流程节点的子运行是 detail.child_run_id；错误策略处理过的失败步骤是 detail.error_handling。
+ * 技能的调用（store-v1.md 10.4）另带 skill，和别的调用排在一起，见 skillCalls.ts。
  * 代码节点（M3，executor-v1.md 9.4）的 stdout、stderr、traceback 是 detail.code。
  */
 
@@ -27,6 +36,8 @@ export interface ToolCallView {
   readonly agentId: string | null;
   /** 智能体工具的子运行：有结果以后才有 */
   readonly childRunId: string | null;
+  /** 技能的调用；别的调用为 null */
+  readonly skill: SkillCallView | null;
   /** running、pending、succeeded、failed、rejected、timeout、cancelled、skipped；没有时为空串 */
   readonly status: string;
   readonly elapsedMs: number | null;
@@ -67,22 +78,6 @@ const HTTP_CLASS = 100;
 const HTTP_OK_CLASS = 2;
 const HTTP_ERROR_CLASS = 4;
 
-type Json = Readonly<Record<string, unknown>>;
-
-function recordOf(value: unknown): Json | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Json)
-    : null;
-}
-
-function textOf(value: unknown): string | null {
-  return typeof value === 'string' && value !== '' ? value : null;
-}
-
-function numberOf(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
 function errorOf(value: unknown): ToolCallError | null {
   const error = recordOf(value);
   const code = textOf(error?.code);
@@ -110,6 +105,7 @@ function callOf(value: unknown, index: number, settled: boolean): ToolCallView[]
       operation: textOf(call.operation),
       agentId: textOf(call.agent_id),
       childRunId: textOf(call.child_run_id),
+      skill: skillCallOf(call.skill),
       status: statusOf(call.status, settled),
       elapsedMs: numberOf(call.elapsed_ms),
       arguments: call.arguments ?? null,
@@ -150,6 +146,7 @@ export function liveCallViews(calls: readonly ToolCallState[]): ToolCallView[] {
     operation: call.operation,
     agentId: call.agentId,
     childRunId: call.childRunId,
+    skill: liveSkillCall(call.skill),
     status: call.status,
     elapsedMs: call.elapsedMs,
     arguments: call.argumentsPreview,
@@ -191,16 +188,8 @@ export function agentIdsOf(calls: readonly ToolCallView[]): string[] {
 // ---------------------------------------------------------------- 代码节点（M3）
 
 /** 代码节点的一次执行：stdout、stderr 各存前 8 KiB，截掉过的 truncated 为真；traceback 只在出错时有 */
-export interface CodeRunView {
-  readonly stdout: string;
-  readonly stderr: string;
-  readonly stdoutTruncated: boolean;
-  readonly stderrTruncated: boolean;
+export interface CodeRunView extends OutputStreams {
   readonly traceback: string;
-}
-
-function stringOf(value: unknown): string {
-  return typeof value === 'string' ? value : '';
 }
 
 /** 代码节点步骤的 detail.code（executor 执行过才有）；都是脱敏后的 */
@@ -209,11 +198,5 @@ export function codeRunOf(detail: Json | null | undefined): CodeRunView | null {
   if (!code) {
     return null;
   }
-  return {
-    stdout: stringOf(code.stdout),
-    stderr: stringOf(code.stderr),
-    stdoutTruncated: code.stdout_truncated === true,
-    stderrTruncated: code.stderr_truncated === true,
-    traceback: stringOf(code.traceback),
-  };
+  return { ...streamsOf(code), traceback: stringOf(code.traceback) };
 }

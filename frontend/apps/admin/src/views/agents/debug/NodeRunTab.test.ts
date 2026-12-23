@@ -103,6 +103,7 @@ describe('node run tab', () => {
       operation: 'search_orders',
       agentId: null,
       childRunId: null,
+      skill: null,
       argumentsPreview: { keyword: '台灯' },
       status: 'running' as const,
       elapsedMs: null,

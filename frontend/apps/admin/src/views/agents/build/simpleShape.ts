@@ -1,11 +1,12 @@
 import { configOp } from '@/workflow/controls/fieldPath';
 import type { GraphOp } from '@/workflow/dsl/graph';
+import { SKILL_HARNESS } from '@/workflow/dsl/nodeIo';
 import type { Graph, NodeConfigOf, NodeOf } from '@/workflow/dsl/types';
 
 /**
  * 简单形状（agent-v1.md 2.9）里表单要的东西：start → agent → answer / end，智能体节点的 id 固定为 agent。
  * 回复、结束节点在简单形状里是固定的，表单不碰。
- * 知识库、「没检索到时」的操作按节点 id 改：画布上智能体节点的面板也用这几段（id 不一定是 agent），
+ * 知识库、「没检索到时」、技能的操作按节点 id 改：画布上智能体节点的面板也用这几段（id 不一定是 agent），
  * 不给 nodeId 时是简单形状里的 agent。
  */
 
@@ -70,4 +71,18 @@ export function noHitPolicyOp(
 
 export function noHitTextOf(policy: NoHitPolicy | undefined): string {
   return policy?.mode === 'fixed_reply' ? (policy.text ?? '') : '';
+}
+
+/**
+ * 勾选的技能变了（store-v1.md 10.3）：有技能而运行框架还不能带技能时，同一步换成 agent-loop/2，撤销一次一起还原。
+ * 去掉最后一个时不换回去：没有技能时两个版本的行为一样，换回去会让引用了 files 输出的下游出问题。
+ */
+export function skillBindingsOp(
+  config: Pick<AgentConfig, 'harness'>,
+  ids: string[],
+  nodeId: string = AGENT_NODE_ID,
+): GraphOp {
+  const switching = ids.length > 0 && config.harness !== SKILL_HARNESS;
+  const also = switching ? [{ path: ['harness'], value: SKILL_HARNESS }] : undefined;
+  return configOp(nodeId, ['skill_binding_ids'], ids, also);
 }

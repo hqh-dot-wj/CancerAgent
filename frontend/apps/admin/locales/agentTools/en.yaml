@@ -7,6 +7,7 @@ agentTools:
     remove: Delete
     removeConfirm: This cannot be undone. Nodes that use it need another tool.
     operations: '{count} operations'
+    scripts: '{count} scripts'
     confirmAll: Needs confirmation
     confirmSome: Partly needs confirmation
     empty: No tools
@@ -20,6 +21,7 @@ agentTools:
     editTitle: Edit tool
     tool: Tool
     operations: Operations
+    scripts: Scripts
     alias: Alias
     aliasInvalid: Cannot end with an underscore
     requireConfirmation: Require confirmation
@@ -31,7 +33,16 @@ agentTools:
     needsConfirm: Needs confirmation
     noTools: No usable tools
     noOperations: No operations to bind
+    noScripts: No scripts
     save: Save
+  # Texts of the skill group, the skill node and the dialog they open (views/agents/bindings/bindingKinds.ts)
+  skills:
+    add: Add skill
+    empty: No skills
+    addTitle: Add skill
+    editTitle: Edit skill
+    name: Skill
+    noTools: No usable skills
   # Why an operation is unavailable (BindingOperationOut.unavailable_code); unavailable is the fallback
   operationStatus:
     TOOL_DISABLED: Disabled
@@ -40,6 +51,7 @@ agentTools:
     TOOL_OPERATION_REMOVED: Removed
     CREDENTIAL_NOT_FOUND: No credential
     FUNCTION_CONFIG_MISSING: Config missing
+    PACKAGE_CONFIG_MISSING: Config missing
     unavailable: Unavailable
   credentials:
     manage: Manage credentials

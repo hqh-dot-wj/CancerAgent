@@ -8,8 +8,11 @@ import type { Component } from 'vue';
 import type { GraphOp } from '../dsl/graph';
 import type { AgentKind, Graph, NodeConfigOf, NodeOf, NodeType, VarType } from '../dsl/types';
 
-/** 按先后排；前端开放节点的里程碑。M3 只有代码节点（executor-v1.md 9.1，同后端的 MILESTONES） */
-export const MILESTONES = ['M2.1', 'M2.2', 'M2.3', 'M2.4', 'M3'] as const;
+/**
+ * 按先后排；前端开放节点的里程碑（同后端的 MILESTONES）。M3 只有代码节点（executor-v1.md 9.1），
+ * M4 只有技能节点（store-v1.md 11.1）
+ */
+export const MILESTONES = ['M2.1', 'M2.2', 'M2.3', 'M2.4', 'M3', 'M4'] as const;
 export type Milestone = (typeof MILESTONES)[number];
 
 /** 一个出口 */
@@ -77,7 +80,10 @@ export interface NodeSpec<T extends NodeType = NodeType> {
   allowInContainer: boolean;
   /** 支持错误策略：面板末尾多一组「出错时」（M2.4） */
   supportsErrorPolicy: boolean;
+  /** 草稿里没写 config 时按它读，同后端配置模型的默认值（共用样例 default-configs.json） */
   defaultConfig(ctx: NodeContext): NodeConfigOf<T>;
+  /** 画布上新建时写进草稿的配置；同 defaultConfig 时不用给 */
+  newConfig?(ctx: NodeContext): NodeConfigOf<T>;
   /** 出口，按显示顺序。选了「走失败分支」时多出的 error 出口不在这里，画布按 error_policy 加 */
   outlets(config: NodeConfigOf<T>): OutletSpec[];
   /** 输出名和类型：变量选择器按它列候选 */

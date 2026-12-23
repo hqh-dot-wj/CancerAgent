@@ -105,12 +105,16 @@ function setupPanel(node: NodeOf<'tool'>, extra: Record<string, unknown> = {}) {
 
 const SELECTED = { binding_id: 'b1', operation: 'search' };
 
-/** 下拉里不能选的项 */
-function disabledOptions(label: string): string[] {
+/** 下拉里的项；给了 state 时只要这种状态的（is-disabled 是不能选的） */
+function optionsOf(label: string, state = ''): string[] {
   const list = document.getElementById(inputOf(label)?.getAttribute('aria-controls') ?? '');
-  return [...(list?.querySelectorAll('.el-select-dropdown__item.is-disabled') ?? [])].map(
+  return [...(list?.querySelectorAll(`.el-select-dropdown__item${state}`) ?? [])].map(
     (item) => item.textContent?.trim() ?? '',
   );
+}
+
+function disabledOptions(label: string): string[] {
+  return optionsOf(label, '.is-disabled');
 }
 
 describe('tool node', () => {
@@ -178,6 +182,20 @@ describe('tool node', () => {
     await choose('工具', '天气已停用');
     expect(disabledOptions('工具')).toEqual(['天气已停用']);
     expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('leaves skills to the skill node, but still names one that is set here', async () => {
+    const skill = binding('sk1', {
+      tool: { ...binding('sk1').tool, name: '作品发布', type: 'skill' },
+    });
+    listToolBindings.mockResolvedValue([ORDERS, skill]);
+    const { props } = setupPanel(toolNode());
+    await flush();
+    await choose('工具', '');
+    expect(optionsOf('工具')).toEqual(['订单']);
+    props.node = toolNode({ binding_id: 'sk1' });
+    await flush();
+    expect(optionsOf('工具')).toEqual(['订单', '作品发布']);
   });
 
   it('picking an operation computes the output fields', async () => {

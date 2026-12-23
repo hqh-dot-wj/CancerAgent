@@ -1,0 +1,50 @@
+# Store pages and the install dialog (docs/design/store-v1.md 12.1). Permission summary, risk and revocation
+# reasons live in toolPackage, error codes in tools.
+toolStore:
+  notEnabled: The store is not enabled
+  empty: No packages
+  search: Name
+  installed: Installed
+  install: Install
+  viewInstalled: View installed
+  openStore: Store website
+  columns:
+    name: Name
+    publisher: Publisher
+    type: Type
+    latest: Latest version
+    publishedAt: Published at
+    status: Status
+  sync:
+    now: Sync now
+    health:
+      ok: Catalog updated {time}
+      failed: Sync failed
+      expired: Catalog expired
+      never: Not synced yet
+    lastSuccess: Last success
+    expiresAt: Valid until
+    error: Reason
+    revocations: Recently revoked
+    errors:
+      STORE_UNREACHABLE: Could not reach the store
+      STORE_METADATA_EXPIRED: The catalog has expired
+      STORE_METADATA_INVALID: The catalog failed verification
+  detail:
+    notFound: The store does not have this package
+    readme: Readme
+    versions: Versions
+    noReadme: No readme
+    versionStatus:
+      published: Published
+      withdrawn: Withdrawn
+      revoked: Revoked
+  dialog:
+    title: Install "{name}"
+    version: Version
+    name: Name
+    installed: Installed. Fill in the config, then enable it
+    risks:
+      network: Once installed, the package's code runs in the sandbox and can reach the domains above
+      offline: Once installed, the package's code runs in the sandbox without network access
+      instructions: Once installed, agents follow the skill's instructions

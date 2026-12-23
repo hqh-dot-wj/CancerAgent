@@ -127,6 +127,26 @@ export function configDraftOf(
   return draft;
 }
 
+/**
+ * 配置重新取回来（保存过、换了版本、别人改了）以后的表单：和原来的初值 base 比改过的项留着，其余用新取的；
+ * 新增的、换了类型的项从新 schema 的初值开始。
+ */
+export function rebasedDraft(
+  items: readonly ConfigItem[],
+  config: Readonly<Record<string, unknown>> | undefined,
+  draft: ConfigDraft,
+  base: ConfigDraft,
+): ConfigDraft {
+  const edited = Object.entries(draft.values).filter(
+    ([name, value]) => value !== base.values[name],
+  );
+  const next = configDraftOf(items, { ...config, ...Object.fromEntries(edited) });
+  for (const name of Object.keys(next.secrets)) {
+    next.secrets[name] = draft.secrets[name] ?? '';
+  }
+  return next;
+}
+
 /** 改一项后的表单；连着改几项时每次都基于上一次的结果，不会丢 */
 export function withConfigEdit(draft: ConfigDraft, edit: ConfigEdit): ConfigDraft {
   return edit.kind === 'secret'
@@ -198,7 +218,10 @@ export function configIssueErrors(
   return { byName, rest };
 }
 
-/** 接口说缺的（FunctionConfigOut.missing）里、表单上还空着的项 */
+/**
+ * 接口说缺的（FunctionConfigOut.missing）里、表单上还没填的项。开关缺就是没存过，看着是「关」也还没填，
+ * 要存一次才算
+ */
 export function missingNames(
   items: readonly ConfigItem[],
   draft: ConfigDraft,
@@ -206,6 +229,7 @@ export function missingNames(
 ): string[] {
   const known = new Set(missing);
   return items
-    .filter((item) => known.has(item.name) && itemEmpty(item, draft))
+    .filter((item) => known.has(item.name))
+    .filter((item) => itemEmpty(item, draft) || draft.values[item.name] === false)
     .map((item) => item.name);
 }

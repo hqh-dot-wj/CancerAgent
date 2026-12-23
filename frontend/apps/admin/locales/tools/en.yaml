@@ -1,4 +1,5 @@
 # Tool hub (B4, docs/design/toolhub-v1.md section 12): tool list, registration, detail, egress allowlist.
+# Store pages live in toolStore, packages installed from it in toolPackage.
 # Top-level keys: tools and errors only. errors covers every toolhub API error code (9.3), including
 # the binding and HTTP credential APIs used by the agent pages. Keys mirror zh-CN.yaml one to one.
 tools:
@@ -11,6 +12,7 @@ tools:
   types:
     mcp: MCP
     function: Function
+    skill: Skill
   state:
     ok: Normal
     disabled: Disabled
@@ -116,6 +118,9 @@ tools:
   detail:
     notFound: The tool does not exist or you do not have access
     tabs:
+      overview: Overview
+      skill: Instructions
+      config: Config
       operations: Operations
       settings: Settings
       grants: Access
@@ -349,3 +354,28 @@ errors:
   FUNCTION_VERSION_NOT_FOUND: Version not found
   FUNCTION_NOT_PUBLISHED: Not published yet
   EXECUTOR_UNAVAILABLE: The execution service is temporarily unavailable
+  TOOL_OPERATIONS_REQUIRED: Select at least one operation
+  STORE_NOT_ENABLED: The store is not enabled
+  STORE_PACKAGE_NOT_FOUND: The store does not have this package
+  STORE_VERSION_NOT_FOUND: The store does not have this version
+  STORE_UNREACHABLE: Could not reach the store
+  STORE_SYNC_UNAVAILABLE: Could not start the sync. Try again later
+  STORE_INDEX_STALE: The store catalog has expired. Packages can be installed after the next successful sync
+  PACKAGE_NOT_INSTALLABLE: This version cannot be installed
+  PACKAGE_TOO_NEW: This version was published too recently to install
+  PACKAGE_ALREADY_INSTALLED: This package is already installed
+  PACKAGE_INCOMPATIBLE: This version is not compatible with this platform
+  PACKAGE_RUNTIME_UNAVAILABLE: The runtime does not have the libraries this version needs
+  PACKAGE_ISOLATION_UNAVAILABLE: Packages with risk L3 need stronger isolation and cannot be installed now
+  PACKAGE_VERIFICATION_FAILED: The package failed verification
+  PACKAGE_INVALID: The package is not valid
+  PACKAGE_MANIFEST_MISMATCH: The package manifest does not match the store catalog
+  PERMISSIONS_CHANGED: The permissions changed. Please confirm again
+  PACKAGE_VERSION_NOT_FOUND: This version is no longer kept
+  PACKAGE_VERSION_NOT_NEWER: You can only upgrade to a higher version
+  PACKAGE_VERSION_REVOKED: This version has been revoked and cannot be used
+  PACKAGE_SECRETS_UNREADABLE: The stored secrets cannot be decrypted. Enter them again first
+  PACKAGE_FILE_NOT_FOUND: File not found
+  PACKAGE_ARCHIVE_UNAVAILABLE: The installed package cannot be read
+  PACKAGE_ARCHIVE_NOT_SAVED: Could not save the package. Try again later
+  PACKAGE_TIMEOUT_EXCEEDED: The timeout is above the limit set by the package

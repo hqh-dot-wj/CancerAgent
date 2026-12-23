@@ -58,6 +58,13 @@ export function targetSupports(
   return model !== undefined && modelSupports(model, capability, lists.models);
 }
 
+const JSON_CAPABILITIES: readonly ModelCapability[] = ['json_schema', 'json_object'];
+
+/** 能不能出结构化结果：两种 JSON 输出有一种就行（同后端 validation/resources.py 的 JSON_OUTPUT） */
+export function targetOutputsJson(target: string, lists: CatalogLists): boolean {
+  return JSON_CAPABILITIES.some((capability) => targetSupports(target, capability, lists));
+}
+
 /** 能选的（启用、category 对、有要求的能力）里有没有它；没有的标红（没有使用权、停用、删了） */
 export function targetSelectable(
   target: string,

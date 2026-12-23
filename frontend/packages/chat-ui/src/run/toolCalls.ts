@@ -3,6 +3,7 @@ import type {
   RunEventName,
   RunEventPayload,
   RunState,
+  SkillCallState,
   ToolCallState,
   ToolCallStatus,
 } from './types';
@@ -119,7 +120,10 @@ function freshStatus(node: NodeRunState): ToolCallStatus {
   return node.status === 'running' ? 'running' : 'cancelled';
 }
 
-type CallPart = Pick<ToolCallState, 'bindingId' | 'operation' | 'agentId' | 'argumentsPreview'>;
+type CallPart = Pick<
+  ToolCallState,
+  'bindingId' | 'operation' | 'agentId' | 'skill' | 'argumentsPreview'
+>;
 type ResultPart = Pick<ToolCallState, 'status' | 'elapsedMs' | 'resultPreview' | 'childRunId'>;
 
 /** 两个事件都还没到的部分 */
@@ -128,17 +132,33 @@ const BLANK: Omit<ToolCallState, 'callId' | 'status'> = {
   operation: null,
   agentId: null,
   childRunId: null,
+  skill: null,
   argumentsPreview: null,
   elapsedMs: null,
   resultPreview: null,
 };
 
-/** tool.call 带来的：工具调用有绑定和操作，智能体工具（M2.4）有目标智能体 */
+function skillPart(skill: CallData['skill']): SkillCallState | null {
+  return skill
+    ? {
+        action: skill.action,
+        name: skill.name,
+        path: skill.path ?? null,
+        script: skill.script ?? null,
+      }
+    : null;
+}
+
+/**
+ * tool.call 带来的：工具调用有绑定和操作，智能体工具（M2.4）有目标智能体，
+ * 技能的调用（store-v1.md 10.2）另带做的是什么
+ */
 function callPart(data: CallData): CallPart {
   return {
     bindingId: data.binding_id ?? null,
     operation: data.operation ?? null,
     agentId: data.agent_id ?? null,
+    skill: skillPart(data.skill),
     argumentsPreview: data.arguments_preview ?? null,
   };
 }

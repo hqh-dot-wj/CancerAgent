@@ -44,6 +44,17 @@ describe('createHistory', () => {
     expect(history.canUndo()).toBe(false);
   });
 
+  it('undoing a merged step reports the fields of every edit in it', () => {
+    const history = createHistory();
+    history.record(graph(0), field('skills'), 0);
+    // 同一个字段，这次另外换了运行框架
+    history.record(graph(1), { merge: 'skills', fields: ['skills', 'harness'] }, 1);
+    history.record(graph(2), field('skills'), 2);
+    expect(history.undo(graph(3))).toEqual({ graph: graph(0), fields: ['skills', 'harness'] });
+    expect(history.redo(graph(0))).toEqual({ graph: graph(3), fields: ['skills', 'harness'] });
+    expect(history.canUndo()).toBe(true);
+  });
+
   it('starts a new step after a pause, another field, a drag or a structural change', () => {
     const history = createHistory();
     history.record(graph(0), field('prompt'), 0);

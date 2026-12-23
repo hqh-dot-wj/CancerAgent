@@ -157,6 +157,17 @@ audit:
         create: Create egress rule
         update: Update egress rule
         delete: Delete egress rule
+      package:
+        install: Install package
+        upgrade: Upgrade package
+        activate: Switch package version
+        config: Update package config
+        revoked: Package version revoked
+      store:
+        sync: Sync store catalog
+        stale: Store catalog expired
+        recovered: Store catalog recovered
+        reset_trust: Reset store trust
     knowledge:
       base:
         create: Create knowledge base

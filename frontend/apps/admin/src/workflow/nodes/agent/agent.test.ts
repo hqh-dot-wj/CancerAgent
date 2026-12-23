@@ -93,17 +93,31 @@ describe('agent node', () => {
     vi.clearAllMocks();
   });
 
-  it('card shows the model and the counts of bases and tools', async () => {
+  it('starts new nodes on the harness that can carry skills', () => {
+    const context = { kind: 'chat' } as const;
+    // 草稿里没写运行框架的照旧按 agent-loop/1 读
+    expect(agentSpec.defaultConfig(context).harness).toBe('agent-loop/1');
+    const config = agentSpec.newConfig?.(context);
+    expect(config).toEqual({ ...agentSpec.defaultConfig(context), harness: 'agent-loop/2' });
+    expect(config && agentSpec.outputs(config, context).map((item) => item.name)).toEqual([
+      'text',
+      'citations',
+      'files',
+    ]);
+  });
+
+  it('card shows the model and the counts of bases, tools and skills', async () => {
     const node = agentNode({
       model: { model_or_route: 'gpt', params: {} },
       knowledge: KNOWLEDGE,
       tool_binding_ids: ['tb-1'],
+      skill_binding_ids: ['sk-1', 'sk-2'],
     });
     const { root } = mountNode(AgentCard, { node, kind: 'chat' });
     await vi.waitFor(() => {
       expect(root.querySelector('.model-summary')?.textContent).toBe('名gpt');
     });
-    expect(tags(root)).toEqual(['知识库 2', '工具 1']);
+    expect(tags(root)).toEqual(['知识库 2', '工具 1', '技能 2']);
   });
 
   it('card of a blank agent is empty', async () => {

@@ -111,6 +111,27 @@ agentRuns:
       timeout: Timed out
       cancelled: Stopped
       skipped: Not run
+    # Skill calls (M4, store-v1.md 12.4): shown after the skill name, followed by the path or the script name
+    skill:
+      activate: Activate
+      read: Read
+      run: Run
+  # Scripts of a skill: run details and the confirmation card (store-v1.md 10.4)
+  scripts:
+    args: Command-line arguments
+    files: Files written
+    filesToWrite: Files to write
+    noArguments: No arguments
+    exitCode: Exit code {n}
+    changes: Workspace changes
+    change:
+      added: Added
+      modified: Modified
+      deleted: Deleted
+  # Files produced by a node (store-v1.md 10.5)
+  files:
+    skipped: '1 more file not saved | {n} more files not saved'
+    invalidLink: The download link is not valid
   errorCodes:
     NODE_TIMEOUT: The node timed out
     RUN_TIMEOUT: The run timed out
@@ -144,6 +165,8 @@ agentRuns:
 errors:
   RUN_NOT_FOUND: The run does not exist or you cannot view it
   RUN_STEP_NOT_FOUND: The step does not exist
+  RUN_FILE_NOT_FOUND: The file does not exist
+  RUN_FILE_EXPIRED: The file has expired
   RUN_NOT_PAUSED: The run is not waiting for input
   PENDING_ITEM_NOT_FOUND: The pending item does not exist or was handled
   RUN_ALREADY_ENDED: The run has already ended

@@ -144,6 +144,7 @@ describe('ToolsSection', () => {
       '提示词',
       '知识库',
       '工具',
+      '技能',
       '智能体工具',
       '输入字段',
       '对话',
@@ -153,6 +154,7 @@ describe('ToolsSection', () => {
     mount(PageHost, { inner: page(SimpleForm, null), graph: graphWith('chat'), onApply: vi.fn() });
     await flush();
     expect(titles()).not.toContain('工具');
+    expect(titles()).not.toContain('技能');
     expect(listToolBindings).toHaveBeenCalledTimes(1);
   });
 

@@ -10,7 +10,8 @@ defineOptions({ name: 'ModelTargetSelect' });
 
 /**
  * 选「模型或路由」：值是模型 id 或 @别名，null 表示不指定（用配置的默认值）。
- * 只列 category 相同且启用的；给了 capability 时只列有这项能力的（规则见 capability.ts）。
+ * 只列 category 相同且启用的；给了 capability 时只列有这项能力的（规则见 capability.ts），
+ * 一项能力说不清的再用 accept 筛（参数是选项的值）。
  * 路由在前、模型在后。当前值不在选项里（被删、没有权限）时照样显示原文。
  * 选项来自页面提供的目录：智能体编辑器里只列有「使用」授权的（provideTargetCatalog）。
  * @example <ModelTargetSelect v-model="form.rerank_model_or_route" category="rerank" :placeholder="t('…')" />
@@ -19,6 +20,7 @@ const props = withDefaults(
   defineProps<{
     category: ModelCategory;
     capability?: ModelCapability;
+    accept?: (value: string) => boolean;
     placeholder?: string;
     /** 读屏读到的名称，默认同 placeholder */
     ariaLabel?: string;
@@ -28,6 +30,7 @@ const props = withDefaults(
   }>(),
   {
     capability: undefined,
+    accept: undefined,
     placeholder: undefined,
     ariaLabel: undefined,
     disabled: false,
@@ -55,18 +58,24 @@ function modelCapable(item: TargetModel): boolean {
   return capability === undefined || modelSupports(item, capability, catalog.models);
 }
 
+function accepted(choice: Choice): boolean {
+  return props.accept?.(choice.value) ?? true;
+}
+
 const routeChoices = computed<Choice[]>(() =>
   catalog.routes
     .filter((route) => route.category === props.category && route.status === 'enabled')
     .filter(routeCapable)
-    .map((route) => ({ value: route.alias, label: route.alias })),
+    .map((route) => ({ value: route.alias, label: route.alias }))
+    .filter(accepted),
 );
 
 const modelChoices = computed<Choice[]>(() =>
   catalog.models
     .filter((item) => item.category === props.category && item.status === 'enabled')
     .filter(modelCapable)
-    .map((item) => ({ value: item.id, label: `${item.display_name} · ${item.model_name}` })),
+    .map((item) => ({ value: item.id, label: `${item.display_name} · ${item.model_name}` }))
+    .filter(accepted),
 );
 
 /** 当前值不在选项里时补一项原文，免得输入框里显示成一串 id */

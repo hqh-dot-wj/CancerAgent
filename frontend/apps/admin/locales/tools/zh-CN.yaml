@@ -1,4 +1,5 @@
 # 工具中心的文案（B4，docs/design/toolhub-v1.md 第 12 节）：工具列表、注册、详情、出网白名单。
+# 仓库页在 toolStore，从仓库装的包在 toolPackage。
 # 顶层只放 tools 和 errors。errors 是 toolhub 接口的全部错误码（9.3），包括智能体页面里
 # 绑定、HTTP 凭据接口的（admin-agent-v1.md 第 17 节约定归这里）；en.yaml 的键一一对应。
 tools:
@@ -11,6 +12,7 @@ tools:
   types:
     mcp: MCP
     function: 函数
+    skill: 技能
   state:
     ok: 正常
     disabled: 已停用
@@ -116,6 +118,9 @@ tools:
   detail:
     notFound: 工具不存在或无权访问
     tabs:
+      overview: 概览
+      skill: 说明
+      config: 配置
       operations: 操作
       settings: 设置
       grants: 授权
@@ -349,3 +354,28 @@ errors:
   FUNCTION_VERSION_NOT_FOUND: 版本不存在
   FUNCTION_NOT_PUBLISHED: 还没有发布过
   EXECUTOR_UNAVAILABLE: 执行服务暂时不可用
+  TOOL_OPERATIONS_REQUIRED: 至少选一个操作
+  STORE_NOT_ENABLED: 没有启用仓库
+  STORE_PACKAGE_NOT_FOUND: 仓库里没有这个包
+  STORE_VERSION_NOT_FOUND: 仓库里没有这个版本
+  STORE_UNREACHABLE: 连不上仓库
+  STORE_SYNC_UNAVAILABLE: 没能发起同步，请稍后再试
+  STORE_INDEX_STALE: 仓库目录已过期，同步成功后才能安装
+  PACKAGE_NOT_INSTALLABLE: 这个版本不能安装
+  PACKAGE_TOO_NEW: 这个版本刚发布，还没到允许安装的时间
+  PACKAGE_ALREADY_INSTALLED: 这个包已经安装过了
+  PACKAGE_INCOMPATIBLE: 这个版本和当前平台不兼容
+  PACKAGE_RUNTIME_UNAVAILABLE: 运行环境缺少这个版本要的库
+  PACKAGE_ISOLATION_UNAVAILABLE: 风险等级 L3 的包需要更强的隔离，现在不能安装
+  PACKAGE_VERIFICATION_FAILED: 包没有通过校验
+  PACKAGE_INVALID: 包不合规
+  PACKAGE_MANIFEST_MISMATCH: 包的清单和仓库目录不一致
+  PERMISSIONS_CHANGED: 权限有变化，请重新确认
+  PACKAGE_VERSION_NOT_FOUND: 没有保留这个版本
+  PACKAGE_VERSION_NOT_NEWER: 只能升级到更高的版本
+  PACKAGE_VERSION_REVOKED: 这个版本已被吊销，不能切换过去
+  PACKAGE_SECRETS_UNREADABLE: 密钥配置无法解密，请先重新填写
+  PACKAGE_FILE_NOT_FOUND: 没有这个文件
+  PACKAGE_ARCHIVE_UNAVAILABLE: 读不到已安装的包
+  PACKAGE_ARCHIVE_NOT_SAVED: 没能保存这个包，请稍后再试
+  PACKAGE_TIMEOUT_EXCEEDED: 超时不能超过包规定的上限

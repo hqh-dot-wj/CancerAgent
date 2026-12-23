@@ -3,7 +3,8 @@ import { Collection, Cpu, Document, MagicStick, Tools, User } from '@element-plu
 import { type Component, computed, type ComputedRef } from 'vue';
 import type { RouteLocationNormalizedLoaded, RouteRecordRaw } from 'vue-router';
 import { useSessionStore } from '@/stores/session';
-import { menuRoutes } from './routes';
+import { useToolStore } from '@/stores/toolStore';
+import { menuRoutes, TOOL_STORE_PATH } from './routes';
 
 export interface MenuItem {
   /** 完整路径，同时作为 ElMenu 的 index */
@@ -35,6 +36,12 @@ function toMenuItems(routes: readonly RouteRecordRaw[], parent: string): MenuIte
   });
 }
 
+function withoutPath(items: readonly MenuItem[], path: string): MenuItem[] {
+  return items
+    .filter((item) => item.path !== path)
+    .map((item) => ({ ...item, children: withoutPath(item.children, path) }));
+}
+
 function collectPaths(items: readonly MenuItem[], out = new Set<string>()): Set<string> {
   for (const item of items) {
     out.add(item.path);
@@ -43,15 +50,20 @@ function collectPaths(items: readonly MenuItem[], out = new Set<string>()): Set<
   return out;
 }
 
-/** 当前登录人可见的菜单；权限变化（焦点刷新、收到 403）后自动更新 */
+/**
+ * 当前登录人可见的菜单；权限变化（焦点刷新、收到 403）后自动更新。
+ * 「仓库」要等知道平台启用了仓库才显示（store-v1.md 12.1）。
+ */
 export function useMenu(): ComputedRef<MenuItem[]> {
   const session = useSessionStore();
-  return computed(() =>
-    toMenuItems(
+  const toolStore = useToolStore();
+  return computed(() => {
+    const items = toMenuItems(
       filterMenuRoutes(menuRoutes, (code) => session.has(code)),
       '/',
-    ),
-  );
+    );
+    return toolStore.enabled ? items : withoutPath(items, TOOL_STORE_PATH);
+  });
 }
 
 /**

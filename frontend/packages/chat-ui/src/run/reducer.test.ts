@@ -88,6 +88,7 @@ const CONFIRM: DataOf<'tool.confirm_required'> = {
     operation: 'create_order',
     title: '下单',
     tool_name: '订单系统',
+    description: '',
     arguments: { sku: 'A-100', count: 2 },
     side_effect: true,
   },

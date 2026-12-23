@@ -43,7 +43,7 @@ function detailOf(step: RunStepOut, code: unknown): RunStepDetailOut {
 
 /** 每一块：标题（不含标签）、标签、内容 */
 function blocks(): { label: string; tags: string[]; text: string }[] {
-  return [...document.querySelectorAll('.step-detail__block')].map((block) => ({
+  return [...document.querySelectorAll('.detail-block')].map((block) => ({
     label: block.querySelector('dt')?.firstChild?.textContent?.trim() ?? '',
     tags: [...block.querySelectorAll('dt .el-tag')].map((tag) => tag.textContent?.trim() ?? ''),
     text: block.querySelector('dd')?.textContent ?? '',

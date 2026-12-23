@@ -34,6 +34,7 @@ export function confirmationItem(
       operation: 'create_order',
       title: '创建订单',
       tool_name: '订单系统',
+      description: '',
       arguments: { sku: 'A-1', quantity: 2 },
       side_effect: false,
       ...tool,

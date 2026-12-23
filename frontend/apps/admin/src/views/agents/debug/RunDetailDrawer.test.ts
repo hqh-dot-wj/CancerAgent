@@ -33,12 +33,12 @@ vi.mock('@/api/agents', async (original) => ({
 const t = i18n.global.t;
 const STARTED_AT = '2026-12-22T02:00:00Z';
 const TIMEOUT = { code: 'NODE_TIMEOUT' as const, message: 'node agent timed out after 60s' };
-// 以后的版本才有的节点类型：注册表里没有，没有图标，名字用节点 id（代码节点 M3 起登记了，这里用 skill）
-const FUTURE_TYPE = 'skill' as RunStepOut['node_type'];
+// 这个版本还不认识的节点类型：注册表里没有，没有图标，名字用节点 id
+const FUTURE_TYPE = 'future_node' as RunStepOut['node_type'];
 // 接口按开始时间排：容器里的步骤可能排在容器后面别的步骤之后
 const STEPS = [
   stepOut({ id: 'st0', node_id: 'start', node_type: 'start', tokens: { input: 0, output: 0 } }),
-  stepOut({ id: 'st1', node_id: 'skill_1', node_type: FUTURE_TYPE, elapsed_ms: null }),
+  stepOut({ id: 'st1', node_id: 'future_1', node_type: FUTURE_TYPE, elapsed_ms: null }),
   stepOut({ id: 'st4', node_id: 'answer', node_type: 'answer', status: 'cancelled' }),
   stepOut({ id: 'st2', parent_step_id: 'st1', iteration_index: 0 }),
   stepOut({
@@ -133,7 +133,7 @@ describe('run detail drawer', () => {
     await openDrawer();
     expect(nodeCells()).toEqual([
       '开始',
-      'skill_1',
+      'future_1',
       '答疑 第 1 轮',
       '答疑 第 2 轮 第 2 次',
       '回复',
@@ -203,12 +203,12 @@ describe('run detail drawer', () => {
     expect(textsOf(shownDetail(), '.step-detail__error')).toEqual([
       `${t('agentRuns.errorCodes.NODE_TIMEOUT')}：${TIMEOUT.message}`,
     ]);
-    expect(textsOf(shownDetail(), '.step-detail__pre')).toHaveLength(1);
+    expect(textsOf(shownDetail(), '.detail-block__pre')).toHaveLength(1);
     await toggle(3);
 
     await toggle(2);
     const detail = shownDetail();
-    expect(detail.querySelector('.step-detail__pre')?.textContent).toBe(
+    expect(detail.querySelector('.detail-block__pre')?.textContent).toBe(
       JSON.stringify({ query: '退货怎么办理？' }, null, 2),
     );
 
@@ -216,13 +216,13 @@ describe('run detail drawer', () => {
     await flush();
     expect(getRunStep).toHaveBeenCalledWith('r1', 'st2', expect.any(AbortSignal));
     await vi.waitFor(() =>
-      expect(detail.querySelector('.step-detail__pre')?.textContent).toBe(
+      expect(detail.querySelector('.detail-block__pre')?.textContent).toBe(
         JSON.stringify(full.input, null, 2),
       ),
     );
-    expect(textsOf(detail, '.step-detail__label')).toEqual([
+    expect(textsOf(detail, '.detail-block__label')).toEqual([
       t('agentRuns.steps.input'),
-      `${t('agentRuns.steps.output')} ${t('agentRuns.steps.truncated')}`,
+      `${t('agentRuns.steps.output')}${t('agentRuns.steps.truncated')}`,
     ]);
     expect(findByText(t('agentRuns.steps.full'))).toBeUndefined();
   });

@@ -125,7 +125,7 @@ describe('step detail with tool calls', () => {
       'search',
     );
     // 输入、输出还是预览，「完整内容」照旧
-    expect(document.querySelector('.step-detail__pre')?.textContent).toBe(
+    expect(document.querySelector('.detail-block__pre')?.textContent).toBe(
       JSON.stringify(step.input_preview, null, 2),
     );
     expect(findByText(t('agentRuns.steps.full'))).toBeDefined();
@@ -210,6 +210,7 @@ describe('step detail with tool calls', () => {
         operation: 'search',
         agentId: null,
         childRunId: null,
+        skill: null,
         argumentsPreview: { q: '年假' },
         status: 'running',
         elapsedMs: null,
@@ -259,7 +260,7 @@ describe('step detail with tool calls', () => {
     await vi.waitFor(() => expect(getRunStep).toHaveBeenCalledTimes(1));
     await flush();
     expect(document.querySelector('.el-message')).toBeNull();
-    expect(document.querySelectorAll('.step-detail__pre').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('.detail-block__pre').length).toBeGreaterThan(0);
   });
 
   it('names an agent tool after its target and opens its child run', async () => {
@@ -325,6 +326,7 @@ describe('step detail with tool calls', () => {
         operation: null,
         agentId: 'a-sum',
         childRunId: 'r-child',
+        skill: null,
         argumentsPreview: null,
         status: 'succeeded',
         elapsedMs: 40,

@@ -23,6 +23,8 @@ export const ROUTE_NAMES = {
   modelUsage: 'ModelUsage',
   toolList: 'ToolList',
   toolDetail: 'ToolDetail',
+  toolStore: 'ToolStore',
+  toolStorePackage: 'ToolStorePackage',
   egressRules: 'EgressRules',
 } as const;
 
@@ -32,6 +34,7 @@ export const KNOWLEDGE_LIST_PATH = '/knowledge';
 export const AGENT_LIST_PATH = '/agents';
 /** 工具列表的完整路径：工具详情用它高亮菜单，也用来返回列表 */
 export const TOOL_LIST_PATH = '/tools/list';
+export const TOOL_STORE_PATH = '/tools/store';
 
 /**
  * 左侧菜单 = AdminLayout 的子路由。新增页面时配 meta.perm（进入需要的权限码）与 meta.i18nKey（菜单名），
@@ -101,6 +104,13 @@ export const menuRoutes: RouteRecordRaw[] = [
         name: ROUTE_NAMES.toolList,
         component: () => import('@/views/tools/ToolListView.vue'),
         meta: { perm: 'tool.read', i18nKey: 'menus.toolList' },
+      },
+      {
+        // 没有启用仓库时菜单里不显示（menu.ts）；直接打开地址由页面给空态。安装要 tool.install
+        path: 'store',
+        name: ROUTE_NAMES.toolStore,
+        component: () => import('@/views/tools/store/StoreListView.vue'),
+        meta: { perm: 'tool.read', i18nKey: 'menus.toolStore' },
       },
       {
         // 修改要 tool.manage，页内按权限显示按钮
@@ -200,6 +210,18 @@ export const routes: RouteRecordRaw[] = [
           hidden: true,
           activeMenu: TOOL_LIST_PATH,
           i18nKey: 'menus.toolList',
+        },
+      },
+      {
+        // 包 ID 是「命名空间/名字」，在路径里占两段（store-v1.md 12.1）
+        path: 'tools/store/:namespace/:name',
+        name: ROUTE_NAMES.toolStorePackage,
+        component: () => import('@/views/tools/store/StorePackageView.vue'),
+        meta: {
+          perm: 'tool.read',
+          hidden: true,
+          activeMenu: TOOL_STORE_PATH,
+          i18nKey: 'menus.toolStore',
         },
       },
       {

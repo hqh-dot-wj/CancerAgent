@@ -3,11 +3,12 @@ import { ElInputNumber, ElRadio, ElRadioGroup } from 'element-plus';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { FIELD_DECL_MAX, OUTPUT_TOKENS } from '../../controls/bounds';
+import { JSON_FIELD_TYPES } from '../../controls/fieldDecl';
 import FieldDeclEditor from '../../controls/FieldDeclEditor.vue';
 import { configOp } from '../../controls/fieldPath';
 import IssueFormItem from '../../controls/IssueFormItem.vue';
 import type { ConfigPath, GraphOp } from '../../dsl/graph';
-import type { FieldDecl, NodeConfigOf, VarType } from '../../dsl/types';
+import type { FieldDecl, NodeConfigOf } from '../../dsl/types';
 
 /**
  * 大模型节点的「输出」一组：输出格式（文本、JSON），JSON 时声明字段（每个字段一个同名输出，
@@ -24,14 +25,6 @@ const emit = defineEmits<{ apply: [op: GraphOp] }>();
 
 const FORMATS: readonly Format[] = ['text', 'json'];
 const FIELDS_BASE: ConfigPath = ['response_format', 'fields'];
-const JSON_FIELD_TYPES: readonly VarType[] = [
-  'string',
-  'number',
-  'boolean',
-  'array[string]',
-  'array[number]',
-  'object',
-];
 const RESERVED: readonly string[] = ['text'];
 
 const { t } = useI18n();

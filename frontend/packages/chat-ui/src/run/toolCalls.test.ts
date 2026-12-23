@@ -55,6 +55,7 @@ const SEARCH: ToolCallState = {
   operation: 'search_orders',
   agentId: null,
   childRunId: null,
+  skill: null,
   argumentsPreview: { q: 'c1' },
   status: 'succeeded',
   elapsedMs: 320,
@@ -177,6 +178,34 @@ describe('tool calls', () => {
     ]);
     // 停着时才到的 tool.call（乱序）也在等确认
     expect(callsOf(replay([call('c4')], waiting)).at(-1)?.status).toBe('pending');
+  });
+
+  it('keeps what a skill call does, also when its result comes first', () => {
+    // 键可能不带：没有的归并成 null
+    const activate = event('tool.call', {
+      node_id: 'agent',
+      call_id: 'c1',
+      binding_id: 'bind_sk',
+      skill: { action: 'activate', name: 'weekly-report' },
+      arguments_preview: { skill: 'weekly-report' },
+    });
+    const run = event('tool.call', {
+      node_id: 'agent',
+      call_id: 'c2',
+      binding_id: 'bind_sk',
+      operation: 'render',
+      skill: { action: 'run', name: 'weekly-report', path: null, script: 'render' },
+      arguments_preview: { args: ['--week', '51'] },
+    });
+    const state = replay([start(), activate, result('c2', 'succeeded'), run, call('c3')]);
+    expect(callsOf(state).map((item) => item.skill)).toEqual([
+      { action: 'activate', name: 'weekly-report', path: null, script: null },
+      { action: 'run', name: 'weekly-report', path: null, script: 'render' },
+      null,
+    ]);
+    // 跑脚本就是调绑定的一个操作；结果先到时没有这些
+    expect(callsOf(state)[1]).toMatchObject({ operation: 'render', status: 'succeeded' });
+    expect(callsOf(replay([start(), result('c9', 'rejected')]))[0]?.skill).toBeNull();
   });
 
   it('records calls that come before node.start and keeps them for that step', () => {

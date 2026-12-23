@@ -17,6 +17,10 @@ function show(markdown: string): HTMLElement {
   return mountNodes(renderMarkdownVNodes(markdown));
 }
 
+function showDocument(markdown: string): HTMLElement {
+  return mountNodes(renderMarkdownVNodes(markdown, 'document'));
+}
+
 /** 整棵树里出现过的属性，写成 tag[name] */
 function attributesIn(host: HTMLElement): string[] {
   return [...host.querySelectorAll('*')].flatMap((node) =>
@@ -148,6 +152,49 @@ describe('renderMarkdownVNodes', () => {
   });
 });
 
+describe('renderMarkdownVNodes for documents', () => {
+  it('opens absolute links in a new window and keeps relative ones as text', () => {
+    const host = showDocument(
+      '[官网](https://example.com) [邮件](mailto:a@example.com) [许可证](./LICENSE) [用法](#usage) [主机](//example.com/x)\n\n见 https://example.com/x',
+    );
+    const links = [...host.querySelectorAll('a')];
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      'https://example.com',
+      'mailto:a@example.com',
+      'https://example.com/x',
+    ]);
+    expect(links.every((link) => link.target === '_blank')).toBe(true);
+    expect(links.every((link) => link.rel === 'noopener noreferrer')).toBe(true);
+    expect(host.textContent).toContain('许可证 用法 主机');
+  });
+
+  it('shows only the alternative text of images, inside links too', () => {
+    const host = showDocument(
+      '![架构 **图**](https://evil.test/x.png "标题") [![状态](https://evil.test/b.svg)](https://example.com) ![](https://evil.test/c.png)',
+    );
+    expect(host.querySelector('img')).toBeNull();
+    expect(host.innerHTML).not.toContain('evil.test');
+    expect(host.innerHTML).toBe(
+      '<p>架构 图 <a href="https://example.com" rel="noopener noreferrer" target="_blank">状态</a> </p>',
+    );
+  });
+
+  it('joins lines broken only by a newline, and still breaks on two spaces', () => {
+    const host = showDocument('第一行\n第二行  \n第三行');
+    expect(host.querySelectorAll('br')).toHaveLength(1);
+    expect(host.querySelector('p')?.textContent).toBe('第一行\n第二行第三行');
+  });
+
+  it.each(['[点我](javascript:alert(1))', '[点我](data:text/html;base64,eA==)', '<b>粗</b>'])(
+    'keeps %j as text',
+    (source) => {
+      const host = showDocument(source);
+      expect(host.querySelector('a, b')).toBeNull();
+      expect(host.textContent).not.toBe('');
+    },
+  );
+});
+
 describe('renderTokens', () => {
   it('ignores attributes outside the whitelist', () => {
     const tokens = tokensOf(SAMPLE, (token) => {
@@ -228,5 +275,12 @@ describe('MarkdownContent', () => {
       '<div class="answer"><p><em>二</em></p><p>&lt;b&gt;三&lt;/b&gt;</p></div>',
     );
     app.unmount();
+  });
+
+  it('takes the document variant as a prop', () => {
+    const host = mountNodes([
+      h(MarkdownContent, { text: '![图](https://evil.test/x.png)', variant: 'document' }),
+    ]);
+    expect(host.innerHTML).toBe('<div><p>图</p></div>');
   });
 });

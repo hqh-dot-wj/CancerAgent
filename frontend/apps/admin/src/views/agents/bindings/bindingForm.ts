@@ -21,9 +21,11 @@ import {
  * - 别名可选（不填时后端按工具名生成），保存后不能改；
  * - 工具设成每个绑定自带凭据（per_binding）时必须带凭据：bearer 填令牌，headers 按工具的请求头名逐个填；
  *   共用凭据（shared）的不能带；
- * - per_binding 的函数工具（executor-v1.md 10.4）不带凭据，改在绑定上填配置和密钥：按 function_config 里的
- *   config_schema，非密钥的整份替换，密钥只改新填了的。可用的工具列表里没有 config_schema，
- *   所以新建时填不了，建好后再填。
+ * - per_binding 的函数工具、技能（executor-v1.md 10.4）不带凭据，改在绑定上填配置和密钥：按 function_config
+ *   里的 config_schema，非密钥的整份替换，密钥只改新填了的。可用的工具列表里没有 config_schema，
+ *   所以新建时填不了，建好后再填；
+ * - 技能（store-v1.md 12.2）整体绑定，不逐个选脚本：没有脚本的也能绑，新建时启用的操作传空数组，
+ *   修改时不传。
  * 纯函数，不依赖 Vue。
  */
 
@@ -59,12 +61,17 @@ export function aliasValid(alias: string): boolean {
   return alias === '' || ALIAS_PATTERN.test(alias);
 }
 
+/** 从仓库装的技能 */
+export function isSkill(tool: Pick<BindingTool, 'type'> | null | undefined): boolean {
+  return tool?.type === 'skill';
+}
+
 /** 绑定要带的凭据：令牌、按名字填的请求头；不用带时为 null */
 export type CredentialShape =
   { readonly kind: 'token' } | { readonly kind: 'headers'; readonly names: readonly string[] };
 
 export function credentialShape(tool: BindingTool | null | undefined): CredentialShape | null {
-  if (tool?.credential_mode !== 'per_binding' || tool.type === 'function') {
+  if (tool?.credential_mode !== 'per_binding' || tool.type !== 'mcp') {
     return null;
   }
   if (tool.auth_kind === 'bearer') {
@@ -111,7 +118,7 @@ export interface BindingForm {
   credential: CredentialDraft;
   /** 编辑时：要更换凭据 */
   replaceCredential: boolean;
-  /** per_binding 的函数工具：绑定上的配置和这次新填的密钥 */
+  /** per_binding 的函数工具、技能：绑定上的配置和这次新填的密钥 */
   config: ConfigDraft;
 }
 
@@ -127,7 +134,7 @@ export function emptyBindingForm(): BindingForm {
   };
 }
 
-/** 绑定上要填的配置项：只有 per_binding 的函数工具有 */
+/** 绑定上要填的配置项：只有 per_binding 的函数工具、技能有 */
 export function bindingConfigItems(binding: ToolBindingOut | null | undefined): ConfigItem[] {
   return configItems(binding?.function_config?.config_schema);
 }
@@ -144,20 +151,24 @@ export function bindingFormOf(binding: ToolBindingOut): BindingForm {
   };
 }
 
+function operationsReady(form: BindingForm): boolean {
+  const count = form.operations.length;
+  return isSkill(form.tool) || (count > 0 && count <= ENABLED_OPERATIONS_MAX);
+}
+
 /** 能提交：选了工具、启用了操作、该带的凭据填齐了（编辑时只在更换凭据时要填）；别名在提交时再查 */
 export function bindingFormReady(form: BindingForm, editing: boolean): boolean {
   const shape = credentialShape(form.tool);
   const credentialOk =
     editing && !form.replaceCredential ? true : credentialFilled(shape, form.credential);
-  const count = form.operations.length;
-  return form.tool !== null && count > 0 && count <= ENABLED_OPERATIONS_MAX && credentialOk;
+  return form.tool !== null && operationsReady(form) && credentialOk;
 }
 
 export function createPayload(form: BindingForm): ToolBindingCreateIn {
   const shape = credentialShape(form.tool);
   return {
     tool_id: form.tool?.id ?? '',
-    enabled_operations: [...form.operations],
+    enabled_operations: isSkill(form.tool) ? [] : [...form.operations],
     require_confirmation: form.requireConfirmation,
     ...(form.alias ? { alias: form.alias } : {}),
     ...(shape ? { config_override: { credential: credentialOf(shape, form.credential) } } : {}),
@@ -174,7 +185,7 @@ export function updatePayload(
     shape && form.replaceCredential ? { credential: credentialOf(shape, form.credential) } : null;
   const config = items.length > 0 ? configPayload(items, form.config) : null;
   return {
-    enabled_operations: [...form.operations],
+    ...(isSkill(form.tool) ? {} : { enabled_operations: [...form.operations] }),
     require_confirmation: form.requireConfirmation,
     ...(credential ? { config_override: credential } : {}),
     ...(config ? { config_override: config } : {}),
@@ -218,6 +229,32 @@ function unavailableOf(item: BindingOperationOut | undefined): UnavailableCode |
   return item && !item.available ? (item.unavailable_code ?? 'TOOL_DISABLED') : null;
 }
 
+/** 技能绑定里只读列出的一个脚本 */
+export interface ScriptRow {
+  readonly name: string;
+  readonly description: string;
+  readonly sideEffect: boolean;
+}
+
+/** 技能的脚本：取可绑的操作（带说明）；工具停用、吊销后那个接口是空的，改用绑定上的，没有说明 */
+export function scriptRows(
+  bindable: readonly ToolOperationOut[],
+  bound: readonly BindingOperationOut[] = [],
+): ScriptRow[] {
+  if (bindable.length > 0) {
+    return bindable.map((item) => ({
+      name: item.operation,
+      description: item.description,
+      sideEffect: item.side_effect,
+    }));
+  }
+  return bound.map((item) => ({
+    name: item.operation,
+    description: '',
+    sideEffect: item.side_effect,
+  }));
+}
+
 /** 绑定行上的「需确认」：启用的操作全部要确认、部分要确认、都不用 */
 export type ConfirmLevel = 'all' | 'some' | 'none';
 
@@ -242,6 +279,7 @@ const STATUS_CODES: ReadonlySet<string> = new Set<UnavailableCode>([
   'TOOL_OPERATION_REMOVED',
   'CREDENTIAL_NOT_FOUND',
   'FUNCTION_CONFIG_MISSING',
+  'PACKAGE_CONFIG_MISSING',
 ]);
 
 /** 操作不可用的状态短词的文案键 */

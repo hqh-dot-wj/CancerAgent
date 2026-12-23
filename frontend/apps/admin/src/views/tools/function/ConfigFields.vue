@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ElFormItem, ElInput, ElInputNumber, ElSwitch } from 'element-plus';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   CONFIG_STRING_MAX_LENGTH,
@@ -7,14 +8,14 @@ import {
   type ConfigEdit,
   type ConfigItem,
   type ConfigValue,
-  itemEmpty,
+  missingNames,
   scalarOf,
 } from './configForm';
 
 /**
  * 按 config_schema 生成的配置项（executor-v1.md 10.4），放在调用方的 ElForm 里：工具级的配置卡片、
  * 绑定弹窗、试运行共用。标签是 title，必填的带星号；密钥是密码框，占位文字是已填的那个的提示。
- * 接口说缺的（missing）、表单上又还空着的，字段下标「未填写」。非密钥项的占位文字是默认值，没有时是说明。
+ * 接口说缺的（missing）、表单上又还没填的，字段下标「未填写」。非密钥项的占位文字是默认值，没有时是说明。
  * 改动按项 emit edit，由调用方用 withConfigEdit 写回表单（同一轮里连着改几项也不会互相盖掉）。
  */
 defineOptions({ name: 'ConfigFields' });
@@ -35,6 +36,7 @@ const props = withDefaults(
 const emit = defineEmits<{ edit: [edit: ConfigEdit] }>();
 
 const { t } = useI18n();
+const unfilled = computed(() => missingNames(props.items, props.draft, props.missing));
 
 function setValue(item: ConfigItem, value: unknown): void {
   const next: ConfigValue | null =
@@ -61,8 +63,7 @@ function errorOf(item: ConfigItem): string {
   if (error) {
     return error;
   }
-  const missing = props.missing.includes(item.name) && itemEmpty(item, props.draft);
-  return missing ? t('tools.function.config.missing') : '';
+  return unfilled.value.includes(item.name) ? t('tools.function.config.missing') : '';
 }
 
 function placeholderOf(item: ConfigItem): string {

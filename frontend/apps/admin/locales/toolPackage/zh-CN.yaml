@@ -1,0 +1,83 @@
+# 从仓库装的包（docs/design/store-v1.md 12.1、12.2）：权限摘要、权限变化、吊销原因，工具详情里包和技能的页签。
+# 权限、吊销原因的说法和仓库网站的一致（store/web/locales）。仓库页的文案在 toolStore，错误码在 tools。
+toolPackage:
+  source: 仓库
+  updateAvailable: 有新版本
+  withdrawn: 已撤回
+  prerelease: 预发布
+  risk: 风险等级
+  issue: '{path}：{message}'
+  permissions:
+    network: 访问域名
+    actions: 有副作用的操作
+    scripts: 有副作用的脚本
+    subprocess: 启动子进程
+    timeout: 执行时限
+    memory: 内存上限
+    secrets: 要填的密钥
+    runtime: 依赖
+    none: 无
+    allowed: 允许
+    denied: 不允许
+    sideEffect: 有副作用
+    noSideEffect: 无副作用
+    seconds: '{n} 秒'
+    megabytes: '{n} MB'
+  changes:
+    same: 权限没有变化
+    expanded: 扩大
+    added: 新增
+    removed: 去掉
+    kinds:
+      risk: 风险等级
+      network: 访问域名
+      subprocess: 启动子进程
+      timeout: 执行时限
+      memory: 内存上限
+      action: 操作
+      secret: 要填的密钥
+      runtime: 依赖
+  revocation:
+    withNote: '{reason}：{note}'
+    reasons:
+      malicious: 恶意
+      vulnerability: 有漏洞
+      policy: 违规
+      legal: 法律要求
+      other: 其他
+  overview:
+    package: 包
+    version: 当前版本
+    publisher: 发布者
+    license: 许可证
+    homepage: 主页
+    permissions: 权限
+  operations:
+    description: 说明
+  versions:
+    columns:
+      version: 版本
+      installedAt: 安装时间
+      installedBy: 安装人
+      status: 状态
+      actions: 操作
+    current: 当前
+    retained: 保留
+    revoked: 已吊销
+    activate: 切换
+    activateTo: 切换到 {version}
+    upgrade: 升级
+    upgradeTo: 升级到 {version}
+    allBindings: 所有绑定马上改用 {version}
+    leftDisabled: 所有绑定马上改用 {version}，工具是停用状态，启用后才能用
+    empty: 暂无版本
+    upgraded: 已升级到 {version}
+    activated: 已切换到 {version}
+  skill:
+    license: 许可证
+    compatibility: 兼容性
+    allowedTools: 允许的工具
+    files: 文件
+    noFiles: 暂无文件
+    binary: 二进制
+    truncated: 已截断

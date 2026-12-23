@@ -107,6 +107,25 @@ export const AGENT_LIMIT_SPECS: readonly AgentLimitSpec[] = [
   { key: 'max_output_tokens', label: 'maxOutputTokens', ...OUTPUT_TOKENS, milestone: 'M2.1' },
 ];
 
+/** 各项的默认值，写进节点的默认配置 */
+export function limitDefaults(specs: readonly AgentLimitSpec[]): Record<AgentLimitKey, number> {
+  // 每份 specs 都是三项齐全的
+  return Object.fromEntries(specs.map(({ key, fallback }) => [key, fallback])) as Record<
+    AgentLimitKey,
+    number
+  >;
+}
+
+// ---------------------------------------------------------------- 技能节点（M4.3，store-v1.md 11.1）
+
+export const SKILL_INSTRUCTION_MAX_LENGTH = 8000;
+const SKILL_TOOL_CALLS_DEFAULT = 20;
+
+/** 技能节点的 limits：范围同智能体节点；读说明、读文件、跑脚本都算工具调用，默认多一些 */
+export const SKILL_LIMIT_SPECS: readonly AgentLimitSpec[] = AGENT_LIMIT_SPECS.map((spec) =>
+  spec.key === 'max_tool_calls' ? { ...spec, fallback: SKILL_TOOL_CALLS_DEFAULT } : spec,
+);
+
 // ---------------------------------------------------------------- 图上的 limits
 
 export type RunLimitKey = keyof GraphLimits;

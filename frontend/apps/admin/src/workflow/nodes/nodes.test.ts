@@ -31,10 +31,12 @@ const EXPECTED: Record<NodeType, { milestone: Milestone; kinds: readonly AgentKi
   subflow: { milestone: 'M2.4', kinds: BOTH },
   // executor-v1.md 9.1
   code: { milestone: 'M3', kinds: BOTH },
+  // store-v1.md 11.1
+  skill: { milestone: 'M4', kinds: BOTH },
 };
 
 /** 以后的版本建的节点（admin-agent-v1.md 第 11.4 节）：前端不登记，显示「暂不支持的节点」 */
-const UNSUPPORTED = ['skill'];
+const UNSUPPORTED = ['future_node'];
 
 function sorted(values: readonly string[]): string[] {
   return [...values].sort();
@@ -63,6 +65,7 @@ describe('registered nodes', () => {
     expect(nodeRegistry.get('agent')?.allowInContainer).toBe(true);
     expect(nodeRegistry.get('answer')?.allowInContainer).toBe(false);
     expect(nodeRegistry.get('code')?.allowInContainer).toBe(true);
+    expect(nodeRegistry.get('skill')?.allowInContainer).toBe(true);
   });
 
   it.each(BOTH)('offer every node a %s agent can use', (kind) => {

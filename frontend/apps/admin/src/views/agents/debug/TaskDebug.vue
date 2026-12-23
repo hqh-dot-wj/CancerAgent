@@ -78,6 +78,7 @@ function openDetail(): void {
       v-if="last"
       :key="last.key"
       class="task-debug__result"
+      :run-id="last.runId"
       :note="note"
       :state="last.state"
       :can-retry="idle"

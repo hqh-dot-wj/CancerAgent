@@ -55,16 +55,24 @@ export function createHistory(
   const future: HistoryStep[] = [];
   let last: LastEdit | null = null;
 
+  function push(step: HistoryStep): void {
+    past.push(step);
+    if (past.length > limit) {
+      past.shift();
+    }
+  }
+
   function record(before: Graph, edit: HistoryEdit, now: number): void {
     future.length = 0;
     const { merge } = edit;
     const merged = merge !== null && last?.merge === merge && now - last.at < mergeWindow;
-    if (!merged) {
-      past.push({ graph: before, fields: edit.fields });
-      if (past.length > limit) {
-        past.shift();
-      }
-    }
+    const top = merged ? past.pop() : undefined;
+    // 合进来的修改可能多改了别的字段（选第一个技能时的 harness），撤销这一步时要一起灰显
+    push(
+      top
+        ? { graph: top.graph, fields: [...new Set([...top.fields, ...edit.fields])] }
+        : { graph: before, fields: edit.fields },
+    );
     last = merge === null ? null : { merge, at: now };
   }
 

@@ -23,6 +23,7 @@ agentIssues:
   FIELD_INVALID: 填写的值不合法
   NAME_DUPLICATE: 名字重复：{name}
   HANDLE_RESERVED: 不能用保留名：{name}
+  HARNESS_UNSUPPORTED: 这个版本的运行框架不能带技能
   REF_NOT_FOUND: 引用的变量不存在：{ref}
   REF_NOT_UPSTREAM: 引用的节点不在上游：{ref}
   REF_TYPE_MISMATCH: 引用的变量类型不符：{ref}
@@ -44,6 +45,9 @@ agentIssues:
   TOOL_ARGUMENT_MISSING: 缺少必填参数：{argument}
   TOOL_OUTPUTS_CHANGED: 操作的输出结构变了，请重新选择操作或刷新输出
   TOOL_FUNCTIONS_TOO_MANY: 暴露给模型的函数有 {count} 个，最多 {max} 个
+  FUNCTION_CONFIG_MISSING: 函数工具必填的配置还没有填
+  PACKAGE_CONFIG_MISSING: 工具必填的配置还没有填
+  SKILL_BINDING_INVALID: 选的绑定不是技能
   HTTP_TARGET_NOT_ALLOWED: 地址不在允许访问的范围内
   CREDENTIAL_NOT_FOUND: 凭据不存在
   CREDENTIAL_ORIGIN_MISMATCH: 凭据的目标地址和请求地址不一致

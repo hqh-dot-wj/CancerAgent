@@ -37,6 +37,8 @@ export type RunStepOut = Schemas['RunStepOut'];
 /** 一个步骤的完整 input、output（各不超过 64 KiB，超出时 *_truncated 为真） */
 export type RunStepDetailOut = Schemas['RunStepDetailOut'];
 export type StepStatus = Schemas['StepStatus'];
+/** 产出文件的下载地址（store-v1.md 10.5）：预签名，打开就是下载 */
+export type RunFileLinkOut = Schemas['RunFileLinkOut'];
 /** 变量池（M2.2）：运行结束或暂停时存下，之前各组为空 */
 export type RunVariablesOut = Schemas['RunVariablesOut'];
 export type RunVariableOut = Schemas['RunVariableOut'];
@@ -113,6 +115,14 @@ export function getRunStep(
   return api.request<RunStepDetailOut>(runPath(runId, `/steps/${encodeURIComponent(stepId)}`), {
     signal,
   });
+}
+
+/**
+ * 产出文件的下载地址；runId 是正在看的那次运行，它的子运行产出的文件也能取。
+ * 404 RUN_FILE_NOT_FOUND，过了保留期是 410 RUN_FILE_EXPIRED。
+ */
+export function getRunFile(runId: string, fileId: string): Promise<RunFileLinkOut> {
+  return api.request<RunFileLinkOut>(runPath(runId, `/files/${encodeURIComponent(fileId)}`));
 }
 
 /** 变量池的预览：sys、conv 和各节点（开始节点的键是 start）；值超长时截断，truncated 为真 */

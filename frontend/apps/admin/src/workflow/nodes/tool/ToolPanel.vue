@@ -4,6 +4,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import StatusTag from '@/components/common/StatusTag.vue';
 import { operationStatusKey, toolUsable } from '@/views/agents/bindings/bindingForm';
+import { isOfKind } from '@/views/agents/bindings/bindingKinds';
 import { useAgentTools } from '@/views/agents/bindings/useAgentTools';
 import { configOp } from '../../controls/fieldPath';
 import FieldGroup from '../../controls/FieldGroup.vue';
@@ -27,7 +28,7 @@ import {
 import ToolOutputs from './ToolOutputs.vue';
 
 /**
- * 工具节点的配置面板（admin-agent-v1.md 第 4.4、17 节）：工具（这个智能体的绑定）、操作、超时，
+ * 工具节点的配置面板（admin-agent-v1.md 第 4.4、17 节）：工具（这个智能体的绑定，不列技能）、操作、超时，
  * 「参数」按操作的 input_schema 逐个生成，「输出」是 output_fields 和「刷新输出」。
  * 操作的结构从页面提供的绑定列表取（useAgentTools），不进画布的数据；没有列表时只能看配置里的值。
  * 换绑定、换操作是一个操作改整份配置（参数、超时、输出跟着清空或重算），其余每个字段改一次 emit 一个；
@@ -45,7 +46,12 @@ tools?.bindings.ensure();
 const refreshing = ref(false);
 
 const config = computed<ToolConfig>(() => props.node.config ?? { binding_id: '', operation: '' });
-const bindings = computed(() => tools?.bindings.items.value ?? []);
+/** 技能归技能节点用；当前选的是技能时（手写的图）照样列出名字 */
+const bindings = computed(() =>
+  (tools?.bindings.items.value ?? []).filter(
+    (item) => isOfKind(item, 'tool') || item.id === config.value.binding_id,
+  ),
+);
 const loading = computed(() => tools?.bindings.load.loading ?? false);
 const binding = computed(() => tools?.bindings.byId(config.value.binding_id));
 const operations = computed(() => binding.value?.operations ?? []);

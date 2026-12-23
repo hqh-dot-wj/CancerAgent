@@ -19,6 +19,7 @@ menus:
   modelRoutes: Routes
   modelUsage: Usage
   toolList: Tools
+  toolStore: Store
   egressRules: Egress allowlist
 common:
   language: Language

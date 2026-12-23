@@ -284,6 +284,7 @@ export interface paths {
         /**
          * Create Binding Endpoint
          * @description 工具要启用、对工具要有 use；alias 不填时按工具名生成，函数名按 7.2 生成后不再变。
+         *     技能整体绑定，不选操作：带了 409 TOOL_TYPE_MISMATCH。
          */
         post: operations["create_binding_endpoint_api_admin_v1_agents__agent_id__tool_bindings_post"];
         delete?: never;
@@ -2521,6 +2522,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/runs/{run_id}/files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Run File Endpoint
+         * @description 产出文件的下载地址；子运行的文件从父运行也能下。过了保留期返回 410。
+         */
+        get: operations["get_run_file_endpoint_api_admin_v1_runs__run_id__files__file_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/runs/{run_id}/human-inputs": {
         parameters: {
             query?: never;
@@ -2598,6 +2619,140 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/store/packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Store Packages Endpoint
+         * @description 最近更新的在前；q 按显示名和包 ID 包含匹配，risk 取最新正式版的。
+         */
+        get: operations["list_store_packages_endpoint_api_admin_v1_store_packages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/store/packages/{namespace}/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Store Package Endpoint */
+        get: operations["get_store_package_endpoint_api_admin_v1_store_packages__namespace___name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/store/packages/{namespace}/{name}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Store Version Endpoint
+         * @description 权限摘要、不能安装的原因；装过这个包时，再附上和当前版本的权限差异。
+         */
+        get: operations["get_store_version_endpoint_api_admin_v1_store_packages__namespace___name__versions__version__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/store/packages/{namespace}/{name}/versions/{version}/icon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Store Icon Endpoint */
+        get: operations["get_store_icon_endpoint_api_admin_v1_store_packages__namespace___name__versions__version__icon_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/store/packages/{namespace}/{name}/versions/{version}/readme": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Store Readme Endpoint
+         * @description README 的 Markdown 原文。
+         */
+        get: operations["get_store_readme_endpoint_api_admin_v1_store_packages__namespace___name__versions__version__readme_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/store/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Store Status Endpoint
+         * @description 同步状态和最近的吊销。
+         */
+        get: operations["get_store_status_endpoint_api_admin_v1_store_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/store/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync Store Endpoint
+         * @description 投递一次同步；已经有一次在跑时不再投递。
+         */
+        post: operations["sync_store_endpoint_api_admin_v1_store_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/tools": {
         parameters: {
             query?: never;
@@ -2644,6 +2799,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/tools/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Install Package Endpoint
+         * @description 下载、校验、核对权限以后装上，默认停用。失败时什么都不写。
+         */
+        post: operations["install_package_endpoint_api_admin_v1_tools_install_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/tools/test-connection": {
         parameters: {
             query?: never;
@@ -2677,7 +2852,8 @@ export interface paths {
         post?: never;
         /**
          * Delete Tool Endpoint
-         * @description 线上版本都没引用它的任何绑定时连同绑定、授权行一起删；否则 409 TOOL_IN_USE。
+         * @description 线上版本都没引用它的任何绑定时连同绑定、授权行一起删；否则 409 TOOL_IN_USE。从仓库装的
+         *     同时删掉保留的版本和存着的包。
          */
         delete: operations["delete_tool_endpoint_api_admin_v1_tools__tool_id__delete"];
         options?: never;
@@ -2685,6 +2861,7 @@ export interface paths {
         /**
          * Update Tool Endpoint
          * @description 改成 shared 清掉各绑定自带的凭据；改成 per_binding 时已有的绑定补上凭据前不能调用。
+         *     从仓库装的工具，timeout_ms 不能超过包的清单写的上限。
          */
         patch: operations["update_tool_endpoint_api_admin_v1_tools__tool_id__patch"];
         trace?: never;
@@ -2984,7 +3161,7 @@ export interface paths {
         /**
          * Update Operation Endpoint
          * @description 改副作用标记或启停，记审计；改了副作用以后 side_effect_source 变成 admin。
-         *     函数工具的操作随发布生效，不在这里改（409 TOOL_TYPE_MISMATCH）。
+         *     函数工具的操作随发布生效，从仓库装的随版本生效，不在这里改（409 TOOL_TYPE_MISMATCH）。
          */
         patch: operations["update_operation_endpoint_api_admin_v1_tools__tool_id__operations__name__patch"];
         trace?: never;
@@ -3001,9 +3178,90 @@ export interface paths {
         /**
          * Approve Operation Endpoint
          * @description definition_hash 必须等于当前的 current_hash；通过后已复核定义换成当前定义（3.5）。
-         *     函数工具的操作发布时就已复核，不在这里复核（409 TOOL_TYPE_MISMATCH）。
+         *     函数工具的操作发布时就已复核，从仓库装的安装、换版本时就已复核，不在这里复核（409
+         *     TOOL_TYPE_MISMATCH）。
          */
         post: operations["approve_operation_endpoint_api_admin_v1_tools__tool_id__operations__name__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/package": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Tool Package Endpoint
+         * @description 当前版本、保留的版本、目录里更高的版本。
+         */
+        get: operations["get_tool_package_endpoint_api_admin_v1_tools__tool_id__package_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/package/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate Package Endpoint
+         * @description 切换到保留着的另一个版本。已经是当前版本的原样返回。
+         */
+        post: operations["activate_package_endpoint_api_admin_v1_tools__tool_id__package_activate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/package/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Package Config Endpoint
+         * @description 工具级的配置和密钥，规则同函数工具的（executor-v1.md 10.4）。If-Match 是工具的 etag。
+         */
+        put: operations["update_package_config_endpoint_api_admin_v1_tools__tool_id__package_config_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/package/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upgrade Package Endpoint
+         * @description 所有绑定马上改用新版本。被吊销的工具升级后变成停用，由管理员启用。
+         */
+        post: operations["upgrade_package_endpoint_api_admin_v1_tools__tool_id__package_upgrade_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3022,6 +3280,46 @@ export interface paths {
          * @description 工具的每个绑定一行：智能体、别名、当前线上版本是否在用。
          */
         get: operations["list_tool_references_endpoint_api_admin_v1_tools__tool_id__references_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/skill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Tool Skill Endpoint
+         * @description SKILL.md 和技能目录的文件列表。
+         */
+        get: operations["get_tool_skill_endpoint_api_admin_v1_tools__tool_id__skill_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tools/{tool_id}/skill/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Skill File Endpoint
+         * @description 技能目录里的一个文件；二进制文件只有大小，没有内容。
+         */
+        get: operations["get_skill_file_endpoint_api_admin_v1_tools__tool_id__skill_file_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3192,7 +3490,8 @@ export interface components {
         ActorType: "user" | "anonymous" | "system";
         /**
          * AgentConfig
-         * @description 智能体节点的配置。工具绑定从 M2.3 起、智能体工具从 M2.4 起才能填。
+         * @description 智能体节点的配置。工具绑定从 M2.3 起、智能体工具从 M2.4 起才能填；
+         *     技能从 M4 起，要用 agent-loop/2。
          */
         AgentConfig: {
             /** Agent Tools */
@@ -3204,9 +3503,9 @@ export interface components {
             /**
              * Harness
              * @default agent-loop/1
-             * @constant
+             * @enum {string}
              */
-            harness: "agent-loop/1";
+            harness: "agent-loop/1" | "agent-loop/2";
             /**
              * History Turns
              * @description 只有对话型能大于 0
@@ -3221,6 +3520,11 @@ export interface components {
              * @default
              */
             query: components["schemas"]["Template"];
+            /**
+             * Skill Binding Ids
+             * @description 技能的绑定
+             */
+            skill_binding_ids?: string[];
             /**
              * @description 只能引用 sys.*
              * @default
@@ -3581,7 +3885,7 @@ export interface components {
              */
             type: "answer";
         };
-        AnyNode: components["schemas"]["StartNode"] | components["schemas"]["AgentNode"] | components["schemas"]["LlmNode"] | components["schemas"]["KnowledgeRetrievalNode"] | components["schemas"]["IfElseNode"] | components["schemas"]["QuestionClassifierNode"] | components["schemas"]["ParameterExtractorNode"] | components["schemas"]["TemplateNode"] | components["schemas"]["VariableAssignerNode"] | components["schemas"]["AnswerNode"] | components["schemas"]["EndNode"] | components["schemas"]["ToolNode"] | components["schemas"]["HumanInputNode"] | components["schemas"]["HttpRequestNode"] | components["schemas"]["IterationNode"] | components["schemas"]["LoopNode"] | components["schemas"]["AggregatorNode"] | components["schemas"]["SubflowNode"] | components["schemas"]["CodeNode"];
+        AnyNode: components["schemas"]["StartNode"] | components["schemas"]["AgentNode"] | components["schemas"]["LlmNode"] | components["schemas"]["KnowledgeRetrievalNode"] | components["schemas"]["IfElseNode"] | components["schemas"]["QuestionClassifierNode"] | components["schemas"]["ParameterExtractorNode"] | components["schemas"]["TemplateNode"] | components["schemas"]["VariableAssignerNode"] | components["schemas"]["AnswerNode"] | components["schemas"]["EndNode"] | components["schemas"]["ToolNode"] | components["schemas"]["HumanInputNode"] | components["schemas"]["HttpRequestNode"] | components["schemas"]["IterationNode"] | components["schemas"]["LoopNode"] | components["schemas"]["AggregatorNode"] | components["schemas"]["SubflowNode"] | components["schemas"]["CodeNode"] | components["schemas"]["SkillNode"];
         /**
          * AuditLogOut
          * @description 一条审计日志。actor_name、resource_name 是写入时的快照，之后改名或删除不影响。
@@ -3733,8 +4037,8 @@ export interface components {
          * BindingConfigOverrideIn
          * @description MCP 工具只有 credential 一项；不带凭据时传 {} 或不传。
          *
-         *     per_binding 的函数工具用 config、secrets：config 整份替换（不传不改）；secrets 里给了值的
-         *     改掉，给 null 的清掉，没给的不动。
+         *     per_binding 的函数工具、技能用 config、secrets：config 整份替换（不传不改）；secrets 里给了
+         *     值的改掉，给 null 的清掉，没给的不动。
          */
         BindingConfigOverrideIn: {
             /** Config */
@@ -3794,7 +4098,7 @@ export interface components {
             timeout_ms: number;
             /** Title */
             title: string;
-            /** @description 不可用的原因：TOOL_DISABLED（工具或操作停用）、TOOL_REVOKED、TOOL_OPERATION_PENDING_REVIEW、TOOL_OPERATION_REMOVED、CREDENTIAL_NOT_FOUND */
+            /** @description 不可用的原因：TOOL_DISABLED（工具或操作停用）、TOOL_REVOKED、TOOL_OPERATION_PENDING_REVIEW、TOOL_OPERATION_REMOVED、CREDENTIAL_NOT_FOUND、FUNCTION_CONFIG_MISSING、PACKAGE_CONFIG_MISSING（必填的配置还没有值） */
             unavailable_code?: components["schemas"]["ToolhubIssueCode"] | null;
         };
         /** BindingOut */
@@ -4588,6 +4892,33 @@ export interface components {
             has_more: boolean;
             /** Items */
             items: components["schemas"]["ParagraphOut"][];
+            /**
+             * Next Cursor
+             * @description 下一页游标，无更多数据时为 null
+             */
+            next_cursor?: string | null;
+            /**
+             * Total
+             * @description 符合条件的总数，最多数到 10000
+             */
+            total?: number | null;
+            /**
+             * Total Capped
+             * @description 总数超过上限时为 true
+             * @default false
+             */
+            total_capped: boolean;
+        };
+        /** CursorPage[StorePackageItem] */
+        CursorPage_StorePackageItem_: {
+            /**
+             * Has More
+             * @description 是否还有更多记录
+             * @default false
+             */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["StorePackageItem"][];
             /**
              * Next Cursor
              * @description 下一页游标，无更多数据时为 null
@@ -6847,6 +7178,18 @@ export interface components {
             /** Initial Password */
             initial_password: string;
         };
+        /**
+         * InstallBlock
+         * @description 装不了、升级不了的原因，也是接口的错误码（store-v1.md 7.2 第 2 步），按检查的顺序。
+         * @enum {string}
+         */
+        InstallBlock: "STORE_INDEX_STALE" | "PACKAGE_NOT_INSTALLABLE" | "PACKAGE_TOO_NEW" | "PACKAGE_ALREADY_INSTALLED" | "PACKAGE_INCOMPATIBLE" | "PACKAGE_RUNTIME_UNAVAILABLE" | "PACKAGE_ISOLATION_UNAVAILABLE";
+        /** InstallBlockOut */
+        InstallBlockOut: {
+            code: components["schemas"]["InstallBlock"];
+            /** Message */
+            message: string;
+        };
         /** Issue */
         Issue: {
             code: components["schemas"]["IssueCode"];
@@ -6873,7 +7216,7 @@ export interface components {
          * IssueCode
          * @enum {string}
          */
-        IssueCode: "NODE_ID_DUPLICATE" | "EDGE_DUPLICATE" | "GRAPH_TOO_LARGE" | "START_MISSING" | "START_DUPLICATE" | "NODE_TYPE_UNAVAILABLE" | "FEATURE_UNAVAILABLE" | "KIND_NODE_MISMATCH" | "EDGE_DANGLING" | "HANDLE_UNKNOWN" | "NODE_UNREACHABLE" | "PATH_NOT_TERMINATED" | "CYCLE" | "CONTAINER_EDGE_CROSSING" | "CONTAINER_NODE_FORBIDDEN" | "OUTLET_UNCONNECTED" | "FIELD_REQUIRED" | "FIELD_INVALID" | "NAME_DUPLICATE" | "HANDLE_RESERVED" | "REF_NOT_FOUND" | "REF_NOT_UPSTREAM" | "REF_TYPE_MISMATCH" | "REF_UNTRUSTED" | "OP_TYPE_MISMATCH" | "MODEL_NOT_FOUND" | "MODEL_DISABLED" | "MODEL_CAPABILITY_MISSING" | "MODEL_NOT_USABLE" | "KB_NOT_FOUND" | "KB_NOT_USABLE" | "TOOL_BINDING_NOT_FOUND" | "TOOL_OPERATION_NOT_FOUND" | "TOOL_OPERATION_PENDING_REVIEW" | "TOOL_OPERATION_REMOVED" | "TOOL_DISABLED" | "TOOL_REVOKED" | "TOOL_NOT_USABLE" | "TOOL_ARGUMENT_MISSING" | "TOOL_FUNCTIONS_TOO_MANY" | "TOOL_OUTPUTS_CHANGED" | "HTTP_TARGET_NOT_ALLOWED" | "CREDENTIAL_NOT_FOUND" | "CREDENTIAL_ORIGIN_MISMATCH" | "SECRET_IN_DSL" | "SUBFLOW_NOT_FOUND" | "SUBFLOW_NOT_PUBLISHED" | "SUBFLOW_NOT_USABLE" | "CALL_CYCLE" | "CALL_DEPTH_EXCEEDED" | "SUBFLOW_INPUT_MISSING" | "SUBFLOW_OUTPUTS_CHANGED" | "SUBFLOW_PAUSE_UNSUPPORTED" | "CONTAINER_PAUSE_UNSUPPORTED";
+        IssueCode: "NODE_ID_DUPLICATE" | "EDGE_DUPLICATE" | "GRAPH_TOO_LARGE" | "START_MISSING" | "START_DUPLICATE" | "NODE_TYPE_UNAVAILABLE" | "FEATURE_UNAVAILABLE" | "KIND_NODE_MISMATCH" | "EDGE_DANGLING" | "HANDLE_UNKNOWN" | "NODE_UNREACHABLE" | "PATH_NOT_TERMINATED" | "CYCLE" | "CONTAINER_EDGE_CROSSING" | "CONTAINER_NODE_FORBIDDEN" | "OUTLET_UNCONNECTED" | "FIELD_REQUIRED" | "FIELD_INVALID" | "NAME_DUPLICATE" | "HANDLE_RESERVED" | "HARNESS_UNSUPPORTED" | "REF_NOT_FOUND" | "REF_NOT_UPSTREAM" | "REF_TYPE_MISMATCH" | "REF_UNTRUSTED" | "OP_TYPE_MISMATCH" | "MODEL_NOT_FOUND" | "MODEL_DISABLED" | "MODEL_CAPABILITY_MISSING" | "MODEL_NOT_USABLE" | "KB_NOT_FOUND" | "KB_NOT_USABLE" | "TOOL_BINDING_NOT_FOUND" | "TOOL_OPERATION_NOT_FOUND" | "TOOL_OPERATION_PENDING_REVIEW" | "TOOL_OPERATION_REMOVED" | "TOOL_DISABLED" | "TOOL_REVOKED" | "TOOL_NOT_USABLE" | "TOOL_ARGUMENT_MISSING" | "TOOL_FUNCTIONS_TOO_MANY" | "TOOL_OUTPUTS_CHANGED" | "FUNCTION_CONFIG_MISSING" | "PACKAGE_CONFIG_MISSING" | "SKILL_BINDING_INVALID" | "HTTP_TARGET_NOT_ALLOWED" | "CREDENTIAL_NOT_FOUND" | "CREDENTIAL_ORIGIN_MISMATCH" | "SECRET_IN_DSL" | "SUBFLOW_NOT_FOUND" | "SUBFLOW_NOT_PUBLISHED" | "SUBFLOW_NOT_USABLE" | "CALL_CYCLE" | "CALL_DEPTH_EXCEEDED" | "SUBFLOW_INPUT_MISSING" | "SUBFLOW_OUTPUTS_CHANGED" | "SUBFLOW_PAUSE_UNSUPPORTED" | "CONTAINER_PAUSE_UNSUPPORTED";
         /**
          * IssueEdge
          * @description 连线类问题指向的连线；字段同 DSL 的 Edge。
@@ -8012,7 +8355,7 @@ export interface components {
          * @description 节点类型（第 3 节）。
          * @enum {string}
          */
-        NodeType: "start" | "agent" | "llm" | "knowledge_retrieval" | "if_else" | "question_classifier" | "parameter_extractor" | "template" | "variable_assigner" | "answer" | "end" | "tool" | "human_input" | "http_request" | "iteration" | "loop" | "aggregator" | "subflow" | "code";
+        NodeType: "start" | "agent" | "llm" | "knowledge_retrieval" | "if_else" | "question_classifier" | "parameter_extractor" | "template" | "variable_assigner" | "answer" | "end" | "tool" | "human_input" | "http_request" | "iteration" | "loop" | "aggregator" | "subflow" | "code" | "skill";
         /**
          * OperationAnnotationsOut
          * @description MCP 的 ToolAnnotations，字段名转成下划线写法。都是不可信的提示（3.6）。
@@ -8148,6 +8491,153 @@ export interface components {
             /** Side Effect */
             side_effect?: boolean | null;
         };
+        /** PackageInstallIn */
+        PackageInstallIn: {
+            /**
+             * Name
+             * @description 不填时用包的显示名（截到 50 个字）
+             */
+            name?: string | null;
+            /** Package Id */
+            package_id: string;
+            /** Permissions Sha256 */
+            permissions_sha256: string;
+            /** Version */
+            version: string;
+        };
+        /**
+         * PackageIssueOut
+         * @description 包不合规的一处；code、path 的写法见 docs/api/agentpkg/README.md。
+         */
+        PackageIssueOut: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Path */
+            path: string;
+        };
+        /** PackageProblem */
+        PackageProblem: {
+            /**
+             * Code
+             * @description 平台内部机器可读错误码
+             */
+            code?: string | null;
+            /**
+             * Detail
+             * @description 具体错误说明
+             */
+            detail?: string | null;
+            /**
+             * Instance
+             * @description 出错请求路径
+             */
+            instance?: string | null;
+            /**
+             * Issues
+             * @description 只有 PACKAGE_INVALID 带，最多 20 项
+             */
+            issues?: components["schemas"]["PackageIssueOut"][] | null;
+            /**
+             * Request Id
+             * @description 便于日志检索的链路请求 ID
+             */
+            request_id?: string | null;
+            /**
+             * Status
+             * @description HTTP 状态码
+             */
+            status: number;
+            /**
+             * Title
+             * @description 简短可读的错误标题
+             */
+            title: string;
+            /**
+             * Type
+             * @description 问题类型 URI
+             * @default about:blank
+             */
+            type: string;
+        };
+        /** PackageRevocationOut */
+        PackageRevocationOut: {
+            /**
+             * Note
+             * @description 仓库人员写的说明
+             */
+            note: string | null;
+            reason: components["schemas"]["RevokeReason"];
+            /**
+             * Revoked At
+             * Format: date-time
+             */
+            revoked_at: string;
+        };
+        /** PackageToolOut */
+        PackageToolOut: {
+            /** @description 工具级的配置；per_binding 的工具为空 */
+            config: components["schemas"]["FunctionConfigOut"] | null;
+            /**
+             * Latest Version
+             * @description 目录里更高的正式版；没有更高的时为空
+             */
+            latest_version: string | null;
+            /** Package Id */
+            package_id: string;
+            /** @description 当前版本被吊销时才有 */
+            revocation: components["schemas"]["PackageRevocationOut"] | null;
+            risk: components["schemas"]["RiskLevel"];
+            /**
+             * Version
+             * @description 当前版本
+             */
+            version: string;
+            /**
+             * Withdrawn
+             * @description 当前版本已被撤回：照常能用，不能新装
+             */
+            withdrawn: boolean;
+        };
+        /**
+         * PackageVersionIn
+         * @description 升级、切换：permissions_sha256 是页面上确认过的那份权限的摘要值。
+         */
+        PackageVersionIn: {
+            /** Permissions Sha256 */
+            permissions_sha256: string;
+            /** Version */
+            version: string;
+        };
+        /**
+         * PackageVersionItem
+         * @description 保留着的一个版本。permissions_sha256、changes 供切换前确认。
+         */
+        PackageVersionItem: {
+            /** @description 和当前版本比；当前版本自己为空 */
+            changes: components["schemas"]["PermissionDiffOut"] | null;
+            /**
+             * Installed At
+             * Format: date-time
+             */
+            installed_at: string;
+            /** Installed By */
+            installed_by: string;
+            /** Permissions Sha256 */
+            permissions_sha256: string;
+            revocation: components["schemas"]["PackageRevocationOut"] | null;
+            risk: components["schemas"]["RiskLevel"];
+            status: components["schemas"]["PackageVersionStatus"];
+            /** Version */
+            version: string;
+        };
+        /**
+         * PackageVersionStatus
+         * @description 一个工具保留的已安装版本（store-v1.md 7.1）。
+         * @enum {string}
+         */
+        PackageVersionStatus: "current" | "retained" | "revoked";
         /** ParagraphCreateIn */
         ParagraphCreateIn: {
             /** Content */
@@ -8349,10 +8839,21 @@ export interface components {
             };
             /** Binding Id */
             binding_id: string;
+            /**
+             * Description
+             * @description 脚本的说明，只有技能的脚本有
+             * @default
+             */
+            description: string;
             /** Operation */
             operation: string;
             /** Side Effect */
             side_effect: boolean;
+            /**
+             * Skill
+             * @description 技能名，只有技能的脚本有
+             */
+            skill?: string | null;
             /** Title */
             title: string;
             /**
@@ -8361,6 +8862,65 @@ export interface components {
              * @default
              */
             tool_name: string;
+        };
+        /**
+         * PermissionActionOut
+         * @description 函数包的操作，或者技能包的脚本。
+         */
+        PermissionActionOut: {
+            /** Name */
+            name: string;
+            /** Side Effect */
+            side_effect: boolean;
+        };
+        /**
+         * PermissionChangeOut
+         * @description name 是域名、操作、配置项或依赖的名字；before、after 只有等级、布尔、数字的变化才有。
+         */
+        PermissionChangeOut: {
+            /** After */
+            after: boolean | number | string | null;
+            /** Before */
+            before: boolean | number | string | null;
+            /**
+             * Change
+             * @enum {string}
+             */
+            change: "added" | "removed" | "changed";
+            /**
+             * Expanded
+             * @description 这一项扩大了权限
+             */
+            expanded: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "risk" | "network" | "subprocess" | "timeout" | "memory" | "action" | "secret" | "runtime";
+            /** Name */
+            name: string | null;
+        };
+        /**
+         * PermissionDiffOut
+         * @description 和当前安装的版本比。
+         */
+        PermissionDiffOut: {
+            /** Base Version */
+            base_version: string;
+            /** Changes */
+            changes: components["schemas"]["PermissionChangeOut"][];
+            /**
+             * Expanded
+             * @description 有一项扩大就算
+             */
+            expanded: boolean;
+        };
+        /** PermissionLimitsOut */
+        PermissionLimitsOut: {
+            /** Memory Mb */
+            memory_mb: number;
+            /** Timeout Seconds */
+            timeout_seconds: number;
         };
         /**
          * PermissionOut
@@ -8375,6 +8935,32 @@ export interface components {
             group_bindable: boolean;
             /** Label */
             label: string;
+        };
+        /**
+         * PermissionSummaryOut
+         * @description 安装、升级前要确认的内容；类型和风险等级在外层。
+         */
+        PermissionSummaryOut: {
+            /** Actions */
+            actions: components["schemas"]["PermissionActionOut"][];
+            limits: components["schemas"]["PermissionLimitsOut"];
+            /**
+             * Network
+             * @description 能访问的域名
+             */
+            network: string[];
+            /**
+             * Runtime
+             * @description 用到的预装库
+             */
+            runtime: string[];
+            /**
+             * Secrets
+             * @description 要填的密钥配置项
+             */
+            secrets: string[];
+            /** Subprocess */
+            subprocess: boolean;
         };
         /** PricingConfigIn */
         PricingConfigIn: {
@@ -8899,6 +9485,18 @@ export interface components {
          * @enum {string}
          */
         ReviewStatus: "approved" | "pending" | "changed" | "removed";
+        /**
+         * RevokeReason
+         * @description 吊销的原因，取值同 docs/api/agentpkg/revocations-v1.schema.json。
+         * @enum {string}
+         */
+        RevokeReason: "malicious" | "vulnerability" | "policy" | "legal" | "other";
+        /**
+         * RiskLevel
+         * @description 包的风险等级（store-v1.md 3.6）。L3 要 microVM，现在装不了。
+         * @enum {string}
+         */
+        RiskLevel: "L0" | "L1" | "L2" | "L3";
         /** RoleBrief */
         RoleBrief: {
             /** Id */
@@ -9094,6 +9692,21 @@ export interface components {
          * @description SSE 的一条事件：id、event、data 三行。只用于在 OpenAPI 里声明事件流的结构。
          */
         RunEvent: components["schemas"]["RunStartEvent"] | components["schemas"]["NodeStartEvent"] | components["schemas"]["NodeEndEvent"] | components["schemas"]["RetrievalDoneEvent"] | components["schemas"]["DeltaEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ToolConfirmRequiredEvent"] | components["schemas"]["HumanInputRequiredEvent"] | components["schemas"]["ToolResultEvent"] | components["schemas"]["RunEndEvent"] | components["schemas"]["RunErrorEvent"];
+        /**
+         * RunFileLinkOut
+         * @description 产出文件的下载地址（store-v1.md 10.5）：预签名，一律按附件下载。
+         */
+        RunFileLinkOut: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Filename */
+            filename: string;
+            /** Url */
+            url: string;
+        };
         /**
          * RunOut
          * @description pending 原样来自 run.state：页面刷新后不用重放事件就能把待处理卡片画回来（M2.3）。
@@ -9399,6 +10012,141 @@ export interface components {
          */
         SideEffectSource: "annotation" | "admin";
         /**
+         * SkillCallData
+         * @description 技能的三个函数（store-v1.md 10.2）：激活说明、读文件、跑脚本。
+         */
+        SkillCallData: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "activate" | "read" | "run";
+            /**
+             * Name
+             * @description 技能名
+             */
+            name: string;
+            /**
+             * Path
+             * @description 读文件时的路径
+             */
+            path?: string | null;
+            /**
+             * Script
+             * @description 跑脚本时的脚本名
+             */
+            script?: string | null;
+        };
+        /**
+         * SkillConfig
+         * @description 技能节点的配置。
+         */
+        SkillConfig: {
+            /** @description 输入文件：引用 file 或 array[file]，写进工作区的 inputs/ */
+            files?: components["schemas"]["Ref"] | null;
+            /**
+             * Instruction
+             * @description 模板，作为用户消息
+             * @default
+             */
+            instruction: string;
+            limits?: components["schemas"]["SkillLimits"];
+            model?: components["schemas"]["ModelSelection"];
+            output_schema?: components["schemas"]["SkillOutputSchema"] | null;
+            /**
+             * Skill Binding Id
+             * @description 智能体的一个技能绑定
+             * @default
+             */
+            skill_binding_id: string;
+        };
+        /**
+         * SkillFileContentOut
+         * @description text 为空：是二进制文件。
+         */
+        SkillFileContentOut: {
+            /** Is Text */
+            is_text: boolean;
+            /**
+             * Path
+             * @description 相对技能目录
+             */
+            path: string;
+            /** Size */
+            size: number;
+            /** Text */
+            text: string | null;
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** SkillFileOut */
+        SkillFileOut: {
+            /** Is Text */
+            is_text: boolean;
+            /**
+             * Path
+             * @description 相对技能目录
+             */
+            path: string;
+            /** Size */
+            size: number;
+        };
+        /**
+         * SkillLimits
+         * @description 每次执行的上限，同智能体节点；工具调用默认多一些，读说明、读文件、跑脚本都算一次。
+         */
+        SkillLimits: {
+            /**
+             * Max Output Tokens
+             * @default 2000
+             */
+            max_output_tokens: number;
+            /**
+             * Max Steps
+             * @default 8
+             */
+            max_steps: number;
+            /**
+             * Max Tool Calls
+             * @default 20
+             */
+            max_tool_calls: number;
+        };
+        /**
+         * SkillNode
+         * @description 技能节点。
+         */
+        SkillNode: {
+            config?: components["schemas"]["SkillConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "skill";
+        };
+        /**
+         * SkillOutputSchema
+         * @description 结构化输出：按字段声明，规则同大模型节点的 JSON 输出，合成一个对象放进 data。
+         */
+        SkillOutputSchema: {
+            /** Fields */
+            fields?: components["schemas"]["FieldDecl"][];
+        };
+        /**
          * StageTimingOut
          * @description 本次构建里一个阶段的时间（knowledge-admin-v2.md 第 2.2 节）；runs 是被认领的次数。
          */
@@ -9477,6 +10225,239 @@ export interface components {
              */
             output: number;
         };
+        /** StoreInstalledOut */
+        StoreInstalledOut: {
+            /** Tool Id */
+            tool_id: string;
+            /** Version */
+            version: string;
+        };
+        /**
+         * StorePackageItem
+         * @description 目录里的一个包。没有正式版的包（只有预发布）不进列表。
+         */
+        StorePackageItem: {
+            /** Display Name */
+            display_name: string;
+            /**
+             * Has Icon
+             * @description 最新正式版有图标
+             */
+            has_icon: boolean;
+            /** Id */
+            id: string;
+            installed: components["schemas"]["StoreInstalledOut"] | null;
+            /**
+             * Latest Version
+             * @description 最新的正式版
+             */
+            latest_version: string | null;
+            publisher: components["schemas"]["StorePublisherOut"];
+            /** @description 最新正式版的风险等级 */
+            risk: components["schemas"]["RiskLevel"] | null;
+            /** Summary */
+            summary: string;
+            type: components["schemas"]["ToolType"];
+            /**
+             * Update Available
+             * @description 装着的版本低于最新的正式版
+             */
+            update_available: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** StorePackageOut */
+        StorePackageOut: {
+            /** Display Name */
+            display_name: string;
+            /**
+             * Has Icon
+             * @description 最新正式版有图标
+             */
+            has_icon: boolean;
+            /** Id */
+            id: string;
+            installed: components["schemas"]["StoreInstalledOut"] | null;
+            /**
+             * Latest Version
+             * @description 最新的正式版
+             */
+            latest_version: string | null;
+            publisher: components["schemas"]["StorePublisherOut"];
+            /** @description 最新正式版的风险等级 */
+            risk: components["schemas"]["RiskLevel"] | null;
+            /** Summary */
+            summary: string;
+            type: components["schemas"]["ToolType"];
+            /**
+             * Update Available
+             * @description 装着的版本低于最新的正式版
+             */
+            update_available: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Versions
+             * @description 版本号高的在前
+             */
+            versions: components["schemas"]["StoreVersionItem"][];
+            /**
+             * Web Url
+             * @description 仓库页面上这个包的地址
+             */
+            web_url: string | null;
+        };
+        /** StorePublisherOut */
+        StorePublisherOut: {
+            /** Display Name */
+            display_name: string;
+            /** Name */
+            name: string;
+        };
+        /** StoreReadmeOut */
+        StoreReadmeOut: {
+            /** Text */
+            text: string;
+        };
+        /**
+         * StoreRevocationOut
+         * @description 装过的版本被吊销。
+         */
+        StoreRevocationOut: {
+            /**
+             * Current
+             * @description 是当前版本，工具已经因此停用
+             */
+            current: boolean;
+            /**
+             * Note
+             * @description 仓库人员写的说明
+             */
+            note: string | null;
+            reason: components["schemas"]["RevokeReason"];
+            /**
+             * Revoked At
+             * Format: date-time
+             */
+            revoked_at: string;
+            /** Tool Id */
+            tool_id: string;
+            /** Tool Name */
+            tool_name: string;
+            /** Version */
+            version: string;
+        };
+        /** StoreStatusOut */
+        StoreStatusOut: {
+            /**
+             * Expires At
+             * @description 信任的元数据最早的过期时间
+             */
+            expires_at: string | null;
+            health: components["schemas"]["StoreSyncHealth"];
+            /** Last Attempt At */
+            last_attempt_at: string | null;
+            last_error_code: components["schemas"]["StoreSyncError"] | null;
+            /** Last Error Message */
+            last_error_message: string | null;
+            /** Last Success At */
+            last_success_at: string | null;
+            /**
+             * Recent Revocations
+             * @description 最近 30 天的，最多 5 条
+             */
+            recent_revocations: components["schemas"]["StoreRevocationOut"][];
+            /**
+             * Syncing
+             * @description 有一次同步正在跑
+             */
+            syncing: boolean;
+            /**
+             * Web Url
+             * @description 仓库页面的地址
+             */
+            web_url: string | null;
+        };
+        /**
+         * StoreSyncError
+         * @description 同步失败的种类（store-v1.md 6.2）。
+         * @enum {string}
+         */
+        StoreSyncError: "STORE_UNREACHABLE" | "STORE_METADATA_EXPIRED" | "STORE_METADATA_INVALID";
+        /**
+         * StoreSyncHealth
+         * @description never：还没同步成功过；failed：最近一次失败，目录还没过期；expired：元数据过期。
+         * @enum {string}
+         */
+        StoreSyncHealth: "never" | "ok" | "failed" | "expired";
+        /**
+         * StoreVersionItem
+         * @description 已发布或已撤回的版本；吊销的不列。
+         */
+        StoreVersionItem: {
+            /** Prerelease */
+            prerelease: boolean;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            risk: components["schemas"]["RiskLevel"];
+            status: components["schemas"]["StoreVersionStatus"];
+            /** Version */
+            version: string;
+        };
+        /**
+         * StoreVersionOut
+         * @description changes 是和当前安装的版本比，没装过时为空。
+         */
+        StoreVersionOut: {
+            /**
+             * Blocks
+             * @description 现在不能安装（没装过时）或升级（装过时）的原因；依赖的库到安装时才查
+             */
+            blocks: components["schemas"]["InstallBlockOut"][];
+            changes: components["schemas"]["PermissionDiffOut"] | null;
+            /** Has Icon */
+            has_icon: boolean;
+            /** Has Readme */
+            has_readme: boolean;
+            /** Package Id */
+            package_id: string;
+            permissions: components["schemas"]["PermissionSummaryOut"];
+            /** Permissions Sha256 */
+            permissions_sha256: string;
+            /** Platform */
+            platform: string;
+            /** Prerelease */
+            prerelease: boolean;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            risk: components["schemas"]["RiskLevel"];
+            /** Sha256 */
+            sha256: string;
+            /** Size */
+            size: number;
+            status: components["schemas"]["StoreVersionStatus"];
+            type: components["schemas"]["ToolType"];
+            /** Version */
+            version: string;
+        };
+        /**
+         * StoreVersionStatus
+         * @description 目录里一个版本的状态（store-v1.md 6.3）；withdrawn 是撤回：不能新装，装上的照常用。
+         * @enum {string}
+         */
+        StoreVersionStatus: "published" | "withdrawn" | "revoked";
         /**
          * StreamTextOut
          * @description 脱敏、截断后的 stdout 或 stderr。
@@ -9707,8 +10688,11 @@ export interface components {
             /** Alias */
             alias?: string | null;
             config_override?: components["schemas"]["BindingConfigOverrideIn"];
-            /** Enabled Operations */
-            enabled_operations: string[];
+            /**
+             * Enabled Operations
+             * @description 至少一个；技能整体绑定，不传
+             */
+            enabled_operations?: string[];
             /** Rate Limit Per Minute */
             rate_limit_per_minute?: number | null;
             /**
@@ -9734,11 +10718,14 @@ export interface components {
             credential: components["schemas"]["BindingCredentialOut"];
             /** Etag */
             etag: string;
-            /** @description 只有 per_binding 的函数工具有：绑定上的配置和密钥提示 */
+            /** @description 只有 per_binding 的函数工具、技能有：绑定上的配置和密钥提示 */
             function_config?: components["schemas"]["FunctionConfigOut"] | null;
             /** Id */
             id: string;
-            /** Operations */
+            /**
+             * Operations
+             * @description 启用的操作；技能是当前版本的全部脚本，function_name 都是 run_skill_script
+             */
             operations: components["schemas"]["BindingOperationOut"][];
             /** Rate Limit Per Minute */
             rate_limit_per_minute: number | null;
@@ -9769,6 +10756,8 @@ export interface components {
         /**
          * ToolCallData
          * @description 智能体工具（第 28.5 节）的调用没有 binding_id、operation，带 agent_id。
+         *
+         *     技能的调用带 skill，binding_id 是技能的绑定；跑脚本时 operation 是脚本名，另两种没有。
          */
         ToolCallData: {
             /** Agent Id */
@@ -9783,6 +10772,7 @@ export interface components {
             node_id: string;
             /** Operation */
             operation?: string | null;
+            skill?: components["schemas"]["SkillCallData"] | null;
         };
         /** ToolCallEvent */
         ToolCallEvent: {
@@ -9924,7 +10914,7 @@ export interface components {
             description: string | null;
             /** Etag */
             etag: string;
-            /** @description 只有函数工具有：当前版本和工具级的配置（executor-v1.md 10.4） */
+            /** @description 后台编写的函数工具才有：当前版本和工具级的配置（executor-v1.md 10.4） */
             function?: components["schemas"]["FunctionToolOut"] | null;
             /** Id */
             id: string;
@@ -9949,6 +10939,8 @@ export interface components {
              * @description 可调用的操作数
              */
             operation_count: number;
+            /** @description 从仓库装的工具才有：包、当前版本和工具级的配置 */
+            package?: components["schemas"]["PackageToolOut"] | null;
             /**
              * Pending Review Count
              * @description 启用着的、待复核或已变更的操作数
@@ -10006,9 +10998,15 @@ export interface components {
             pending_review_count: number;
             /** Server Origin */
             server_origin: string | null;
+            source: components["schemas"]["ToolSource"];
             status: components["schemas"]["ToolStatus"];
             sync_status: components["schemas"]["SyncStatus"];
             type: components["schemas"]["ToolType"];
+            /**
+             * Update Available
+             * @description 仓库里有更高的正式版；只有从仓库装的才会为真
+             */
+            update_available: boolean;
         };
         /**
          * ToolNode
@@ -10082,7 +11080,7 @@ export interface components {
             description: string | null;
             /** Etag */
             etag: string;
-            /** @description 只有函数工具有：当前版本和工具级的配置（executor-v1.md 10.4） */
+            /** @description 后台编写的函数工具才有：当前版本和工具级的配置（executor-v1.md 10.4） */
             function?: components["schemas"]["FunctionToolOut"] | null;
             /** Id */
             id: string;
@@ -10107,6 +11105,8 @@ export interface components {
              * @description 可调用的操作数
              */
             operation_count: number;
+            /** @description 从仓库装的工具才有：包、当前版本和工具级的配置 */
+            package?: components["schemas"]["PackageToolOut"] | null;
             /**
              * Pending Review Count
              * @description 启用着的、待复核或已变更的操作数
@@ -10144,6 +11144,46 @@ export interface components {
             /** Name */
             name: string;
             type: components["schemas"]["VarType"];
+        };
+        /**
+         * ToolPackageOut
+         * @description GET /tools/{id}/package。
+         */
+        ToolPackageOut: {
+            /** Display Name */
+            display_name: string;
+            /** Homepage */
+            homepage: string | null;
+            /** License */
+            license: string;
+            /** Package Id */
+            package_id: string;
+            permissions: components["schemas"]["PermissionSummaryOut"];
+            /** Permissions Sha256 */
+            permissions_sha256: string;
+            /** @description 目录里已经没有这个包时为空 */
+            publisher: components["schemas"]["StorePublisherOut"] | null;
+            risk: components["schemas"]["RiskLevel"];
+            /** Summary */
+            summary: string;
+            type: components["schemas"]["ToolType"];
+            /**
+             * Upgrades
+             * @description 目录里更高的已发布版本，高的在前
+             */
+            upgrades: components["schemas"]["StoreVersionItem"][];
+            /** Version */
+            version: string;
+            /**
+             * Versions
+             * @description 后装的在前，含当前版本
+             */
+            versions: components["schemas"]["PackageVersionItem"][];
+            /**
+             * Web Url
+             * @description 仓库页面上这个包的地址
+             */
+            web_url: string | null;
         };
         /**
          * ToolReferenceOut
@@ -10211,14 +11251,38 @@ export interface components {
             id: string;
         };
         /**
+         * ToolSkillOut
+         * @description SKILL.md 和技能目录的文件列表；body 是去掉 frontmatter 的正文，按纯文本显示。
+         */
+        ToolSkillOut: {
+            /** Allowed Tools */
+            allowed_tools: string | null;
+            /** Body */
+            body: string;
+            /** Compatibility */
+            compatibility: string | null;
+            /** Description */
+            description: string;
+            /** Files */
+            files: components["schemas"]["SkillFileOut"][];
+            /** License */
+            license: string | null;
+            /** Metadata */
+            metadata: {
+                [key: string]: string;
+            };
+            /** Name */
+            name: string;
+        };
+        /**
          * ToolSource
-         * @description manual 是后台注册；M4 加 store（仓库安装）。
+         * @description manual 是后台注册、编写的；store 是从仓库装的包（store-v1.md 第 7 节）。
          * @enum {string}
          */
-        ToolSource: "manual";
+        ToolSource: "manual" | "store";
         /**
          * ToolStatus
-         * @description revoked 只由 M4 的吊销同步写入，后台不能设。
+         * @description revoked 只由仓库同步写入（store-v1.md 6.5），后台不能设。
          * @enum {string}
          */
         ToolStatus: "enabled" | "disabled" | "revoked";
@@ -10236,10 +11300,11 @@ export interface components {
         };
         /**
          * ToolType
-         * @description function 是函数工具（M3.2，executor-v1.md 第 10 节）；M4 加 skill（技能包）。
+         * @description function 是函数工具：后台编写的（executor-v1.md 第 10 节），或者从仓库装的函数包；
+         *     skill 是技能包，只能从仓库装（store-v1.md 第 3 节）。
          * @enum {string}
          */
-        ToolType: "mcp" | "function";
+        ToolType: "mcp" | "function" | "skill";
         /**
          * ToolUpdateIn
          * @description 不传的字段不改；description 传 null 清空，其余字段不能传 null。
@@ -10340,7 +11405,7 @@ export interface components {
          *     绑定列表里不可用的操作也用它说明原因（BindingOperationOut.unavailable_code）。
          * @enum {string}
          */
-        ToolhubIssueCode: "TOOL_BINDING_NOT_FOUND" | "TOOL_REVOKED" | "TOOL_DISABLED" | "TOOL_NOT_USABLE" | "CREDENTIAL_NOT_FOUND" | "TOOL_OPERATION_NOT_FOUND" | "TOOL_OPERATION_REMOVED" | "TOOL_OPERATION_PENDING_REVIEW" | "HTTP_TARGET_NOT_ALLOWED" | "CREDENTIAL_ORIGIN_MISMATCH" | "FUNCTION_CONFIG_MISSING";
+        ToolhubIssueCode: "TOOL_BINDING_NOT_FOUND" | "TOOL_REVOKED" | "TOOL_DISABLED" | "TOOL_NOT_USABLE" | "CREDENTIAL_NOT_FOUND" | "TOOL_OPERATION_NOT_FOUND" | "TOOL_OPERATION_REMOVED" | "TOOL_OPERATION_PENDING_REVIEW" | "HTTP_TARGET_NOT_ALLOWED" | "CREDENTIAL_ORIGIN_MISMATCH" | "FUNCTION_CONFIG_MISSING" | "PACKAGE_CONFIG_MISSING";
         /**
          * ToolhubReferenceOut
          * @description 被当前线上版本引用的一处（7.3 的 ToolhubReference，可直接 model_validate 数据类）。
@@ -11909,7 +12974,7 @@ export interface operations {
                     "application/json": components["schemas"]["ToolBindingOut"];
                 };
             };
-            /** @description TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED、FUNCTION_CONFIG_INVALID、SECRET_TOO_SHORT */
+            /** @description TOOL_OPERATIONS_REQUIRED、TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED、FUNCTION_CONFIG_INVALID、SECRET_TOO_SHORT */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11936,7 +13001,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description BINDING_ALIAS_DUPLICATE、TOOL_DISABLED、TOOL_BINDING_LIMIT */
+            /** @description BINDING_ALIAS_DUPLICATE、TOOL_DISABLED、TOOL_BINDING_LIMIT、TOOL_TYPE_MISMATCH */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12032,7 +13097,7 @@ export interface operations {
                     "application/json": components["schemas"]["ToolBindingOut"];
                 };
             };
-            /** @description TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED、FUNCTION_CONFIG_INVALID、SECRET_TOO_SHORT */
+            /** @description TOOL_OPERATIONS_REQUIRED、TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED、FUNCTION_CONFIG_INVALID、SECRET_TOO_SHORT */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -12050,7 +13115,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description TOOL_BINDING_IN_USE */
+            /** @description TOOL_BINDING_IN_USE、TOOL_TYPE_MISMATCH */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17259,6 +18324,38 @@ export interface operations {
             };
         };
     };
+    get_run_file_endpoint_api_admin_v1_runs__run_id__files__file_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunFileLinkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     submit_human_input_endpoint_api_admin_v1_runs__run_id__human_inputs_post: {
         parameters: {
             query?: never;
@@ -17393,6 +18490,320 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_store_packages_endpoint_api_admin_v1_store_packages_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                type?: components["schemas"]["ToolType"] | null;
+                risk?: components["schemas"]["RiskLevel"] | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPage_StorePackageItem_"];
+                };
+            };
+            /** @description STORE_NOT_ENABLED */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_store_package_endpoint_api_admin_v1_store_packages__namespace___name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                namespace: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorePackageOut"];
+                };
+            };
+            /** @description STORE_NOT_ENABLED、STORE_PACKAGE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_store_version_endpoint_api_admin_v1_store_packages__namespace___name__versions__version__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                namespace: string;
+                name: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreVersionOut"];
+                };
+            };
+            /** @description STORE_NOT_ENABLED、STORE_VERSION_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_store_icon_endpoint_api_admin_v1_store_packages__namespace___name__versions__version__icon_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                namespace: string;
+                name: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description STORE_NOT_ENABLED、STORE_VERSION_NOT_FOUND、PACKAGE_FILE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description STORE_INDEX_STALE、PACKAGE_VERIFICATION_FAILED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description STORE_UNREACHABLE */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_store_readme_endpoint_api_admin_v1_store_packages__namespace___name__versions__version__readme_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                namespace: string;
+                name: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReadmeOut"];
+                };
+            };
+            /** @description STORE_NOT_ENABLED、STORE_VERSION_NOT_FOUND、PACKAGE_FILE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description STORE_INDEX_STALE、PACKAGE_VERIFICATION_FAILED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description STORE_UNREACHABLE */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_store_status_endpoint_api_admin_v1_store_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreStatusOut"];
+                };
+            };
+            /** @description STORE_NOT_ENABLED */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    sync_store_endpoint_api_admin_v1_store_sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreStatusOut"];
+                };
+            };
+            /** @description STORE_NOT_ENABLED */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description STORE_SYNC_UNAVAILABLE */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
         };
@@ -17537,6 +18948,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    install_package_endpoint_api_admin_v1_tools_install_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 同一个人、同样的请求体只建一次，重复请求回放第一次的结果 */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackageInstallIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolOut"];
+                };
+            };
+            /** @description STORE_NOT_ENABLED */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description STORE_INDEX_STALE、PACKAGE_NOT_INSTALLABLE、PACKAGE_TOO_NEW、PACKAGE_ALREADY_INSTALLED、PACKAGE_INCOMPATIBLE、PACKAGE_RUNTIME_UNAVAILABLE、PACKAGE_ISOLATION_UNAVAILABLE、PACKAGE_VERIFICATION_FAILED、PACKAGE_INVALID、PACKAGE_MANIFEST_MISMATCH、PERMISSIONS_CHANGED、TOOL_NAME_DUPLICATE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageProblem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description STORE_UNREACHABLE */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description EXECUTOR_UNAVAILABLE、PACKAGE_ARCHIVE_NOT_SAVED */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
         };
@@ -17706,7 +19189,7 @@ export interface operations {
                     "application/json": components["schemas"]["ToolOut"];
                 };
             };
-            /** @description CREDENTIAL_MODE_MISMATCH */
+            /** @description CREDENTIAL_MODE_MISMATCH、PACKAGE_TIMEOUT_EXCEEDED */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18773,6 +20256,271 @@ export interface operations {
             };
         };
     };
+    get_tool_package_endpoint_api_admin_v1_tools__tool_id__package_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolPackageOut"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_TYPE_MISMATCH */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    activate_package_endpoint_api_admin_v1_tools__tool_id__package_activate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackageVersionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolOut"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND、PACKAGE_VERSION_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_TYPE_MISMATCH、PACKAGE_VERSION_REVOKED、PERMISSIONS_CHANGED、PACKAGE_SECRETS_UNREADABLE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description PACKAGE_ARCHIVE_UNAVAILABLE */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    update_package_config_endpoint_api_admin_v1_tools__tool_id__package_config_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 上次拿到的 etag；不带 428，和当前的不一致 412 */
+                "If-Match"?: string | null;
+            };
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FunctionConfigIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolOut"];
+                };
+            };
+            /** @description FUNCTION_CONFIG_INVALID、SECRET_TOO_SHORT、CREDENTIAL_MODE_MISMATCH */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunctionSchemaProblem"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_TYPE_MISMATCH */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description ETAG_MISMATCH */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description PRECONDITION_REQUIRED */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    upgrade_package_endpoint_api_admin_v1_tools__tool_id__package_upgrade_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackageVersionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolOut"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND、STORE_NOT_ENABLED */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_TYPE_MISMATCH、PACKAGE_VERSION_NOT_NEWER、STORE_INDEX_STALE、PACKAGE_NOT_INSTALLABLE、PACKAGE_TOO_NEW、PACKAGE_ALREADY_INSTALLED、PACKAGE_INCOMPATIBLE、PACKAGE_RUNTIME_UNAVAILABLE、PACKAGE_ISOLATION_UNAVAILABLE、PACKAGE_VERIFICATION_FAILED、PACKAGE_INVALID、PACKAGE_MANIFEST_MISMATCH、PERMISSIONS_CHANGED、PACKAGE_SECRETS_UNREADABLE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageProblem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description STORE_UNREACHABLE */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description EXECUTOR_UNAVAILABLE、PACKAGE_ARCHIVE_NOT_SAVED */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     list_tool_references_endpoint_api_admin_v1_tools__tool_id__references_get: {
         parameters: {
             query?: never;
@@ -18809,6 +20557,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tool_skill_endpoint_api_admin_v1_tools__tool_id__skill_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolSkillOut"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_TYPE_MISMATCH */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_skill_file_endpoint_api_admin_v1_tools__tool_id__skill_file_get: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillFileContentOut"];
+                };
+            };
+            /** @description TOOL_NOT_FOUND、PACKAGE_FILE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description TOOL_TYPE_MISMATCH */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description PACKAGE_ARCHIVE_UNAVAILABLE */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
                 };
             };
         };

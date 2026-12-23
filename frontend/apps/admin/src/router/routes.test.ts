@@ -112,6 +112,7 @@ describe('admin routes', () => {
       '/knowledge/:kbId': '/knowledge',
       '/agents/:agentId': '/agents',
       '/tools/:toolId': '/tools/list',
+      '/tools/store/:namespace/:name': '/tools/store',
     });
   });
 

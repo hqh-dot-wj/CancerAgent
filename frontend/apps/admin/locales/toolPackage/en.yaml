@@ -1,0 +1,84 @@
+# Packages installed from the store (docs/design/store-v1.md 12.1, 12.2): permission summary and changes,
+# revocation reasons, and the package and skill tabs of a tool. Permission and revocation wording matches
+# the store website (store/web/locales). Store pages live in toolStore, error codes in tools.
+toolPackage:
+  source: Store
+  updateAvailable: Update available
+  withdrawn: Withdrawn
+  prerelease: Pre-release
+  risk: Risk
+  issue: '{path}: {message}'
+  permissions:
+    network: Domains
+    actions: Operations with side effects
+    scripts: Scripts with side effects
+    subprocess: Subprocesses
+    timeout: Time limit
+    memory: Memory limit
+    secrets: Secrets to fill in
+    runtime: Dependencies
+    none: None
+    allowed: Allowed
+    denied: Not allowed
+    sideEffect: Has side effects
+    noSideEffect: No side effects
+    seconds: '{n} s'
+    megabytes: '{n} MB'
+  changes:
+    same: No permission changes
+    expanded: Expanded
+    added: Added
+    removed: Removed
+    kinds:
+      risk: Risk
+      network: Domains
+      subprocess: Subprocesses
+      timeout: Time limit
+      memory: Memory limit
+      action: Operations
+      secret: Secrets to fill in
+      runtime: Dependencies
+  revocation:
+    withNote: '{reason}: {note}'
+    reasons:
+      malicious: Malicious
+      vulnerability: Vulnerable
+      policy: Policy violation
+      legal: Legal request
+      other: Other
+  overview:
+    package: Package
+    version: Current version
+    publisher: Publisher
+    license: License
+    homepage: Homepage
+    permissions: Permissions
+  operations:
+    description: Description
+  versions:
+    columns:
+      version: Version
+      installedAt: Installed at
+      installedBy: Installed by
+      status: Status
+      actions: Actions
+    current: Current
+    retained: Kept
+    revoked: Revoked
+    activate: Switch
+    activateTo: Switch to {version}
+    upgrade: Upgrade
+    upgradeTo: Upgrade to {version}
+    allBindings: All bindings switch to {version} right away
+    leftDisabled: All bindings switch to {version} right away. The tool stays disabled until you enable it
+    empty: No versions
+    upgraded: Upgraded to {version}
+    activated: Switched to {version}
+  skill:
+    license: License
+    compatibility: Compatibility
+    allowedTools: Allowed tools
+    files: Files
+    noFiles: No files
+    binary: Binary
+    truncated: Truncated

@@ -37,6 +37,18 @@ export type NodeRunStatus = 'running' | 'succeeded' | 'failed' | 'skipped' | 'pa
 export type ToolCallStatus =
   'running' | 'pending' | 'succeeded' | 'failed' | 'rejected' | 'timeout' | 'cancelled' | 'skipped';
 
+/**
+ * 技能的一次调用（store-v1.md 10.2）：激活说明、读文件、运行脚本。读文件时有路径，运行时有脚本名，
+ * 没有的为 null
+ */
+export interface SkillCallState {
+  readonly action: Schemas['SkillCallData']['action'];
+  /** 技能名 */
+  readonly name: string;
+  readonly path: string | null;
+  readonly script: string | null;
+}
+
 /** 节点里的一次工具调用：tool.call、tool.result 按 call_id 配对 */
 export interface ToolCallState {
   readonly callId: string;
@@ -47,6 +59,8 @@ export interface ToolCallState {
   readonly agentId: string | null;
   /** 智能体工具的子运行，tool.result 带来；步骤在子运行里看 */
   readonly childRunId: string | null;
+  /** 技能的调用；别的调用为 null */
+  readonly skill: SkillCallState | null;
   readonly argumentsPreview: unknown;
   readonly status: ToolCallStatus;
   readonly elapsedMs: number | null;

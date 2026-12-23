@@ -7,6 +7,7 @@ import {
   configPayload,
   itemEmpty,
   missingNames,
+  rebasedDraft,
   withConfigEdit,
 } from './configForm';
 import { CONFIG_SCHEMA } from './functionFixtures';
@@ -82,6 +83,19 @@ describe('config draft', () => {
     expect(missingNames(items, draft, ['base_url', 'api_key'])).toEqual(['base_url']);
   });
 
+  it('counts a switch that was never saved as missing until it is turned on', () => {
+    const switches = configItems({
+      properties: { verify: { type: 'boolean' } },
+      required: ['verify'],
+    });
+    const draft = configDraftOf(switches);
+    expect(draft.values.verify).toBe(false);
+    expect(missingNames(switches, draft, ['verify'])).toEqual(['verify']);
+    expect(missingNames(switches, draft, [])).toEqual([]);
+    const on = withConfigEdit(draft, { kind: 'value', name: 'verify', value: true });
+    expect(missingNames(switches, on, ['verify'])).toEqual([]);
+  });
+
   it('sorts issues onto the items', () => {
     const { byName, rest } = configIssueErrors([
       { path: '/config/base_url', message: '不是合法的地址' },
@@ -96,6 +110,53 @@ describe('config draft', () => {
       '/config_override',
     );
     expect(nested.byName).toEqual({ x: '？' });
+  });
+});
+
+describe('rebasedDraft', () => {
+  const before = configItems({
+    properties: {
+      base_url: { type: 'string' },
+      region: { type: 'string' },
+      retries: { type: 'integer' },
+      api_key: { type: 'string', 'x-secret': true },
+      token: { type: 'string', 'x-secret': true },
+    },
+  });
+  const saved = { base_url: 'https://a.example.com', region: 'cn', retries: 3 };
+  const base = configDraftOf(before, saved);
+
+  it('keeps what was edited and takes the rest from the new config', () => {
+    const edited = withConfigEdit(
+      withConfigEdit(base, { kind: 'value', name: 'base_url', value: 'https://b.example.com' }),
+      { kind: 'secret', name: 'api_key', value: 'sk-12345678' },
+    );
+    expect(rebasedDraft(before, { ...saved, region: 'us' }, edited, base)).toEqual({
+      values: { base_url: 'https://b.example.com', region: 'us', retries: 3 },
+      secrets: { api_key: 'sk-12345678', token: '' },
+    });
+    const cleared = withConfigEdit(base, { kind: 'value', name: 'retries', value: null });
+    expect(rebasedDraft(before, saved, cleared, base).values.retries).toBeNull();
+  });
+
+  it('starts new items, and edited ones of another type, from the new schema', () => {
+    const after = configItems({
+      properties: {
+        base_url: { type: 'string' },
+        verify: { type: 'boolean', default: true },
+        retries: { type: 'string' },
+        token: { type: 'string' },
+      },
+    });
+    const edited = withConfigEdit(
+      withConfigEdit(base, { kind: 'value', name: 'retries', value: 5 }),
+      { kind: 'secret', name: 'token', value: 'tk-12345678' },
+    );
+    // 密钥改成了普通的配置项：填过的密钥不能跟着变成明文
+    expect(rebasedDraft(after, { base_url: saved.base_url }, edited, base)).toEqual({
+      values: { base_url: saved.base_url, verify: true, retries: '', token: '' },
+      secrets: {},
+    });
   });
 });
 
