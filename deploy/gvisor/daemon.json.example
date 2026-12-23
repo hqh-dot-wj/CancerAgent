@@ -1,11 +1,12 @@
 {
   "runtimes": {
     "runsc": {
-      "path": "/usr/bin/runsc",
-      "runtimeArgs": [
-        "--network=none",
-        "--platform=systrap"
-      ]
+      "path": "/usr/local/bin/runsc",
+      "runtimeArgs": ["--platform=systrap", "--network=none"]
+    },
+    "runsc-egress": {
+      "path": "/usr/local/bin/runsc",
+      "runtimeArgs": ["--platform=systrap", "--network=none", "--host-uds=open"]
     }
   }
 }

@@ -7,41 +7,46 @@ from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
-class ToolKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+class ExecutionKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
-    TOOL_KIND_UNSPECIFIED: _ClassVar[ToolKind]
-    TOOL_KIND_FUNCTION: _ClassVar[ToolKind]
-    TOOL_KIND_SKILL: _ClassVar[ToolKind]
+    EXECUTION_KIND_UNSPECIFIED: _ClassVar[ExecutionKind]
+    EXECUTION_KIND_CODE: _ClassVar[ExecutionKind]
+    EXECUTION_KIND_FUNCTION: _ClassVar[ExecutionKind]
+    EXECUTION_KIND_ANALYZE: _ClassVar[ExecutionKind]
 
-class RiskLevel(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+class Isolation(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
-    RISK_LEVEL_UNSPECIFIED: _ClassVar[RiskLevel]
-    RISK_LEVEL_L0: _ClassVar[RiskLevel]
-    RISK_LEVEL_L1: _ClassVar[RiskLevel]
-    RISK_LEVEL_L2: _ClassVar[RiskLevel]
-    RISK_LEVEL_L3: _ClassVar[RiskLevel]
-TOOL_KIND_UNSPECIFIED: ToolKind
-TOOL_KIND_FUNCTION: ToolKind
-TOOL_KIND_SKILL: ToolKind
-RISK_LEVEL_UNSPECIFIED: RiskLevel
-RISK_LEVEL_L0: RiskLevel
-RISK_LEVEL_L1: RiskLevel
-RISK_LEVEL_L2: RiskLevel
-RISK_LEVEL_L3: RiskLevel
+    ISOLATION_UNSPECIFIED: _ClassVar[Isolation]
+    ISOLATION_SANDBOX: _ClassVar[Isolation]
+    ISOLATION_MICROVM: _ClassVar[Isolation]
+
+class ExecutionStatus(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    EXECUTION_STATUS_UNSPECIFIED: _ClassVar[ExecutionStatus]
+    EXECUTION_STATUS_SUCCEEDED: _ClassVar[ExecutionStatus]
+    EXECUTION_STATUS_FAILED: _ClassVar[ExecutionStatus]
+EXECUTION_KIND_UNSPECIFIED: ExecutionKind
+EXECUTION_KIND_CODE: ExecutionKind
+EXECUTION_KIND_FUNCTION: ExecutionKind
+EXECUTION_KIND_ANALYZE: ExecutionKind
+ISOLATION_UNSPECIFIED: Isolation
+ISOLATION_SANDBOX: Isolation
+ISOLATION_MICROVM: Isolation
+EXECUTION_STATUS_UNSPECIFIED: ExecutionStatus
+EXECUTION_STATUS_SUCCEEDED: ExecutionStatus
+EXECUTION_STATUS_FAILED: ExecutionStatus
 
 class ExecutionLimits(_message.Message):
-    __slots__ = ("timeout_seconds", "memory_mb", "max_pids")
-    TIMEOUT_SECONDS_FIELD_NUMBER: _ClassVar[int]
+    __slots__ = ("timeout_ms", "memory_mb")
+    TIMEOUT_MS_FIELD_NUMBER: _ClassVar[int]
     MEMORY_MB_FIELD_NUMBER: _ClassVar[int]
-    MAX_PIDS_FIELD_NUMBER: _ClassVar[int]
-    timeout_seconds: int
+    timeout_ms: int
     memory_mb: int
-    max_pids: int
-    def __init__(self, timeout_seconds: _Optional[int] = ..., memory_mb: _Optional[int] = ..., max_pids: _Optional[int] = ...) -> None: ...
+    def __init__(self, timeout_ms: _Optional[int] = ..., memory_mb: _Optional[int] = ...) -> None: ...
 
-class ExecuteToolRequest(_message.Message):
-    __slots__ = ("request_id", "run_id", "tool_kind", "package_id", "package_version", "entry", "arguments_json", "limits", "risk_level", "allowed_domains", "env_secrets")
-    class EnvSecretsEntry(_message.Message):
+class ExecuteRequest(_message.Message):
+    __slots__ = ("request_id", "run_id", "kind", "isolation", "source", "entry", "arguments_json", "config_json", "secrets", "allowed_domains", "limits")
+    class SecretsEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
         VALUE_FIELD_NUMBER: _ClassVar[int]
@@ -50,54 +55,114 @@ class ExecuteToolRequest(_message.Message):
         def __init__(self, key: _Optional[str] = ..., value: _Optional[str] = ...) -> None: ...
     REQUEST_ID_FIELD_NUMBER: _ClassVar[int]
     RUN_ID_FIELD_NUMBER: _ClassVar[int]
-    TOOL_KIND_FIELD_NUMBER: _ClassVar[int]
-    PACKAGE_ID_FIELD_NUMBER: _ClassVar[int]
-    PACKAGE_VERSION_FIELD_NUMBER: _ClassVar[int]
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    ISOLATION_FIELD_NUMBER: _ClassVar[int]
+    SOURCE_FIELD_NUMBER: _ClassVar[int]
     ENTRY_FIELD_NUMBER: _ClassVar[int]
     ARGUMENTS_JSON_FIELD_NUMBER: _ClassVar[int]
-    LIMITS_FIELD_NUMBER: _ClassVar[int]
-    RISK_LEVEL_FIELD_NUMBER: _ClassVar[int]
+    CONFIG_JSON_FIELD_NUMBER: _ClassVar[int]
+    SECRETS_FIELD_NUMBER: _ClassVar[int]
     ALLOWED_DOMAINS_FIELD_NUMBER: _ClassVar[int]
-    ENV_SECRETS_FIELD_NUMBER: _ClassVar[int]
+    LIMITS_FIELD_NUMBER: _ClassVar[int]
     request_id: str
     run_id: str
-    tool_kind: ToolKind
-    package_id: str
-    package_version: str
+    kind: ExecutionKind
+    isolation: Isolation
+    source: str
     entry: str
     arguments_json: bytes
-    limits: ExecutionLimits
-    risk_level: RiskLevel
+    config_json: bytes
+    secrets: _containers.ScalarMap[str, str]
     allowed_domains: _containers.RepeatedScalarFieldContainer[str]
-    env_secrets: _containers.ScalarMap[str, str]
-    def __init__(self, request_id: _Optional[str] = ..., run_id: _Optional[str] = ..., tool_kind: _Optional[_Union[ToolKind, str]] = ..., package_id: _Optional[str] = ..., package_version: _Optional[str] = ..., entry: _Optional[str] = ..., arguments_json: _Optional[bytes] = ..., limits: _Optional[_Union[ExecutionLimits, _Mapping]] = ..., risk_level: _Optional[_Union[RiskLevel, str]] = ..., allowed_domains: _Optional[_Iterable[str]] = ..., env_secrets: _Optional[_Mapping[str, str]] = ...) -> None: ...
+    limits: ExecutionLimits
+    def __init__(self, request_id: _Optional[str] = ..., run_id: _Optional[str] = ..., kind: _Optional[_Union[ExecutionKind, str]] = ..., isolation: _Optional[_Union[Isolation, str]] = ..., source: _Optional[str] = ..., entry: _Optional[str] = ..., arguments_json: _Optional[bytes] = ..., config_json: _Optional[bytes] = ..., secrets: _Optional[_Mapping[str, str]] = ..., allowed_domains: _Optional[_Iterable[str]] = ..., limits: _Optional[_Union[ExecutionLimits, _Mapping]] = ...) -> None: ...
 
-class ExecuteToolResponse(_message.Message):
-    __slots__ = ("ok", "output_json", "stderr_summary", "exit_code", "duration_ms", "error_code", "error_message")
-    OK_FIELD_NUMBER: _ClassVar[int]
+class StreamPreview(_message.Message):
+    __slots__ = ("text", "truncated", "total_bytes")
+    TEXT_FIELD_NUMBER: _ClassVar[int]
+    TRUNCATED_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_BYTES_FIELD_NUMBER: _ClassVar[int]
+    text: str
+    truncated: bool
+    total_bytes: int
+    def __init__(self, text: _Optional[str] = ..., truncated: _Optional[bool] = ..., total_bytes: _Optional[int] = ...) -> None: ...
+
+class Parameter(_message.Message):
+    __slots__ = ("name", "keyword_only", "has_default", "default_json", "schema_json", "description")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    KEYWORD_ONLY_FIELD_NUMBER: _ClassVar[int]
+    HAS_DEFAULT_FIELD_NUMBER: _ClassVar[int]
+    DEFAULT_JSON_FIELD_NUMBER: _ClassVar[int]
+    SCHEMA_JSON_FIELD_NUMBER: _ClassVar[int]
+    DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    keyword_only: bool
+    has_default: bool
+    default_json: bytes
+    schema_json: bytes
+    description: str
+    def __init__(self, name: _Optional[str] = ..., keyword_only: _Optional[bool] = ..., has_default: _Optional[bool] = ..., default_json: _Optional[bytes] = ..., schema_json: _Optional[bytes] = ..., description: _Optional[str] = ...) -> None: ...
+
+class Analysis(_message.Message):
+    __slots__ = ("found", "is_async", "parameters", "takes_ctx", "has_var_args", "has_positional_only", "summary")
+    FOUND_FIELD_NUMBER: _ClassVar[int]
+    IS_ASYNC_FIELD_NUMBER: _ClassVar[int]
+    PARAMETERS_FIELD_NUMBER: _ClassVar[int]
+    TAKES_CTX_FIELD_NUMBER: _ClassVar[int]
+    HAS_VAR_ARGS_FIELD_NUMBER: _ClassVar[int]
+    HAS_POSITIONAL_ONLY_FIELD_NUMBER: _ClassVar[int]
+    SUMMARY_FIELD_NUMBER: _ClassVar[int]
+    found: bool
+    is_async: bool
+    parameters: _containers.RepeatedCompositeFieldContainer[Parameter]
+    takes_ctx: bool
+    has_var_args: bool
+    has_positional_only: bool
+    summary: str
+    def __init__(self, found: _Optional[bool] = ..., is_async: _Optional[bool] = ..., parameters: _Optional[_Iterable[_Union[Parameter, _Mapping]]] = ..., takes_ctx: _Optional[bool] = ..., has_var_args: _Optional[bool] = ..., has_positional_only: _Optional[bool] = ..., summary: _Optional[str] = ...) -> None: ...
+
+class ExecuteResponse(_message.Message):
+    __slots__ = ("status", "output_json", "error_code", "error_message", "error_traceback", "stdout", "stderr", "duration_ms", "analysis")
+    STATUS_FIELD_NUMBER: _ClassVar[int]
     OUTPUT_JSON_FIELD_NUMBER: _ClassVar[int]
-    STDERR_SUMMARY_FIELD_NUMBER: _ClassVar[int]
-    EXIT_CODE_FIELD_NUMBER: _ClassVar[int]
-    DURATION_MS_FIELD_NUMBER: _ClassVar[int]
     ERROR_CODE_FIELD_NUMBER: _ClassVar[int]
     ERROR_MESSAGE_FIELD_NUMBER: _ClassVar[int]
-    ok: bool
+    ERROR_TRACEBACK_FIELD_NUMBER: _ClassVar[int]
+    STDOUT_FIELD_NUMBER: _ClassVar[int]
+    STDERR_FIELD_NUMBER: _ClassVar[int]
+    DURATION_MS_FIELD_NUMBER: _ClassVar[int]
+    ANALYSIS_FIELD_NUMBER: _ClassVar[int]
+    status: ExecutionStatus
     output_json: bytes
-    stderr_summary: str
-    exit_code: int
-    duration_ms: int
     error_code: str
     error_message: str
-    def __init__(self, ok: _Optional[bool] = ..., output_json: _Optional[bytes] = ..., stderr_summary: _Optional[str] = ..., exit_code: _Optional[int] = ..., duration_ms: _Optional[int] = ..., error_code: _Optional[str] = ..., error_message: _Optional[str] = ...) -> None: ...
+    error_traceback: str
+    stdout: StreamPreview
+    stderr: StreamPreview
+    duration_ms: int
+    analysis: Analysis
+    def __init__(self, status: _Optional[_Union[ExecutionStatus, str]] = ..., output_json: _Optional[bytes] = ..., error_code: _Optional[str] = ..., error_message: _Optional[str] = ..., error_traceback: _Optional[str] = ..., stdout: _Optional[_Union[StreamPreview, _Mapping]] = ..., stderr: _Optional[_Union[StreamPreview, _Mapping]] = ..., duration_ms: _Optional[int] = ..., analysis: _Optional[_Union[Analysis, _Mapping]] = ...) -> None: ...
+
+class PoolStatus(_message.Message):
+    __slots__ = ("key", "idle")
+    KEY_FIELD_NUMBER: _ClassVar[int]
+    IDLE_FIELD_NUMBER: _ClassVar[int]
+    key: str
+    idle: int
+    def __init__(self, key: _Optional[str] = ..., idle: _Optional[int] = ...) -> None: ...
 
 class HealthCheckResponse(_message.Message):
-    __slots__ = ("status", "service", "version", "runtime")
+    __slots__ = ("status", "service", "version", "runtime", "problems", "pools")
     STATUS_FIELD_NUMBER: _ClassVar[int]
     SERVICE_FIELD_NUMBER: _ClassVar[int]
     VERSION_FIELD_NUMBER: _ClassVar[int]
     RUNTIME_FIELD_NUMBER: _ClassVar[int]
+    PROBLEMS_FIELD_NUMBER: _ClassVar[int]
+    POOLS_FIELD_NUMBER: _ClassVar[int]
     status: str
     service: str
     version: str
     runtime: str
-    def __init__(self, status: _Optional[str] = ..., service: _Optional[str] = ..., version: _Optional[str] = ..., runtime: _Optional[str] = ...) -> None: ...
+    problems: _containers.RepeatedScalarFieldContainer[str]
+    pools: _containers.RepeatedCompositeFieldContainer[PoolStatus]
+    def __init__(self, status: _Optional[str] = ..., service: _Optional[str] = ..., version: _Optional[str] = ..., runtime: _Optional[str] = ..., problems: _Optional[_Iterable[str]] = ..., pools: _Optional[_Iterable[_Union[PoolStatus, _Mapping]]] = ...) -> None: ...

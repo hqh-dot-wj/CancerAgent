@@ -8,10 +8,13 @@ from app.errors import PROBLEM_MEDIA_TYPE, ExecutorError
 from app.generated.executor.v1 import executor_pb2
 from app.main import create_app
 from app.transport import PROTOBUF_MEDIA_TYPE
+from tests.support import PINNED_RELEASE, fake_runsc_version, make_settings
 
 
 def test_executor_probes_dual_protocol_and_request_id() -> None:
-    app = create_app()
+    # 假驱动、runsc 模式：lifespan 不碰真的 Docker，自检能过，/readyz 是 200
+    settings = make_settings(sandbox_runtime="runsc", runsc_min_release=PINNED_RELEASE)
+    app = create_app(settings=settings, read_version=fake_runsc_version)
 
     @app.get("/_test/error")
     async def _err() -> None:

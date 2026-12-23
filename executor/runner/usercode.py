@@ -1,0 +1,201 @@
+"""子进程里跑用户代码的部分（5.4）：导入、取入口、调用，把返回值或异常整理成结果通道上的消息。
+
+- code：调 main(**arguments)；
+- function：签名里有仅关键字参数 ctx 时，调 main(**arguments, ctx=ctx)；
+- analyze：只导入模块、分析入口，不调用；
+- 入口可以是 async def，返回值是可等待对象时用 asyncio.run 等它。
+错误码：MemoryError 是 MEMORY_LIMIT；写文件超限、进程数或文件数超限是 RESOURCE_LIMIT；
+其余异常（含语法错、导入失败、没有入口、参数对不上）是 CODE_ERROR。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import errno
+import importlib.util
+import inspect
+import os
+import sys
+import traceback
+import types
+from collections.abc import Awaitable, Callable, Mapping
+from types import MappingProxyType
+
+from runner import analyze, tracebacks
+from runner.channel import STATUS_FAILED, STATUS_SUCCEEDED, ChildJob
+from runner.jsonsafe import ValueProblem, clean_text, clip_chars, dumps_compact, encode_output
+from runner.protocol import (
+    CODE_ERROR,
+    CTX_PARAMETER,
+    ERROR_MESSAGE_MAX_CHARS,
+    KIND_ANALYZE,
+    KIND_FUNCTION,
+    MEMORY_LIMIT,
+    OUTPUT_INVALID,
+    RESOURCE_LIMIT,
+    secret_name_allowed,
+)
+
+USER_MODULE = "main"
+# 写文件超限（RLIMIT_FSIZE、/workspace 写满）、文件数超限（RLIMIT_NOFILE）、
+# 进程数超限（RLIMIT_NPROC、pids 上限，fork 报 EAGAIN）
+RESOURCE_ERRNOS = frozenset(
+    {errno.EFBIG, errno.ENOSPC, errno.EDQUOT, errno.EMFILE, errno.ENFILE, errno.EAGAIN}
+)
+THREAD_LIMIT_MESSAGE = "can't start new thread"  # 线程数超限时 threading 抛的 RuntimeError
+RESERVE_BYTES = 1024 * 1024  # 内存用尽时先放掉这块，留出整理错误信息的余地
+_RESERVE: list[bytearray] = []
+
+
+class Context:
+    """函数工具入口的 ctx（10.4）：config、secret(name)、idempotency_key。"""
+
+    __slots__ = ("config", "idempotency_key")
+
+    def __init__(self, config: Mapping[str, object], idempotency_key: str) -> None:
+        self.config: Mapping[str, object] = MappingProxyType(dict(config))
+        self.idempotency_key = idempotency_key
+
+    def secret(self, name: str) -> str:
+        """读密钥：配置项名转大写就是环境变量名；没有这项密钥时抛 KeyError。"""
+        env_name = name.upper()
+        value = os.environ.get(env_name) if secret_name_allowed(env_name) else None
+        if value is None:
+            raise KeyError(f"没有名为 {name} 的密钥")
+        return value
+
+    def __repr__(self) -> str:
+        return f"Context(config={dict(self.config)!r}, idempotency_key={self.idempotency_key!r})"
+
+
+def load_module(path: str) -> types.ModuleType:
+    """按路径导入用户代码，模块名是 main。"""
+    spec = importlib.util.spec_from_file_location(USER_MODULE, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"导入不了 {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[USER_MODULE] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def takes_ctx(entry: Callable[..., object]) -> bool:
+    """签名里有仅关键字参数 ctx。"""
+    try:
+        parameters = inspect.signature(entry).parameters
+    except (TypeError, ValueError):
+        return False
+    parameter = parameters.get(CTX_PARAMETER)
+    return parameter is not None and parameter.kind is inspect.Parameter.KEYWORD_ONLY
+
+
+async def _wait(awaitable: Awaitable[object]) -> object:
+    return await awaitable
+
+
+def call_entry(entry: Callable[..., object], job: ChildJob) -> object:
+    """按 kind 调入口；返回值是可等待对象时等它的结果。"""
+    kwargs = dict(job["arguments"])
+    if job["kind"] == KIND_FUNCTION and takes_ctx(entry):
+        if CTX_PARAMETER in kwargs:
+            raise TypeError("ctx 是保留的参数名，参数里不能有它")
+        kwargs[CTX_PARAMETER] = Context(job["config"], job["idempotency_key"])
+    result = entry(**kwargs)
+    if inspect.isawaitable(result):
+        return asyncio.run(_wait(result))
+    return result
+
+
+def classify(exc: BaseException) -> str:
+    """用户代码抛出的异常对应的错误码。"""
+    if isinstance(exc, MemoryError):
+        return MEMORY_LIMIT
+    if isinstance(exc, OSError) and exc.errno in RESOURCE_ERRNOS:
+        return RESOURCE_LIMIT
+    if isinstance(exc, RuntimeError) and exc.args[:1] == (THREAD_LIMIT_MESSAGE,):
+        return RESOURCE_LIMIT
+    return CODE_ERROR
+
+
+def _safe_str(exc: BaseException) -> str:
+    try:
+        return str(exc)
+    except Exception:  # 用户自定义的 __str__ 出错
+        return f"<{type(exc).__name__} 的消息显示不出来>"
+
+
+def failure_message(code: str, error_type: str, message: str, traceback_text: str) -> bytes:
+    error = {
+        "code": code,
+        "type": error_type,
+        "message": clip_chars(clean_text(message), ERROR_MESSAGE_MAX_CHARS),
+        "traceback": traceback_text,
+    }
+    return dumps_compact({"status": STATUS_FAILED, "error": error}).encode("utf-8")
+
+
+MEMORY_FALLBACK = failure_message(MEMORY_LIMIT, MemoryError.__name__, "", "")
+
+
+def _free_memory(exc: BaseException | None) -> None:
+    """放掉预留的内存；清掉 traceback 里各帧的局部变量，让用户代码占的内存先回收。"""
+    _RESERVE.clear()
+    if exc is not None:
+        traceback.clear_frames(exc.__traceback__)
+
+
+def exception_message(exc: BaseException, source_path: str) -> bytes:
+    """用户代码抛出的异常整理成的消息。"""
+    code = classify(exc)
+    if code == MEMORY_LIMIT:
+        _free_memory(exc)
+    try:
+        text = tracebacks.format_user_traceback(exc, source_path)
+    except Exception:  # 整理 traceback 本身失败时只报异常类型和消息
+        text = ""
+    return failure_message(code, type(exc).__name__, _safe_str(exc), text)
+
+
+def value_message(value: object, job: ChildJob) -> bytes:
+    """返回值（analyze 是分析结果）检查后整理成的消息。"""
+    key = "analysis" if job["kind"] == KIND_ANALYZE else "output"
+    try:
+        text = encode_output(value, job["output_bytes"])
+    except ValueProblem as problem:
+        return failure_message(problem.code, "", problem.message, "")
+    except MemoryError:
+        _free_memory(None)
+        return failure_message(MEMORY_LIMIT, MemoryError.__name__, "序列化返回值时内存用尽", "")
+    except Exception as exc:  # 返回值里用户自定义的对象在序列化时出错
+        message = f"返回值不能转成 JSON：{_safe_str(exc)}"
+        return failure_message(OUTPUT_INVALID, type(exc).__name__, message, "")
+    # text 已经是检查过的 JSON 文本，直接拼进消息，不再序列化一遍
+    return f'{{"status":"{STATUS_SUCCEEDED}","{key}":{text}}}'.encode()
+
+
+def invoke(job: ChildJob) -> object:
+    """导入用户代码，按 kind 调入口或者分析入口。"""
+    module = load_module(job["source_path"])
+    entry = getattr(module, job["entry"], None)
+    if job["kind"] == KIND_ANALYZE:
+        return analyze.analyze(entry)
+    if entry is None:
+        raise AttributeError(f"代码里没有入口函数 {job['entry']}")
+    if not callable(entry):
+        raise TypeError(f"{job['entry']} 不是函数")
+    return call_entry(entry, job)
+
+
+def run_job(job: ChildJob) -> bytes:
+    """跑一次任务，返回结果通道上的消息；不抛异常。"""
+    _RESERVE.append(bytearray(RESERVE_BYTES))
+    try:
+        value = invoke(job)
+    except BaseException as exc:  # 用户代码的一切异常，含 SystemExit、KeyboardInterrupt
+        try:
+            return exception_message(exc, job["source_path"])
+        except MemoryError:
+            return MEMORY_FALLBACK
+    finally:
+        _RESERVE.clear()
+    return value_message(value, job)

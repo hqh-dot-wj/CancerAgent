@@ -1,0 +1,7 @@
+# 这个镜像专用的忽略规则（BuildKit 用它代替上下文根目录的 .dockerignore）。
+# 只放进镜像要的文件：运行器的源码和 images/python313/ 下的构建文件，不带本机的字节码缓存
+*
+!runner/
+!images/python313/
+**/__pycache__
+**/*.py[cod]

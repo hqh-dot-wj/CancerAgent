@@ -8,10 +8,11 @@ from fastapi.testclient import TestClient
 from app.generated.executor.v1 import executor_pb2
 from app.main import create_app
 from app.transport import decode_proto_request, encode_proto_response
+from tests.support import make_settings
 
 
 def _client() -> TestClient:
-    app = create_app()
+    app = create_app(settings=make_settings())
 
     @app.post("/_test/echo")
     async def _echo(request: Request) -> Response:

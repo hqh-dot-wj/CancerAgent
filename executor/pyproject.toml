@@ -10,6 +10,7 @@ dependencies = [
   "pydantic-settings>=2.8.0",
   "httpx>=0.28.0",
   "protobuf>=7.35.0,<8.0.0",
+  "aiodocker>=0.27,<0.28",
 ]
 
 [dependency-groups]
@@ -36,6 +37,8 @@ select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "S"]
 
 [tool.mypy]
 python_version = "3.13"
+# executor 只在 Linux 上跑：rlimit、seccomp、prctl 这些按 Linux 检查
+platform = "linux"
 strict = true
 warn_unused_ignores = true
 
@@ -47,4 +50,9 @@ ignore_errors = true
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-addopts = "-ra"
+addopts = "-ra --strict-markers -m \"not sandbox and not gvisor\""
+markers = [
+  "linux: 要 Linux 内核的能力（rlimit、seccomp、prctl），不要 Docker；别的系统上自动跳过",
+  "sandbox: 要 Docker 和运行镜像（EXECUTOR_TEST_RUNTIME_IMAGE），runc 也行；默认不跑，用 -m sandbox 选上",
+  "gvisor: 要 runsc；默认不跑，CI 的沙箱 job 用 -m \"sandbox or gvisor\" 选上",
+]

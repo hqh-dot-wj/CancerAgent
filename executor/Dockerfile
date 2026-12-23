@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # 工具执行服务 executor（独立主机部署，无业务数据库依赖）
+# 生产由 systemd 管（docs/design/executor-v1.md 第 3 节）；这个镜像给开发环境的 compose 用。
 
 FROM python:3.13-slim AS builder
 
@@ -13,22 +14,24 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY app ./app
+# executor 要导入运行器的协议常量（runner/protocol.py）
+COPY runner ./runner
 
 FROM python:3.13-slim AS runtime
 
 RUN groupadd --system executor && useradd --system --gid executor --home-dir /app executor
 WORKDIR /app
 
-COPY --from=builder --chown=executor:executor /app /app
+# 代码和依赖归 root 所有，executor 用户只读
+COPY --from=builder /app /app
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
+    PYTHONDONTWRITEBYTECODE=1 \
+    EXECUTOR_HOST=0.0.0.0
 
 USER executor
 EXPOSE 8001
 
-HEALTHCHECK --interval=15s --timeout=3s --retries=3 \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/healthz', timeout=2)"
-
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001"]
+# 不在镜像里写 HEALTHCHECK：开了 mTLS 以后探针要带客户端证书。开发环境的探针写在 compose 里
+CMD ["python", "-m", "app.serve"]

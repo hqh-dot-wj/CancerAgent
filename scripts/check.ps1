@@ -31,7 +31,7 @@ try {
   if ($Target -in @('all', 'executor')) {
     Invoke-Step 'executor: ruff check' { uv run --directory executor ruff check . }
     Invoke-Step 'executor: ruff format --check' { uv run --directory executor ruff format --check . }
-    Invoke-Step 'executor: mypy' { uv run --directory executor mypy app }
+    Invoke-Step 'executor: mypy' { uv run --directory executor mypy app runner }
     Invoke-Step 'executor: pytest' { uv run --directory executor pytest }
   }
 

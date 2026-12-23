@@ -59,3 +59,47 @@
   - 自签证书的服务：`TOOLHUB_CA_BUNDLE` 填 CA 证书文件的路径，api 和 worker 都要能读到。
   - 目标 IP 全部在 `TOOLHUB_PRIVATE_CIDRS` 里时才允许 http，其余只允许 https。
 - **定时任务**：beat 每 5 分钟取一次到期的工具同步工具列表（`app.toolhub.tasks.sync_due_tools`），在 `default` 队列。
+
+## 工具执行服务 executor
+
+设计见 `docs/design/executor-v1.md`：部署第 3 节，清理 5.6，开发环境第 12 节。
+
+- **主机**：独立主机（执行区），只跑 Docker Engine、runsc、executor 和沙箱出口代理（M3.2）。能访问 `docker.sock` 就等于宿主 root，不放别的服务。
+  - 宿主关掉 swap；`/etc/docker/daemon.json` 按 `gvisor/daemon.json.example` 注册 `runsc`、`runsc-egress` 两个运行时。
+  - systemd 管 executor：用户 `executor`，在 docker 组；在 `executor/` 目录下跑 `python -m app.serve`。
+  - `ExecStartPre` 按标签强删上一个进程留下的沙箱容器：`ExecStartPre=/bin/sh -c 'docker ps -aq --filter label=agentplatform.managed=1 | xargs -r docker rm -f'`。
+- **executor 的设置**（前缀 `EXECUTOR_`，全表见设计第 3 节）：
+  - `APP_ENV=prod` 或 `staging` 时只能用 `SANDBOX_RUNTIME=runsc`；`RUNTIME_IMAGE` 写成 `…@sha256:…`。
+  - `RUNSC_MIN_RELEASE`：钉住的 runsc 发布日期（`YYYYMMDD`），和 CI 用同一个；`RUNSC_PATH` 默认 `/usr/local/bin/runsc`。
+  - mTLS：`TLS_CERT_FILE`、`TLS_KEY_FILE` 是 executor 的服务端证书；`TLS_CLIENT_CA_FILE` 只放签发平台客户端证书的 CA。
+  - `HOST`、`PORT` 默认 `127.0.0.1:8001`，对平台开放时改成内网地址。
+  - 安全基线或自检不过时拒绝启动，日志里列出原因。`/readyz` 返回自检结果和各池的空闲数，没就绪时是 503。
+  - 停机（SIGTERM）时最多等 30 秒在途请求，再删掉全部沙箱容器。
+- **平台连 executor**（后端 `backend/app/core/config.py`）：
+  - `EXECUTOR_BASE_URL`：默认 `http://localhost:8001`，只能写 `http(s)://主机[:端口]`；staging、prod 必须是 https。
+  - `EXECUTOR_CLIENT_CERT`、`EXECUTOR_CLIENT_KEY`：平台的客户端证书和私钥，要配就两个都配；staging、prod 必填。签发它的 CA 就是 executor 的 `EXECUTOR_TLS_CLIENT_CA_FILE`。
+  - `EXECUTOR_CA_BUNDLE`：签发 executor 服务端证书的 CA，不填用系统的 CA。
+  - `EXECUTOR_CONNECT_TIMEOUT_MS`：默认 2000，范围 100–60000。
+  - 这几项写在后端的环境里。executor 也用 `EXECUTOR_` 前缀，两边的变量名不重。
+- **本地开发**（Docker Desktop，没有 runsc）：
+  1. 构建运行镜像：`docker build -f executor/images/python313/Dockerfile -t agent-platform/sandbox-python313:dev executor`。
+  2. 起 executor：`docker compose -f deploy/compose/docker-compose.dev.yml --profile executor up -d --build executor`。
+     - 开发模式：沙箱容器用 runc（不是 gVisor），不开 mTLS，启动日志和 `/readyz` 里写着 `runtime=runc`。
+     - 只对本机开放 `127.0.0.1:8001`，后端用默认的 `EXECUTOR_BASE_URL` 就能连上；状态看 `curl http://127.0.0.1:8001/readyz`。
+     - 它会删掉本机上带 `agentplatform.managed=1` 标签的容器，启动时一次，之后每分钟清扫一次。
+     - Linux 上 `docker.sock` 属于 docker 组：`DOCKER_SOCKET_GID` 填它的 GID（`stat -c %g /var/run/docker.sock`）。Docker Desktop 上是 0，不用填。
+- **sandbox 测试**（要真的 Docker，runc 也行；默认不跑）：
+  1. 构建测试镜像。ENTRYPOINT 是假运行器，只读一行请求、写一个结果帧：`docker build --label agentplatform.test=x1 -t agentplatform-x1/fake-runner:test executor/tests/sandbox_image`。
+  2. 在 Linux 容器里跑，本机的 `.venv` 不能拿进容器用。Git Bash 里在命令前加 `MSYS_NO_PATHCONV=1`，挂载写成 `C:/…/executor:/src`：
+
+     ```bash
+     docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/executor:/src" -w /src \
+       -e UV_PROJECT_ENVIRONMENT=/tmp/venv -e PYTHONDONTWRITEBYTECODE=1 \
+       -e EXECUTOR_TEST_RUNTIME_IMAGE=agentplatform-x1/fake-runner:test \
+       ghcr.io/astral-sh/uv:python3.13-bookworm-slim \
+       uv run --frozen pytest -p no:cacheprovider -m sandbox \
+         tests/test_sandbox_docker.py tests/test_sandbox_isolation.py tests/test_sandbox_restart.py
+     ```
+
+  - 镜像由 `EXECUTOR_TEST_RUNTIME_IMAGE` 给，没给就跳过。
+  - 测试起的容器带 `agentplatform.managed=1` 和 `agentplatform.test=x1`，测完按 ID 删掉；只认这两个标签，别的容器不碰。

@@ -92,6 +92,38 @@ services:
     ports:
       - "127.0.0.1:${SMOKESCREEN_PORT:-4750}:4750"
 
+  # 工具执行服务（docs/design/executor-v1.md 第 12 节），可选：加 --profile executor 才起。
+  # 开发模式：沙箱容器用 runc（不是 gVisor），不开 mTLS。先构建运行镜像，见 deploy/README.md。
+  # 启动时和每分钟清扫时，会删掉本机上带 agentplatform.managed=1 标签的容器。
+  executor:
+    profiles: ["executor"]
+    build:
+      context: ../../executor
+    image: agent-platform/executor:dev
+    restart: unless-stopped
+    environment:
+      EXECUTOR_APP_ENV: dev
+      EXECUTOR_SANDBOX_RUNTIME: runc
+      EXECUTOR_REQUIRE_MTLS: "false"
+      EXECUTOR_RUNTIME_IMAGE: ${EXECUTOR_RUNTIME_IMAGE:-agent-platform/sandbox-python313:dev}
+    # docker.sock 在 Docker Desktop 里是 root:root 0660；Linux 上填宿主 docker 组的 GID
+    group_add:
+      - "${DOCKER_SOCKET_GID:-0}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    # 和后端的默认 EXECUTOR_BASE_URL=http://localhost:8001 对应；只对本机开放
+    ports:
+      - "127.0.0.1:8001:8001"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/livez', timeout=2)"
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
 volumes:
   pg_data:
   redis_data:

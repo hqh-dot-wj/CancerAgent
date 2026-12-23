@@ -25,7 +25,7 @@ check-backend:
 check-executor:
 	uv run --directory executor ruff check .
 	uv run --directory executor ruff format --check .
-	uv run --directory executor mypy app
+	uv run --directory executor mypy app runner
 	uv run --directory executor pytest
 
 check-store:
