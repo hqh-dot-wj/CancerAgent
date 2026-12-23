@@ -106,6 +106,9 @@ def _exposed_settings(**overrides: object) -> Settings:
         "forwarded_allow_ips": "172.28.0.0/24",
         "cors_allow_origins": "https://admin.example.com,https://portal.example.com",
         "egress_proxy_url": "http://smokescreen:4750",
+        "executor_base_url": "https://executor.internal:8443",
+        "executor_client_cert": "/etc/agent-platform/executor/client.crt",
+        "executor_client_key": "/etc/agent-platform/executor/client.key",
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)  # type: ignore[call-arg, arg-type]
@@ -128,6 +131,56 @@ def test_exposed_envs_require_egress_proxy() -> None:
     with pytest.raises(ValidationError) as exc_info:
         _exposed_settings(egress_proxy_url=f"ftp://u:{secret}@proxy:1")
     assert secret not in str([error["msg"] for error in exc_info.value.errors()])
+
+
+@pytest.mark.unit
+def test_exposed_envs_require_executor_https_and_client_cert() -> None:
+    """平台直连 executor（executor-v1.md 8.1）：staging/prod 只走 https 加 mTLS，dev 可以 http。"""
+    staging = _exposed_settings()
+    assert staging.executor_base_url == "https://executor.internal:8443"
+    assert staging.executor_connect_timeout_ms == 2000
+    for env in ("staging", "prod"):
+        with pytest.raises(ValidationError, match="EXECUTOR_BASE_URL 必须是 https"):
+            _exposed_settings(app_env=env, executor_base_url="http://executor.internal:8001")
+        with pytest.raises(ValidationError, match="EXECUTOR_CLIENT_CERT"):
+            _exposed_settings(app_env=env, executor_client_cert="", executor_client_key=" ")
+    with pytest.raises(ValidationError, match="要一起配"):
+        _exposed_settings(executor_client_key=None)
+    with pytest.raises(ValidationError, match="要一起配"):
+        _exposed_settings(app_env="dev", executor_client_cert=None)
+    dev = _exposed_settings(
+        app_env="dev",
+        executor_base_url="http://localhost:8001",
+        executor_client_cert="",
+        executor_client_key="",
+        executor_ca_bundle="",
+    )
+    assert (dev.executor_client_cert, dev.executor_client_key, dev.executor_ca_bundle) == (
+        None,
+        None,
+        None,
+    )
+
+
+@pytest.mark.unit
+def test_executor_base_url_shape_is_checked_without_echoing_it() -> None:
+    secret = "s3cret-executor-pass"
+    for bad in (
+        "executor.internal:8443",
+        "ftp://executor.internal",
+        "https://",
+        "https://executor.internal:99999",
+        "https://executor.internal:8443/v1",
+        "https://executor.internal:8443?x=1",
+        f"https://u:{secret}@executor.internal:8443",
+    ):
+        with pytest.raises(ValidationError, match="EXECUTOR_BASE_URL") as exc_info:
+            _exposed_settings(app_env="dev", executor_base_url=bad)
+        assert secret not in str([error["msg"] for error in exc_info.value.errors()])
+    assert _exposed_settings(executor_base_url="https://10.0.8.2:8443/").executor_base_url
+    for bad_timeout in (0, 99, 60001):
+        with pytest.raises(ValidationError, match="executor_connect_timeout_ms"):
+            _exposed_settings(executor_connect_timeout_ms=bad_timeout)
 
 
 @pytest.mark.unit

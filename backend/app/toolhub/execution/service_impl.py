@@ -5,14 +5,15 @@
   会话按 batch_allowed_actions 查一次发布人的使用权；组装在 bindings_view.py，能不能调用和描述的
   字段都用绑定接口（画布）的同一套函数；
 - call_operation（8.4）：calls.py；限流、并发、熔断在 limits.py，收尾的附带动作在 call_effects.py；
-- check_http_target、http_request（8.5、8.6）：http_calls.py。
+- check_http_target、http_request（8.5、8.6）：http_calls.py；
+- run_code（executor-v1.md 8.3）：code_calls.py，经 executor/client.py 连 executor。
 
 MCP 调用经 caller（mcp/contracts.py 的 McpCaller）：测试传假的；不传时第一次调用工具才取本进程的
 连接池（B1 的 shared_client_pool）。地址检查按模块属性取 egress.check_target_url（B1 的测试
 monkeypatch 它也能生效）。ExecutionOverrides 是测试用的替换件，生产装配不传。
-限流和去重键用 deps.redis_mgr；没有时退回进程内。aclose 关掉 HTTP 请求节点的客户端，用过本进程
-共用的 MCP 连接池时一起关掉：api 关停时经 service.close_toolhub_service 调用；worker 不调，进程
-退出时由系统回收。runtime 用的假实现在 tests/helpers/toolhub_fakes.py。
+限流和去重键用 deps.redis_mgr；没有时退回进程内。aclose 关掉 HTTP 请求节点和 executor 的客户端，
+用过本进程共用的 MCP 连接池时一起关掉：api 关停时经 service.close_toolhub_service 调用；worker
+不调，进程退出时由系统回收。runtime 用的假实现在 tests/helpers/toolhub_fakes.py。
 """
 
 from __future__ import annotations
@@ -39,16 +40,20 @@ from app.toolhub.execution.bindings_view import (
 )
 from app.toolhub.execution.call_effects import CallEffects
 from app.toolhub.execution.calls import CallRunner
+from app.toolhub.execution.code_calls import CodeRunner
 from app.toolhub.execution.egress import CheckedTarget
 from app.toolhub.execution.http_calls import HttpRunner, TargetCheck
 from app.toolhub.execution.limits import CallLimits, ClaimStore
 from app.toolhub.execution.metrics import ExecutionMetrics
 from app.toolhub.execution.reading import ExecutionBase, Reader, RepoFactory
 from app.toolhub.execution.rows import BoundTool, belongs_to, canonical_agent_id
+from app.toolhub.executor.client import ExecutorCaller, ExecutorClient
 from app.toolhub.mcp.contracts import McpCaller
 from app.toolhub.repo.execution import ExecutionRepo
 from app.toolhub.service import (
     BindingIssue,
+    CodeCall,
+    CodeCallResult,
     HttpCall,
     HttpCallResult,
     OperationDescriptor,
@@ -72,6 +77,7 @@ class ExecutionOverrides:
     claims: ClaimStore | None = None
     clock: Callable[[], float] | None = None
     sleep: Callable[[float], Awaitable[None]] | None = None
+    executor: ExecutorCaller | None = None  # 连 executor 的客户端；aclose 时一起关
 
 
 async def _module_target_check(url: str, settings: Settings) -> CheckedTarget:
@@ -125,6 +131,7 @@ class ToolhubServiceImpl:
             base, limits=limits, effects=effects, target_check=target_check, caller=self._mcp
         )
         self._http = HttpRunner(base, target_check=target_check, transport=extra.http_transport)
+        self._code = CodeRunner(base, extra.executor or ExecutorClient(deps.settings))
 
     def _mcp(self) -> McpCaller:
         if self._caller is None:
@@ -137,6 +144,7 @@ class ToolhubServiceImpl:
 
     async def aclose(self) -> None:
         await self._http.aclose()
+        await self._code.aclose()
         if self._shared_pool:
             from app.toolhub.mcp.client_pool import close_shared_client_pool
 
@@ -189,3 +197,6 @@ class ToolhubServiceImpl:
 
     async def http_request(self, call: HttpCall, ctx: ToolCallContext) -> HttpCallResult:
         return await self._http.request(call, ctx)
+
+    async def run_code(self, call: CodeCall, ctx: ToolCallContext) -> CodeCallResult:
+        return await self._code.run(call, ctx)

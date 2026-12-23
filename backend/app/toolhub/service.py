@@ -1,6 +1,7 @@
 """toolhub 对其他模块的唯一接口（docs/design/agent-v1.md 第 7 节；toolhub-v1.md 第 7.3、8 节）。
 
 runtime 和 agent 只经这里调 toolhub：数据类、ToolhubService 协议、构造和关停函数，
+代码节点经 run_code 调 executor（executor-v1.md 8.3），runtime 不直接连 executor；
 线上版本引用的登记表，步骤详情里显示地址用的 url_hint（去掉查询串、片段和长路径段），
 以及请用户确认前校验参数用的 validate_arguments（和 call_operation 里用的是同一个）。
 字段名是约定，改了要同步 agent-v1.md 第 7 节和 tests/contract/test_toolhub_service_contract.py。
@@ -35,9 +36,12 @@ from app.toolhub.references import (
 
 __all__ = [
     "BindingIssue",
+    "CodeCall",
+    "CodeCallResult",
     "HttpCall",
     "HttpCallResult",
     "OperationDescriptor",
+    "StreamText",
     "ToolCallContext",
     "ToolCallResult",
     "ToolhubDeps",
@@ -141,6 +145,37 @@ class HttpCallResult:
     elapsed_ms: int
 
 
+@dataclass(frozen=True, slots=True)
+class StreamText:
+    """代码的 stdout 或 stderr：executor 给的前 64 KiB，已脱敏。"""
+
+    text: str
+    truncated: bool
+    total_bytes: int  # 用户代码实际写出的字节数
+
+
+@dataclass(frozen=True, slots=True)
+class CodeCall:
+    """代码节点的一次执行（executor-v1.md 8.3）。"""
+
+    source: str
+    arguments: Mapping[str, Any]  # {输入名: 值}，按 main 的参数传
+    timeout_ms: int  # 节点配置；实际取它和 ctx.deadline 剩余时间中较小的那个
+    memory_mb: int = 256
+
+
+@dataclass(frozen=True, slots=True)
+class CodeCallResult:
+    status: Literal["succeeded", "failed", "timeout"]
+    output: Mapping[str, Any] | None  # main 的返回值，成功时是对象
+    error_code: str | None  # executor 的错误码（executor-v1.md 5.7），连不上时为 SANDBOX_ERROR
+    error_message: str | None
+    traceback: str | None  # 只含用户代码的帧
+    stdout: StreamText
+    stderr: StreamText
+    elapsed_ms: int
+
+
 class ToolhubService(Protocol):
     async def describe_bindings(
         self, agent_id: str, binding_ids: Sequence[str]
@@ -168,6 +203,10 @@ class ToolhubService(Protocol):
         ...
 
     async def http_request(self, call: HttpCall, ctx: ToolCallContext) -> HttpCallResult: ...
+
+    async def run_code(self, call: CodeCall, ctx: ToolCallContext) -> CodeCallResult:
+        """在 executor 的沙箱里跑一次代码节点；不抛业务异常，结果都在返回值里。"""
+        ...
 
 
 type GrantStoreFactory = Callable[[AsyncSession], GrantStore]

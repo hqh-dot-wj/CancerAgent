@@ -1,0 +1,129 @@
+{
+  "name": "task-code-values",
+  "description": "代码节点（M3）的取值校验（executor-v1.md 9.2）：代码为空、输入的值没填或是常量 null 报 FIELD_REQUIRED；输入名不能是 Python 的关键字、输出名不能是 error_code、error_message，报 HANDLE_RESERVED；输出不能是 file、array[file]（报在 type 上）；名字格式不对、重名同其他节点。取值有错时不查引用。输出按声明列进作用域：重名的只留第一个，格式不对的、类型是文件的照样列出。",
+  "limit_bounds": {
+    "max_node_executions": {"default": 100, "max": 200},
+    "timeout_seconds": {"default": 300, "max": 600},
+    "max_run_tokens": {"default": 200000, "max": 400000}
+  },
+  "graph": {
+    "dsl_version": 1,
+    "kind": "task",
+    "conversation_variables": [],
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "inputs": [
+            {
+              "name": "doc",
+              "type": "string",
+              "label": "",
+              "description": "",
+              "required": true,
+              "default": null,
+              "options": [],
+              "max_length": null
+            }
+          ]
+        }
+      },
+      {
+        "id": "code",
+        "type": "code",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "language": "python3",
+          "code": "",
+          "inputs": [
+            {"name": "class", "value": {"ref": ["start", "doc"]}},
+            {"name": "doc", "value": null},
+            {"name": "top", "value": {"value": null}}
+          ],
+          "outputs": [
+            {"name": "error_code", "type": "string"},
+            {"name": "report", "type": "file"},
+            {"name": "pages", "type": "array[file]"},
+            {"name": "Score", "type": "number"},
+            {"name": "report", "type": "string"}
+          ],
+          "timeout_ms": 30000
+        }
+      },
+      {
+        "id": "end",
+        "type": "end",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "outputs": [{"name": "text", "value": {"ref": ["code", "report"]}}]
+        }
+      }
+    ],
+    "edges": [
+      {"source": "start", "source_handle": "out", "target": "code"},
+      {"source": "code", "source_handle": "out", "target": "end"}
+    ],
+    "limits": {"max_node_executions": null, "timeout_seconds": null, "max_run_tokens": null},
+    "layout": {}
+  },
+  "expected": {
+    "shape": "custom",
+    "issues": [
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "code", "path": "/config/code"},
+      {"code": "HANDLE_RESERVED", "level": "error", "node_id": "code", "path": "/config/inputs/0/name"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "code", "path": "/config/inputs/1/value"},
+      {"code": "FIELD_REQUIRED", "level": "error", "node_id": "code", "path": "/config/inputs/2/value"},
+      {"code": "HANDLE_RESERVED", "level": "error", "node_id": "code", "path": "/config/outputs/0/name"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "code", "path": "/config/outputs/1/type"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "code", "path": "/config/outputs/2/type"},
+      {"code": "FIELD_INVALID", "level": "error", "node_id": "code", "path": "/config/outputs/3/name"},
+      {"code": "NAME_DUPLICATE", "level": "error", "node_id": "code", "path": "/config/outputs/4/name"}
+    ],
+    "variables": {
+      "start": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true}
+      ],
+      "code": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "doc"], "type": "string", "source": "start", "trusted": false}
+      ],
+      "end": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "doc"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["code", "error_code"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["code", "report"], "type": "file", "source": "node", "trusted": false},
+        {"ref": ["code", "pages"], "type": "array[file]", "source": "node", "trusted": false},
+        {"ref": ["code", "Score"], "type": "number", "source": "node", "trusted": false}
+      ]
+    }
+  }
+}

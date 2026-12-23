@@ -51,6 +51,14 @@ from app.agent.dsl.nodes.aggregator import (
     AggregatorNode,
 )
 from app.agent.dsl.nodes.answer import ANSWER_SPEC, AnswerConfig, AnswerNode
+from app.agent.dsl.nodes.code import (
+    CODE_OUTPUT_FILE_TYPES,
+    CODE_SPEC,
+    CodeConfig,
+    CodeInput,
+    CodeNode,
+    CodeOutput,
+)
 from app.agent.dsl.nodes.end import END_SPEC, EndConfig, EndNode, EndOutput
 from app.agent.dsl.nodes.http_request import (
     HTTP_REQUEST_SPEC,
@@ -170,6 +178,7 @@ __all__ = [
     "LOOP_ITERATIONS_OUTPUT",
     "LOOP_RESERVED_NAMES",
     "LOOP_VARIABLE_TYPES",
+    "CODE_OUTPUT_FILE_TYPES",
     "MILESTONES",
     "NODE_SPECS",
     "PARAMETER_RESERVED_NAMES",
@@ -201,6 +210,10 @@ __all__ = [
     "HttpAuthNone",
     "HttpBody",
     "HttpPair",
+    "CodeConfig",
+    "CodeInput",
+    "CodeNode",
+    "CodeOutput",
     "HttpRequestConfig",
     "HttpRequestNode",
     "HumanInputAction",
@@ -256,7 +269,7 @@ __all__ = [
     "node_handles",
 ]
 
-CURRENT_MILESTONE: Milestone = "M2.4"
+CURRENT_MILESTONE: Milestone = "M3"
 
 type AnyNode = Annotated[
     StartNode
@@ -276,7 +289,8 @@ type AnyNode = Annotated[
     | IterationNode
     | LoopNode
     | AggregatorNode
-    | SubflowNode,
+    | SubflowNode
+    | CodeNode,
     Field(discriminator="type"),
 ]
 
@@ -302,6 +316,7 @@ NODE_SPECS: Mapping[NodeType, NodeSpec[Any]] = MappingProxyType(
             LOOP_SPEC,
             AGGREGATOR_SPEC,
             SUBFLOW_SPEC,
+            CODE_SPEC,
         )
     }
 )

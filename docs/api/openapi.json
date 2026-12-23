@@ -837,6 +837,7 @@
             "agent": "#/components/schemas/AgentNode",
             "aggregator": "#/components/schemas/AggregatorNode",
             "answer": "#/components/schemas/AnswerNode",
+            "code": "#/components/schemas/CodeNode",
             "end": "#/components/schemas/EndNode",
             "http_request": "#/components/schemas/HttpRequestNode",
             "human_input": "#/components/schemas/HumanInputNode",
@@ -909,6 +910,9 @@
           },
           {
             "$ref": "#/components/schemas/SubflowNode"
+          },
+          {
+            "$ref": "#/components/schemas/CodeNode"
           }
         ]
       },
@@ -1842,6 +1846,150 @@
         ],
         "title": "Citation",
         "type": "object"
+      },
+      "CodeConfig": {
+        "additionalProperties": false,
+        "description": "代码节点的配置。",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/CodeSource",
+            "default": "def main(arg1: str) -> dict:\n    return {\"result\": arg1}\n"
+          },
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/CodeInput"
+            },
+            "maxItems": 20,
+            "title": "Inputs",
+            "type": "array"
+          },
+          "language": {
+            "const": "python3",
+            "default": "python3",
+            "title": "Language",
+            "type": "string"
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/CodeOutput"
+            },
+            "maxItems": 20,
+            "title": "Outputs",
+            "type": "array"
+          },
+          "timeout_ms": {
+            "default": 30000,
+            "maximum": 300000.0,
+            "minimum": 1000.0,
+            "title": "Timeout Ms",
+            "type": "integer"
+          }
+        },
+        "title": "CodeConfig",
+        "type": "object"
+      },
+      "CodeInput": {
+        "additionalProperties": false,
+        "description": "一个输入：name 是 main 的参数名，value 是常量或引用。",
+        "properties": {
+          "name": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Name",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueOrRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "CodeInput",
+        "type": "object"
+      },
+      "CodeNode": {
+        "additionalProperties": false,
+        "description": "代码节点。",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/CodeConfig"
+          },
+          "error_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "maxLength": 32,
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有容器内部的节点有",
+            "title": "Parent Id"
+          },
+          "title": {
+            "default": "",
+            "description": "画布上的显示名",
+            "maxLength": 50,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "code",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "CodeNode",
+        "type": "object"
+      },
+      "CodeOutput": {
+        "additionalProperties": false,
+        "description": "一个输出：从 main 返回的对象里按 name 取。",
+        "properties": {
+          "name": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/VarType",
+            "default": "string"
+          }
+        },
+        "title": "CodeOutput",
+        "type": "object"
+      },
+      "CodeSource": {
+        "maxLength": 65536,
+        "type": "string"
       },
       "CompareOp": {
         "enum": [
@@ -10593,7 +10741,8 @@
           "iteration",
           "loop",
           "aggregator",
-          "subflow"
+          "subflow",
+          "code"
         ],
         "title": "NodeType",
         "type": "string"
@@ -13462,6 +13611,11 @@
           "TOOL_ARGUMENTS_INVALID",
           "SUBFLOW_FAILED",
           "ITERATION_TOO_MANY_ITEMS",
+          "CODE_FAILED",
+          "CODE_TIMEOUT",
+          "CODE_RESOURCE_LIMIT",
+          "CODE_OUTPUT_INVALID",
+          "SANDBOX_UNAVAILABLE",
           "PAUSE_UNSUPPORTED",
           "END_NOT_REACHED",
           "INTERRUPTED",

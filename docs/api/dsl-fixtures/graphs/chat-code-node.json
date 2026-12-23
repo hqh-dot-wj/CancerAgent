@@ -1,0 +1,185 @@
+{
+  "name": "chat-code-node",
+  "description": "代码节点（M3）配齐了：输入是引用和常量，输出按声明的名字和类型进作用域，下游的条件、回复引用它们，类型对得上，不报问题。选了失败分支：从 error 出口走得到的 oops 多 error_code、error_message；out 一侧经过条件分支的节点看不到。",
+  "limit_bounds": {
+    "max_node_executions": {"default": 100, "max": 200},
+    "timeout_seconds": {"default": 300, "max": 600},
+    "max_run_tokens": {"default": 200000, "max": 400000}
+  },
+  "graph": {
+    "dsl_version": 1,
+    "kind": "chat",
+    "conversation_variables": [],
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"inputs": []}
+      },
+      {
+        "id": "code",
+        "type": "code",
+        "title": "",
+        "parent_id": null,
+        "error_policy": {
+          "retry": {"max_retries": 2, "interval_ms": 1000},
+          "on_error": "fail_branch",
+          "default_output": null
+        },
+        "config": {
+          "language": "python3",
+          "code": "def main(text: str, top: int) -> dict:\n    words = text.split()[:top]\n    return {\"count\": len(words), \"words\": words}\n",
+          "inputs": [
+            {"name": "text", "value": {"ref": ["start", "query"]}},
+            {"name": "top", "value": {"value": 3}}
+          ],
+          "outputs": [
+            {"name": "count", "type": "number"},
+            {"name": "words", "type": "array[string]"}
+          ],
+          "timeout_ms": 10000
+        }
+      },
+      {
+        "id": "if_1",
+        "type": "if_else",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {
+          "cases": [
+            {
+              "id": "many",
+              "condition": {
+                "logic": "and",
+                "items": [{"left": {"ref": ["code", "count"]}, "op": "gt", "right": {"value": 2}}]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "answer_many",
+        "type": "answer",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"text": "{{#code.words#}}"}
+      },
+      {
+        "id": "answer_few",
+        "type": "answer",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"text": "共 {{#code.count#}} 个词"}
+      },
+      {
+        "id": "oops",
+        "type": "answer",
+        "title": "",
+        "parent_id": null,
+        "error_policy": null,
+        "config": {"text": "出错了（{{#code.error_code#}}）：{{#code.error_message#}}"}
+      }
+    ],
+    "edges": [
+      {"source": "start", "source_handle": "out", "target": "code"},
+      {"source": "code", "source_handle": "out", "target": "if_1"},
+      {"source": "code", "source_handle": "error", "target": "oops"},
+      {"source": "if_1", "source_handle": "many", "target": "answer_many"},
+      {"source": "if_1", "source_handle": "else", "target": "answer_few"}
+    ],
+    "limits": {"max_node_executions": null, "timeout_seconds": null, "max_run_tokens": null},
+    "layout": {}
+  },
+  "expected": {
+    "shape": "custom",
+    "issues": [],
+    "variables": {
+      "start": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true}
+      ],
+      "code": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false}
+      ],
+      "if_1": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["code", "count"], "type": "number", "source": "node", "trusted": false},
+        {"ref": ["code", "words"], "type": "array[string]", "source": "node", "trusted": false}
+      ],
+      "answer_many": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["code", "count"], "type": "number", "source": "node", "trusted": false},
+        {"ref": ["code", "words"], "type": "array[string]", "source": "node", "trusted": false}
+      ],
+      "answer_few": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["code", "count"], "type": "number", "source": "node", "trusted": false},
+        {"ref": ["code", "words"], "type": "array[string]", "source": "node", "trusted": false}
+      ],
+      "oops": [
+        {"ref": ["sys", "user_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "user_name"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "department_names"], "type": "array[string]", "source": "sys", "trusted": true},
+        {"ref": ["sys", "agent_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "run_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "conversation_id"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "today"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["sys", "now"], "type": "string", "source": "sys", "trusted": true},
+        {"ref": ["start", "query"], "type": "string", "source": "start", "trusted": false},
+        {"ref": ["start", "files"], "type": "array[file]", "source": "start", "trusted": false},
+        {"ref": ["code", "count"], "type": "number", "source": "node", "trusted": false},
+        {"ref": ["code", "words"], "type": "array[string]", "source": "node", "trusted": false},
+        {"ref": ["code", "error_code"], "type": "string", "source": "node", "trusted": false},
+        {"ref": ["code", "error_message"], "type": "string", "source": "node", "trusted": false}
+      ]
+    }
+  }
+}

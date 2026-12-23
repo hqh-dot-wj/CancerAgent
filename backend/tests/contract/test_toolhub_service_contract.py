@@ -20,9 +20,12 @@ from app.toolhub.execution.service_impl import ToolhubServiceImpl
 from app.toolhub.references import ToolhubReference
 from app.toolhub.service import (
     BindingIssue,
+    CodeCall,
+    CodeCallResult,
     HttpCall,
     HttpCallResult,
     OperationDescriptor,
+    StreamText,
     ToolCallContext,
     ToolCallResult,
     ToolhubService,
@@ -88,6 +91,18 @@ CONTRACT_FIELDS: dict[type, tuple[str, ...]] = {
         "error_message",
         "elapsed_ms",
     ),
+    StreamText: ("text", "truncated", "total_bytes"),
+    CodeCall: ("source", "arguments", "timeout_ms", "memory_mb"),
+    CodeCallResult: (
+        "status",
+        "output",
+        "error_code",
+        "error_message",
+        "traceback",
+        "stdout",
+        "stderr",
+        "elapsed_ms",
+    ),
     ToolhubReference: (
         "kind",
         "target_id",
@@ -107,6 +122,7 @@ SERVICE_METHODS = (
     "call_operation",
     "check_http_target",
     "http_request",
+    "run_code",
 )
 
 

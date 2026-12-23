@@ -13,6 +13,9 @@ monkeypatch 这个函数放行环回地址，不加放宽规则的设置。执�
   require_explicit_cidr）。直连（只限开发环境）时调用方钉住 resolved_ips 建连；
   走代理时代理建连时自己再解析、再校验一次，防 DNS 重绑定；
 - 明文 http：解析出的 IP 全部落在 TOOLHUB_PRIVATE_CIDRS 里才放行；
+- executor（executor-v1.md 8.2）：主机等于 EXECUTOR_BASE_URL 的主机，或者解析出的 IP 里有 executor
+  的 IP，都拒绝，不论端口，TOOLHUB_PRIVATE_CIDRS 放行了它所在的网段也一样。executor 的主机名在
+  本机解析（同一份缓存），解析不到时只比主机名；localhost 这类本来就拒绝，不解析；
 - 缓存：同一个 (主机, 端口) 的解析结果缓存 60 秒（最多 1024 个），每次照样按当前设置重新校验 IP。
   只用于提前报错，真正拦截靠代理（直连时靠钉住的 IP）。解析失败不缓存。
 
@@ -31,6 +34,8 @@ import time
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
+from urllib.parse import urlsplit
 
 from app.core.config import Settings
 from app.core.http_safety import (
@@ -40,7 +45,7 @@ from app.core.http_safety import (
     validate_and_resolve_outbound_url,
 )
 from app.toolhub.enums import EgressScheme
-from app.toolhub.schemas.common import origin_of
+from app.toolhub.schemas.common import DEFAULT_PORTS, normalize_host, origin_of
 
 __all__ = [
     "REASON_CREDENTIAL",
@@ -72,6 +77,7 @@ RESOLVE_CACHE_SECONDS = 60.0
 RESOLVE_CACHE_HOSTS = 1024
 RESOLVE_TIMEOUT_SECONDS = 5.0
 _LINK_LOCAL_PREFIX = "169.254."
+_INTERNAL_SERVICE = "不能访问平台内部的服务"
 
 # TargetNotAllowedError.reason 的取值（指标的标签）
 REASON_URL = "url"  # 写法不合规：协议、用户名密码、片段、主机名、端口的写法
@@ -132,14 +138,43 @@ def split_target(url: str) -> tuple[str, str, str, int]:
     return origin, scheme, host, port
 
 
+def _address_key(host: str) -> str:
+    """比较用的写法：IP 取标准写法并去掉 IPv4 映射，主机名原样（已规范化）。"""
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        return str(address.ipv4_mapped)
+    return str(address)
+
+
+@lru_cache(maxsize=8)
+def _executor_endpoint(base_url: str) -> tuple[str, int] | None:
+    """EXECUTOR_BASE_URL 的 (主机, 端口)，主机按 normalize_host 规范化；解析不了时为 None。"""
+    parts = urlsplit(base_url.strip())
+    try:
+        port = parts.port or DEFAULT_PORTS.get(parts.scheme.lower(), 0)
+        host = normalize_host(parts.hostname or "")
+    except ValueError:
+        return None
+    return _address_key(host), port
+
+
+def _always_blocked(host: str) -> bool:
+    return host in ALWAYS_BLOCKED_HOSTNAMES or host.endswith(ALWAYS_BLOCKED_SUFFIXES)
+
+
 def static_check(url: str, settings: Settings) -> tuple[str, str, str, int]:
-    """不解析就能判断的规则：写法、端口、本机和元数据主机名。返回同 split_target。"""
+    """不解析就能判断的规则：写法、端口、本机和元数据主机名、executor。返回同 split_target。"""
     origin, scheme, host, port = split_target(url)
     if port not in settings.toolhub_allowed_port_set():
         raise TargetNotAllowedError("端口不在允许的范围内", reason=REASON_PORT)
-    blocked = host in ALWAYS_BLOCKED_HOSTNAMES or host.endswith(ALWAYS_BLOCKED_SUFFIXES)
-    if blocked or host.startswith(_LINK_LOCAL_PREFIX):
+    if _always_blocked(host) or host.startswith(_LINK_LOCAL_PREFIX):
         raise TargetNotAllowedError("不能访问本机或云元数据地址", reason=REASON_HOST)
+    executor = _executor_endpoint(settings.executor_base_url)
+    if executor is not None and _address_key(host) == executor[0]:
+        raise TargetNotAllowedError(_INTERNAL_SERVICE, reason=REASON_HOST)
     return origin, scheme, host, port
 
 
@@ -225,12 +260,21 @@ class TargetChecker:
             self._remember(key, ips)
         return ips
 
+    async def _executor_ips(self, settings: Settings) -> frozenset[str]:
+        """executor 的 IP；localhost 这类本来就拒绝的不解析，解析不到时为空（只比主机名）。"""
+        executor = _executor_endpoint(settings.executor_base_url)
+        if executor is None or _always_blocked(executor[0]):
+            return frozenset()
+        return frozenset(_address_key(ip) for ip in await self.addresses(*executor))
+
     async def check(self, url: str, settings: Settings) -> CheckedTarget:
         origin, scheme, host, port = static_check(url, settings)
         ips = await self.addresses(host, port)
         if not ips:
             raise TargetNotAllowedError("主机名解析不到 IP", reason=REASON_DNS)
         resolved = checked_ips(origin, ips, settings)
+        if not (await self._executor_ips(settings)).isdisjoint(map(_address_key, resolved)):
+            raise TargetNotAllowedError(_INTERNAL_SERVICE, reason=REASON_HOST)
         if scheme == EgressScheme.HTTP.value:
             require_private(resolved, settings)
         return CheckedTarget(

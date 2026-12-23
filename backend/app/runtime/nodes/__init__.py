@@ -13,6 +13,7 @@ from app.runtime.engine.context import NodeExecutor
 from app.runtime.nodes.agent import AgentExecutor
 from app.runtime.nodes.aggregator import AggregatorExecutor
 from app.runtime.nodes.answer import AnswerExecutor
+from app.runtime.nodes.code import CodeExecutor
 from app.runtime.nodes.end import EndExecutor
 from app.runtime.nodes.http_request import HttpRequestExecutor
 from app.runtime.nodes.human_input import HumanInputExecutor
@@ -49,6 +50,7 @@ EXECUTORS: Mapping[NodeType, NodeExecutor] = MappingProxyType(
         NodeType.LOOP: LoopExecutor(),
         NodeType.AGGREGATOR: AggregatorExecutor(),
         NodeType.SUBFLOW: SubflowExecutor(),
+        NodeType.CODE: CodeExecutor(),
     }
 )
 

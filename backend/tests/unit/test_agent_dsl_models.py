@@ -195,6 +195,8 @@ M21_TYPES = tuple(SAMPLES)
 M23_TYPES = (NodeType.TOOL, NodeType.HUMAN_INPUT, NodeType.HTTP_REQUEST)
 # M2.4 的四种节点：配置和规格的测试在 test_agent_dsl_m24_nodes.py
 M24_TYPES = (NodeType.ITERATION, NodeType.LOOP, NodeType.AGGREGATOR, NodeType.SUBFLOW)
+# M3 的代码节点：校验和运行的测试在 test_agent_validation_code.py、test_runtime_code_node.py
+M3_TYPES = (NodeType.CODE,)
 
 
 def parse(payload: dict[str, Any]) -> Any:
@@ -229,7 +231,6 @@ def test_templates_keep_surrounding_whitespace() -> None:
 @pytest.mark.parametrize(
     "payload",
     [
-        {"id": "code_1", "type": "code"},  # M3 的类型还不认识
         {"id": "skill_1", "type": "skill"},  # M4 的类型还不认识
         {"id": "x"},
         {"id": "x", "type": "START"},
@@ -457,7 +458,7 @@ def test_node_specs_cover_every_node_type() -> None:
     for node_type, spec in NODE_SPECS.items():
         assert spec.type is node_type
         assert spec.node_model.model_fields["config"].default_factory is spec.config_model
-    assert CURRENT_MILESTONE == "M2.4"
+    assert CURRENT_MILESTONE == "M3"
     for node_type in M21_TYPES:
         assert spec_of(node_type).milestone == "M2.1"
     for node_type in M23_TYPES:
@@ -465,9 +466,13 @@ def test_node_specs_cover_every_node_type() -> None:
     for node_type in M24_TYPES:
         assert spec_of(node_type).milestone == "M2.4"
         assert milestone_reached(spec_of(node_type).milestone)
-    assert set(M21_TYPES) | set(M23_TYPES) | set(M24_TYPES) == set(NodeType)
-    assert not milestone_reached("M3")
-    assert milestone_reached("M2.4", current="M2.4")
+    for node_type in M3_TYPES:
+        assert spec_of(node_type).milestone == "M3"
+        assert milestone_reached(spec_of(node_type).milestone)
+    assert set(M21_TYPES) | set(M23_TYPES) | set(M24_TYPES) | set(M3_TYPES) == set(NodeType)
+    assert not milestone_reached("M4")
+    assert milestone_reached("M3", current="M3")
+    assert not milestone_reached("M3", current="M2.4")
 
 
 def test_kinds_and_error_policy_support() -> None:

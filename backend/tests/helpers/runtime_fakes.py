@@ -497,7 +497,9 @@ def engine_harness(
     history: tuple[HistoryTurn, ...] = (),
     limits: ExecutionLimits | None = None,
     debug: bool = False,
+    toolhub: ToolhubService | None = None,
 ) -> EngineHarness:
+    """toolhub 不给时调到就失败；脚本里跑真的执行器（如代码节点）时传 FakeToolhub。"""
     from app.core.redis import RunEventStream
     from app.runtime.engine.execution import ExecutionLimits, RunExecution, RunServices, RunSpec
     from app.runtime.engine.plan import compile_plan
@@ -533,7 +535,7 @@ def engine_harness(
         steps=steps,
         model_hub=UnusedModelHub(),
         retrieval=UnusedRetrieval(),
-        toolhub=UnusedToolhub(),
+        toolhub=toolhub or UnusedToolhub(),
         executors=executor_lookup(executor),
     )
     return EngineHarness(RunExecution(spec, services), steps, stream, executor)

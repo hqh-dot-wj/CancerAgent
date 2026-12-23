@@ -12,7 +12,7 @@ import ipaddress
 import json
 from functools import lru_cache
 from typing import Literal
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import SettingsConfigDict
@@ -41,6 +41,19 @@ def _is_weak_or_placeholder_secret(raw: str) -> bool:
         return True
     # 拒绝全同字符或极低信息熵密钥（如 "aaaa...aaaa"）
     return len(set(cleaned)) < 8
+
+
+def _http_origin(raw: str, name: str) -> SplitResult:
+    """只能是 http(s)://主机[:端口]：不带用户名密码、路径和查询串。报错不回显原值。"""
+    parts = urlsplit(raw.strip())
+    try:
+        _ = parts.port
+    except ValueError:
+        raise ValueError(f"{name} 的端口不合法") from None
+    bare = parts.path in ("", "/") and not (parts.query or parts.fragment or "@" in parts.netloc)
+    if parts.scheme not in {"http", "https"} or not parts.hostname or not bare:
+        raise ValueError(f"{name} 要写成 http://主机:端口 或 https://主机:端口")
+    return parts
 
 
 class Settings(ToolhubSettings):
@@ -130,8 +143,22 @@ class Settings(ToolhubSettings):
         default="",
         description="自建推理节点允许接入的内网 CIDR 白名单（逗号分隔）",
     )
-    executor_base_url: str = Field(default="http://localhost:8001")
     store_base_url: str = Field(default="http://localhost:8002")
+
+    # 工具执行服务（docs/design/executor-v1.md 8.1）：直连、不走出口代理，staging/prod 用 mTLS
+    executor_base_url: str = Field(
+        default="http://localhost:8001", description="executor 的地址；staging/prod 必须是 https"
+    )
+    executor_client_cert: str | None = Field(
+        default=None, description="连 executor 的客户端证书文件；staging/prod 必填"
+    )
+    executor_client_key: str | None = Field(
+        default=None, description="客户端证书的私钥文件；staging/prod 必填"
+    )
+    executor_ca_bundle: str | None = Field(
+        default=None, description="签发 executor 服务端证书的 CA 文件；不填用系统的 CA"
+    )
+    executor_connect_timeout_ms: int = Field(default=2000, ge=100, le=60000)
 
     # Celery 任务队列
     celery_broker_url: str | None = None
@@ -206,6 +233,9 @@ class Settings(ToolhubSettings):
         "otel_exporter_otlp_endpoint",
         "session_cookie_secure",
         "forwarded_allow_ips",
+        "executor_client_cert",
+        "executor_client_key",
+        "executor_ca_bundle",
         mode="before",
     )
     @classmethod
@@ -293,6 +323,23 @@ class Settings(ToolhubSettings):
             raise ValueError("EGRESS_PROXY_URL 的端口不合法") from None
         if parts.scheme not in {"http", "https"} or not parts.hostname:
             raise ValueError("EGRESS_PROXY_URL 要写成 http://主机:端口 或 https://主机:端口")
+        return self
+
+    @model_validator(mode="after")
+    def _validate_executor(self) -> Settings:
+        """平台直连 executor（executor-v1.md 8.1）：staging/prod 只走 https，带客户端证书（mTLS）。
+
+        做法同 EGRESS_PROXY_URL，启动时就拒绝；证书文件到第一次执行时才读。
+        """
+        scheme = _http_origin(self.executor_base_url, "EXECUTOR_BASE_URL").scheme
+        if (self.executor_client_cert is None) != (self.executor_client_key is None):
+            raise ValueError("EXECUTOR_CLIENT_CERT 和 EXECUTOR_CLIENT_KEY 要一起配")
+        if self.app_env == "dev":
+            return self
+        if scheme != "https":
+            raise ValueError("staging/prod 的 EXECUTOR_BASE_URL 必须是 https://")
+        if self.executor_client_cert is None:
+            raise ValueError("staging/prod 必须配置 EXECUTOR_CLIENT_CERT 和 EXECUTOR_CLIENT_KEY")
         return self
 
     def session_cookie_is_secure(self) -> bool:

@@ -1,8 +1,9 @@
 """runtime 测试用的 ToolhubService 替身（docs/design/agent-v1.md 第 7 节）。
 
 - UnusedToolhub：不该调工具的测试用它占位，调到就失败；
-- FakeToolhub：按绑定给出操作，按 (binding_id, operation) 给出调用结果，HTTP 请求按顺序给出结果，
-  每次调用都记下来；没配结果的调用返回成功的空结果。R4 各组可以往里加需要的能力。
+- FakeToolhub：按绑定给出操作，按 (binding_id, operation) 给出调用结果，
+  HTTP 请求和代码执行按顺序给出结果，每次调用都记下来；没配结果的调用返回成功的空结果。
+  各组可以往里加需要的能力。
 """
 
 from __future__ import annotations
@@ -14,9 +15,12 @@ from typing import Any, Literal
 from app.iam.principal import Principal
 from app.toolhub.service import (
     BindingIssue,
+    CodeCall,
+    CodeCallResult,
     HttpCall,
     HttpCallResult,
     OperationDescriptor,
+    StreamText,
     ToolCallContext,
     ToolCallResult,
 )
@@ -48,6 +52,9 @@ class UnusedToolhub:
         raise AssertionError("这个测试不该调用 toolhub")
 
     async def http_request(self, call: HttpCall, ctx: ToolCallContext) -> HttpCallResult:
+        raise AssertionError("这个测试不该调用 toolhub")
+
+    async def run_code(self, call: CodeCall, ctx: ToolCallContext) -> CodeCallResult:
         raise AssertionError("这个测试不该调用 toolhub")
 
 
@@ -120,6 +127,8 @@ class FakeToolhub:
     http_target_code: str | None = None
     calls: list[tuple[str, str, dict[str, Any], ToolCallContext]] = field(default_factory=list)
     http_calls: list[tuple[HttpCall, ToolCallContext]] = field(default_factory=list)
+    code_results: list[CodeCallResult] = field(default_factory=list)
+    code_calls: list[tuple[CodeCall, ToolCallContext]] = field(default_factory=list)
 
     async def describe_bindings(
         self, agent_id: str, binding_ids: Sequence[str]
@@ -145,3 +154,34 @@ class FakeToolhub:
     async def http_request(self, call: HttpCall, ctx: ToolCallContext) -> HttpCallResult:
         self.http_calls.append((call, ctx))
         return self.http_results.pop(0) if self.http_results else http_result()
+
+    async def run_code(self, call: CodeCall, ctx: ToolCallContext) -> CodeCallResult:
+        self.code_calls.append((call, ctx))
+        return self.code_results.pop(0) if self.code_results else code_result()
+
+
+def stream_text(text: str = "", *, truncated: bool = False) -> StreamText:
+    return StreamText(text=text, truncated=truncated, total_bytes=len(text.encode("utf-8")))
+
+
+def code_result(
+    output: Mapping[str, Any] | None = None,
+    *,
+    status: Literal["succeeded", "failed", "timeout"] = "succeeded",
+    error_code: str | None = None,
+    error_message: str | None = None,
+    traceback: str | None = None,
+    stdout: str = "",
+    stderr: str = "",
+) -> CodeCallResult:
+    """代码执行的结果；默认成功，返回空对象。"""
+    return CodeCallResult(
+        status=status,
+        output={} if output is None and status == "succeeded" else output,
+        error_code=error_code,
+        error_message=error_message,
+        traceback=traceback,
+        stdout=stream_text(stdout),
+        stderr=stream_text(stderr),
+        elapsed_ms=1,
+    )

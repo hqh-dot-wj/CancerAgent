@@ -48,26 +48,22 @@ def test_dual_protocol_json_and_protobuf_endpoint_roundtrip() -> None:
 
     @app.post("/internal/v1/execute")
     async def _execute(request: Request) -> Response:
-        req_msg = await decode_request_body(request, executor_pb2.ExecuteToolRequest)
-        resp_msg = executor_pb2.ExecuteToolResponse(
-            ok=True,
+        req_msg = await decode_request_body(request, executor_pb2.ExecuteRequest)
+        resp_msg = executor_pb2.ExecuteResponse(
+            status=executor_pb2.EXECUTION_STATUS_SUCCEEDED,
             output_json=req_msg.arguments_json,
-            exit_code=0,
             duration_ms=42,
         )
         return encode_negotiated_response(request, resp_msg)
 
-    proto_req = executor_pb2.ExecuteToolRequest(
+    proto_req = executor_pb2.ExecuteRequest(
         request_id="req_1",
         run_id="run_1",
-        tool_kind=executor_pb2.TOOL_KIND_FUNCTION,
-        package_id="com.example/crm-lookup",
-        package_version="1.0.0",
-        entry="crm:lookup",
+        kind=executor_pb2.EXECUTION_KIND_CODE,
+        isolation=executor_pb2.ISOLATION_SANDBOX,
+        source="def main(customer_id: str) -> dict:\n    return {'id': customer_id}\n",
         arguments_json=b'{"customer_id":"C100"}',
-        limits=executor_pb2.ExecutionLimits(timeout_seconds=30, memory_mb=256, max_pids=32),
-        risk_level=executor_pb2.RISK_LEVEL_L1,
-        allowed_domains=["api.crm.example.com"],
+        limits=executor_pb2.ExecutionLimits(timeout_ms=30000, memory_mb=256),
     )
 
     with TestClient(app) as client:
@@ -82,9 +78,9 @@ def test_dual_protocol_json_and_protobuf_endpoint_roundtrip() -> None:
         )
         assert bin_resp.status_code == 200
         assert bin_resp.headers["content-type"] == PROTOBUF_MEDIA_TYPE
-        parsed_proto = executor_pb2.ExecuteToolResponse()
+        parsed_proto = executor_pb2.ExecuteResponse()
         parsed_proto.ParseFromString(bin_resp.content)
-        assert parsed_proto.ok is True
+        assert parsed_proto.status == executor_pb2.EXECUTION_STATUS_SUCCEEDED
         assert parsed_proto.output_json == b'{"customer_id":"C100"}'
         assert parsed_proto.duration_ms == 42
 
@@ -93,17 +89,16 @@ def test_dual_protocol_json_and_protobuf_endpoint_roundtrip() -> None:
             "/internal/v1/execute",
             json={
                 "request_id": "req_2",
-                "run_id": "run_2",
-                "tool_kind": "TOOL_KIND_SKILL",
-                "package_id": "com.example/douyin-publisher",
-                "package_version": "1.2.0",
-                "entry": "skills/douyin-publisher",
+                "kind": "EXECUTION_KIND_FUNCTION",
+                "isolation": "ISOLATION_SANDBOX",
+                "source": "def main(*, text: str) -> dict:\n    return {}\n",
+                "allowed_domains": ["api.example.com"],
             },
             headers={"Accept": JSON_MEDIA_TYPE},
         )
         assert json_resp.status_code == 200
         assert json_resp.headers["content-type"] == JSON_MEDIA_TYPE
-        assert json_resp.json()["ok"] is True
+        assert json_resp.json()["status"] == "EXECUTION_STATUS_SUCCEEDED"
         assert json_resp.json()["duration_ms"] == "42"
 
         # 3. 不支持的 Content-Type 返回标准 RFC 9457 415

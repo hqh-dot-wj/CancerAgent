@@ -2,8 +2,8 @@
 
 schema 里只写上限，没填完的草稿才能保存；必填、下限、名字的格式和重复、只能用于某种类型的字段，
 都在这里报。字符串的必填按去掉首尾空白后是否为空判断。FIELD_REQUIRED、FIELD_INVALID 不带参数。
-工具、人工输入、HTTP 请求的规则在各自的文件里（tools.py、human_input.py、http.py），迭代、循环、
-聚合、子流程的在 flow_values.py，错误策略的在 policy.py；共用的小工具在 common.py。
+工具、人工输入、HTTP 请求、代码的规则在各自的文件里（tools.py、human_input.py、http.py、code.py），
+迭代、循环、聚合、子流程的在 flow_values.py，错误策略的在 policy.py；共用的小工具在 common.py。
 """
 
 from __future__ import annotations
@@ -42,6 +42,7 @@ from app.agent.dsl.nodes import (
 )
 from app.agent.dsl.types import NAME_RE, ModelSelection
 from app.agent.enums import AgentKind
+from app.agent.validation.code import code_values
 from app.agent.validation.common import (
     Found,
     check_fields,
@@ -255,6 +256,7 @@ _CONFIG_VALUES: Mapping[NodeType, Callable[[Any, AgentKind, Found], None]] = Map
         NodeType.LOOP: loop_values,
         NodeType.AGGREGATOR: aggregator_values,
         NodeType.SUBFLOW: subflow_values,
+        NodeType.CODE: code_values,
     }
 )
 

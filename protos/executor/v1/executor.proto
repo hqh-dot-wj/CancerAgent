@@ -2,59 +2,95 @@ syntax = "proto3";
 
 package agentplatform.executor.v1;
 
-// 平台后端（platform）与独立沙箱执行服务（executor）之间的内部 RPC 契约。
-// 支持基于 HTTP Content Negotiation（application/protobuf | application/json）双协议传输，
-// 后续如需升级为 ConnectRPC 或跨语言 Go/Rust 执行器可直接复用本 .proto 契约。
+// 平台后端（platform）与工具执行服务（executor）之间的内部契约（docs/design/executor-v1.md 第 4 节）。
+// 经 HTTP 传输，平台一律发 application/protobuf；application/json 只为调试保留。
+// 风险分级（L0–L3）归平台和仓库管，executor 只看 isolation。
 
-enum ToolKind {
-  TOOL_KIND_UNSPECIFIED = 0;
-  TOOL_KIND_FUNCTION = 1;
-  TOOL_KIND_SKILL = 2;
+enum ExecutionKind {
+  EXECUTION_KIND_UNSPECIFIED = 0;
+  EXECUTION_KIND_CODE = 1;      // 代码节点
+  EXECUTION_KIND_FUNCTION = 2;  // 函数工具的调用和试运行
+  EXECUTION_KIND_ANALYZE = 3;   // 读函数工具的签名，生成 schema 草稿
 }
 
-enum RiskLevel {
-  RISK_LEVEL_UNSPECIFIED = 0;
-  RISK_LEVEL_L0 = 1;
-  RISK_LEVEL_L1 = 2;
-  RISK_LEVEL_L2 = 3;
-  RISK_LEVEL_L3 = 4;
+enum Isolation {
+  ISOLATION_UNSPECIFIED = 0;
+  ISOLATION_SANDBOX = 1;   // gVisor
+  ISOLATION_MICROVM = 2;   // M4 才有；M3 一律返回 ISOLATION_UNAVAILABLE
 }
 
 message ExecutionLimits {
-  uint32 timeout_seconds = 1;
-  uint32 memory_mb = 2;
-  uint32 max_pids = 3;
+  uint32 timeout_ms = 1;
+  uint32 memory_mb = 2;    // 取不小于它的最小资源档
 }
 
-message ExecuteToolRequest {
-  string request_id = 1;
-  string run_id = 2;
-  ToolKind tool_kind = 3;
-  string package_id = 4;
-  string package_version = 5;
-  string entry = 6;
-  // JSON 编码的入参对象（与工具输入 JSON Schema 对应）
-  bytes arguments_json = 7;
-  ExecutionLimits limits = 8;
-  RiskLevel risk_level = 9;
-  repeated string allowed_domains = 10;
-  // 仅在进程启动时以环境变量注入容器，严禁写盘与打日志
-  map<string, string> env_secrets = 11;
+message ExecuteRequest {
+  string request_id = 1;                 // 平台的幂等键；executor 只用来记日志，并传给 ctx
+  string run_id = 2;                     // 只用于日志；试运行、分析时为空
+  ExecutionKind kind = 3;
+  Isolation isolation = 4;
+  string source = 5;                     // 用户代码，UTF-8，上限 256 KiB
+  string entry = 6;                      // 入口函数名，空时取 main
+  bytes arguments_json = 7;              // 对象
+  bytes config_json = 8;                 // 非密钥配置，对象；代码节点为空
+  map<string, string> secrets = 9;       // 只设进子进程的环境，见第 7 节
+  repeated string allowed_domains = 10;  // 为空就完全断网
+  ExecutionLimits limits = 11;
 }
 
-message ExecuteToolResponse {
-  bool ok = 1;
-  bytes output_json = 2;
-  string stderr_summary = 3;
-  int32 exit_code = 4;
-  uint64 duration_ms = 5;
-  string error_code = 6;
-  string error_message = 7;
+enum ExecutionStatus {
+  EXECUTION_STATUS_UNSPECIFIED = 0;
+  EXECUTION_STATUS_SUCCEEDED = 1;
+  EXECUTION_STATUS_FAILED = 2;
+}
+
+message StreamPreview {
+  string text = 1;          // 脱敏、截断后的文本
+  bool truncated = 2;
+  uint64 total_bytes = 3;   // 用户代码实际写出的字节数
+}
+
+message Parameter {
+  string name = 1;
+  bool keyword_only = 2;
+  bool has_default = 3;
+  bytes default_json = 4;   // 默认值能转成 JSON 时才有
+  bytes schema_json = 5;    // 按类型注解推出的 schema，推不出来时为空
+  string description = 6;   // docstring 里 Args 一段的说明
+}
+
+message Analysis {
+  bool found = 1;           // 入口存在且可以调用
+  bool is_async = 2;
+  repeated Parameter parameters = 3;  // 不含 ctx
+  bool takes_ctx = 4;       // 有仅关键字参数 ctx
+  bool has_var_args = 5;    // 有 *args 或 **kwargs
+  bool has_positional_only = 6;
+  string summary = 7;       // docstring 的第一段
+}
+
+message ExecuteResponse {
+  ExecutionStatus status = 1;
+  bytes output_json = 2;       // 成功时是对象
+  string error_code = 3;       // 见 5.7
+  string error_message = 4;    // 脱敏后，最多 2000 个字符
+  string error_traceback = 5;  // 只含用户代码的帧，脱敏后，最多 8 KiB
+  StreamPreview stdout = 6;
+  StreamPreview stderr = 7;
+  uint64 duration_ms = 8;      // executor 自己量的
+  Analysis analysis = 9;       // 只有 ANALYZE 才有
+}
+
+message PoolStatus {
+  string key = 1;    // 池键：运行时名和资源档，如 runsc/256
+  uint32 idle = 2;   // 空闲容器数
 }
 
 message HealthCheckResponse {
   string status = 1;
   string service = 2;
   string version = 3;
-  string runtime = 4;
+  string runtime = 4;                 // runsc；开发模式是 runc
+  repeated string problems = 5;       // 自检没通过的项，通过时为空
+  repeated PoolStatus pools = 6;      // 只有 /readyz 给
 }

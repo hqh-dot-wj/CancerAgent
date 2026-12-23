@@ -554,5 +554,35 @@
     },
     "handles": ["out"],
     "outputs": [{"name": "summary", "type": "string"}, {"name": "score", "type": "number"}]
+  },
+  {
+    "type": "code",
+    "kind": "chat",
+    "config": {
+      "language": "python3",
+      "code": "def main(arg1: str) -> dict:\n    return {\"result\": arg1}\n",
+      "inputs": [{"name": "arg1", "value": null}],
+      "outputs": [{"name": "result", "type": "string"}],
+      "timeout_ms": 30000
+    },
+    "handles": ["out"],
+    "outputs": [{"name": "result", "type": "string"}]
+  },
+  {
+    "type": "code",
+    "kind": "task",
+    "config": {
+      "language": "python3",
+      "code": "def main(doc: str, top: float) -> dict:\n    return {}\n",
+      "inputs": [{"name": "doc", "value": {"ref": ["start", "doc"]}}, {"name": "top", "value": {"value": 3}}],
+      "outputs": [
+        {"name": "items", "type": "array[object]"},
+        {"name": "", "type": "number"},
+        {"name": "ok", "type": "boolean"}
+      ],
+      "timeout_ms": 60000
+    },
+    "handles": ["out"],
+    "outputs": [{"name": "items", "type": "array[object]"}, {"name": "ok", "type": "boolean"}]
   }
 ]

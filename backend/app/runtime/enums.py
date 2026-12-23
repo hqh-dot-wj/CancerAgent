@@ -69,6 +69,12 @@ class RunErrorCode(CodeEnum):
     TOOL_ARGUMENTS_INVALID = auto()
     SUBFLOW_FAILED = auto()
     ITERATION_TOO_MANY_ITEMS = auto()
+    # 代码节点和沙箱（executor-v1.md 8.4）
+    CODE_FAILED = auto()
+    CODE_TIMEOUT = auto()
+    CODE_RESOURCE_LIMIT = auto()
+    CODE_OUTPUT_INVALID = auto()
+    SANDBOX_UNAVAILABLE = auto()
     # 容器里的节点、子运行要暂停（第 28.3 节）
     PAUSE_UNSUPPORTED = auto()
     END_NOT_REACHED = auto()
@@ -87,6 +93,7 @@ RETRYABLE_NODE_ERRORS = frozenset(
         RunErrorCode.TOOL_FAILED,
         RunErrorCode.TOOL_TIMEOUT,
         RunErrorCode.HTTP_FAILED,
+        RunErrorCode.SANDBOX_UNAVAILABLE,
     }
 )
 # run.error 事件的 retryable：用户重新发起是否可能成功
