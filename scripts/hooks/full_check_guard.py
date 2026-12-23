@@ -1,16 +1,21 @@
-"""Claude Code 项目钩子：约束智能体跑全量检查的频率。
+"""Claude Code 项目钩子：约束智能体跑测试和全量检查的频率。
 
 由 .claude/settings.json 的 PreToolUse(Bash|PowerShell) 调用：full_check_guard.py pre-shell。
-迭代中只跑和改动相关的测试，全量在一项工作收尾时跑一次。命令里有全量检查（怎么算全量见
+一件活写完再跑相关的测试，全量在一项工作收尾时跑一次。命令里有全量检查（怎么算全量见
 full_check_rules.py）时：
 
+- 命令来自子代理（事件里有 agent_id）：拦下，写了放行标记也一样。全量由主代理合并后统一跑一次；
 - 上次同一项检查之后（NO_CHANGE_HOURS 小时内），这个项目下没有文件改动：拦下，结果不会变；
 - 上次同一项检查在 RECENT_MINUTES 分钟内，之后只改了不超过 SMALL_CHANGE_FILES 个文件，
   且没改配置（package.json、pyproject.toml、conftest.py 这类）：拦下，列出改过的文件和定向命令；
 - 一条命令包含几项全量检查（make check-frontend）时，每一项都该拦才拦；
-- 命令里写了 AGENT_FULL_CHECK=1：放行，用于收尾复核、环境变了（如刚启动 Docker）要重跑。
+- 主代理在命令里写了 AGENT_FULL_CHECK=1：放行，用于收尾复核、环境变了（如刚启动 Docker）要重跑。
 
-放行时记下开始时间，存在系统临时目录（环境变量 FULL_CHECK_STATE 可改位置），各会话、
+命令里只有点名文件的测试时：同一个代理在同一件活里（同一条用户消息），RECENT_MINUTES 分钟内
+刚跑过这些文件、都通过了，就拦一次；原样再发一次放行。上次没通过、看不出结果的不拦。
+上次的结果从执行记录里找，见 check_history.py。
+
+全量放行时记下开始时间，存在系统临时目录（环境变量 FULL_CHECK_STATE 可改位置），各会话、
 各子代理共用。和 agent_guard.py 一样只是减速带：依据是命令文本和文件修改时间。
 自身出错时放行，原因写到 stderr，不能因此拦下所有命令。
 """
@@ -29,6 +34,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from agent_guard import block, read_event, tool_input
+from check_history import AGENT_ID, commands_since, last_clean_pass, transcript_of
 from full_check_rules import (
     JS_PROJECTS,
     LINT,
@@ -37,7 +43,9 @@ from full_check_rules import (
     TYPECHECK,
     Suite,
     full_runs,
+    is_main_agent_only,
     is_overridden,
+    targeted_files,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -102,9 +110,15 @@ def pre_shell(event: dict[str, object], *, root: Path, state_file: Path, now: fl
     cwd = event.get("cwd")
     if not isinstance(command, str):
         return 0
-    suites = full_runs(command, cwd if isinstance(cwd, str) else str(root), str(root))
+    cwd = cwd if isinstance(cwd, str) else str(root)
+    suites = full_runs(command, cwd, str(root))
     if not suites:
-        return 0
+        files = targeted_files(command, cwd, str(root))
+        passed = last_pass(event, files, root, now)
+        return 0 if passed is None else block(repeat_message(len(files), now - passed))
+    barred = [suite for suite in suites if is_main_agent_only(suite)]
+    if event.get(AGENT_ID) and barred:
+        return block(subagent_message(barred))
     state = load_state(state_file)
     if not is_overridden(command):
         reasons = [hold_reason(suite, state, root, now) for suite in suites]
@@ -134,14 +148,43 @@ def hold_reason(suite: Suite, state: Mapping[str, float], root: Path, now: float
     )
 
 
+def last_pass(
+    event: dict[str, object], files: frozenset[str], root: Path, now: float
+) -> float | None:
+    """同一个代理在这件活里刚跑通过 files 时，返回那次的结束时间。"""
+    transcript = transcript_of(event)
+    if not files or transcript is None:
+        return None
+    history = commands_since(transcript, now - RECENT_SECONDS)
+    return last_clean_pass(history, files, str(root), prompt=event.get("prompt_id"))
+
+
+def repeat_message(count: int, seconds: float) -> str:
+    return (
+        f"已拦下：这 {count} 个测试文件 {minutes(seconds)} 分钟前刚跑过，都通过了。\n"
+        "先把这件活剩下的改完，再一起跑一次，不要改一处跑一次；"
+        "只改了注释、文档、文案的，不用再跑。\n"
+        "已经全部写完、这就是交活前的最后一次：原样再发一次，会放行。"
+    )
+
+
 def blocked_message(reasons: list[str]) -> str:
     body = "\n\n".join(reasons)
     return (
-        "已拦下：迭代中只跑和改动相关的测试，全量在一项工作收尾时跑一次。\n"
+        "已拦下：全量在一项工作收尾时跑一次，平时只跑和改动相关的测试。\n"
         f"{body}\n\n"
         "一项工作收尾、或环境变了（如刚启动 Docker）确实要重跑全量时，在命令里写上"
         f" {OVERRIDE_NAME}=1（Bash：{OVERRIDE_NAME}=1 <命令>；"
         f"PowerShell：$env:{OVERRIDE_NAME}=1; <命令>）。"
+    )
+
+
+def subagent_message(suites: Iterable[Suite]) -> str:
+    listed = "、".join(f"{suite.project} 的 {suite.kind}" for suite in suites)
+    return (
+        f"已拦下：子代理不跑全量（{listed}）。\n"
+        "只跑和自己改动相关的测试文件和检查，文件名写全，不用变量；"
+        f"全量由主代理合并后统一跑一次，这里写 {OVERRIDE_NAME}=1 也不放行。"
     )
 
 

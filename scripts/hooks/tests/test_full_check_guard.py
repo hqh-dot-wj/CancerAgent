@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -27,16 +28,31 @@ class Repo:
         path.write_text(text, encoding="utf-8")
         os.utime(path, (at, at))
 
-    def run(self, command: str, cwd: str, now: float) -> int:
+    def run(
+        self, command: str, cwd: str, now: float, *, agent: str = "", transcript: Path | None = None
+    ) -> int:
         event: dict[str, object] = {
             "cwd": str(self.root / cwd),
             "tool_input": {"command": command},
+            **({"agent_id": agent} if agent else {}),
+            **({"transcript_path": str(transcript)} if transcript else {}),
         }
         return pre_shell(event, root=self.root, state_file=self.state, now=now)
 
     def recorded(self) -> dict[str, float]:
         data: dict[str, float] = json.loads(self.state.read_text(encoding="utf-8"))
         return data
+
+
+def record(log: Path, repo: Repo, command: str, output: str, at: float) -> None:
+    """往执行记录里加一条命令和它的结果。"""
+    use = {"type": "tool_use", "id": str(at), "input": {"command": command}}
+    result = {"type": "tool_result", "tool_use_id": str(at), "content": output}
+    base = {"timestamp": datetime.fromtimestamp(at, tz=UTC).isoformat()}
+    with log.open("a", encoding="utf-8") as handle:
+        for block in (use, result):
+            item = {**base, "cwd": str(repo.root / "backend"), "message": {"content": [block]}}
+            handle.write(f"{json.dumps(item, ensure_ascii=False)}\n")
 
 
 @pytest.fixture
@@ -127,6 +143,56 @@ def test_make_target_passes_when_any_suite_is_due(repo: Repo) -> None:
 
 def test_unrelated_command_leaves_state_alone(repo: Repo) -> None:
     assert repo.run("uv run pytest tests/unit/test_users.py", "backend", START) == 0
+    assert not repo.state.exists()
+
+
+@pytest.mark.parametrize(
+    ("command", "cwd"),
+    [
+        pytest.param("pnpm test", "frontend", id="first-run"),
+        pytest.param("AGENT_FULL_CHECK=1 pnpm test", "frontend", id="override"),
+        pytest.param("pnpm typecheck", "frontend", id="all-packages-typecheck"),
+        pytest.param("AGENT_FULL_CHECK=1 pnpm build", "store/web", id="build"),
+        pytest.param("uv run pytest tests/unit", "backend", id="whole-category"),
+        pytest.param("uv run pytest -m integration", "backend", id="marker"),
+        pytest.param("make check-store", "", id="make"),
+    ],
+)
+def test_subagent_never_runs_full_checks(
+    repo: Repo, capsys: pytest.CaptureFixture[str], command: str, cwd: str
+) -> None:
+    assert repo.run(command, cwd, START, agent="a1") == HELD
+    assert "子代理不跑全量" in capsys.readouterr().err
+    assert not repo.state.exists()  # 没跑成，不算跑过
+
+
+@pytest.mark.parametrize(
+    ("command", "cwd"),
+    [
+        pytest.param("uv run pytest tests/unit/test_users.py", "backend", id="pytest-file"),
+        pytest.param("uv run pytest tests/unit/toolhub", "backend", id="module-folder"),
+        pytest.param("pnpm exec vitest run apps/a.test.ts", "frontend", id="vitest-file"),
+        pytest.param("pnpm --filter admin typecheck", "frontend", id="one-package"),
+        pytest.param("pnpm typecheck", "store/web", id="single-package-project"),
+    ],
+)
+def test_subagent_runs_targeted_checks(repo: Repo, command: str, cwd: str) -> None:
+    assert repo.run(command, cwd, START, agent="a1") == 0
+
+
+def test_repeat_of_passed_tests_is_held_once(
+    repo: Repo, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    log = tmp_path / "session.jsonl"
+    command = "uv run pytest tests/unit/test_users.py"
+    assert repo.run(command, "backend", START, transcript=log) == 0  # 还没有记录
+    record(log, repo, command, "3 passed in 0.10s", START)
+    later = START + 5 * MINUTE
+    assert repo.run(command, "backend", later, transcript=log) == HELD
+    assert "1 个测试文件 5 分钟前刚跑过" in capsys.readouterr().err
+    assert repo.run(command, "backend", later, transcript=log, agent="a1") == 0  # 别的代理
+    record(log, repo, command, "已拦下：刚跑过", later)
+    assert repo.run(command, "backend", later, transcript=log) == 0  # 原样再发一次
     assert not repo.state.exists()
 
 

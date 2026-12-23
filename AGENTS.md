@@ -28,23 +28,44 @@
 - 仓库统一 LF（`.gitattributes`、`.editorconfig`）。Windows 上用 Python 改文件要写 `write_text(…, newline="\n")`，否则会写成 CRLF，Prettier 报格式错。
 - psycopg 的 async 在 Windows 上要 Selector 事件循环：`asyncio.run(…, loop_factory=asyncio.SelectorEventLoop)`。
 
-## 跑检查：按改动范围跑，全量只在收尾跑一次
+## 跑检查：一件活写完再验，只验一次
 
-1. 改完一处，只跑和这处改动相关的测试和检查，命令见下表。
-2. 一项工作收尾时跑一次全量，而且只跑有改动的那一侧：只改了前端，就不跑后端全量。
-3. 某项检查已经通过、之后代码没再改，就不要重跑。
-4. 多代理协作时，子代理只跑自己改动相关的检查，全量由主代理合并后统一跑一次。子代理的报告里要列出跑过哪些测试文件、每项检查各跑几次。
-5. 收尾复核、或环境变了（如刚启动 Docker）确实要重跑全量时，在命令里写上 `AGENT_FULL_CHECK=1`：Bash 写 `AGENT_FULL_CHECK=1 <命令>`，PowerShell 写 `$env:AGENT_FULL_CHECK=1; <命令>`。
+「一件活」是用户的一个要求，或派给子代理的一个任务，不是改动的一处。
+
+一件活：
+
+1. 代码和测试都写完再跑，不要改一处跑一次。相关的测试文件放进一条命令，静态检查也只在这时跑一次，命令见下表。拿不准的逻辑可以先跑那一个用例。
+2. 没通过的，只重跑没通过的测试文件，已经通过的不陪跑。
+3. 通过之后只改了注释、文档、文案，不再跑。
+
+一项开发（由多件活组成）按这个顺序收尾，每步一次：
+
+1. 写完并合并。
+2. 评审一轮。只改真正的缺陷，其余记进设计文档的遗留清单；改完只验改动的部分，不再评审第二轮。
+3. 全量检查，只跑有改动的那一侧：只改了前端，就不跑后端全量。
+4. 端到端。哪一步不通，修好后从那一步接着走，不从头来。
+
+全量和端到端不要提前到评审之前：评审会改代码，提前跑的都要重来。
+
+多代理协作：
+
+- 子代理只跑自己改动相关的检查，不跑全量，报告里列出跑过的测试文件、每项检查各跑几次。
+- 主代理不重跑子代理跑过的测试，合并后直接进上面的收尾。
+
+收尾复核、或环境变了（如刚启动 Docker）确实要重跑全量时，主代理在命令里写上 `AGENT_FULL_CHECK=1`：Bash 写 `AGENT_FULL_CHECK=1 <命令>`，PowerShell 写 `$env:AGENT_FULL_CHECK=1; <命令>`。
 
 | 改了什么 | 跑什么 |
 | --- | --- |
 | 后端 Python | 在 `backend/` 下跑相关测试文件：`uv run pytest tests/unit/test_x.py tests/security/test_y.py -q`。再跑 `uv run ruff check <文件>`、`uv run ruff format <文件>`；类型检查 `uv run mypy app worker scripts cli.py`，有缓存，不慢 |
 | 数据库、Redis、仓储、迁移 | 再加相关的 `tests/integration/test_*_pg.py`，要 Docker |
 | 后端接口的请求或响应 | `make gen-api`：重新导出 OpenAPI 并生成前端类型，CI 会查漂移 |
+| 仓库后端 `store/backend` | 在 `store/backend/` 下跑相关测试文件、`ruff`、`uv run mypy app scripts`；接口变了跑 `make gen-store-api` |
+| 包规则（`packages/rules/`） | 仓库和平台两份逐字节相同，一起改；共用的契约和测试向量在 `docs/api/agentpkg/` |
 | 前端 | 在 `frontend/` 下跑测试：`pnpm exec vitest run <测试文件>`，或 `pnpm exec vitest related --run <源文件>`。再跑 `pnpm exec eslint <文件>`、`pnpm exec prettier --check <文件>`，样式跑 `pnpm exec stylelint <文件>`；类型检查按包跑：`pnpm --filter @agent-platform/admin typecheck` |
 | `scripts/hooks/` | `uv run --python 3.13 --with pytest pytest scripts/hooks/tests -q` |
 
-- vitest 只能在 `frontend/` 下跑。配置只在 `frontend/vitest.config.ts`，分 packages、admin、portal 三个 project；在包目录里跑读到的是 `vite.config.ts`，没有 jsdom，结果不可信。
+- 仓库页面 `store/web` 是单独的项目，测试、ESLint、类型检查都在 `store/web/` 下跑。
+- 平台前端的 vitest 只能在 `frontend/` 下跑。配置只在 `frontend/vitest.config.ts`，分 packages、admin、portal 三个 project；在包目录里跑读到的是 `vite.config.ts`，没有 jsdom，结果不可信。
 - `vitest related` 会带上所有 import 了这个文件的测试。从包入口转出的模块（如 `@agent-platform/shared` 里的函数）会带出很多测试，这时直接列测试文件更省。
 - 全量检查（收尾时）：
   - `make check-backend`、`check-frontend`、`check-executor`、`check-store`；Windows 上也可以用 `pwsh scripts/check.ps1 -Target backend|frontend|executor|store`。

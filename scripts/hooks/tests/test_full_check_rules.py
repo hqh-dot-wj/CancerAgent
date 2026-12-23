@@ -5,11 +5,18 @@ from __future__ import annotations
 import os
 
 import pytest
-from full_check_rules import full_runs, is_overridden
+from full_check_rules import full_runs, is_overridden, targeted_files
 
 ROOT = os.path.abspath(os.sep + "repo")  # Windows 上是 <当前盘>:\repo
 BACKEND_UNIT = "backend|pytest -m unit or security or contract"
 FRONTEND_ALL = ["frontend|build", "frontend|lint", "frontend|test", "frontend|typecheck"]
+STORE_ALL = [
+    "store/backend|pytest",
+    "store/web|build",
+    "store/web|lint",
+    "store/web|test",
+    "store/web|typecheck",
+]
 
 
 def keys(command: str, cwd: str = "") -> list[str]:
@@ -63,6 +70,7 @@ def keys(command: str, cwd: str = "") -> list[str]:
         ),
         pytest.param("make check-backend", "", [BACKEND_UNIT], id="make-backend"),
         pytest.param("make check-frontend", "", FRONTEND_ALL, id="make-frontend"),
+        pytest.param("make check-store", "", STORE_ALL, id="make-store"),
         pytest.param(
             "pwsh -File scripts/check.ps1 -Target frontend", "", FRONTEND_ALL, id="check-ps1"
         ),
@@ -107,6 +115,39 @@ def test_full_runs(command: str, cwd: str, expected: list[str]) -> None:
 )
 def test_targeted_or_unrelated(command: str, cwd: str) -> None:
     assert keys(command, cwd) == []
+
+
+@pytest.mark.parametrize(
+    ("command", "cwd", "expected"),
+    [
+        pytest.param(
+            "uv run ruff check app; uv run pytest tests/unit/test_a.py tests/b_test.py | tail -3",
+            "backend",
+            {"backend/tests/unit/test_a.py", "backend/tests/b_test.py"},
+            id="pytest-files",
+        ),
+        pytest.param(
+            "uv run --directory store/backend pytest ./tests/unit/test_a.py::test_b",
+            "",
+            {"store/backend/tests/unit/test_a.py::test_b"},
+            id="pytest-case",
+        ),
+        pytest.param(
+            "cd frontend && pnpm exec vitest run apps/a.test.ts; pnpm test -- packages/b.test.ts",
+            "",
+            {"frontend/apps/a.test.ts", "frontend/packages/b.test.ts"},
+            id="vitest-files",
+        ),
+        pytest.param("uv run pytest tests/unit/test_a.py -k name", "backend", set(), id="-k"),
+        pytest.param("pnpm exec vitest run a.test.ts -t name", "frontend", set(), id="-t"),
+        pytest.param("pnpm exec vitest related --run src/a.ts", "store/web", set(), id="related"),
+        pytest.param("uv run pytest tests/unit", "backend", set(), id="folder"),
+        pytest.param("uv run pytest ../../other/test_a.py", "backend", set(), id="outside"),
+        pytest.param("git diff tests/unit/test_a.py", "backend", set(), id="not-a-run"),
+    ],
+)
+def test_targeted_files(command: str, cwd: str, expected: set[str]) -> None:
+    assert targeted_files(command, os.path.join(ROOT, cwd), ROOT) == expected
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Git Bash 的 /c/… 写法只在 Windows 上出现")
