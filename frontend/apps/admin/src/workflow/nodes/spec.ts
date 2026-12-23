@@ -8,8 +8,8 @@ import type { Component } from 'vue';
 import type { GraphOp } from '../dsl/graph';
 import type { AgentKind, Graph, NodeConfigOf, NodeOf, NodeType, VarType } from '../dsl/types';
 
-/** 按先后排；前端开放节点的里程碑 */
-export const MILESTONES = ['M2.1', 'M2.2', 'M2.3', 'M2.4'] as const;
+/** 按先后排；前端开放节点的里程碑。M3 只有代码节点（executor-v1.md 9.1，同后端的 MILESTONES） */
+export const MILESTONES = ['M2.1', 'M2.2', 'M2.3', 'M2.4', 'M3'] as const;
 export type Milestone = (typeof MILESTONES)[number];
 
 /** 一个出口 */

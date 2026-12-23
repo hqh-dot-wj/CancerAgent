@@ -85,6 +85,10 @@ agentRuns:
     errorHandling:
       default: Continued with defaults
       fail_branch: Took the failure branch
+    # Run details of code nodes (detail.code, M3)
+    stdout: stdout
+    stderr: stderr
+    traceback: Traceback
   pending:
     approve: Run
     reject: Reject
@@ -128,6 +132,11 @@ agentRuns:
     TOOL_ARGUMENTS_INVALID: The tool arguments are invalid
     SUBFLOW_FAILED: The subflow failed
     ITERATION_TOO_MANY_ITEMS: The list to iterate is too long
+    CODE_FAILED: The code raised an error
+    CODE_TIMEOUT: The code timed out
+    CODE_RESOURCE_LIMIT: The code exceeded its resource limits
+    CODE_OUTPUT_INVALID: The return value does not match the declared outputs
+    SANDBOX_UNAVAILABLE: The code sandbox is unavailable
     PAUSE_UNSUPPORTED: Nodes inside containers and subflows cannot pause
     END_NOT_REACHED: The end node was not reached
     INTERRUPTED: The run was interrupted

@@ -53,6 +53,7 @@ export const ERROR_POLICY_TYPES: ReadonlySet<NodeType> = new Set<NodeType>([
   'tool',
   'http_request',
   'subflow',
+  'code',
 ]);
 
 type Outputs<T extends NodeType> = (config: NodeConfigOf<T>, kind: AgentKind) => NodeOutput[];
@@ -155,6 +156,11 @@ const OUTPUTS: { [T in NodeType]: Outputs<T> } = {
     (config.output_fields ?? [])
       .filter((item) => item.name)
       .map(({ name, type }) => ({ name, type })),
+  // 声明的输出（M3，executor-v1.md 9.1），名字还空着的不算；类型缺了时同后端的默认值 string
+  code: (config) =>
+    (config.outputs ?? [])
+      .filter((item) => item.name)
+      .map(({ name, type }) => ({ name, type: type ?? 'string' })),
 };
 
 const HANDLES: { [T in NodeType]: Handles<T> } = {
@@ -176,6 +182,7 @@ const HANDLES: { [T in NodeType]: Handles<T> } = {
   loop: bodyAndOut,
   aggregator: outOnly,
   subflow: outOnly,
+  code: outOnly,
 };
 
 /** 某种节点在这份配置下的输出 */

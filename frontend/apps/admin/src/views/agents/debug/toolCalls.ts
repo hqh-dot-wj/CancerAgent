@@ -9,6 +9,7 @@ import type { StatusTone } from '@/components/common/types';
  * 步骤已经结束、运行已经结束时还在等确认（pending）的调用不会再执行，显示成「未执行」（skipped）。
  * 智能体工具（M2.4，agent-v1.md 第 28.5 节）的调用没有绑定和操作，另带目标智能体 agent_id，结果里带子运行
  * child_run_id。子流程节点的子运行是 detail.child_run_id；错误策略处理过的失败步骤是 detail.error_handling。
+ * 代码节点（M3，executor-v1.md 9.4）的 stdout、stderr、traceback 是 detail.code。
  */
 
 export interface ToolCallError {
@@ -185,4 +186,34 @@ export function errorHandlingOf(detail: Json | null | undefined): ErrorHandling 
 /** 调用里的目标智能体：要取名字的 */
 export function agentIdsOf(calls: readonly ToolCallView[]): string[] {
   return calls.flatMap((call) => (call.agentId ? [call.agentId] : []));
+}
+
+// ---------------------------------------------------------------- 代码节点（M3）
+
+/** 代码节点的一次执行：stdout、stderr 各存前 8 KiB，截掉过的 truncated 为真；traceback 只在出错时有 */
+export interface CodeRunView {
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly stdoutTruncated: boolean;
+  readonly stderrTruncated: boolean;
+  readonly traceback: string;
+}
+
+function stringOf(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+/** 代码节点步骤的 detail.code（executor 执行过才有）；都是脱敏后的 */
+export function codeRunOf(detail: Json | null | undefined): CodeRunView | null {
+  const code = recordOf(detail?.code);
+  if (!code) {
+    return null;
+  }
+  return {
+    stdout: stringOf(code.stdout),
+    stderr: stringOf(code.stderr),
+    stdoutTruncated: code.stdout_truncated === true,
+    stderrTruncated: code.stderr_truncated === true,
+    traceback: stringOf(code.traceback),
+  };
 }

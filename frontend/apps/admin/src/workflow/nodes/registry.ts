@@ -2,13 +2,13 @@
  * 节点注册表（docs/design/admin-agent-v1.md 第 4.3 节）。骨架里是空表。
  * - 每种节点在 nodes/<type>/index.ts 里调 registerNode({...}) 登记一项；
  * - nodes/index.ts 汇总导入各个目录，应用启动时导入它一次，之后各处从 nodeRegistry 查；
- * - 没登记的类型（还没做的，或以后的版本建的 code、skill）查出来是 undefined：显示「暂不支持的节点」。
+ * - 没登记的类型（还没做的，或以后的版本建的 skill）查出来是 undefined：显示「暂不支持的节点」。
  */
 import type { AgentKind, NodeType } from '../dsl/types';
 import { type AnyNodeSpec, MILESTONES, type Milestone, type NodeSpec } from './spec';
 
-/** 节点库列到哪个里程碑 */
-export const CURRENT_MILESTONE: Milestone = 'M2.4';
+/** 节点库列到哪个里程碑：M3.1 起开放代码节点（executor-v1.md 9.1） */
+export const CURRENT_MILESTONE: Milestone = 'M3';
 
 export interface NodeRegistry {
   /** 登记一种节点；同一类型登记两次时报错 */

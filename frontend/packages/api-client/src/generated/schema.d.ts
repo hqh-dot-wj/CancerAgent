@@ -3383,7 +3383,7 @@ export interface components {
              */
             type: "answer";
         };
-        AnyNode: components["schemas"]["StartNode"] | components["schemas"]["AgentNode"] | components["schemas"]["LlmNode"] | components["schemas"]["KnowledgeRetrievalNode"] | components["schemas"]["IfElseNode"] | components["schemas"]["QuestionClassifierNode"] | components["schemas"]["ParameterExtractorNode"] | components["schemas"]["TemplateNode"] | components["schemas"]["VariableAssignerNode"] | components["schemas"]["AnswerNode"] | components["schemas"]["EndNode"] | components["schemas"]["ToolNode"] | components["schemas"]["HumanInputNode"] | components["schemas"]["HttpRequestNode"] | components["schemas"]["IterationNode"] | components["schemas"]["LoopNode"] | components["schemas"]["AggregatorNode"] | components["schemas"]["SubflowNode"];
+        AnyNode: components["schemas"]["StartNode"] | components["schemas"]["AgentNode"] | components["schemas"]["LlmNode"] | components["schemas"]["KnowledgeRetrievalNode"] | components["schemas"]["IfElseNode"] | components["schemas"]["QuestionClassifierNode"] | components["schemas"]["ParameterExtractorNode"] | components["schemas"]["TemplateNode"] | components["schemas"]["VariableAssignerNode"] | components["schemas"]["AnswerNode"] | components["schemas"]["EndNode"] | components["schemas"]["ToolNode"] | components["schemas"]["HumanInputNode"] | components["schemas"]["HttpRequestNode"] | components["schemas"]["IterationNode"] | components["schemas"]["LoopNode"] | components["schemas"]["AggregatorNode"] | components["schemas"]["SubflowNode"] | components["schemas"]["CodeNode"];
         /**
          * AuditLogOut
          * @description 一条审计日志。actor_name、resource_name 是写入时的快照，之后改名或删除不影响。
@@ -3758,6 +3758,84 @@ export interface components {
             /** Title Path */
             title_path?: string[];
         };
+        /**
+         * CodeConfig
+         * @description 代码节点的配置。
+         */
+        CodeConfig: {
+            /**
+             * @default def main(arg1: str) -> dict:
+             *         return {"result": arg1}
+             */
+            code: components["schemas"]["CodeSource"];
+            /** Inputs */
+            inputs?: components["schemas"]["CodeInput"][];
+            /**
+             * Language
+             * @default python3
+             * @constant
+             */
+            language: "python3";
+            /** Outputs */
+            outputs?: components["schemas"]["CodeOutput"][];
+            /**
+             * Timeout Ms
+             * @default 30000
+             */
+            timeout_ms: number;
+        };
+        /**
+         * CodeInput
+         * @description 一个输入：name 是 main 的参数名，value 是常量或引用。
+         */
+        CodeInput: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            value?: components["schemas"]["ValueOrRef"] | null;
+        };
+        /**
+         * CodeNode
+         * @description 代码节点。
+         */
+        CodeNode: {
+            config?: components["schemas"]["CodeConfig"];
+            error_policy?: components["schemas"]["ErrorPolicy"] | null;
+            /** Id */
+            id: string;
+            /**
+             * Parent Id
+             * @description 只有容器内部的节点有
+             */
+            parent_id?: string | null;
+            /**
+             * Title
+             * @description 画布上的显示名
+             * @default
+             */
+            title: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "code";
+        };
+        /**
+         * CodeOutput
+         * @description 一个输出：从 main 返回的对象里按 name 取。
+         */
+        CodeOutput: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** @default string */
+            type: components["schemas"]["VarType"];
+        };
+        CodeSource: string;
         /**
          * CompareOp
          * @enum {string}
@@ -7302,7 +7380,7 @@ export interface components {
          * @description 节点类型（第 3 节）。
          * @enum {string}
          */
-        NodeType: "start" | "agent" | "llm" | "knowledge_retrieval" | "if_else" | "question_classifier" | "parameter_extractor" | "template" | "variable_assigner" | "answer" | "end" | "tool" | "human_input" | "http_request" | "iteration" | "loop" | "aggregator" | "subflow";
+        NodeType: "start" | "agent" | "llm" | "knowledge_retrieval" | "if_else" | "question_classifier" | "parameter_extractor" | "template" | "variable_assigner" | "answer" | "end" | "tool" | "human_input" | "http_request" | "iteration" | "loop" | "aggregator" | "subflow" | "code";
         /**
          * OperationAnnotationsOut
          * @description MCP 的 ToolAnnotations，字段名转成下划线写法。都是不可信的提示（3.6）。
@@ -8341,7 +8419,7 @@ export interface components {
          * @description 写在 run.error_code、run_step.error_code 和 run.error 事件里。
          * @enum {string}
          */
-        RunErrorCode: "NODE_TIMEOUT" | "RUN_TIMEOUT" | "NODE_LIMIT_EXCEEDED" | "TOKEN_LIMIT_EXCEEDED" | "STEP_LIMIT_EXCEEDED" | "MODEL_UNAVAILABLE" | "MODEL_ERROR" | "OUTPUT_INVALID" | "CLASSIFIER_NO_MATCH" | "RETRIEVAL_FAILED" | "TOOL_FAILED" | "TOOL_TIMEOUT" | "TOOL_REJECTED" | "HTTP_FAILED" | "HTTP_TARGET_NOT_ALLOWED" | "REPUBLISH_REQUIRED" | "TOOL_UNAVAILABLE" | "TOOL_ARGUMENTS_INVALID" | "SUBFLOW_FAILED" | "ITERATION_TOO_MANY_ITEMS" | "PAUSE_UNSUPPORTED" | "END_NOT_REACHED" | "INTERRUPTED" | "INTERNAL_ERROR";
+        RunErrorCode: "NODE_TIMEOUT" | "RUN_TIMEOUT" | "NODE_LIMIT_EXCEEDED" | "TOKEN_LIMIT_EXCEEDED" | "STEP_LIMIT_EXCEEDED" | "MODEL_UNAVAILABLE" | "MODEL_ERROR" | "OUTPUT_INVALID" | "CLASSIFIER_NO_MATCH" | "RETRIEVAL_FAILED" | "TOOL_FAILED" | "TOOL_TIMEOUT" | "TOOL_REJECTED" | "HTTP_FAILED" | "HTTP_TARGET_NOT_ALLOWED" | "REPUBLISH_REQUIRED" | "TOOL_UNAVAILABLE" | "TOOL_ARGUMENTS_INVALID" | "SUBFLOW_FAILED" | "ITERATION_TOO_MANY_ITEMS" | "CODE_FAILED" | "CODE_TIMEOUT" | "CODE_RESOURCE_LIMIT" | "CODE_OUTPUT_INVALID" | "SANDBOX_UNAVAILABLE" | "PAUSE_UNSUPPORTED" | "END_NOT_REACHED" | "INTERRUPTED" | "INTERNAL_ERROR";
         /** RunErrorData */
         RunErrorData: {
             code: components["schemas"]["RunErrorCode"];

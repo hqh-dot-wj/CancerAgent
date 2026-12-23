@@ -15,6 +15,7 @@ import { useRunText } from './runText';
 import ToolCallList from './ToolCallList.vue';
 import {
   childRunOf,
+  codeRunOf,
   errorHandlingOf,
   httpCallOf,
   httpTone,
@@ -29,6 +30,8 @@ import {
  * 展开时就取一次，取不到不提示；还在跑的节点由调用方传事件流归并出的 liveToolCalls，不取。
  * M2.4：子流程节点的子运行（detail.child_run_id）可以点开；错误策略处理过的失败步骤（detail.error_handling）
  * 在错误旁写「已按默认值继续」「已走失败分支」，所以支持错误策略的节点失败时也取一次。
+ * M3：代码节点的标准输出、标准错误（detail.code）分两块等宽显示，空的不列，截断的标「已截断」；
+ * 出错时错误下面接着显示错误堆栈（traceback）。
  */
 const props = withDefaults(
   defineProps<{
@@ -42,8 +45,14 @@ const props = withDefaults(
   { liveToolCalls: null, runEnded: false },
 );
 
-// detail 里有工具调用、请求、子运行的节点
-const DETAIL_TYPES: ReadonlySet<string> = new Set(['agent', 'tool', 'http_request', 'subflow']);
+// detail 里有工具调用、请求、子运行、代码输出的节点
+const DETAIL_TYPES: ReadonlySet<string> = new Set([
+  'agent',
+  'tool',
+  'http_request',
+  'subflow',
+  'code',
+]);
 // 步骤还没结束：等确认的调用还可能执行
 const ACTIVE_STEP: ReadonlySet<string> = new Set(['running', 'paused']);
 
@@ -83,6 +92,27 @@ const toolCalls = computed(() =>
 const http = computed(() => httpCallOf(detail.value?.detail));
 const childRunId = computed(() => childRunOf(detail.value?.detail));
 const handling = computed(() => errorHandlingOf(detail.value?.detail));
+const codeRun = computed(() => codeRunOf(detail.value?.detail));
+const codeBlocks = computed(() => {
+  const run = codeRun.value;
+  if (!run) {
+    return [];
+  }
+  return [
+    {
+      key: 'stdout',
+      label: t('agentRuns.steps.stdout'),
+      text: run.stdout,
+      truncated: run.stdoutTruncated,
+    },
+    {
+      key: 'stderr',
+      label: t('agentRuns.steps.stderr'),
+      text: run.stderr,
+      truncated: run.stderrTruncated,
+    },
+  ].filter((block) => block.text !== '');
+});
 
 // 错误码的文案后面接上后端的 message（模型、工具给的原因）
 const errorText = computed(() => {
@@ -169,6 +199,19 @@ function showFull(): void {
         <dt class="step-detail__label">{{ t('agentRuns.toolCalls.title') }}</dt>
         <dd class="step-detail__value"><ToolCallList :calls="toolCalls" /></dd>
       </div>
+      <div v-for="block in codeBlocks" :key="block.key" class="step-detail__block">
+        <dt class="step-detail__label">
+          {{ block.label }}
+          <StatusTag
+            v-if="block.truncated"
+            tone="warning"
+            :label="t('agentRuns.steps.truncated')"
+          />
+        </dt>
+        <dd class="step-detail__value">
+          <pre class="step-detail__pre">{{ block.text }}</pre>
+        </dd>
+      </div>
       <div v-if="errorText || handling" class="step-detail__block">
         <dt class="step-detail__label">
           {{ t('agentRuns.steps.error') }}
@@ -179,6 +222,12 @@ function showFull(): void {
           />
         </dt>
         <dd v-if="errorText" class="step-detail__value step-detail__error">{{ errorText }}</dd>
+      </div>
+      <div v-if="codeRun?.traceback" class="step-detail__block">
+        <dt class="step-detail__label">{{ t('agentRuns.steps.traceback') }}</dt>
+        <dd class="step-detail__value">
+          <pre class="step-detail__pre">{{ codeRun.traceback }}</pre>
+        </dd>
       </div>
     </dl>
     <div class="step-detail__actions">

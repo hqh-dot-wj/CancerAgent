@@ -9,7 +9,7 @@ import type { AnyNodeSpec, Milestone } from '../nodes/spec';
 export const PALETTE_GROUPS = [
   { name: 'basic', types: ['agent', 'llm', 'knowledge_retrieval', 'answer', 'end'] },
   { name: 'logic', types: ['if_else', 'question_classifier', 'iteration', 'loop', 'aggregator'] },
-  { name: 'transform', types: ['parameter_extractor', 'template', 'variable_assigner'] },
+  { name: 'transform', types: ['parameter_extractor', 'template', 'variable_assigner', 'code'] },
   { name: 'external', types: ['tool', 'http_request', 'human_input', 'subflow'] },
 ] as const;
 

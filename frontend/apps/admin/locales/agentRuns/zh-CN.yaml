@@ -85,6 +85,10 @@ agentRuns:
     errorHandling:
       default: 已按默认值继续
       fail_branch: 已走失败分支
+    # 代码节点的执行详情（detail.code，M3）
+    stdout: 标准输出
+    stderr: 标准错误
+    traceback: 错误堆栈
   pending:
     approve: 执行
     reject: 拒绝
@@ -128,6 +132,11 @@ agentRuns:
     TOOL_ARGUMENTS_INVALID: 工具参数不符合要求
     SUBFLOW_FAILED: 子流程失败
     ITERATION_TOO_MANY_ITEMS: 迭代的列表太长
+    CODE_FAILED: 代码运行出错
+    CODE_TIMEOUT: 代码运行超时
+    CODE_RESOURCE_LIMIT: 代码超出了资源限制
+    CODE_OUTPUT_INVALID: 代码的返回值和声明的输出不一致
+    SANDBOX_UNAVAILABLE: 代码沙箱暂时不可用
     PAUSE_UNSUPPORTED: 容器和子流程里的节点不能暂停
     END_NOT_REACHED: 没有走到结束节点
     INTERRUPTED: 运行被中断

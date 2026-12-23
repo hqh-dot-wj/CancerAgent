@@ -19,6 +19,7 @@ agentNodes:
     loop: Loop
     aggregator: Aggregator
     subflow: Subflow
+    code: Code
   hints:
     start: Where a run begins; the user's question and the input fields come in here
     agent: Answers with a model, can use knowledge bases and tools over several steps
@@ -38,6 +39,7 @@ agentNodes:
     loop: Runs the nodes inside repeatedly until the end condition holds
     aggregator: Merges results from several branches into one variable
     subflow: Calls another published agent
+    code: Runs a piece of Python in a sandbox
   outlets:
     out: Next
     else: Else
@@ -137,6 +139,10 @@ agentNodes:
     retryInterval: Interval (ms)
     onError: When it fails
     defaultOutput: Default values
+    code: Code
+    codeInputs: Inputs
+    codeOutputs: Outputs
+    codeTimeout: Timeout (seconds)
   values:
     default: Default
     sameAsQuery: Same as user message
@@ -231,3 +237,17 @@ agentNodes:
     invalidJson: Not valid JSON
     typeMismatch: Does not match the output type
     remove: Delete
+  # Panel and card of the code node (F1, M3.1)
+  code:
+    languages:
+      python3: Python
+    expand: Expand
+    inputName: Parameter
+    inputValue: Value
+    outputName: Output name
+    outputType: Type
+    addInput: Add input
+    addOutput: Add output
+    remove: Delete
+    noInputs: No inputs
+    noOutputs: No outputs
