@@ -8,7 +8,7 @@
 > - 工作流的代码节点；
 > - 函数工具：在后台编写、试运行、发布，绑给智能体调用。
 >
-> 不在本文：仓库和技能包、按 requirements.lock 构建镜像、microVM 沙箱（都在 M4）；代码节点联网；按用户的 OAuth。
+> 不在本文：仓库、函数包和技能包，它们给 executor 加的东西见 `docs/design/store-v1.md` 第 8 节（M4）；按包构建依赖镜像、microVM 沙箱（推后，见 store-v1.md 第 16 节）；代码节点联网；按用户的 OAuth。
 
 ## 0 已定决策
 
@@ -16,7 +16,7 @@
 
 | 问题 | 决定 |
 | --- | --- |
-| 隔离边界 | 每次执行一个新的 gVisor（runsc）容器，用完即删。容器、沙箱内核、`/workspace`、进程都不跨执行复用；同一个容器里不串行跑第二段代码 |
+| 隔离边界 | 每次执行一个新的 gVisor（runsc）容器，用完即删。容器、沙箱内核、`/workspace`、进程都不跨执行复用；同一个容器里不串行跑第二段代码。技能要跨脚本保留文件，靠平台随请求带进带出的工作区快照，不靠复用容器（store-v1.md 10.1） |
 | 做不到就拒绝 | runsc 不可用、要求的隔离级别做不到、出网授权登记失败、资源限额设不上，一律拒绝执行。不退回 runc，也不退回直连 |
 | 容器管理 | executor 经 Docker Engine API 管理容器，客户端用 aiodocker。daemon.json 注册两个运行时：`runsc`（断网）、`runsc-egress`（断网，只能连挂进来的 Unix socket） |
 | 运行器 | 镜像里只读的运行器作 1 号进程，用户代码在它起的子进程里跑。结果走单独的文件描述符，不和用户的 stdout 混在一起 |
@@ -96,8 +96,9 @@
   | `WARM_POOL_SIZE` | `2` | 每个池保持的空闲容器数 |
   | `MAX_CONCURRENCY` | `16` | 同时在跑的执行数 |
   | `QUEUE_WAIT_MS` | `2000` | 排队最多等多久，等不到返回 `SANDBOX_BUSY` |
+  | `MAX_LARGE_BODIES` | `4` | 同时占着内存的大请求数：超过 1 MiB、带包或工作区的，从开始读算到写进沙箱（M4） |
   | `MAX_TIMEOUT_MS` | `300000` | 单次执行的上限 |
-  | `WORKSPACE_MB` | `64` | `/workspace` 的上限 |
+  | `WORKSPACE_MB` | `72` | `/workspace` 的大小。比工作区的上限（合计 64 MiB）多留 8 MiB：文件按页占空间，零碎文件多时，没超限的工作区也可能放不回去（M4） |
   | `EGRESS_SANDBOX_SOCKET` | `/run/agent-egress/sandbox.sock` | 挂进沙箱的代理 socket |
   | `EGRESS_CONTROL_SOCKET` | `/run/agent-egress/control.sock` | 登记和撤销出网授权 |
   | `REQUIRE_MTLS` | `true` | 只有 `APP_ENV=dev` 能关 |
@@ -117,12 +118,13 @@ enum ExecutionKind {
   EXECUTION_KIND_CODE = 1;      // 代码节点
   EXECUTION_KIND_FUNCTION = 2;  // 函数工具的调用和试运行
   EXECUTION_KIND_ANALYZE = 3;   // 读函数工具的签名，生成 schema 草稿
+  EXECUTION_KIND_SCRIPT = 4;    // 技能脚本（M4）
 }
 
 enum Isolation {
   ISOLATION_UNSPECIFIED = 0;
   ISOLATION_SANDBOX = 1;   // gVisor
-  ISOLATION_MICROVM = 2;   // M4 才有；M3 一律返回 ISOLATION_UNAVAILABLE
+  ISOLATION_MICROVM = 2;   // 还没有，一律返回 ISOLATION_UNAVAILABLE
 }
 
 message ExecutionLimits {
@@ -142,6 +144,7 @@ message ExecuteRequest {
   map<string, string> secrets = 9;       // 只设进子进程的环境，见第 7 节
   repeated string allowed_domains = 10;  // 为空就完全断网
   ExecutionLimits limits = 11;
+  // 12–17 是包、脚本和运行环境的字段，见 store-v1.md 8.1（M4）
 }
 
 enum ExecutionStatus {
@@ -185,6 +188,7 @@ message ExecuteResponse {
   StreamPreview stderr = 7;
   uint64 duration_ms = 8;      // executor 自己量的
   Analysis analysis = 9;       // 只有 ANALYZE 才有
+  // 11–13 是脚本的退出码、工作区和文件变化，见 store-v1.md 8.1（M4）
 }
 ```
 
@@ -195,9 +199,10 @@ message ExecuteResponse {
 | 方法与路径 | 说明 |
 | --- | --- |
 | `POST /v1/executions` | 请求体是 `ExecuteRequest`，`Content-Type: application/protobuf`，响应是 `ExecuteResponse`。执行失败也返回 200，原因写在 `error_code` 里。400、413、415、422 表示请求本身不对，503 表示 executor 没就绪 |
+| `GET /v1/runtimes` | 有哪些运行环境，各装了哪些库（M4，store-v1.md 8.3） |
 | `GET /livez`、`/healthz`、`/readyz` | 已有。`/readyz` 加上自检结果和各池的空闲数 |
 
-- 请求体上限 1 MiB。
+- 请求体上限 1 MiB；带包、带工作区快照的最多 32 MiB，超过 1 MiB 的同时最多有 `MAX_LARGE_BODIES` 个占着内存（从开始读算到写进沙箱），30 秒没传完返回 408（M4，store-v1.md 8.1）。
 - 平台断开连接时（运行被取消、整次运行超时），executor 杀掉这次执行的容器。
 - JSON 只为调试保留，`transport.py` 已经能按 `Content-Type` 和 `Accept` 协商。平台一律发 protobuf。
 
@@ -211,7 +216,8 @@ message ExecuteResponse {
 - `arguments_json`、`config_json` 是对象，嵌套不超过 32 层；
 - `secrets` 的名字合规（第 7 节），值不含 NUL；
 - `allowed_domains` 每项合规（6.3）；
-- `limits` 不超过 `MAX_TIMEOUT_MS` 和最大的资源档。
+- `limits` 不超过 `MAX_TIMEOUT_MS` 和最大的资源档；
+- 带包、脚本、工作区的，另外的规则见 store-v1.md 8.1（M4）。
 
 ## 5 一次执行
 
@@ -234,7 +240,8 @@ message ExecuteResponse {
 
 ```
 --runtime=<runsc | runsc-egress>   --network none
---read-only   --tmpfs /workspace:size=64m,noexec,nosuid,nodev
+--read-only   --tmpfs /workspace:size=72m,noexec,nosuid,nodev
+--tmpfs /pkg:size=40m,noexec,nosuid,nodev   # 解包用（M4，store-v1.md 8.2）
 --memory=<档>m   --memory-swap=<档>m   --cpus=1   --pids-limit=64
 --cap-drop=ALL   --security-opt=no-new-privileges   --user 65534:65534
 --log-driver none   -i（OpenStdin、StdinOnce），不开 TTY
@@ -276,11 +283,12 @@ message ExecuteResponse {
   - `env` 由 executor 组好，里面是密钥和代理变量（6.1）；
   - `limits` 里后三项是 executor 的固定值，不由平台传。
 - **子进程**：
-  - 运行器把 `source` 写进 `/workspace/main.py`，任务（入口、参数、配置等）写进 `/workspace/tmp` 下一个已删除的临时文件，然后起子进程 `python -I -B -X int_max_str_digits=4300 -m runner.child <任务fd> <结果fd>`：
+  - 运行器把 `source` 写进 `/workspace/main.py`，任务（入口、参数、配置等）写进内存里的匿名文件（memfd；没有时退回 `/workspace/tmp` 下一个已删除的临时文件），不占 `/workspace` 的额度，然后起子进程 `python -I -B -X int_max_str_digits=4300 -m runner.child <任务fd> <结果fd>`：
     - stdin 接 `/dev/null`，stdout、stderr 接到运行器读的管道；
     - 两个描述符用 `pass_fds` 传进去。子进程读完任务就关掉任务描述符，把结果通道挪到 fd 3；
     - `start_new_session=True`；
     - 环境里只有精简的基础变量，加上请求里的 `env`。运行器自己的环境里没有密钥。
+  - 任务准备不了（写不下、描述符用完）时不起子进程，返回 `RESOURCE_LIMIT`，说明里写明代码没有运行。
   - 子进程依次做这几件事：
     1. 设 rlimit：AS 取内存档的 80%，CPU 取超时加 1 秒，FSIZE 取 `statvfs("/workspace")` 算出的实际大小（拿不到时取 64 MiB），NOFILE 256，NPROC 64，CORE 0；
     2. 设 `OPENBLAS_NUM_THREADS=1`、`OMP_NUM_THREADS=1`；
@@ -355,13 +363,14 @@ message ExecuteResponse {
 | `CODE_ERROR` | 用户代码抛异常，包括语法错、导入失败、没有入口、参数和签名对不上 | 运行器 | 否 |
 | `TIMEOUT` | 墙钟到了、CPU 时间用完，或者被 executor 强杀 | 运行器、executor | 否 |
 | `MEMORY_LIMIT` | `MemoryError`，或者 `OOMKilled` | 运行器、executor | 否 |
-| `RESOURCE_LIMIT` | 其他资源上限：写文件超限、进程数超限 | 运行器 | 否 |
+| `RESOURCE_LIMIT` | 其他资源上限：写文件超限、进程数超限；或者任务准备不了，代码没有运行 | 运行器 | 否 |
 | `OUTPUT_TOO_LARGE` | 结果超过 1 MiB，或者 stdout、stderr 合计超过 8 MiB | 运行器 | 否 |
 | `OUTPUT_INVALID` | 根不是对象、有 NaN、不能序列化、整数越界、含 `\u0000`、嵌套太深 | 运行器 | 否 |
 | `SANDBOX_BUSY` | 排队超时 | executor | 是 |
 | `SANDBOX_ERROR` | 容器起不来、attach 失败、出网授权登记失败。这时用户代码还没开始跑 | executor | 是 |
 | `RUNNER_ERROR` | 结果帧缺失或不合协议，运行器异常退出 | executor | 否，用户代码可能已经跑过 |
 | `ISOLATION_UNAVAILABLE` | 要求的隔离级别做不到 | executor | 否 |
+| `PACKAGE_INVALID`、`WORKSPACE_TOO_LARGE`、`RUNTIME_UNAVAILABLE` | 带包的执行才有，见 store-v1.md 8.1（M4） | executor、运行器 | 否 |
 
 ## 6 出网
 
@@ -700,12 +709,13 @@ def main(arg1: str) -> dict:
 - **`config_schema`**：
   - 对象，`properties` 的每一项是 `string`、`number`、`integer`、`boolean` 之一，可以带 `title`、`description`、`default`；
   - 标 `x-secret: true` 的是密钥，只能是 `string`；
-  - 属性名符合 `^[a-z][a-z0-9_]{0,63}$`，最多 20 项；转成大写后不能和基础变量重名（第 7 节），如 `home`、`path`、`https_proxy`。
+  - 属性名符合 `^[a-z][a-z0-9_]{0,63}$`，最多 20 项；转成大写后不能和基础变量重名（第 7 节），如 `home`、`path`、`https_proxy`，也不能以 `agentpkg_` 开头（技能脚本的运行器变量，store-v1.md 8.2）。
 - **值存在哪**：
   - 工具是 `shared`：值在工具上，非密钥的在 `installed_tool.config`，密钥在 `secret_enc`；
   - 工具是 `per_binding`：值在绑定上，非密钥的在 `tool_binding.config_override`，密钥在 `tool_binding.secret_enc`；
-  - 修改：工具级用 `PUT /tools/{id}/function/config`；绑定的修改接口加 `config`、`secrets` 两项。密钥只写不读，接口只给提示。
-  - 密钥值短于 8 个字符，返回 400 `SECRET_TOO_SHORT`。
+  - 修改：工具级用 `PUT /tools/{id}/function/config`；绑定的修改接口加 `config`、`secrets` 两项。密钥只写不读，接口只给提示；
+  - 密钥值短于 8 个字符，返回 400 `SECRET_TOO_SHORT`；
+  - 存着的密文解不开时，重新填写当作没有旧值：只留这次填的，其余的一起清掉，审计里列出项名。只改非密钥配置时不解密，密文不动。
 - **调用时怎么给**：
   - 非密钥配置合成 `config_json`，用户代码从 `ctx.config` 读；
   - 密钥放进 `secrets`，环境变量名是属性名转大写；用户代码用 `ctx.secret("api_key")`，也可以直接读 `os.environ["API_KEY"]`。
@@ -731,9 +741,10 @@ def main(arg1: str) -> dict:
    | executor 的错误码 | `ToolCallResult` |
    | --- | --- |
    | `CODE_ERROR` | `failed`，`TOOL_FAILED`；`error_message` 写「函数出错：<异常类型>：<消息>」，交给模型 |
-   | `TIMEOUT` | `timeout` |
+   | `TIMEOUT` | `timeout`，消息写「调用超时，函数可能已经运行过」 |
    | 资源类、输出类 | `failed`，`TOOL_FAILED` |
-   | `SANDBOX_*`、连接失败 | `failed`，`TOOL_FAILED`，消息写「执行服务暂时不可用」 |
+   | `SANDBOX_*`、`ISOLATION_UNAVAILABLE`、`PACKAGE_INVALID`、`RUNTIME_UNAVAILABLE`、连接失败 | `failed`，`TOOL_FAILED`，消息写「执行服务暂时不可用，函数没有运行」 |
+   | `RUNNER_ERROR`、`EXECUTOR_ERROR` | `failed`，`TOOL_FAILED`，消息写「执行服务没有返回结果，函数可能已经运行过」 |
    | 其他 | `failed`，`TOOL_FAILED` |
 
 6. 平台侧做第二道脱敏（第 7 节），然后写 `last_call_error`、审计和指标。
@@ -977,7 +988,7 @@ executor/
 | 7 | 高风险档 | M3 只留接口，返回 `ISOLATION_UNAVAILABLE`；M4 有了包以后再接 Kata | M3 就接 Kata：要生产主机有 KVM（裸金属，或开了嵌套虚拟化），请运维确认 |
 | 8 | 分期 | 拆成 M3.1、M3.2 | 一次做完 |
 | 9 | 预装的库 | 标准库，加 `httpx`、`requests`、`python-dateutil`、`pyyaml`、`numpy`、`pandas` | 只用标准库：镜像小、攻击面小，但代码节点做数据处理不方便。也可以列更多 |
-| 10 | 上限和默认值 | 代码节点默认超时 30 秒，上限 300 秒；内存档 256、512、1024 MB，默认 256；结果 1 MiB；stdout、stderr 的预览各 64 KiB，执行详情里各存 8 KiB；`/workspace` 64 MiB | 调研建议默认超时 60 秒 |
+| 10 | 上限和默认值 | 代码节点默认超时 30 秒，上限 300 秒；内存档 256、512、1024 MB，默认 256；结果 1 MiB；stdout、stderr 的预览各 64 KiB，执行详情里各存 8 KiB；`/workspace` 64 MiB（M4 起 72 MiB） | 调研建议默认超时 60 秒 |
 | 11 | 用户代码能不能起子进程 | 不能。子进程自己装 seccomp 过滤，拒绝 `execve`；镜像里尽量不放 shell。要在 gVisor 下实测 | 允许，只靠进程数上限兜底。架构文档把「需要子进程」划为 L3 |
 | 12 | 代码节点能不能联网 | 不能，调外部接口用 HTTP 请求节点 | 允许声明域名，规则同函数工具。但代码节点是搭建者写的，这等于让搭建者绕过 HTTP 请求节点的平台白名单 |
 | 13 | 本机怎么验证 gVisor | 不改你的本机环境。开发机用 runc 开发模式；gVisor 相关的安全测试只在 Linux CI 上跑，需要你在工作流目录里加一个 job（附录 B）。那是受保护文件，我不能改 | 在 WSL 的 Ubuntu 里装原生 Docker Engine 和 runsc，要关掉 Docker Desktop 对它的 WSL 集成，否则两个 dockerd 冲突；或者把 runsc 装进 Docker Desktop 的虚拟机，这是社区做法，每次重启 Docker Desktop 都要重做 |
@@ -1102,7 +1113,7 @@ executor/
   - 只有 https 时才建 TLS 上下文。证书第一次执行时才读，读不了按 `INTERNAL_ERROR` 记；
   - 日志字段是 `idempotency_key`、`run_id`、`error_code`、`cause`，不记地址、源码、参数和输出。不用 `request_id` 这个名字，免得和 HTTP 请求的 `request_id` 混淆。
 - **没拿到响应时的错误码**（`executor/errors.py`）：
-  - `SANDBOX_ERROR`，可重试：建连失败、建连超时、等连接超时、请求没写完、503。TLS 证书校验失败也算建连失败；
+  - `SANDBOX_ERROR`，可重试：建连失败、建连超时、等连接超时、请求没写完、408（请求体没有按时传完）、503。TLS 证书校验失败也算建连失败；
   - `TIMEOUT`：请求发出后读超时；
   - `RESOURCE_LIMIT`：413；
   - 平台侧新增的 `EXECUTOR_ERROR`，不可重试，运行错误码是 `INTERNAL_ERROR`。用于：请求发出后连接断了（代码可能已经跑过）、其余 4xx 和 5xx、响应解不开、`status` 未指定、响应超过 4 MiB、成功但输出不是 JSON 对象（含 NaN、Infinity）；
@@ -1383,8 +1394,8 @@ executor/
 - **结果**：
   - 先脱敏，再按 output_schema 校验，所以问题说明里带出的键也是脱敏过的。`error_type` 也脱敏。
   - executor 回了成功，输出却不是对象、解不开：按违反协议处理，报 `EXECUTOR_ERROR`，stdout、stderr 照常带回。运行器保证成功时输出是对象。
-  - 超时的说明和 MCP 一样，是「调用超时」。
-  - 「执行服务暂时不可用」：写进 `last_call_error` 时带上 executor 的错误码，如「执行服务暂时不可用（SANDBOX_ERROR）」，交给模型的不带。
+  - 超时的说明是「调用超时，函数可能已经运行过」。
+  - 「执行服务暂时不可用」「执行服务没有返回结果」：写进 `last_call_error` 时带上 executor 的错误码，如「执行服务暂时不可用，函数没有运行（SANDBOX_ERROR）」，交给模型的不带。executor 给的具体原因（已脱敏）记进日志 `toolhub.call.executor_failed`。
 - **熔断**：计入的错误码在 `limits.EXECUTOR_BREAKER_FAILURES`，是 `SANDBOX_*` 和 `TIMEOUT`，连不上也映射成 `SANDBOX_ERROR` 计入。
 - **指标**：
   - `ap_tool_executions_total` 区分 `tool_type`，函数工具记 `function`。

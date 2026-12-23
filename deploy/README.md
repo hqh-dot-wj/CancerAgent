@@ -41,6 +41,7 @@
   - 存储在内网时，配 `S3_PUBLIC_ENDPOINT_URL` 为浏览器能访问的地址（https）；后端读写仍走 `S3_ENDPOINT_URL`。
   - 存储桶要允许管理后台来源的跨域 POST（CORS：`AllowedOrigins` 为管理后台域名，`AllowedMethods` 含 `POST`）。
   - 用本机 MinIO 开发时，默认放行所有来源，不用配。
+- **运行产出的文件**：存在 `runs/` 前缀下，到期由清理任务删。另外给这个前缀配一条对象存储自己的到期删除规则：进程正好死在「文件传完、还没记进数据库」之间时，留下的对象清理任务认不出来，靠它收尾。天数比 `RUNTIME_RUN_FILE_RETENTION_DAYS` 和 `RUNTIME_PENDING_TIMEOUT_MAX_MINUTES` 里较长的那个多 30 天：技能的工作区快照也在这个前缀下，运行还在等人处理的时候不能先被删掉。
 
 ## 工具中心的出网
 
@@ -73,6 +74,7 @@
   - `RUNSC_MIN_RELEASE`：钉住的 runsc 发布日期（`YYYYMMDD`），和 CI 用同一个；`RUNSC_PATH` 默认 `/usr/local/bin/runsc`。
   - mTLS：`TLS_CERT_FILE`、`TLS_KEY_FILE` 是 executor 的服务端证书；`TLS_CLIENT_CA_FILE` 只放签发平台客户端证书的 CA。
   - `HOST`、`PORT` 默认 `127.0.0.1:8001`，对平台开放时改成内网地址。
+  - 带包、带工作区的请求最多 32 MiB，同时最多有 `MAX_LARGE_BODIES` 个占着内存（默认 4，从开始读算到写进沙箱）。按上限估算，默认的并发下给 executor 进程留 1.5 GiB 内存，沙箱的内存另算；`MAX_CONCURRENCY`、`MAX_LARGE_BODIES` 调大时跟着加。
   - 安全基线或自检不过时拒绝启动，日志里列出原因。`/readyz` 返回自检结果和各池的空闲数，没就绪时是 503。
   - 停机（SIGTERM）时最多等 30 秒在途请求，再删掉全部沙箱容器。
 - **沙箱出口代理**（设计 6.2）：声明了域名的函数工具经它出网，和平台出口（Smokescreen）是两个实例。
@@ -156,3 +158,77 @@
     - 测试容器用 root 跑。
 - **出口代理的 linux 测试**（要 Unix socket，不要 Docker）：同上在 Linux 容器里跑，不挂 `docker.sock`，不加 `-m sandbox`，测试文件换成 `tests/egress_proxy/` 下的。
   - 上游是测试在本机起的服务，解析结果和地址策略都是注入的，只用文档保留地址，不连外部主机。
+
+## 工具与技能仓库 store
+
+设计见 `docs/design/store-v1.md`：部署 4.1，签名第 5 节，平台侧第 6 节。仓库和平台分开部署，互相不连数据库；平台只读仓库的下载域名。
+
+- **进程**：
+
+  | 进程 | 镜像 | 启动 | 说明 |
+  | --- | --- | --- | --- |
+  | store-api | `store/backend/Dockerfile` | 镜像默认的命令，端口 8002 | 无状态，可以起多个 |
+  | store-worker | 同上 | `python -m app.cli worker` | 至少一个。只有它配签名器，store-api 的环境里不要配 |
+  | store-checker | `store/backend/Dockerfile.checker` | 镜像默认的命令，端口 8003 | 解析不受信的包，按下面的要求隔离 |
+  | store-web | `pnpm --dir store/web build` 的静态文件 | `nginx/store.conf` 是站点的模板 | — |
+
+  - 设置都以 `STORE_` 开头，模板和说明在 `store/backend/.env.example`。
+  - 用云上的 KMS 或 Vault、HSM 签名时，构建镜像要带上对应的客户端库：`docker build --build-arg SIGNER_EXTRA=awskms -f store/backend/Dockerfile store/backend`，可选 `awskms`、`gcpkms`、`azurekms`、`vault`、`hsm`。
+- **store-checker 的隔离**：
+  - 放在内部网络里，不能出网，只有 store-worker 连得到。它没有登录；
+  - 不给数据库、对象存储的地址和任何密钥；
+  - 根文件系统只读，`/tmp` 挂 512 MiB 的 tmpfs；去掉全部 capability，加 `no-new-privileges` 和 `--init`；内存 2 GiB、进程数 256 够用；
+  - 主机的内核要支持 Landlock（5.13 以上），不支持时检查会报错，包不会通过；
+  - `STORE_APP_ENV=prod` 时不能设 `STORE_CHECKER_SKIP`；`STORE_RUNTIMES_FILE` 挂上运行环境清单，用 `make export-runtimes RUNTIME_IMAGE=<线上的沙箱镜像>` 导出。沙箱镜像换了，这一份要跟着换；
+  - 一个技能包约查 20 秒，几乎都花在 skill-scanner 上，机器慢时调大 `STORE_CHECKER_TOOL_TIMEOUT_SECONDS`。它同时查两个，其余排队，排队的时间算在 store-worker 的 `STORE_CHECKER_TIMEOUT_SECONDS` 里。
+- **对象存储**：两个桶。
+  - 私有桶放上传后还没审过的包，不对外；
+  - 公开桶放签名元数据和已发布的包，前面是下载域名（CDN 或静态站点），只开放匿名读单个对象，不能列目录。不存在的对象返回 404 或 403 都可以；
+  - 缓存：`metadata/timestamp.json` 最多 60 秒，其他文件内容不会变，可以长期缓存。写入时已经带上 `Cache-Control`，CDN 照它来就行；
+  - 两个进程各用各的账号：store-api 只要私有桶的读、写、删、列举；store-worker 要公开桶的读、写、删、列举，和私有桶的读、写、列举。列举不能省：没有它，S3 对不存在的对象回的是 403，程序分不清是没有这个对象还是没有权限，就绪检查也过不了；
+  - 吊销会删掉公开桶里的文件，但 CDN 可能还缓存着。平台按签名的索引取文件，不会再装上它；要让旧地址马上打不开，就在 CDN 上清掉 `targets/packages/<包>/<版本>/` 的缓存。
+- **反向代理**：`FORWARDED_ALLOW_IPS` 只填 Nginx 的地址，做法同平台。登录限流和审计的 IP 靠它。
+- **第一次上线**：
+  1. 建好数据库和两个桶，在 `store/backend` 下执行 `alembic upgrade head`；
+  2. 建三把在线密钥（KMS 里的 ECDSA P-256），签名权限只给 store-worker，开调用审计和告警；
+  3. root 仪式（下一条），得到 `1.root.json`；
+  4. 起 store-api、store-checker、store-worker；在 store-worker 的环境里（只有它有签名器）执行 `python -m app.cli tuf root publish 1.root.json`，store-worker 随后签出第一份索引；
+  5. `python -m app.cli accounts create-staff --email <邮箱> --name <名字> --role admin` 建第一个仓库管理员。命令打印一条一次性的链接，在页面上设密码、绑验证器。
+
+  staging、prod 上线前，先在练习用的环境里把仪式和轮换各走一遍，用的 KMS 或 HSM 要和线上同一种：自动化测试里的 KMS 是假的。
+- **root 仪式**：三把离线密钥由三个人分别保管，另有备份。
+  - 在断网的机器上用 `openssl` 或 YubiKey（PIV，P-256）生成离线密钥，私钥不离开各自的介质，只把三份公钥拿出来；
+  - 出草稿：`python -m app.cli tuf root init --root-key a.pub --root-key b.pub --root-key c.pub --targets <签名器> --snapshot <签名器> --timestamp <签名器> --out draft.json`；
+  - 至少两个人各签一次：`python -m app.cli tuf root sign draft.json --key <加密的私钥文件或 hsm: 的 URI>`；
+  - 发布之前用 `tuf root show draft.json` 核对公钥指纹、门限和有效期，几个人各看一遍；
+  - 全程记录。root 的有效期是 365 天，到期前 60 天起 store-worker 会在日志和「签名」页提醒，用 `tuf root init --from <现有的 root>` 出下一版，签名时离线密钥换过的要带 `--from`。
+- **在线密钥轮换、泄露**：`python -m app.cli tuf online rotate --role <角色> --signer <新签名器> --out draft.json`，照仪式签好。发布时先在 store-worker 的环境里把这个角色的 `STORE_TUF_*_SIGNER` 换成新的，再执行 `tuf root publish`（签名器和新 root 对不上会拒绝；中途失败就用同一份文件再执行一次，做完之前 store-worker 签不了），然后马上用新的设置重启 store-worker：在这之前它签不了，客户端手里的索引最多还能用 24 小时。平台在这期间可能同步失败一次，下一次就好。泄露时先在 KMS 里停掉旧密钥，再轮换，并对照泄露之前的索引核对目录。
+- **从备份恢复仓库的数据库**：备份以后发布过东西的话，库里的元数据版本号比公开桶里的小。直接启动 store-worker，会签出比平台见过的更旧的版本，平台一律当成回滚拒绝（`STORE_METADATA_INVALID`）。按这个顺序做：
+  1. 停掉 store-worker，恢复数据库，先不启动它；
+  2. 把版本号占到公开桶的前面。下面的 1000 要比公开桶 `metadata/` 里各角色的版本都大，拿不准就往大里写，版本号可以跳：
+
+     ```sql
+     INSERT INTO tuf_metadata (role, version, expires_at, body, signed_at)
+     SELECT role, 1000, now(), '', now()
+     FROM (VALUES ('targets'), ('snapshot'), ('timestamp')) AS online (role);
+     ```
+
+  3. 起 store-api，对照公开桶里最新的吊销清单（`targets/revocations/v1/`），把备份以后吊销的版本重新吊销一遍。漏了的话，它们会回到目录里；
+  4. 备份以后换过 root 的，在 store-worker 的环境里拿同一份 root 文件再执行一次 `tuf root publish`；
+  5. 启动 store-worker。备份以后上架的版本已经不在目录里，让发布者用原来的文件重新上传。
+- **数据库的超时**：设了 `idle_in_transaction_session_timeout` 的话，要比一次发布的时间长。store-worker 发布期间一直占着一个事务来拿锁，被断开就得重来。
+- **日常的命令**（在 `store/backend` 下，或者进 store-api 的容器）：
+  - 重置密码的链接：`python -m app.cli accounts reset-link --email <邮箱>`；验证器也丢了时加 `--reset-totp`。链接等于一次登录的权限，只经可靠的渠道交给本人。
+- **平台接仓库**（后端的环境）：
+  - `TOOLHUB_STORE_ENABLED=true`，`TOOLHUB_STORE_METADATA_URL`、`TOOLHUB_STORE_TARGETS_URL` 填下载域名下的两个目录，都以 `/` 结尾；
+  - `TOOLHUB_STORE_ROOT_FILE` 指向随部署下发的 `1.root.json`。这份文件决定平台信任谁，要从仪式的记录里取，不要从下载域名拿；
+  - 平台访问仓库也走出口代理，地址规则同 MCP 服务：仓库放在内网时，网段要写进 `TOOLHUB_PRIVATE_CIDRS` 和代理的 `--allow-range`；代理配了按域名的放行时，加上下载域名；
+  - 换成另一个仓库时，换掉 root 文件，再在后端的容器里执行 `python cli.py store reset-trust`；
+  - 指标 `ap_toolhub_store_stale` 变成 1，说明超过 `TOOLHUB_STORE_STALE_ALERT_HOURS` 没同步成功，吊销可能没送到，要告警。
+- **本地开发**：
+  1. 复制 `store/backend/.env.example` 为 `.env`，填 `STORE_SESSION_SECRET_KEY`；
+  2. 在 `store/backend` 下执行 `python -m scripts.init_dev` 建库和两个桶；设好环境变量 `STORE_DATABASE_URL`（和 `.env` 里相同，alembic 不读 `.env`），再执行 `alembic upgrade head`；
+  3. `python -m app.cli tuf dev-keys --out .local/tuf` 生成开发用的密钥，把打印出的三行 `STORE_TUF_*_SIGNER` 写进 `.env`，再照上面的步骤 `root init`、`root sign`、`root publish`；
+  4. 起 store-api（`uvicorn app.main:app --port 8002`）、store-worker（`python -m app.cli worker`），前端 `pnpm --dir store/web dev`；
+  5. 检查默认在 store-worker 本机起进程做，`STORE_CHECKER_SKIP` 跳过没装的扫描器，结果记成警告。要跑全部检查时起 `docker compose -f deploy/compose/docker-compose.dev.yml --profile store up -d --build store-checker`，设 `STORE_CHECKER_URL=http://localhost:8003`，它在本机没有断网。
+  6. 平台的两个地址填 `http://localhost:9000/store-public/metadata/`、`http://localhost:9000/store-public/targets/`，root 文件填刚才签好的那份。后端要设 `ALLOW_PRIVATE_EGRESS_IN_DEV=true` 才连得上本机的地址。

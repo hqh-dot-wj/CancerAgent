@@ -42,8 +42,8 @@
 
 | 名词 | 含义 | 表 |
 | --- | --- | --- |
-| 工具 | 一个注册过的远程 MCP 服务；M3、M4 起也可以是函数包、技能包 | `installed_tool` |
-| 操作 | 工具里可以调用的一项，对应 MCP 的 tool | `tool_operation` |
+| 工具 | 一个注册过的远程 MCP 服务；M3 起也可以是后台编写的函数工具，M4 起也可以是从仓库装的函数包、技能包 | `installed_tool` |
+| 操作 | 工具里可以调用的一项：MCP 的 tool、函数包的操作、技能包的脚本 | `tool_operation` |
 | 绑定 | 把工具挂到一个智能体上：启用哪些操作、函数名前缀、要不要确认、可选的自带凭据 | `tool_binding`、`tool_binding_operation` |
 | 凭据 | 访问工具或外部接口用的密钥：工具级的、绑定级的、HTTP 凭据 | 前两种存在工具和绑定的行上，HTTP 凭据存在 `http_credential` |
 | 白名单 | HTTP 请求节点能访问的地址规则 | `egress_rule` |
@@ -54,6 +54,8 @@
 
 迁移编号用 0011，排在主控的 0010（agent、runtime 的表）之后，编号可以调。表都在 `app/toolhub/tables.py`。
 
+M4 另加的表在 store-v1.md：仓库的同步状态、信任的元数据、目录和版本（6.3，`store_tables.py`），已安装的版本（7.1，`package_tables.py`），技能的工作区（10.1，`skill_tables.py`）。
+
 ### 2.1 `installed_tool`
 
 | 列 | 类型 | 说明 |
@@ -62,8 +64,8 @@
 | `name` | str(50) | 显示名，全局唯一，规则同 `app/iam/schemas/names.py` |
 | `description` | str(500) | 可空 |
 | `type` | str(16) | `mcp`；M3.2 加 `function`（新列和新表见 executor-v1.md 10.1），M4 加 `skill` |
-| `source` | str(16) | `manual`（后台注册）；M4 加 `store`（仓库安装） |
-| `status` | str(16) | `enabled`、`disabled`；`revoked` 只由 M4 的吊销同步写入 |
+| `source` | str(16) | `manual`（后台注册、编写）；M4 加 `store`（仓库安装） |
+| `status` | str(16) | `enabled`、`disabled`；`revoked` 只由仓库的吊销同步写入（store-v1.md 6.5） |
 | `server_origin` | str(255) | `scheme://host:port`，明文，用于显示、日志和同源校验 |
 | `server_url_enc` | text | 完整地址，信封加密。有的托管服务把密钥放在路径里，所以整条地址按密钥处理 |
 | `server_url_hint` | str(255) | 脱敏的地址：去掉查询串，路径里长于 16 个字符的段换成 `…` |
@@ -84,7 +86,7 @@
 | `last_sync_error` | str(512) | 脱敏后的错误 |
 | `sync_warnings` | jsonb | 工具级的同步提示，每项 `{code, params}`：操作超过 200 个（`too_many_operations`）、定义不合规被跳过（`definition_skipped`，`params.reason` 见 3.4）。操作级的提示在 `tool_operation.warnings` |
 | `last_call_error`、`last_call_error_at` | str(512)、timestamptz | 最近一次调用失败的原因和时间。成功调用不写库 |
-| `package_id`、`package_version`、`sha256`、`manifest` | — | M4 用，现在恒为空 |
+| `package_id`、`package_version`、`sha256`、`manifest` | — | 从仓库装的才有，当前版本的（store-v1.md 7.1）；其余为空 |
 | `created_by` | str(64) | — |
 | `version` | int | 乐观锁，`ETag` 由它生成 |
 | `created_at`、`updated_at` | timestamptz | `TimestampMixin` |
@@ -432,6 +434,7 @@ sequenceDiagram
 | 情况 | `status` | `error_code` |
 | --- | --- | --- |
 | 参数不符合 `inputSchema`（平台校验） | failed | `TOOL_ARGUMENTS_INVALID` |
+| 现在的定义要用户确认，`ctx.confirmed` 为假 | failed | `CONFIRMATION_REQUIRED`，没有执行 |
 | 工具停用，操作待复核或被管理员停用，`per_binding` 的绑定没有凭据 | failed | `TOOL_UNAVAILABLE` |
 | 绑定不存在或不属于这个智能体，操作不在绑定里或已从服务上消失，工具已吊销 | failed | `REPUBLISH_REQUIRED` |
 | 地址不在允许范围、解析到受限 IP、代理拒绝 | failed | `HTTP_TARGET_NOT_ALLOWED` |
@@ -445,7 +448,7 @@ sequenceDiagram
 | 超时（`MCPError` 的 `REQUEST_TIMEOUT`，或外层 `asyncio.timeout`） | timeout | `TOOL_TIMEOUT` |
 | 结果超长 | succeeded | —，`truncated = true` |
 
-所有失败都在工具上更新 `last_call_error` 和 `last_call_error_at`，写库前先脱敏。同一工具 1 分钟内最多写一次，用 Redis 键去重。
+所有失败都在工具上更新 `last_call_error` 和 `last_call_error_at`，写库前先脱敏。同一工具 1 分钟内最多写一次，用 Redis 键去重。`CONFIRMATION_REQUIRED` 除外：操作没有被调用，只记指标，不计熔断、不扣限流、不记审计。
 
 ## 5 出口
 
@@ -700,13 +703,14 @@ class ToolhubReferenceRegistry:
    - 一条连接查询取齐绑定、工具、操作，确认绑定属于 `ctx.agent_id`，而且操作可调用（2.7）；
    - 不缓存：停用、复核状态的变化，下一次调用就生效。
 2. **校验参数**：按 4.4 的校验器校验 `arguments`。不合法返回 `TOOL_ARGUMENTS_INVALID`，说明里列出前 5 条错误，供模型修正。
-3. **限流、并发、熔断**：按 4.3。
-4. **凭据**：解密工具级或绑定级凭据，组成认证请求头，算凭据指纹。
-5. **校验地址**：校验服务地址（5.2，有缓存）。
-6. **调用**：从连接池取客户端（4.2），调 `call_tool(operation, arguments, read_timeout_seconds=…, meta=…)`。
-7. **处理结果**：按 4.4，脱敏。
-8. **审计**：操作有副作用时，用 `record_detached` 记一条 `toolhub.operation.call`，成功和失败都记（第 10 节）。
-9. **指标**：记调用指标（第 10 节）。
+3. **确认**：现在的定义要用户确认、`ctx.confirmed` 为假的，返回 `CONFIRMATION_REQUIRED`，不往下走。
+4. **限流、并发、熔断**：按 4.3。
+5. **凭据**：解密工具级或绑定级凭据，组成认证请求头，算凭据指纹。
+6. **校验地址**：校验服务地址（5.2，有缓存）。
+7. **调用**：从连接池取客户端（4.2），调 `call_tool(operation, arguments, read_timeout_seconds=…, meta=…)`。
+8. **处理结果**：按 4.4，脱敏。
+9. **审计**：操作有副作用时，用 `record_detached` 记一条 `toolhub.operation.call`，成功和失败都记（第 10 节）。
+10. **指标**：记调用指标（第 10 节）。
 
 整个过程不抛业务异常，结果都放在 `ToolCallResult` 里返回。只有程序错误才抛出去，由 runtime 记成 `INTERNAL_ERROR`。
 
@@ -907,13 +911,14 @@ v1 不做调用统计页面，工具详情只显示最近一次失败的原因�
 | 事件 | 草稿和发布校验 | 线上运行 | 怎么恢复 |
 | --- | --- | --- | --- |
 | 工具停用 | `TOOL_DISABLED` | `TOOL_UNAVAILABLE` | 管理员启用后马上恢复，不用重新发布 |
-| 工具被吊销（M4） | `TOOL_REVOKED` | `REPUBLISH_REQUIRED` | 换用别的工具，重新发布 |
+| 工具被吊销 | `TOOL_REVOKED` | `REPUBLISH_REQUIRED` | 管理员升级或切换到没被吊销的版本，再启用，不用重新发布；没有可用的版本时换用别的工具，重新发布 |
 | 操作定义变了，待复核 | `TOOL_OPERATION_PENDING_REVIEW` | `TOOL_UNAVAILABLE` | 管理员复核通过后马上恢复 |
 | 操作从服务上消失 | `TOOL_OPERATION_REMOVED` | `REPUBLISH_REQUIRED` | 服务恢复这个操作；智能体节点用到的，也可以从绑定里去掉它；工具节点用到的，改图后重新发布 |
 | 操作被管理员停用 | `TOOL_DISABLED` | `TOOL_UNAVAILABLE` | 管理员启用 |
 | 绑定被删 | `TOOL_BINDING_NOT_FOUND` | `REPUBLISH_REQUIRED` | 重新绑定，重新发布 |
 | 发布人失去使用权 | `TOOL_NOT_USABLE` | `REPUBLISH_REQUIRED` | 恢复授权，或由有权限的人重新发布 |
 | 自带凭据缺失 | `CREDENTIAL_NOT_FOUND` | `TOOL_UNAVAILABLE` | 补上凭据 |
+| 必填配置没填 | `FUNCTION_CONFIG_MISSING`（后台编写的）、`PACKAGE_CONFIG_MISSING`（仓库装的） | `TOOL_UNAVAILABLE` | 补上配置 |
 | 凭据失效（服务返回 401） | — | `TOOL_FAILED` | 更换凭据 |
 | HTTP 凭据被删 | `CREDENTIAL_NOT_FOUND` | `REPUBLISH_REQUIRED` | 重新建凭据，重新发布 |
 
@@ -932,7 +937,7 @@ v1 不做调用统计页面，工具详情只显示最近一次失败的原因�
   | `toolhub.egress_rule.changed` | `rule_id` |
 
 - outbox 的投递现在还没有订阅方。runtime 的复查在 M2.1 不缓存（agent-v1.md 13.4），这些事件留给以后加缓存时让缓存失效。
-- `poll_store_revocations` 保持占位，在 M4 接仓库的吊销列表：吊销时把对应工具的 `status` 置为 `revoked`。
+- 仓库的吊销由 `app.toolhub.tasks.sync_store` 处理：当前版本被吊销时，把工具的 `status` 置为 `revoked`（store-v1.md 6.5）。
 
 ## 12 后台页面
 
@@ -1073,8 +1078,10 @@ backend/app/toolhub/
     limits.py          # 限流、并发、熔断
     schemas.py         # 去掉 pattern 的 schema 校验器
     secrets.py         # 加解密（AAD 见 2.6）、凭据转请求头、脱敏用的密钥列表和提示
-  tasks.py             # sync_due_tools；poll_store_revocations 仍是占位
-  store_client/        # M4
+  tasks.py             # sync_due_tools；sync_store、purge_skill_workspaces（M4）
+  store_client/        # 仓库同步：TUF 客户端、目录、吊销（M4，store-v1.md 第 6 节）
+  packages/            # 包规则、制品、运行环境、权限（M4，store-v1.md 第 3、7、9 节）
+  skills/              # 技能的说明、文件、工作区（M4，store-v1.md 第 10 节）
 ```
 
 文件不超过 500 行，函数不超过 60 行（代码形状检查）。按上面拆，一般不会超。
@@ -1203,7 +1210,7 @@ C 集成由主控做：
 - 新建和 PATCH 的响应头带 `ETag`，和响应体里的 `etag` 相同。没有任何变化的 PATCH 不加 `version`、不记审计、不写 outbox，`etag` 不变。
 - 幂等：scope 是「动作名:智能体 ID:用户 ID」，白名单是「动作名:用户 ID」；指纹里的 `SecretStr` 换成 HMAC-SHA256（键由 `session_secret_key` 派生），同一个键只换了令牌也会 409 `IDEMPOTENCY_KEY_CONFLICT`，密钥不进幂等表。
 - 失败审计：400、409 用同一个动作名记 `record_rejection`；403 只有 `TOOL_NOT_USABLE` 记一条 `authz.denied`；404、412、428、422 不记。
-- 并发：同一个智能体的绑定写操作先取事务级咨询锁（键 `toolhub.bindings:{agent_id}`），白名单新建也取咨询锁；别名、凭据名重复在保存点里按约束名转成 409，会话还能接着用。
+- 并发：新建、修改绑定依次锁工具行（`FOR SHARE`）、这个智能体的事务级咨询锁（键 `toolhub.bindings:{agent_id}`）、绑定行。工具行最先锁：升级、改工具也是先锁工具行再动绑定行，反过来会死锁。白名单新建也取咨询锁；别名、凭据名重复在保存点里按约束名转成 409，会话还能接着用。
 - 可空的 JSONB 列用 `JSONB(none_as_null=True)`：Python 的 None 存成 SQL 的 NULL，不是 JSON 的 null（否则 `approved_definition` 写 None 会撞 `ck_tool_operation_approved_pair`）。
 - 应用没装配加密器或 `ToolhubService` 时返回 503 `TOOLHUB_UNINITIALIZED`。
 
@@ -1281,7 +1288,7 @@ C 集成由主控做：
 
 **调用（8.4）**
 
-- 每次调用都重查能不能调用，不缓存。顺序：参数校验 → 截止时间 → 熔断 → 限流（先绑定的桶，再工具的桶）→ 并发 → 解密服务地址和凭据（行 id 作 AAD）→ 服务地址的源必须等于登记的 `server_origin` → 地址检查（5.2）。
+- 每次调用都重查能不能调用，不缓存。顺序：参数校验 → 确认 → 截止时间 → 熔断 → 限流（先绑定的桶，再工具的桶）→ 并发 → 解密服务地址和凭据（行 id 作 AAD）→ 服务地址的源必须等于登记的 `server_origin` → 地址检查（5.2）。
 - 超时取工具的 `timeout_ms` 和运行剩余时间中较小的，外面再套 2 秒保护；结果按这次用到的密钥再脱敏一遍。
 - 参数校验没用 jsonschema 库，自己写了校验器（`schema_run.py`、`schema_keywords.py`、`schemas.py`）：jsonschema 没有类型标注，还会执行 `pattern` 里的正则。深度最多 64 层、最多 100000 步，问题最多列 5 条，不回显参数值。请用户确认前的校验（agent-v1.md 27.5）用的是同一个 `validate_arguments`。
 - 熔断：只有连不上、服务端出错、超时记失败，到了服务那一步的其余结果都记成功，本地就拒掉的不计；连续 5 次失败断开，30 秒后放一次试探。

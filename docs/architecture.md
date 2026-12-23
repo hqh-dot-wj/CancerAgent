@@ -62,7 +62,7 @@
 4. 知识库绑定一个「向量空间」，即模型、版本、维度、输入格式的组合。向量表按空间分区，换模型时在后台蓝绿重建。
 5. 工具分四类：函数、MCP、技能、智能体。MCP 只接远程 Streamable HTTP，按 2026-07-28 规范；技能遵循 Agent Skills 开放标准。
 6. 第三方代码只在 executor 里执行：每次执行起一个 gVisor 容器，默认断网，只放行包里声明的域名。
-7. 仓库里的包由清单、载荷和签名组成。索引采用 TUF 风格的签名元数据，支持吊销。包上架前要经过自动扫描，再按风险等级决定是否人工审核。
+7. 仓库里的包由清单和载荷组成，完整性由签名索引保证：索引是 TUF 元数据，支持吊销。包上架前要经过自动扫描，再按风险等级决定是否人工审核。
 8. 权限由角色加资源授权表组成，在保存、发布、运行三处分别校验。
 9. 智能体统一存成一张图，表单和画布编辑同一份数据，运行时只有一条路径。图引擎自研，不引入 LangGraph；画布用 @xyflow/vue。
 10. 平台进程里不执行用户写的东西：条件用结构化比较，模板只做占位替换，代码只在 executor 里执行，MCP 配置只当数据。
@@ -263,8 +263,10 @@ flowchart TB
   subgraph StoreZone["仓库（独立部署，公网）"]
     storeweb["store-web"]
     storeapi["store-api"]
+    storeworker["store-worker<br/>检查、签名、发布"]
+    storechecker["store-checker<br/>自动检查，不能出网"]
     storedb[("仓库数据库")]
-    cdn[("包与签名元数据")]
+    cdn[("下载域名<br/>包与签名元数据")]
   end
 
   outside["模型供应商 / MCP 服务 / 外部 API"]
@@ -287,10 +289,13 @@ flowchart TB
   pegress --> outside
   api -- "模型调用" --> outside
   worker -- "向量、OCR API" --> outside
-  api -- "索引、下载、吊销列表" --> cdn
+  worker -- "仓库同步" --> pegress
+  pegress -- "索引、下载、吊销清单" --> cdn
   storeweb --> storeapi
   storeapi --> storedb
-  storeapi -- "发布签名后的包" --> cdn
+  storeworker -- "取任务" --> storedb
+  storeworker -- "送检" --> storechecker
+  storeworker -- "发布包和签名元数据" --> cdn
 ```
 
 | 容器 | 职责 | 技术 | 扩展方式 |
@@ -301,12 +306,14 @@ flowchart TB
 | worker | 文档解析、分块、向量化、网页同步、仓库同步、任务型智能体的运行 | Celery 5.7 | 按队列分别扩展 |
 | scheduler | 定时任务：同步、清理、吊销轮询、心跳检查 | Celery beat | 单实例 |
 | executor | 接收执行请求，创建和回收沙箱 | FastAPI，加上 containerd 或 Docker 和 gVisor runsc | 独立主机，按并发扩容 |
-| 平台出口代理 | MCP、HTTP 请求节点、网页抓取唯一的出网通道；建连时自己解析域名，拒绝内网地址 | Smokescreen | 部署在执行区 |
+| 平台出口代理 | MCP、HTTP 请求节点、网页抓取、访问仓库唯一的出网通道；建连时自己解析域名，拒绝内网地址 | Smokescreen | 部署在执行区 |
 | 沙箱出口代理 | 沙箱唯一的出网通道：只接受 CONNECT 到 443 端口，按本次执行的令牌放行声明的公网域名，不放行任何内网段（executor-v1.md 第 6 节） | executor 自带的 asyncio 代理，独立进程和用户 | 和 executor 同机 |
 | PostgreSQL | 业务数据、向量、全文索引 | PostgreSQL 17 或 18，pgvector 1.0，btree_gin | 主备，后续加读副本 |
 | Redis | 缓存、Celery broker、限流、SSE 事件流、取消信号 | Redis 7 及以上，或 Valkey | 主从加哨兵 |
 | 对象存储 | 原文件、解析中间结果、图片、包 | S3 兼容 | 云厂商 OSS 或自建 |
-| store-api、store-web | 仓库服务和发布者门户 | FastAPI、Vue | 独立部署 |
+| store-api、store-web | 仓库的接口，发布者和审核员的页面 | FastAPI、Vue | 独立部署 |
+| store-worker | 仓库的后台任务：检查、发布签名元数据、定时重签、验证命名空间。只有它能用签名密钥 | 和 store-api 同一套代码，PostgreSQL 做队列 | 可以起多个，改元数据的任务串行 |
+| store-checker | 解析上传的包、跑自动检查。没有数据库和密钥，不能出网 | FastAPI，自带固定版本的扫描器 | 单独的镜像 |
 
 运行时先作为平台服务里的一个模块：对话型的运行在 api 进程的后台协程里执行；任务型的运行可能持续数分钟，放在 worker 的 `runtime` 队列里执行（`app.runtime.tasks.execute_run`）。心跳超时的运行由 `reap_stale_runs` 每 15 秒巡检一次、标为中断，过了保留期的运行由 `purge_runs` 每天清理，子流程和智能体工具建的子运行跟着父运行清理；并发、上限、超时、保留期等配置以 `RUNTIME_` 开头（agent-v1.md 第 20 节）。两者都把事件写进 Redis Stream，SSE 端点只读流，所以执行放在哪里不影响前端。并发上来之后，再把运行时拆成独立的 runtime 进程。
 
@@ -339,7 +346,7 @@ flowchart LR
 | iam | 用户、用户组、角色、资源授权、登录（本地账号加 OIDC）、会话、API Key、组织架构同步 | user、user_group、resource_grant、api_key | `authorize(subject, action, resource)`、`filter_visible(subject, type, ids)` |
 | model_hub | 供应商、模型、向量空间；模型网关；限流、重试、降级、计量；查询向量缓存 | provider、model、embedding_space | `chat()`、`embed()`、`rerank()` |
 | knowledge | 知识库、文档、段落、分块、关联问题、术语库与同义词；入库流水线与问答表、网页导入；混合检索与命中测试；评测集与待优化问题回流池；换向量模型 | knowledge_base、kb_document、kb_paragraph、kb_chunk、kb_chunk_vector、kb_space_migration | `RetrievalService.retrieve()`，runtime 只经由 `knowledge.retrieval` 调用 |
-| toolhub | 已安装工具与操作的复核、绑定与函数名、凭据、出网白名单、MCP 连接与同步、调用的限流与熔断、HTTP 请求的执行；M4 加仓库客户端 | installed_tool、tool_operation、tool_binding、http_credential、egress_rule | `ToolhubService`：`describe_bindings()`、`check_bindings()`、`call_operation()`、`http_request()`、`check_http_target()`，见 `docs/design/toolhub-v1.md` 第 8 节 |
+| toolhub | 已安装工具与操作的复核、绑定与函数名、凭据、出网白名单、MCP 连接与同步、调用的限流与熔断、HTTP 请求的执行；仓库的同步，包的安装、升级和吊销，技能的脚本和工作区（M4） | installed_tool、tool_operation、tool_binding、http_credential、egress_rule | `ToolhubService`：`describe_bindings()`、`check_bindings()`、`call_operation()`、`http_request()`、`check_http_target()`，见 `docs/design/toolhub-v1.md` 第 8 节 |
 | agent | 智能体草稿，即图 DSL 和各类节点的配置模型；结构与引用校验、版本快照、发布校验（含子流程的调用链）、调试会话 | agent、agent_version | `get_published(agent_id)`、`publish()`；`describe_versions()`、`describe_current_io()` 给出子流程、智能体工具目标的输入输出；DSL 的类型供 runtime 读取 |
 | runtime | 一次运行的执行：加载快照，由图引擎按图调度节点（变量池、暂停与恢复、上限、事件流、取消、超时）；容器的每一轮和节点的错误策略；各类节点的执行器；智能体节点里的检索、上下文组装、工具调用循环和人工确认；子流程和智能体工具的子运行 | run、run_step | `start_run()`、`cancel_run()`；待处理项处理完即恢复运行 |
 | conversation | 会话、消息、引用、反馈、SSE 订阅与续传 | conversation、message | 前台 API |
@@ -470,7 +477,11 @@ erDiagram
 | kb_eval_case | kb_id, question, expected_paragraph_ids, expected_paragraph_shas | 评测集；按段落内容哈希匹配，重建、改分块策略后仍然有效；期望段落的正文改了或删了才失效，评测时跳过 |
 | kb_eval_run | id, kb_id, status, options, requested_by, attempts, lease_token, lease_until, report, error_code | 评测作业，在 worker 里执行；status 取 queued、running、succeeded、failed，一个库同时只有一个未结束的作业，每库保留最近 20 条已结束的 |
 | kb_missed_query | id, kb_id, query_norm, query_text, source, status, hit_count, top_score, occurrences, last_seen_at | 待优化问题回流池；source 取 runtime、hit_test，status 取 open、resolved、ignored；同库同一规范化问题在 open 时只有一条，再出现就累加 occurrences |
-| installed_tool | id, name, type, source, status, server_origin, server_url_enc, auth_kind, secret_enc, credential_mode, protocol_version, timeout_ms, max_concurrency, rate_limit_per_minute, sync_status, next_sync_at, sync_warnings, last_call_error, package_id, package_version, sha256, manifest, version | status 取 enabled、disabled、revoked（revoked 只由 M4 的吊销同步写入）；完整地址和工具级凭据信封加密；package_* 留给 M4 |
+| installed_tool | id, name, type, source, status, server_origin, server_url_enc, auth_kind, secret_enc, credential_mode, protocol_version, timeout_ms, max_concurrency, rate_limit_per_minute, sync_status, next_sync_at, sync_warnings, last_call_error, package_id, package_version, sha256, manifest, version | type 取 function、mcp、skill；source 取 manual、store；status 取 enabled、disabled、revoked（revoked 只由吊销同步写入）；完整地址和工具级凭据信封加密；从仓库装的，package_* 是当前版本 |
+| tool_package_version | id, tool_id, package_id, version, sha256, object_key, manifest, risk, permissions, permissions_sha256, skill, status, installed_by, installed_at | 装过、还留着的版本，默认留 5 个；切换版本只改当前指向哪一个 |
+| store_package、store_package_version | 包 ID、版本、状态、风险等级、权限摘要、目标文件的路径和 sha256 | 仓库目录在本地的副本，每次同步整份更新；页面只读它 |
+| store_sync_state、store_trusted_metadata | 上次同步的结果；各角色最近一份通过校验的元数据 | 元数据存库里，换一个 worker 也不会退回旧版本 |
+| skill_workspace | session_key, run_id, seq, object_key, size, file_count, expires_at | 技能的工作区快照：一个步骤的一次尝试一个会话 |
 | tool_operation | tool_id, name, current_definition, current_hash, approved_definition, approved_hash, review_status, enabled, side_effect | 一个工具里的一个操作；模型和画布只看复核过的定义，同步发现定义变了就退回待复核 |
 | tool_binding | id, agent_id, tool_id, alias, require_confirmation, secret_enc, secret_hint, config_override, rate_limit_per_minute, version | 别名是函数名前缀，同一个智能体内唯一；工具设成每个绑定自带凭据时，凭据加密存在这里；不进版本快照 |
 | tool_binding_operation | binding_id, agent_id, operation, function_name | 绑定启用了哪些操作和分到的函数名，函数名同一个智能体内唯一 |
@@ -483,6 +494,7 @@ erDiagram
 | message | id, conversation_id, role, content, agent_version_id, status | — |
 | run | id, agent_id, agent_version_id, kind, debug, debug_session_id, debug_mode, debug_node_id, base_run_id, parent_run_id, conversation_id, message_id, created_by, status, inputs, answer, outputs, state, usage, error_code, error_message, error_node_id, pending_deadline_at, heartbeat_at, created_at, started_at, ended_at | status 取 queued、running、paused、succeeded、failed、cancelled、interrupted；state 保存变量池、恢复点和暂停原因，暂停后从这里恢复；整次运行的摘要由 run_step 得出；message_id 只在对话型运行里有值；debug 为真时是后台调试，agent_version_id 为空，临时快照存在 state 里；parent_run_id 只在子运行上有值，指向调它的运行，子运行的 agent_version_id 是锁定的目标版本（父运行是调试运行时也带），没有会话 |
 | run_step | id, run_id, node_id, node_type, parent_step_id, iteration_index, attempt, status, input, output, detail, error_code, error_message, usage, started_at, ended_at | 每个节点执行一次记一行；status 取 running、succeeded、failed、skipped、paused、cancelled；容器里的步骤用 parent_step_id、iteration_index 挂在容器的步骤下；input、output 脱敏后保存，超长截断；执行详情和调试面板读这张表 |
+| run_file | id, run_id, step_id, name, mime_type, size, sha256, object_key, expires_at, purged_at | 技能产出的文件，默认留 30 天；文件值只带 id，用到时回这里查 |
 | outbox | id, topic, payload, published_at | 领域事件 |
 | audit_log | actor, action, resource, summary, ip, at | 只能追加 |
 
@@ -575,7 +587,9 @@ parsed/{document_id}/content.md              由块结构渲染的 Markdown，�
 parsed/{document_id}/local.json              需要 OCR 时，先存本地解析出的页
 parsed/{document_id}/ocr/{n}.json            第 n 个 OCR 作业的结果，已归一化
 parsed/{document_id}/images/{n}.png          抽取出的图片
-packages/{package_id}/{version}.agentpkg     已下载的包（只读）
+packages/{package_id}/{version}/{版本行 id}.agentpkg     已下载的包（只读），用之前每次核对 sha256
+runs/{run_id}/skills/{session_key}/{seq}-{随机串}.tar.gz   技能的工作区快照
+runs/{run_id}/files/{file_id}                技能产出的文件
 ```
 
 块结构的格式见 `docs/design/knowledge-v1.md` 第 4.1 节。删除文档时按 `raw/{kb_id}/{document_id}/` 和 `parsed/{document_id}/` 两个前缀清理。
@@ -799,29 +813,29 @@ sequenceDiagram
 ```mermaid
 flowchart LR
   up["发布者上传包"] --> v["结构校验<br/>manifest、SKILL.md"]
-  v --> s["自动扫描<br/>恶意代码、依赖漏洞、指令注入"]
-  s --> d["沙箱试运行<br/>记录网络和文件行为"]
-  d --> h{"需要人工审核？"}
+  v --> s["自动检查<br/>代码、密钥、说明文本、许可证"]
+  s --> h{"需要人工审核？"}
   h -- "是" --> r["人工审核"]
   h -- "否" --> sign["签名"]
   r --> sign
   sign --> idx["更新签名索引"]
 ```
 
-以下几种情况必须人工审核：新发布者的第一个包；权限比上一版扩大的新版本；声明了外部副作用、子进程权限或较宽网络权限的包。风险分级见 [11.5](#115-仓库服务)。
+v1 每个版本都要人工审核。以后可以改成按风险：新发布者的包、权限比上一版扩大的、有外部副作用、子进程权限或较宽网络权限的才审，风险分级见 [11.5](#115-仓库服务)。沙箱试运行 v1 不做，原因见 `docs/design/store-v1.md` 第 16 节。
 
 **安装（平台侧）：**
 
 1. toolhub 定时拉取签名索引，校验签名和有效期，防止回滚攻击和冻结攻击。
-2. 管理员在后台浏览并选择版本。平台下载包，校验 sha256 和签名。
+2. 管理员在后台浏览并选择版本。平台下载包，按签名索引校验长度和 sha256，再按同一套规则检查一遍内容。
 3. 平台展示权限清单（网络域名、外部副作用、资源上限），管理员确认后安装。安装后默认停用。
-4. executor 按包里锁定的依赖构建运行环境，依赖从内部镜像源安装。执行时不再联网装包。
+4. 包只能用运行环境里预装的库，不满足的装不上。安装和执行都不联网装依赖。
 5. 管理员填写配置和密钥，然后启用。搭建者之后才能在智能体里绑定这个工具。
 
 **升级与吊销：**
 
 - **升级**：新版本的权限如果扩大，管理员必须重新确认。升级保留原有配置，可以回滚。
-- **吊销**：仓库发布吊销记录，平台定时轮询，默认每 10 分钟一次。发现吊销后，平台立刻停用对应的已安装工具，并通知管理员。引用了它的智能体从下一次运行起直接失败。
+- **吊销**：仓库发布吊销记录，平台定时轮询，默认每 10 分钟一次。发现吊销后，平台立刻停用对应的已安装工具，工具页和列表上标出原因。引用了它的智能体从下一次运行起直接失败。
+- **撤回**：有缺陷、不想再让人装的版本，由发布者撤回：不能新装，已经装了的照常用。
 
 ### 9.7 更换向量模型（蓝绿重建）
 
@@ -1079,7 +1093,7 @@ scheduler 每分钟巡检一次：补投卡住的回填和校验任务，执行�
 |---|---|---|---|
 | 函数 | 一个 Python 入口函数，输入输出用 JSON Schema 描述；在后台编写（M3.2），或者从仓库安装（M4） | executor 沙箱 | 调外部 API、计算、格式转换 |
 | MCP | 一个远程 MCP 服务的连接模板 | 远程服务端，平台只做客户端 | 接入现有的 MCP 服务；浏览器自动化这类重型能力 |
-| 技能 | 一个遵循 Agent Skills 标准的目录：`SKILL.md`，以及可选的 `scripts/`、`references/`、`assets/` | executor 沙箱，一次运行期间保持同一个容器 | 需要先读说明、再执行脚本的多步骤任务 |
+| 技能 | 一个遵循 Agent Skills 标准的目录：`SKILL.md`，以及可选的 `scripts/`、`references/`、`assets/` | executor 沙箱，每次跑脚本一个容器，工作区的文件在一个步骤里一直保留 | 需要先读说明、再执行脚本的多步骤任务 |
 | 智能体 | 把另一个已发布的智能体或任务型工作流当作工具调用 | 平台运行时 | 分工协作 |
 
 工具有两种用法：绑到智能体节点上，由模型决定调不调；或者放进工具节点，每次都调。两者引用同一批绑定，确认策略也一样。HTTP 请求和代码执行不算工具，在工作流里是单独的节点（见 10.6）。
@@ -1091,7 +1105,6 @@ douyin-publisher-1.2.0.agentpkg        # zip 文件
 ├── manifest.json                      # 平台清单
 ├── README.md
 ├── icon.png
-├── requirements.lock                  # 锁定版本和哈希
 └── skills/
     └── douyin-publisher/              # 目录名必须等于 SKILL.md 里的 name
         ├── SKILL.md
@@ -1099,7 +1112,7 @@ douyin-publisher-1.2.0.agentpkg        # zip 文件
         └── references/api.md
 ```
 
-签名不放在包内，单独存为 `….agentpkg.sigstore.json`，索引元数据里也记录包的 sha256 和大小。
+函数包没有 `skills/`，代码放在 `src/` 下。签名不放在包内：签名索引里记着每个包的 sha256 和大小（11.5）。
 
 **manifest.json（示例）：**
 
@@ -1112,9 +1125,8 @@ douyin-publisher-1.2.0.agentpkg        # zip 文件
   "displayName": "抖音作品发布",
   "summary": "通过抖音开放平台接口发布视频作品",
   "license": "Apache-2.0",
-  "platform": ">=1.0.0 <2.0.0",
-  "entry": "skills/douyin-publisher",
-  "runtime": { "base": "python-3.13", "lockfile": "requirements.lock" },
+  "platform": ">=1.0,<2",
+  "runtime": { "base": "python-3.13", "requires": ["httpx>=0.27"] },
   "config": {
     "type": "object",
     "required": ["client_key", "client_secret"],
@@ -1125,33 +1137,37 @@ douyin-publisher-1.2.0.agentpkg        # zip 文件
   },
   "permissions": {
     "network": ["open.douyin.com"],
-    "subprocess": false,
     "limits": { "timeoutSeconds": 120, "memoryMb": 512 }
   },
-  "sideEffects": "external-write",
-  "requiresConfirmation": true
+  "skill": {
+    "name": "douyin-publisher",
+    "scripts": [
+      { "name": "publish", "path": "scripts/publish.py", "sideEffect": true }
+    ]
+  }
 }
 ```
 
-函数类型的包，`entry` 写成 `module:function`，并额外提供 `inputs`（JSON Schema）。MCP 类型的包提供 `server` 模板，包括 URL 模板和需要的请求头。
+函数包把 `skill` 换成 `operations`：每个操作有名字、入口 `module:function`、说明、输入输出的 JSON Schema 和有没有副作用。MCP 类型的包推后。全部字段和解包规则见 `docs/design/store-v1.md` 第 3 节，schema 和测试向量在 `docs/api/agentpkg/`。
 
 **规则：**
 
-- 技能目录必须通过 Agent Skills 规范校验，可以用官方的 skills-ref 工具。规范的主要要求：
+- 技能目录遵循 Agent Skills 规范，由仓库和平台自己的规则校验：
   - `name` 为 1 到 64 位，只能用小写字母、数字和连字符，不能以连字符开头或结尾，不能有连续连字符，并且必须和目录名相同。
   - `description` 不超过 1,024 个字符。
   - `SKILL.md` 建议控制在 500 行以内，详细资料放进 `references/`。
 - 规范里的 `allowed-tools` 字段还是实验性的，各家实现支持程度不一。平台以 manifest 里的 `permissions` 为准。
-- 依赖必须锁定版本并带哈希。包不能在运行时下载代码。网络白名单不能写成放行任意域名。
+- 副作用按操作和脚本声明；声明了有副作用的，执行前一律要用户确认。
+- 依赖只能用运行环境里预装的库，写在 `runtime.requires` 里。包不能在运行时下载代码。网络白名单不能写成放行任意域名。
 - `x-secret` 标记的配置项会加密存储、在界面上掩码显示，并在日志中脱敏。
 
 ### 11.3 执行隔离（executor）
 
 | 控制项 | 做法 |
 |---|---|
-| 隔离边界 | 每次执行起一个新的 gVisor（runsc）容器，用完即销毁。容器、沙箱内核、文件系统、进程都不跨执行复用。技能是每次运行一个容器 |
+| 隔离边界 | 每次执行起一个新的 gVisor（runsc）容器，用完即销毁。容器、沙箱内核、文件系统、进程都不跨执行复用。技能每次跑脚本也是一个新容器，脚本之间的文件靠工作区快照带过去 |
 | 做不到就拒绝 | runsc 不可用、要求的隔离级别做不到、出网授权登记失败、资源限额设不上，一律拒绝执行，不退回 runc，也不退回直连 |
-| 文件系统 | 根文件系统只读，包内容只读挂载，`/workspace` 是有容量上限的 tmpfs |
+| 文件系统 | 根文件系统只读，`/workspace` 是有容量上限的 tmpfs。包随请求下发，运行器核对 sha256 后解开成只读的，每次执行重来 |
 | 网络 | 默认没有网络。声明了域名的函数和包只能经沙箱出口代理访问，代理按本次执行的令牌校验域名，只放公网域名的 443 端口，禁止访问内网地址和云元数据地址。沙箱出口代理和平台的 Smokescreen 是两个实例 |
 | 资源 | 限制 CPU、内存、进程数和执行时长，取包声明和平台上限中较小的那个 |
 | 密钥 | 随执行请求交给沙箱里的运行器，只设进用户代码进程的环境，不进容器配置，不写磁盘，不进日志。executor 返回前、平台落库前各脱敏一次 |
@@ -1182,9 +1198,9 @@ douyin-publisher-1.2.0.agentpkg        # zip 文件
 | 发布者 | 组织账号，必须先完成命名空间认证 |
 | 命名空间 | 反向域名形式，如 `com.example`，通过 DNS TXT 记录证明域名所有权，做法和官方 MCP Registry 一致 |
 | 包 | 命名空间加名称，如 `com.example/douyin-publisher` |
-| 版本 | 语义化版本号。状态有：草稿、审核中、已发布、已撤回、已吊销 |
-| 制品 | 包文件、sha256、签名 |
-| 审核记录 | 扫描报告、试运行记录、审核意见 |
+| 版本 | 语义化版本号。状态有：检查中、未通过、待审核、签名中、已发布、已撤回、已吊销 |
+| 制品 | 包文件和它的 sha256 |
+| 审核记录 | 检查报告、审核清单、审核意见 |
 
 **风险分级：**
 
@@ -1193,18 +1209,22 @@ douyin-publisher-1.2.0.agentpkg        # zip 文件
 | L0 | 没有网络，没有副作用 | 自动扫描通过即可 | 普通沙箱 |
 | L1 | 只访问声明的域名，只读 | 自动扫描，人工抽检 | 普通沙箱 |
 | L2 | 有外部写操作，比如发布、发消息、付款 | 人工审核 | 强制用户确认 |
-| L3 | 需要子进程或较宽的网络权限 | 人工审核 | microVM 沙箱 |
+| L3 | 需要子进程或较宽的网络权限 | 人工审核 | microVM 沙箱；在有 microVM 之前不能安装 |
 
-**签名与索引**：采用 TUF（The Update Framework）风格的元数据，可以用 python-tuf 实现。
+上架要求一列是按风险审核时的规则；v1 每个版本都人工审核（9.6）。
+
+**签名与索引**：用 TUF（The Update Framework）元数据，python-tuf 实现；在线角色用 ECDSA P-256。
 
 | 元数据 | 作用 | 签名方式 |
 |---|---|---|
 | root | 信任根，列出其他角色的公钥 | 离线保存，多人门限签名 |
-| targets | 每个包版本的 sha256、大小、权限摘要、吊销标记 | 仓库在线密钥，存在 KMS 里 |
+| targets | 每个包版本的 sha256、大小、权限摘要，以及目录、吊销清单这两份文件 | 仓库在线密钥，存在 KMS 里 |
 | snapshot | 当前所有 targets 元数据的版本号 | 在线密钥 |
 | timestamp | 最新 snapshot 的哈希，有效期很短，比如 1 天 | 在线密钥，定时重签 |
 
-平台内置 root 公钥。TUF 能防止索引被篡改、被回滚到旧版本、被冻结在旧状态，同时支持密钥轮换和吊销。v2 再让发布者用 Sigstore 自己签名，并把签名记入透明日志，用来证明包的来源。
+吊销就是把这个版本从 targets 里删掉，并写进单独的吊销清单，清单只增不减。
+
+平台内置第一份 root 元数据，随部署下发。TUF 能防止索引被篡改、被回滚到旧版本、被冻结在旧状态，同时支持密钥轮换和吊销。v2 再让发布者用 Sigstore 自己签名，并把签名记入透明日志，用来证明包的来源。
 
 **从 ClawHub 事件吸取的教训**：
 
@@ -1214,7 +1234,7 @@ douyin-publisher-1.2.0.agentpkg        # zip 文件
 对应的措施有四条：
 
 - 发布者必须先完成命名空间认证。
-- 新发布者的第一个包必须人工审核。
+- 发布者由仓库管理员邀请，每个版本都人工审核。
 - `SKILL.md` 等说明文本也要做指令注入扫描。
 - 运行时禁止下载代码，网络只放行声明过的域名。
 
@@ -1522,7 +1542,7 @@ flowchart LR
 | 风险 | 影响 | 可能性 | 应对 |
 |---|---|---|---|
 | 模型或向量 API 限流、故障 | 对话失败，入库变慢 | 高 | 备用模型链、令牌桶限流、批量接口、告警 |
-| 仓库里出现恶意包 | 数据泄露，内网被攻击 | 中 | 分级审核、扫描、沙箱试运行、默认断网、吊销 |
+| 仓库里出现恶意包 | 数据泄露，内网被攻击 | 中 | 邀请制、人工审核、自动检查、沙箱里执行、默认断网、有副作用的要确认、吊销 |
 | 文档里藏有指令注入 | 智能体执行非预期的操作 | 中 | 有副作用的工具强制确认，数据和指令分隔，限制调用次数 |
 | gVisor 隔离强度不够 | 沙箱逃逸 | 低 | 高风险包用 microVM；executor 部署在独立主机上，不持有业务凭据 |
 | 中文关键词召回质量差 | 专有名词搜不到 | 中 | 术语库与同义词、评测、待优化问题回流池，必要时换 BM25 扩展 |
@@ -1549,12 +1569,15 @@ flowchart LR
 | M2.4 控制流 | 迭代、循环、聚合、子流程；节点的错误策略；智能体节点把别的智能体当工具 | 循环超过上限即终止；子流程有环时发布被拒 |
 | M3.1 executor 与代码节点 | executor：沙箱、预热池、运行器、清理、mTLS；平台侧的 executor 客户端；代码节点 | 安全测试证明：沙箱读不到别的执行的文件，没有网络；超出内存、进程数、时长的执行被杀；executor 被强杀后重启，没有残留容器 |
 | M3.2 函数工具 | 沙箱出口代理与令牌；函数工具：编写、试运行、发布、回滚、绑定与调用；两道脱敏 | 安全测试证明：沙箱只能经代理访问声明的公网域名，访问不到内网和元数据地址；密钥不出现在日志和执行详情里 |
-| M4 仓库与技能 | 仓库服务、上架流水线、签名索引；安装、升级、回滚、吊销；技能执行、技能节点 | 被吊销的包在一个轮询周期内自动停用；被篡改的包无法安装 |
+| M4.1 仓库服务 | 账号、发布者和命名空间；上传、自动检查、人工审核；签名索引、撤回和吊销 | 改过一个字节、换成旧版本、过了期的元数据，客户端都拒绝；检查器出错的包不会通过 |
+| M4.2 安装与函数包 | 平台的仓库同步；安装、升级、切换版本、吊销后停用；函数包的执行 | 被吊销的包在一个同步周期内自动停用；被篡改的包无法安装 |
+| M4.3 技能 | 技能的脚本和工作区、`agent-loop/2`、技能节点、产出文件 | 技能的脚本读不到别的执行的文件；工作区在一个步骤里一直保留，不会带到别的步骤 |
 | M5 前台与开放 API | 前台对话（流式、续传、引用、停止、工具确认、人工输入）；开放 API，含任务型的调用 | 断线续传可用；前台请求里带资源 ID 被拒 |
 | M6 增强 | Keycloak 接入企业微信、钉钉、飞书；组织架构同步；用量与费用看板；工作流的定时和 webhook 触发；派给他人的审批；智能体的评测回归 | 按各项需求另定 |
 
 - M2 分四段依次交付。M2.1 的 DSL 定下来后，M2.2 的前端可以和 M2.1 的后端并行。MCP 和人工确认从原来的 M3 提前到 M2.3，因为它们不依赖 executor。
 - M3 分两段：先交付 executor 和代码节点，再交付出口代理和函数工具，设计见 `docs/design/executor-v1.md`。
+- M4 分三段：仓库服务，安装和函数包，技能，设计见 `docs/design/store-v1.md`。
 - M5 只依赖 M2，可以和 M3、M4 并行，也可以提前。
 
 ---
@@ -1578,7 +1601,7 @@ flowchart LR
 1. 部署在自有机房还是公有云？有没有现成的 KMS、对象存储、Kubernetes？
 2. 第 2.2 节的容量假设和实际情况接近吗？
 3. 身份源用企业微信、钉钉、飞书，还是 LDAP？
-4. 仓库是公网开放给任何开发者，还是只给受邀的合作方？是否涉及付费上架？
+4. 仓库是公网开放给任何开发者，还是只给受邀的合作方？是否涉及付费上架？（v1 按只给受邀的合作方做，不涉及付费，见 `docs/design/store-v1.md` 第 16 节）
 5. 前台或开放 API 会不会面向公司以外的用户？这会影响合规和备案。
 6. 会话和审计日志分别要保留多久？
 7. 是否允许文档使用外部解析 API？用了的话，文档内容会离开企业。
@@ -1632,6 +1655,7 @@ MaxKB 是同类开源项目。下表列出本方案借鉴了它什么，以及�
 | `GET /api/admin/v1/runs/{id}/steps` | 运行的逐节点详情 |
 | `POST /api/admin/v1/agents/{id}/publish` | 发布智能体 |
 | `POST /api/admin/v1/agents/{id}/rollback` | 回滚到指定版本 |
+| `GET /api/admin/v1/store/packages` | 仓库里的包（本地的目录副本） |
 | `POST /api/admin/v1/tools/install` | 从仓库安装包 |
 | `GET /api/portal/v1/agents` | 当前用户能用的智能体 |
 | `POST /api/portal/v1/conversations/{cid}/messages` | 发送消息，创建运行 |
