@@ -10,8 +10,10 @@ import pytest
 
 from runner import usercode
 from runner.protocol import TRACEBACK_MAX_BYTES
+from runner.redact import MARKER, Redactor
 from runner.tracebacks import LINE_MAX_CHARS, OMITTED, RUNNER_DIR, clip_traceback
 from runner.tracebacks import format_user_traceback as format_tb
+from tests.redaction_support import FRAGMENT_MAX_CHARS, LONG_SECRET, longest_fragment
 
 pytestmark = pytest.mark.usefixtures("user_module")
 
@@ -48,6 +50,7 @@ def _raise_from(tmp_path: Path, source: str) -> tuple[BaseException, str]:
                 "memory_mb": 256,
                 "output_bytes": 1024,
                 "fsize_bytes": 1024,
+                "redact": [],
             }
         )
     except Exception as exc:
@@ -108,3 +111,23 @@ def test_clip_shortens_long_lines() -> None:
 
 def test_clip_keeps_short_tracebacks_as_they_are() -> None:
     assert clip_traceback("a\nb\n") == "a\nb\n"
+
+
+@pytest.mark.parametrize("before", [1, len(LONG_SECRET) // 2, len(LONG_SECRET) - 1])
+def test_line_cut_never_shows_the_head_of_a_secret(tmp_path: Path, before: int) -> None:
+    """每行截到 LINE_MAX_CHARS：先脱敏后截断，跨过截断处的密钥不露出前半段。"""
+    prefix = len("ValueError: ")
+    padding = LINE_MAX_CHARS - 1 - prefix - before
+    source = f"def main():\n    raise ValueError('x' * {padding} + '{LONG_SECRET}' + 'y' * 100)\n"
+    exc, path = _raise_from(tmp_path, source)
+    text = format_tb(exc, path, Redactor([LONG_SECRET]))
+    assert longest_fragment(text, LONG_SECRET) <= FRAGMENT_MAX_CHARS
+    assert MARKER in text
+
+
+def test_traceback_is_redacted_before_lines_are_dropped(tmp_path: Path) -> None:
+    source = f"def main():\n    raise ValueError('{LONG_SECRET}\\n' * 2000)\n"
+    exc, path = _raise_from(tmp_path, source)
+    text = format_tb(exc, path, Redactor([LONG_SECRET]))
+    assert len(text.encode()) <= TRACEBACK_MAX_BYTES
+    assert longest_fragment(text, LONG_SECRET) <= FRAGMENT_MAX_CHARS

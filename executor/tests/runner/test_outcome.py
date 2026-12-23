@@ -9,6 +9,7 @@ import pytest
 
 from runner import runner
 from runner.channel import SetupError
+from runner.jsonsafe import ELLIPSIS
 from runner.outcome import Watch, build_frame, classify_exit
 from runner.protocol import (
     CODE_ERROR,
@@ -22,7 +23,9 @@ from runner.protocol import (
     RunnerKind,
     RunnerLimits,
 )
+from runner.redact import MARKER, Redactor
 from runner.streams import StreamBuffer
+from tests.redaction_support import FRAGMENT_MAX_CHARS, LONG_SECRET, SECRET, longest_fragment
 
 LIMITS: RunnerLimits = {
     "timeout_ms": 1000,
@@ -165,3 +168,72 @@ def test_encoded_frame_is_one_line() -> None:
     assert data.endswith(b"\n")
     assert data.count(b"\n") == 1
     assert json.loads(data) == frame
+
+
+# ---------------------------------------------------------------- 脱敏（第 7 节）
+
+
+def _redacted_error(error: dict[str, Any], secrets: list[str]) -> dict[str, Any]:
+    redactor = Redactor(secrets)
+    watch = Watch(
+        StreamBuffer(LIMITS["stream_bytes"], redactor.max_bytes),
+        StreamBuffer(LIMITS["stream_bytes"], redactor.max_bytes),
+        json.dumps({"status": "failed", "error": error}).encode(),
+    )
+    frame = build_frame("code", watch, LIMITS, redactor)
+    assert frame["error"] is not None
+    return dict(frame["error"])
+
+
+def test_frame_redacts_type_message_traceback_and_streams() -> None:
+    redactor = Redactor([SECRET])
+    error = {"code": CODE_ERROR, "type": SECRET, "message": f"m {SECRET}", "traceback": SECRET}
+    watch = Watch(
+        StreamBuffer(64, redactor.max_bytes),
+        StreamBuffer(64, redactor.max_bytes),
+        json.dumps({"status": "failed", "error": error}).encode(),
+    )
+    watch.stdout.feed(f"out {SECRET}".encode())
+    watch.stderr.feed(f"err {SECRET}".encode())
+    frame = build_frame("code", watch, LIMITS, redactor)
+    assert frame["error"] == {
+        "code": CODE_ERROR,
+        "type": MARKER,
+        "message": f"m {MARKER}",
+        "traceback": f"{MARKER}\n",
+    }
+    assert frame["stdout"]["text"] == f"out {MARKER}"
+    assert frame["stderr"]["text"] == f"err {MARKER}"
+
+
+@pytest.mark.parametrize("before", [1, len(LONG_SECRET) // 2, len(LONG_SECRET) - 1])
+def test_message_cut_never_shows_the_head_of_a_secret(before: int) -> None:
+    padding = "x" * (ERROR_MESSAGE_MAX_CHARS - len(ELLIPSIS) - before)
+    message = padding + LONG_SECRET + "y" * 100
+    error = {"code": CODE_ERROR, "type": "ValueError", "message": message, "traceback": ""}
+    result = _redacted_error(error, [LONG_SECRET])
+    assert len(result["message"]) <= ERROR_MESSAGE_MAX_CHARS
+    assert longest_fragment(result["message"], LONG_SECRET) <= FRAGMENT_MAX_CHARS
+
+
+@pytest.mark.parametrize("before", [1, len(LONG_SECRET) // 2, len(LONG_SECRET) - 1])
+def test_traceback_cut_never_shows_the_head_of_a_secret(before: int) -> None:
+    """traceback 的两处截断：每行的字符上限，和总字节数（从前往后去掉整行）。"""
+    long_line = "x" * (1000 - 1 - before) + LONG_SECRET + "y" * 100
+    many_lines = (LONG_SECRET + "\n") * TRACEBACK_MAX_BYTES
+    for traceback_text in (long_line, many_lines):
+        error = {"code": CODE_ERROR, "type": "", "message": "", "traceback": traceback_text}
+        result = _redacted_error(error, [LONG_SECRET])
+        assert len(result["traceback"].encode()) <= TRACEBACK_MAX_BYTES
+        assert longest_fragment(result["traceback"], LONG_SECRET) <= FRAGMENT_MAX_CHARS
+
+
+def test_runner_messages_are_redacted_too() -> None:
+    """运行器自己写的消息（比如带了返回值里的路径）也过一遍。"""
+    redactor = Redactor([SECRET])
+    watch = Watch(
+        StreamBuffer(16), StreamBuffer(16), b"", kill_code=TIMEOUT, kill_message=f"超时 {SECRET}"
+    )
+    frame = build_frame("code", watch, LIMITS, redactor)
+    assert frame["error"] is not None
+    assert frame["error"]["message"] == f"超时 {MARKER}"

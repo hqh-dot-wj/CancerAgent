@@ -92,6 +92,11 @@ def test_rejects_lines_that_are_not_json_objects(line: bytes) -> None:
         {"limits": make_limits(timeout_ms=True)},
         {"limits": make_limits(memory_mb=16)},
         {"limits": make_limits(output_bytes=1.5)},
+        {"redact": "test-secret-value-01"},
+        {"redact": [1]},
+        {"redact": ["a\u0000b"]},
+        {"egress": 1},
+        {"egress": "true"},
     ],
 )
 def test_rejects_malformed_fields(fields: dict[str, Any]) -> None:
@@ -116,3 +121,22 @@ def test_source_size_is_counted_in_utf8_bytes() -> None:
     assert parse_request(_line(source=fits))["source"] == fits
     with pytest.raises(RequestError):
         parse_request(_line(source=fits + "注"))
+
+
+def test_redact_and_egress_default_when_missing() -> None:
+    request = parse_request(_line())
+    assert request["redact"] == []
+    assert request["egress"] is False
+    assert parse_request(_line(redact=None, egress=None))["redact"] == []
+
+
+def test_redact_and_egress_are_read() -> None:
+    request = parse_request(_line(redact=["test-secret-value-01", "密钥-test-02"], egress=True))
+    assert request["redact"] == ["test-secret-value-01", "密钥-test-02"]
+    assert request["egress"] is True
+
+
+def test_redact_rejects_lone_surrogates() -> None:
+    line = _line().replace(b'"limits"', b'"redact": ["\\ud800-test-secret"], "limits"')
+    with pytest.raises(RequestError):
+        parse_request(line)

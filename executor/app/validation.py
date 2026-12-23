@@ -6,24 +6,23 @@
 - 只有函数工具能声明域名（第 0 节）：代码节点和分析带了 allowed_domains 也是 422；
 - limits.timeout_ms 至少 1；memory_mb 为 0 时取最小的资源档；
 - arguments_json、config_json 里的数要有限（1e400 会被解析成无穷大），字符串要能按 UTF-8 编码；
-- 编码后的那一行请求不超过运行器读的上限（含换行）。
+- 编码后的那一行请求不超过运行器读的上限（含换行）；声明了域名的执行给令牌和代理变量留出位置。
 source、secrets 这些 string 字段不合法的 UTF-8 过不了 protobuf 的解析，是 400，到不了这里。
 """
 
 from __future__ import annotations
 
 import dataclasses
-import ipaddress
 import keyword
-import re
 import unicodedata
 from collections.abc import Iterable, Mapping
 
 from app.config import ExecutorSettings
+from app.egress_proxy.policy import pattern_allowed
 from app.errors import ExecutorError
 from app.generated.executor.v1 import executor_pb2
 from app.jsonsafe import finite_number, loads_strict, walk_problem
-from app.plan import ExecutionPlan, encode_line, runner_request
+from app.plan import ExecutionPlan, request_line
 from runner.protocol import (
     DEFAULT_ENTRY,
     KIND_ANALYZE,
@@ -42,11 +41,9 @@ SOURCE_MAX_BYTES = SOURCE_MAX_KIB * 1024
 ENTRY_MAX_CHARS = 128
 JSON_MAX_DEPTH = OUTPUT_MAX_DEPTH  # 32 层
 DOMAINS_MAX = 20
-HOST_MAX_CHARS = 253
-WILDCARD_PREFIX = "*."
-MIN_DOMAIN_LABELS = 2  # 精确主机至少两级；通配后面也至少两级
-DOMAIN_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
-# M3.2 的代理变量会加进 env：声明了域名的执行给它们留出位置
+# 声明了域名的执行，执行时那一行还要加上令牌（plan.request_line）：env 里 6 个代理变量
+# （4 个 http://exec:<43 个字符的令牌>@127.0.0.1:3128，2 个空的 NO_PROXY），redact 里多一项令牌，
+# 合计约 420 字节。校验时按没有令牌的那一行算，留出这么多（tests/test_validation.py 核对过）
 EGRESS_ENV_RESERVE_BYTES = 1024
 
 KINDS: dict[int, RunnerKind] = {
@@ -106,20 +103,13 @@ def _secrets(secrets: Mapping[str, str]) -> dict[str, str]:
 
 
 def domain_allowed(domain: str) -> bool:
-    """6.3：小写 punycode；精确主机或 *. 开头的一级通配；不能是 IP。"""
-    host = domain.removeprefix(WILDCARD_PREFIX)
-    labels = host.split(".")
-    if len(host) > HOST_MAX_CHARS or len(labels) < MIN_DOMAIN_LABELS:
-        return False
-    if not all(DOMAIN_LABEL.fullmatch(label) for label in labels):
-        return False
-    if labels[-1].isdigit():
-        return False
-    try:
-        ipaddress.ip_address(host)
-    except ValueError:
-        return True
-    return False
+    """6.3：小写 punycode；精确主机或 *. 开头的一级通配；不能是 IP，最后一段是纯数字或
+    以 0x 开头的也算 IP 写法。
+
+    和出口代理登记授权时用的是同一个判定（app/egress_proxy/policy.py），这里放行的代理一定收，
+    不会到登记时才被拒成 SANDBOX_ERROR。
+    """
+    return pattern_allowed(domain)
 
 
 def _domains(domains: Iterable[str], kind: RunnerKind) -> tuple[str, ...]:
@@ -147,10 +137,10 @@ def _limits(limits: executor_pb2.ExecutionLimits, settings: ExecutorSettings) ->
 
 def _with_line(plan: ExecutionPlan) -> ExecutionPlan:
     try:
-        line = encode_line(runner_request(plan, env=plan.secrets))
+        line = request_line(plan)
     except (ValueError, UnicodeEncodeError):
         raise invalid("请求里有不能编码的值") from None
-    reserve = EGRESS_ENV_RESERVE_BYTES if plan.allowed_domains else 0
+    reserve = EGRESS_ENV_RESERVE_BYTES if plan.egress else 0
     if len(line) + reserve > REQUEST_MAX_BYTES:
         raise invalid("请求编码后超过运行器读的上限")
     return dataclasses.replace(plan, line=line)

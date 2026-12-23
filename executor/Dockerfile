@@ -19,7 +19,17 @@ COPY runner ./runner
 
 FROM python:3.13-slim AS runtime
 
-RUN groupadd --system executor && useradd --system --gid executor --home-dir /app executor
+# executor 和沙箱出口代理共用这个镜像，各用各的用户（docs/design/executor-v1.md 第 3 节、6.2）：
+# - executor：接平台的请求、起停沙箱容器；
+# - egress：沙箱出口代理，换成这个用户跑 python -m app.egress_proxy。不在 docker 组，也不在 executor 组。
+# /run/agent-egress 放代理的两个 socket：属主 egress、属组 executor、2750（setgid，新建的 socket
+# 归 executor 组）。compose 里在这里挂命名卷，新卷按这个目录初始化属主和权限
+RUN groupadd --system executor \
+    && useradd --system --gid executor --home-dir /app executor \
+    && groupadd --system egress \
+    && useradd --system --gid egress --home-dir /nonexistent --no-create-home \
+        --shell /usr/sbin/nologin egress \
+    && install -d -o egress -g executor -m 2750 /run/agent-egress
 WORKDIR /app
 
 # 代码和依赖归 root 所有，executor 用户只读

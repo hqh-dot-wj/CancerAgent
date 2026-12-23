@@ -2,7 +2,9 @@
 
 先看运行器自己杀没杀进程组（超时、输出超限），再看子进程交回来的消息，最后看退出状态。
 子进程交回来的消息不可信（用户代码和写消息的代码在同一个进程里），按协议重查：
-返回值再走一遍 encode_output，错误码只认运行器判定的六个，文本截断并去掉 NUL。
+返回值再走一遍 encode_output，错误码只认运行器判定的六个。
+错误的类名、消息、traceback 和 stdout、stderr 的预览，出帧前统一去掉 NUL，
+先脱敏后截断（第 7 节）。
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ from runner.jsonsafe import ValueProblem, clean_text, clip_chars, encode_output,
 from runner.protocol import (
     CODE_ERROR,
     ERROR_MESSAGE_MAX_CHARS,
+    ERROR_TYPE_MAX_CHARS,
     KIND_ANALYZE,
     MEMORY_LIMIT,
     OUTPUT_INVALID,
@@ -23,16 +26,15 @@ from runner.protocol import (
     RESOURCE_LIMIT,
     RUNNER_ERROR_CODES,
     TIMEOUT,
-    TRACEBACK_MAX_BYTES,
     AnalysisInfo,
     RunnerFailure,
     RunnerKind,
     RunnerLimits,
     RunnerResult,
 )
+from runner.redact import NO_REDACTION, Redactor
 from runner.streams import StreamBuffer
 
-TYPE_MAX_CHARS = 200
 STATUSES = (STATUS_SUCCEEDED, STATUS_FAILED, STATUS_SETUP_FAILED)
 SIGNAL_KILL = "SIGKILL"
 SIGNAL_CODES = {
@@ -68,13 +70,20 @@ def _text(value: object, limit: int) -> str:
 
 
 def _failed(code: str, message: str, error_type: str = "") -> Verdict:
-    failure: RunnerFailure = {
-        "code": code,
-        "type": error_type,
-        "message": _text(message, ERROR_MESSAGE_MAX_CHARS),
-        "traceback": "",
-    }
+    """运行器自己判定的失败。文本在 finish_failure 里统一脱敏、截断。"""
+    failure: RunnerFailure = {"code": code, "type": error_type, "message": message, "traceback": ""}
     return Verdict(error=failure)
+
+
+def finish_failure(failure: RunnerFailure, redactor: Redactor) -> RunnerFailure:
+    """出帧前的最后一道：去掉 NUL 和单独的代理字符，先脱敏，后截断。"""
+    traceback_text = redactor.redact(clean_text(failure["traceback"]))
+    return {
+        "code": failure["code"],
+        "type": redactor.clip(clean_text(failure["type"]), ERROR_TYPE_MAX_CHARS),
+        "message": redactor.clip(clean_text(failure["message"]), ERROR_MESSAGE_MAX_CHARS),
+        "traceback": tracebacks.clip_traceback(traceback_text) if traceback_text else "",
+    }
 
 
 def classify_exit(watch: Watch) -> tuple[str, str]:
@@ -91,19 +100,22 @@ def classify_exit(watch: Watch) -> tuple[str, str]:
     return CODE_ERROR, f"进程被信号 {name} 终止"
 
 
+def _string(value: object) -> str:
+    return value if isinstance(value, str) else ""
+
+
 def _failure(value: object) -> Verdict:
+    """子进程报告的失败。整段收下（大小由结果通道的上限管住），出帧前再脱敏、截断。"""
     if not isinstance(value, dict):
         return _failed(OUTPUT_INVALID, PROTOCOL_VIOLATION)
     code = value.get("code")
     if not isinstance(code, str) or code not in RUNNER_ERROR_CODES:
         return _failed(OUTPUT_INVALID, PROTOCOL_VIOLATION)
-    # traceback 先按字符粗截一刀，再由 clip_traceback 按字节截
-    traceback_text = _text(value.get("traceback"), TRACEBACK_MAX_BYTES)
     failure: RunnerFailure = {
         "code": code,
-        "type": _text(value.get("type"), TYPE_MAX_CHARS),
-        "message": _text(value.get("message"), ERROR_MESSAGE_MAX_CHARS),
-        "traceback": tracebacks.clip_traceback(traceback_text) if traceback_text else "",
+        "type": _string(value.get("type")),
+        "message": _string(value.get("message")),
+        "traceback": _string(value.get("traceback")),
     }
     return Verdict(error=failure)
 
@@ -150,16 +162,22 @@ def judge(kind: RunnerKind, watch: Watch, limits: RunnerLimits) -> Verdict:
     return _failed(*classify_exit(watch))
 
 
-def build_frame(kind: RunnerKind, watch: Watch, limits: RunnerLimits) -> RunnerResult:
-    """结果帧；子进程报告隔离设不上时抛 SetupError，不出帧。"""
+def build_frame(
+    kind: RunnerKind, watch: Watch, limits: RunnerLimits, redactor: Redactor = NO_REDACTION
+) -> RunnerResult:
+    """结果帧；子进程报告隔离设不上时抛 SetupError，不出帧。
+
+    返回值不在这里脱敏：它不截断，executor 返回前对它整体脱敏一遍。
+    """
     verdict = judge(kind, watch, limits)
     status: Literal["succeeded", "failed"] = "failed" if verdict.error else "succeeded"
+    error = finish_failure(verdict.error, redactor) if verdict.error is not None else None
     return {
         "v": PROTOCOL_VERSION,
         "status": status,
         "output": verdict.output,
-        "error": verdict.error,
-        "stdout": watch.stdout.capture(),
-        "stderr": watch.stderr.capture(),
+        "error": error,
+        "stdout": watch.stdout.capture(redactor),
+        "stderr": watch.stderr.capture(redactor),
         "analysis": verdict.analysis,
     }

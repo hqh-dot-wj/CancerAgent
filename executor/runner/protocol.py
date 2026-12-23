@@ -32,6 +32,7 @@ OUTPUT_MAX_DEPTH = 32
 MAX_SAFE_INTEGER = 2**53 - 1  # 返回值里的整数在 ±(2^53−1) 之内
 TRACEBACK_MAX_BYTES = 8 * 1024
 ERROR_MESSAGE_MAX_CHARS = 2000
+ERROR_TYPE_MAX_CHARS = 200  # 异常类名
 KILL_GRACE_MS = 3000  # executor 在截止时间之后再等这么久，还没读完结果就 docker kill
 SOURCE_MAX_BYTES = 256 * 1024  # 用户代码按 UTF-8 编码后的上限（4.3），运行器再查一次
 
@@ -39,6 +40,14 @@ SOURCE_MAX_BYTES = 256 * 1024  # 用户代码按 UTF-8 编码后的上限（4.3�
 WORKSPACE_DIR = "/workspace"
 SOURCE_PATH = "/workspace/main.py"
 RESULT_FD = 3  # 子进程把结果写进这个描述符，不和用户的 stdout 混在一起
+
+# 出网（6.1）：出口代理的 socket 只读挂在 EGRESS_SOCKET_PATH
+# （app/sandbox/spec.py 的 EGRESS_MOUNT）；
+# 运行器在 PROXY_HOST:PROXY_PORT 上转发（runner/forward.py），代理变量指向这里
+# （和 app/egress_proxy/protocol.py 的 SANDBOX_PROXY_HOST、SANDBOX_PROXY_PORT 一致）
+EGRESS_SOCKET_PATH = "/run/egress.sock"
+PROXY_HOST = "127.0.0.1"
+PROXY_PORT = 3128
 
 # 运行器的退出码。只有 EXIT_FRAME 写了结果帧（帧后面跟一个 \n）；
 # 其余都没有帧，executor 记为 RUNNER_ERROR，退出码只用来记日志
@@ -117,7 +126,10 @@ class RunnerLimits(TypedDict):
 
 
 class RunnerRequest(TypedDict):
-    """stdin 上的那一行。env 由 executor 组好：密钥，以及 M3.2 的代理变量。"""
+    """stdin 上的那一行。env 由 executor 组好：密钥，以及出网的执行的代理变量。
+
+    redact、egress 是 M3.2 加的，缺省时分别是空列表和 false（运行器读请求时补上）。
+    """
 
     v: int
     kind: RunnerKind
@@ -128,19 +140,21 @@ class RunnerRequest(TypedDict):
     idempotency_key: str  # 取 ExecuteRequest.request_id
     env: dict[str, str]
     limits: RunnerLimits
+    redact: list[str]  # 脱敏名单：这次的全部密钥值和出网令牌，只随 stdin 走（第 7 节）
+    egress: bool  # 声明了域名的执行：运行器起 127.0.0.1:3128 的转发（6.1）
 
 
 class StreamCapture(TypedDict):
-    text: str  # 前 stream_bytes 个字节，按 UTF-8 解码，坏字节换成 U+FFFD
+    text: str  # 前 stream_bytes 个字节，按 UTF-8 解码，坏字节换成 U+FFFD；先脱敏后截断
     truncated: bool
     total_bytes: int  # 用户代码实际写出的字节数
 
 
 class RunnerFailure(TypedDict):
     code: str  # RUNNER_ERROR_CODES 之一
-    type: str  # 异常类名，没有时为空
-    message: str  # 最多 ERROR_MESSAGE_MAX_CHARS 个字符
-    traceback: str  # 只含用户代码的帧，最多 TRACEBACK_MAX_BYTES
+    type: str  # 异常类名，没有时为空；最多 ERROR_TYPE_MAX_CHARS 个字符
+    message: str  # 脱敏后最多 ERROR_MESSAGE_MAX_CHARS 个字符
+    traceback: str  # 只含用户代码的帧，脱敏后最多 TRACEBACK_MAX_BYTES
 
 
 class ParameterInfo(TypedDict):

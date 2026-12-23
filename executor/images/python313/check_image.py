@@ -3,7 +3,8 @@
 - 根文件系统上没有带 setuid、setgid 位的条目，也没有设备节点。构建时挂进来的 /proc、/sys、
   /dev 等不在根文件系统上，这一步看不到，由 tests/runner/test_sandbox.py 从容器的归档里补查 /dev；
 - 没有 shell、pip、编译器；
-- 运行器装好了：属主 root，谁都不能写，python -I 找得到 runner.runner；
+- 运行器装好了：属主 root，谁都不能写，python -I 找得到 runner.runner 和它要的子模块
+  （子进程 runner.child、出网的转发 runner.forward、脱敏 runner.redact）；
 - 预装的库都能导入。
 """
 
@@ -24,7 +25,7 @@ FORBIDDEN_PROGRAMS = (
 FORBIDDEN_MODULES = ("pip", "ensurepip")
 PREINSTALLED = ("httpx", "requests", "dateutil", "yaml", "numpy", "pandas")
 RUNNER_HOME = "/opt/runner"
-RUNNER_MODULE = "runner.runner"
+RUNNER_MODULES = ("runner.runner", "runner.child", "runner.forward", "runner.redact")
 SEARCH_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 SPECIAL_BITS = stat.S_ISUID | stat.S_ISGID
 WRITE_BITS = stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH
@@ -75,8 +76,11 @@ def runner_problems() -> list[str]:
             info = os.lstat(os.path.join(top, name))
             if info.st_uid != 0 or info.st_mode & WRITE_BITS:
                 problems.append(f"运行器的文件要属主 root、谁都不能写：{os.path.join(top, name)}")
-    if importlib.util.find_spec(RUNNER_MODULE) is None:
-        problems.append(f"python -I 找不到 {RUNNER_MODULE}")
+    problems += [
+        f"python -I 找不到 {name}"
+        for name in RUNNER_MODULES
+        if importlib.util.find_spec(name) is None
+    ]
     return problems
 
 

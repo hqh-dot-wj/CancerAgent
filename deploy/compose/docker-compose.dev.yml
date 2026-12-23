@@ -106,11 +106,21 @@ services:
       EXECUTOR_SANDBOX_RUNTIME: runc
       EXECUTOR_REQUIRE_MTLS: "false"
       EXECUTOR_RUNTIME_IMAGE: ${EXECUTOR_RUNTIME_IMAGE:-agent-platform/sandbox-python313:dev}
+      # 沙箱由宿主的 Docker 起，挂 sandbox.sock 时按宿主上的路径找（Docker Desktop 是它的虚拟机），
+      # 也就是下面命名卷在宿主上的目录。Docker 数据目录不是 /var/lib/docker 时（如 rootless）
+      # 用 EGRESS_SOCKETS_ON_HOST 改成 docker volume inspect 给的 Mountpoint
+      EXECUTOR_EGRESS_SANDBOX_SOCKET: ${EGRESS_SOCKETS_ON_HOST:-/var/lib/docker/volumes/agent-platform-dev-egress-sockets/_data}/sandbox.sock
     # docker.sock 在 Docker Desktop 里是 root:root 0660；Linux 上填宿主 docker 组的 GID
     group_add:
       - "${DOCKER_SOCKET_GID:-0}"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      # 沙箱出口代理的两个 socket：经 control.sock 登记授权；sandbox.sock 挂进出网的沙箱
+      - egress_sockets:/run/agent-egress
+    # 等代理的 control.sock 能 ping 通再起，executor 启动时那一次探活就能用上出网
+    depends_on:
+      sandbox-egress:
+        condition: service_healthy
     # 和后端的默认 EXECUTOR_BASE_URL=http://localhost:8001 对应；只对本机开放
     ports:
       - "127.0.0.1:8001:8001"
@@ -124,7 +134,43 @@ services:
       timeout: 3s
       retries: 3
 
+  # 沙箱出口代理（docs/design/executor-v1.md 6.2），随 executor 一起在 profile executor 下。
+  # 同一个镜像，换成 egress 用户跑 python -m app.egress_proxy；不挂 docker.sock。
+  # 两个 socket 放在命名卷里：Docker Desktop 上绑定挂载的目录里建不了 socket。
+  # 新卷按镜像里的 /run/agent-egress 初始化：属主 egress、属组 executor、2750，
+  # 建出的 socket 归 executor 组，control.sock 只有 executor 能连。
+  # 拒绝名单和生产一样，不放行任何内网段：开发环境里也只能经它访问公网域名的 443 端口。
+  sandbox-egress:
+    profiles: ["executor"]
+    build:
+      context: ../../executor
+    image: agent-platform/executor:dev
+    restart: unless-stopped
+    user: egress
+    command: ["python", "-m", "app.egress_proxy"]
+    environment:
+      EGRESS_CONTROL_GROUP: executor
+    volumes:
+      - egress_sockets:/run/agent-egress
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - 'import socket; s = socket.socket(socket.AF_UNIX); s.settimeout(2); s.connect("/run/agent-egress/control.sock"); s.sendall(b"{\"op\": \"ping\"}\n"); assert b"true" in s.recv(64)'
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+      start_interval: 1s
+
 volumes:
   pg_data:
   redis_data:
   minio_data:
+  # 固定名字：executor 给出网的沙箱挂这个卷里的 sandbox.sock（volume-subpath）时按名字找
+  egress_sockets:
+    name: agent-platform-dev-egress-sockets

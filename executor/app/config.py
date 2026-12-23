@@ -74,7 +74,9 @@ class ExecutorSettings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = Field(default=8001, ge=1, le=65535)
 
-    # 沙箱出口代理（第 6 节，M3.2 接入）
+    # 沙箱出口代理（第 6 节）。关掉、或者 control.sock 探活不通时，不预热出网池，
+    # 声明了域名的执行返回 SANDBOX_ERROR（app/egress_client.py）
+    egress_enabled: bool = True
     egress_sandbox_socket: str = "/run/agent-egress/sandbox.sock"
     egress_control_socket: str = "/run/agent-egress/control.sock"
 

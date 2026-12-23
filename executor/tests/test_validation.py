@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from app.egress_proxy.policy import pattern_allowed
 from app.errors import ExecutorError
 from app.generated.executor.v1 import executor_pb2
 from app.validation import INVALID_CODE, domain_allowed, validate_request
@@ -184,10 +185,20 @@ def test_rejects_too_many_domains() -> None:
         ("a" * 64 + ".example.com", False),
         ("a.example.com.", False),
         ("a_b.example.com", False),
+        ("api.example.0x1f", False),  # 最后一段以 0x 开头，像十六进制的 IP 写法
+        ("*.files.0xab", False),
+        ("0x1f.example.test", True),  # 只看最后一段
     ],
 )
 def test_domain_rules(domain: str, allowed: bool) -> None:
     assert domain_allowed(domain) is allowed
+
+
+@pytest.mark.parametrize("domain", ["api.example.0x1f", "x.0x7f000001", "api.example.123"])
+def test_domains_the_proxy_would_refuse_are_rejected_up_front(domain: str) -> None:
+    """出口代理登记时会拒的域名，在校验时就是 422，不会等到登记时变成 SANDBOX_ERROR。"""
+    assert pattern_allowed(domain) is False
+    _reject(make_request(kind=executor_pb2.EXECUTION_KIND_FUNCTION, allowed_domains=[domain]))
 
 
 def test_rejects_request_whose_line_exceeds_runner_limit() -> None:

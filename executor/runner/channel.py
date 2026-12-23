@@ -36,6 +36,8 @@ class ChildJob(TypedDict):
     memory_mb: int
     output_bytes: int
     fsize_bytes: int  # RLIMIT_FSIZE：取 /workspace 的上限
+    # 脱敏名单（第 7 节）：子进程截断错误信息和 traceback 之前先脱敏。这些值本来就在子进程的环境里
+    redact: list[str]
 
 
 def write_all(fd: int, data: bytes) -> None:

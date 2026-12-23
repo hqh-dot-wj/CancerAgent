@@ -13,15 +13,19 @@ from typing import Any
 import pytest
 
 from runner.channel import ChildJob
+from runner.jsonsafe import ELLIPSIS
 from runner.protocol import (
     CODE_ERROR,
+    ERROR_MESSAGE_MAX_CHARS,
     MEMORY_LIMIT,
     OUTPUT_INVALID,
     OUTPUT_TOO_LARGE,
     RESOURCE_LIMIT,
     RunnerKind,
 )
+from runner.redact import MARKER
 from runner.usercode import Context, call_entry, classify, run_job, takes_ctx
+from tests.redaction_support import FRAGMENT_MAX_CHARS, LONG_SECRET, SECRET, longest_fragment
 
 pytestmark = pytest.mark.usefixtures("user_module")
 
@@ -36,6 +40,7 @@ def _job(
     entry: str = "main",
     arguments: dict[str, object] | None = None,
     config: dict[str, object] | None = None,
+    redact: list[str] | None = None,
 ) -> ChildJob:
     path = tmp_path / "main.py"
     path.write_text(source, encoding="utf-8", newline="\n")
@@ -50,6 +55,7 @@ def _job(
         "memory_mb": 256,
         "output_bytes": OUTPUT_LIMIT,
         "fsize_bytes": 1024,
+        "redact": redact or [],
     }
 
 
@@ -249,3 +255,30 @@ def test_analyze_kind_does_not_call_the_entry(tmp_path: Path) -> None:
 def test_analyze_kind_reports_missing_entry(tmp_path: Path) -> None:
     message = _run(tmp_path, "x = 1\n", "analyze")
     assert message["analysis"]["found"] is False
+
+
+# ---------------------------------------------------------------- 脱敏（第 7 节）
+
+
+def test_secret_in_exception_is_redacted_in_message_and_traceback(tmp_path: Path) -> None:
+    source = f"def main():\n    raise ValueError('key={SECRET}')\n"
+    error = _run(tmp_path, source, redact=[SECRET])["error"]
+    assert error["message"] == f"key={MARKER}"
+    assert SECRET not in error["traceback"]
+    assert MARKER in error["traceback"]
+
+
+@pytest.mark.parametrize("before", [1, len(LONG_SECRET) // 2, len(LONG_SECRET) - 1])
+def test_message_cut_never_shows_the_head_of_a_secret(tmp_path: Path, before: int) -> None:
+    """消息截到 2000 个字符：跨过截断处的密钥整段换成标记，前半段不露出来。"""
+    padding = ERROR_MESSAGE_MAX_CHARS - len(ELLIPSIS) - before
+    source = f"def main():\n    raise ValueError('x' * {padding} + '{LONG_SECRET}' + 'y' * 100)\n"
+    error = _run(tmp_path, source, redact=[LONG_SECRET])["error"]
+    assert len(error["message"]) <= ERROR_MESSAGE_MAX_CHARS
+    assert longest_fragment(error["message"], LONG_SECRET) <= FRAGMENT_MAX_CHARS
+    assert longest_fragment(error["traceback"], LONG_SECRET) <= FRAGMENT_MAX_CHARS
+
+
+def test_without_a_list_nothing_is_redacted(tmp_path: Path) -> None:
+    source = f"def main():\n    raise ValueError('{SECRET}')\n"
+    assert _run(tmp_path, source)["error"]["message"] == SECRET

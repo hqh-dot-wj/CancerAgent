@@ -3,7 +3,10 @@
 运行器在 stdout 上写一个 JSON 对象后退出。executor 不信它：
 - 帧缺失、读不全、不是合法 JSON、形状不对，都算 RUNNER_ERROR（判定在 execution.py）；
 - 返回值再查一遍（根是对象、数有限、整数不越界、没有 \\u0000、嵌套不超过 32 层、不超过 1 MiB）；
-- 错误信息、traceback、流预览按协议的上限再截一次。
+- 错误信息、traceback、流预览按协议的上限再截一次；
+- 返回前对整个响应再脱敏一遍（第 7 节）：返回值按 JSON 解析后每个字符串（含键）都过一遍再序列化，
+  错误的类名、消息、traceback 和 stdout、stderr 的预览先脱敏后截断，分析结果里的文本也过一遍。
+error_type 只在 CODE_ERROR 时填，是用户代码抛出的异常类名。
 """
 
 from __future__ import annotations
@@ -13,8 +16,11 @@ from typing import TypeGuard, cast
 
 from app.generated.executor.v1 import executor_pb2
 from app.jsonsafe import dumps_compact, loads_strict, output_scalar, utf8_text, walk_problem
+from app.redact import NO_REDACTION, Redactor
 from runner.protocol import (
+    CODE_ERROR,
     ERROR_MESSAGE_MAX_CHARS,
+    ERROR_TYPE_MAX_CHARS,
     ISOLATION_UNAVAILABLE,
     KIND_ANALYZE,
     MEMORY_LIMIT,
@@ -158,8 +164,10 @@ def _clip_bytes(text: str, limit: int) -> str:
     return raw[:limit].decode("utf-8", errors="ignore")
 
 
-def _preview(target: executor_pb2.StreamPreview, capture: StreamCapture) -> None:
-    text = capture["text"]
+def _preview(
+    target: executor_pb2.StreamPreview, capture: StreamCapture, redactor: Redactor
+) -> None:
+    text = redactor.redact(capture["text"])
     target.text = utf8_text(text[:STREAM_PREVIEW_BYTES])
     target.truncated = capture["truncated"] or len(text) > STREAM_PREVIEW_BYTES
     target.total_bytes = capture["total_bytes"]
@@ -170,41 +178,54 @@ def _empty_streams(response: executor_pb2.ExecuteResponse) -> None:
     response.stderr.SetInParent()
 
 
-def _copy_error(response: executor_pb2.ExecuteResponse, error: RunnerFailure) -> None:
-    response.error_message = utf8_text(error["message"][:ERROR_MESSAGE_MAX_CHARS])
-    response.error_traceback = _clip_bytes(error["traceback"], TRACEBACK_MAX_BYTES)
+def _copy_error(
+    response: executor_pb2.ExecuteResponse, error: RunnerFailure, redactor: Redactor
+) -> None:
+    """错误信息先脱敏后截断；error_type 只在 CODE_ERROR 时填。"""
+    message = redactor.redact(error["message"])
+    response.error_message = utf8_text(message[:ERROR_MESSAGE_MAX_CHARS])
+    response.error_traceback = _clip_bytes(redactor.redact(error["traceback"]), TRACEBACK_MAX_BYTES)
+    if error["code"] == CODE_ERROR:
+        response.error_type = utf8_text(redactor.redact(error["type"])[:ERROR_TYPE_MAX_CHARS])
 
 
-def _parameter(info: ParameterInfo) -> executor_pb2.Parameter:
+def _parameter(info: ParameterInfo, redactor: Redactor) -> executor_pb2.Parameter:
     parameter = executor_pb2.Parameter(
-        name=utf8_text(info["name"]),
+        name=utf8_text(redactor.redact(info["name"])),
         keyword_only=info["keyword_only"],
         has_default=info["has_default"],
-        description=utf8_text(info.get("description", "")),
+        description=utf8_text(redactor.redact(info.get("description", ""))),
     )
     if "default" in info:
-        parameter.default_json = dumps_compact(info["default"])
+        parameter.default_json = dumps_compact(redactor.redact_json(info["default"]))
     if "schema" in info:
-        parameter.schema_json = dumps_compact(info["schema"])
+        parameter.schema_json = dumps_compact(redactor.redact_json(info["schema"]))
     return parameter
 
 
-def _analysis(info: AnalysisInfo) -> executor_pb2.Analysis:
+def _analysis(info: AnalysisInfo, redactor: Redactor) -> executor_pb2.Analysis:
     return executor_pb2.Analysis(
         found=info["found"],
         is_async=info["is_async"],
-        parameters=[_parameter(item) for item in info["parameters"]],
+        parameters=[_parameter(item, redactor) for item in info["parameters"]],
         takes_ctx=info["takes_ctx"],
         has_var_args=info["has_var_args"],
         has_positional_only=info["has_positional_only"],
-        summary=utf8_text(info["summary"]),
+        summary=utf8_text(redactor.redact(info["summary"])),
     )
 
 
 def failure_response(
-    code: str, *, duration_ms: int = 0, frame: RunnerResult | None = None
+    code: str,
+    *,
+    duration_ms: int = 0,
+    frame: RunnerResult | None = None,
+    redactor: Redactor = NO_REDACTION,
 ) -> executor_pb2.ExecuteResponse:
-    """executor 判定的失败。有合规的结果帧时带上它的流预览；帧里是同一个错误码时用它的消息。"""
+    """executor 判定的失败。有合规的结果帧时带上它的流预览；帧里是同一个错误码时用它的消息。
+
+    带了结果帧就要给这次执行的脱敏名单。
+    """
     response = executor_pb2.ExecuteResponse(
         status=executor_pb2.EXECUTION_STATUS_FAILED,
         error_code=code,
@@ -214,29 +235,31 @@ def failure_response(
     _empty_streams(response)
     if frame is None:
         return response
-    _preview(response.stdout, frame["stdout"])
-    _preview(response.stderr, frame["stderr"])
+    _preview(response.stdout, frame["stdout"], redactor)
+    _preview(response.stderr, frame["stderr"], redactor)
     error = frame["error"]
     if error is not None and error["code"] == code:
-        _copy_error(response, error)
+        _copy_error(response, error, redactor)
     return response
 
 
-def response_from_frame(frame: RunnerResult, *, duration_ms: int) -> executor_pb2.ExecuteResponse:
+def response_from_frame(
+    frame: RunnerResult, *, duration_ms: int, redactor: Redactor
+) -> executor_pb2.ExecuteResponse:
     """运行器判定的结果：成功，或者 CODE_ERROR、TIMEOUT 这类运行器给的错误码。"""
     response = executor_pb2.ExecuteResponse(duration_ms=duration_ms)
     _empty_streams(response)
-    _preview(response.stdout, frame["stdout"])
-    _preview(response.stderr, frame["stderr"])
+    _preview(response.stdout, frame["stdout"], redactor)
+    _preview(response.stderr, frame["stderr"], redactor)
     error = frame["error"]
     if error is not None:
         response.status = executor_pb2.EXECUTION_STATUS_FAILED
         response.error_code = error["code"]
-        _copy_error(response, error)
+        _copy_error(response, error, redactor)
         return response
     response.status = executor_pb2.EXECUTION_STATUS_SUCCEEDED
     if frame["output"] is not None:
-        response.output_json = dumps_compact(frame["output"])
+        response.output_json = dumps_compact(redactor.redact_json(frame["output"]))
     if frame["analysis"] is not None:
-        response.analysis.CopyFrom(_analysis(frame["analysis"]))
+        response.analysis.CopyFrom(_analysis(frame["analysis"], redactor))
     return response

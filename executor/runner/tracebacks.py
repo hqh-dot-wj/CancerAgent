@@ -2,6 +2,7 @@
 
 用户代码的第一帧之前的帧（运行器、importlib、asyncio.run 的外层）都去掉；之后的帧照留，
 包括用户代码调用的库。超长时每行先截短，再从前往后去掉整行，留最内层的帧和异常本身。
+先脱敏，后截断（第 7 节）：整段脱敏之后再截，截断处断开的密钥不会露出前半段。
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ import traceback
 
 from runner.jsonsafe import clean_text, clip_chars, utf8_size
 from runner.protocol import TRACEBACK_MAX_BYTES
+from runner.redact import NO_REDACTION, Redactor
 
 RUNNER_DIR = os.path.normcase(os.path.dirname(os.path.abspath(__file__)))
 FROZEN_PREFIX = "<frozen "
@@ -67,9 +69,11 @@ def clip_traceback(text: str, max_bytes: int = TRACEBACK_MAX_BYTES) -> str:
     return OMITTED + "".join(reversed(kept))
 
 
-def format_user_traceback(exc: BaseException, source_path: str) -> str:
-    """只含用户代码帧的 traceback 文本；source_path 是用户代码的文件。"""
+def format_user_traceback(
+    exc: BaseException, source_path: str, redactor: Redactor = NO_REDACTION
+) -> str:
+    """只含用户代码帧的 traceback 文本，脱敏后截断；source_path 是用户代码的文件。"""
     root = traceback.TracebackException.from_exception(exc)
     for item in _chain(root):
         item.stack = _user_frames(item.stack, source_path)
-    return clip_traceback(clean_text("".join(root.format())))
+    return clip_traceback(redactor.redact(clean_text("".join(root.format()))))

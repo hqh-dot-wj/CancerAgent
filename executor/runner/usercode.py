@@ -6,6 +6,7 @@
 - 入口可以是 async def，返回值是可等待对象时用 asyncio.run 等它。
 错误码：MemoryError 是 MEMORY_LIMIT；写文件超限、进程数或文件数超限是 RESOURCE_LIMIT；
 其余异常（含语法错、导入失败、没有入口、参数对不上）是 CODE_ERROR。
+错误信息和 traceback 在这里就要截断（结果通道有上限），所以先按任务里的名单脱敏再截（第 7 节）。
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from types import MappingProxyType
 
 from runner import analyze, tracebacks
 from runner.channel import STATUS_FAILED, STATUS_SUCCEEDED, ChildJob
-from runner.jsonsafe import ValueProblem, clean_text, clip_chars, dumps_compact, encode_output
+from runner.jsonsafe import ValueProblem, clean_text, dumps_compact, encode_output
 from runner.protocol import (
     CODE_ERROR,
     CTX_PARAMETER,
@@ -35,6 +36,7 @@ from runner.protocol import (
     RESOURCE_LIMIT,
     secret_name_allowed,
 )
+from runner.redact import NO_REDACTION, Redactor
 
 USER_MODULE = "main"
 # 写文件超限（RLIMIT_FSIZE、/workspace 写满）、文件数超限（RLIMIT_NOFILE）、
@@ -124,11 +126,19 @@ def _safe_str(exc: BaseException) -> str:
         return f"<{type(exc).__name__} 的消息显示不出来>"
 
 
-def failure_message(code: str, error_type: str, message: str, traceback_text: str) -> bytes:
+def failure_message(
+    code: str,
+    error_type: str,
+    message: str,
+    traceback_text: str,
+    *,
+    redactor: Redactor = NO_REDACTION,
+) -> bytes:
+    """失败的消息。消息在这里截断，先脱敏；traceback 由调用方脱敏、截断好了再传进来。"""
     error = {
         "code": code,
         "type": error_type,
-        "message": clip_chars(clean_text(message), ERROR_MESSAGE_MAX_CHARS),
+        "message": redactor.clip(clean_text(message), ERROR_MESSAGE_MAX_CHARS),
         "traceback": traceback_text,
     }
     return dumps_compact({"status": STATUS_FAILED, "error": error}).encode("utf-8")
@@ -144,31 +154,33 @@ def _free_memory(exc: BaseException | None) -> None:
         traceback.clear_frames(exc.__traceback__)
 
 
-def exception_message(exc: BaseException, source_path: str) -> bytes:
+def exception_message(
+    exc: BaseException, source_path: str, redactor: Redactor = NO_REDACTION
+) -> bytes:
     """用户代码抛出的异常整理成的消息。"""
     code = classify(exc)
     if code == MEMORY_LIMIT:
         _free_memory(exc)
     try:
-        text = tracebacks.format_user_traceback(exc, source_path)
+        text = tracebacks.format_user_traceback(exc, source_path, redactor)
     except Exception:  # 整理 traceback 本身失败时只报异常类型和消息
         text = ""
-    return failure_message(code, type(exc).__name__, _safe_str(exc), text)
+    return failure_message(code, type(exc).__name__, _safe_str(exc), text, redactor=redactor)
 
 
-def value_message(value: object, job: ChildJob) -> bytes:
+def value_message(value: object, job: ChildJob, redactor: Redactor = NO_REDACTION) -> bytes:
     """返回值（analyze 是分析结果）检查后整理成的消息。"""
     key = "analysis" if job["kind"] == KIND_ANALYZE else "output"
     try:
         text = encode_output(value, job["output_bytes"])
     except ValueProblem as problem:
-        return failure_message(problem.code, "", problem.message, "")
+        return failure_message(problem.code, "", problem.message, "", redactor=redactor)
     except MemoryError:
         _free_memory(None)
         return failure_message(MEMORY_LIMIT, MemoryError.__name__, "序列化返回值时内存用尽", "")
     except Exception as exc:  # 返回值里用户自定义的对象在序列化时出错
         message = f"返回值不能转成 JSON：{_safe_str(exc)}"
-        return failure_message(OUTPUT_INVALID, type(exc).__name__, message, "")
+        return failure_message(OUTPUT_INVALID, type(exc).__name__, message, "", redactor=redactor)
     # text 已经是检查过的 JSON 文本，直接拼进消息，不再序列化一遍
     return f'{{"status":"{STATUS_SUCCEEDED}","{key}":{text}}}'.encode()
 
@@ -187,15 +199,16 @@ def invoke(job: ChildJob) -> object:
 
 
 def run_job(job: ChildJob) -> bytes:
-    """跑一次任务，返回结果通道上的消息；不抛异常。"""
+    """跑一次任务，返回结果通道上的消息；不抛异常。脱敏名单在用户代码运行之前就备好。"""
+    redactor = Redactor(job["redact"])
     _RESERVE.append(bytearray(RESERVE_BYTES))
     try:
         value = invoke(job)
     except BaseException as exc:  # 用户代码的一切异常，含 SystemExit、KeyboardInterrupt
         try:
-            return exception_message(exc, job["source_path"])
+            return exception_message(exc, job["source_path"], redactor)
         except MemoryError:
             return MEMORY_FALLBACK
     finally:
         _RESERVE.clear()
-    return value_message(value, job)
+    return value_message(value, job, redactor)

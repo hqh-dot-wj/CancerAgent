@@ -75,6 +75,48 @@
   - `HOST`、`PORT` 默认 `127.0.0.1:8001`，对平台开放时改成内网地址。
   - 安全基线或自检不过时拒绝启动，日志里列出原因。`/readyz` 返回自检结果和各池的空闲数，没就绪时是 503。
   - 停机（SIGTERM）时最多等 30 秒在途请求，再删掉全部沙箱容器。
+- **沙箱出口代理**（设计 6.2）：声明了域名的函数工具经它出网，和平台出口（Smokescreen）是两个实例。
+  - 用户：`egress`，自己的组 `egress`；不在 docker 组，也不在 executor 组。
+  - systemd 管，unit 叫 `agent-egress.service`：在 `executor/` 目录下跑 `python -m app.egress_proxy`，和 executor 共用一个 venv，只用标准库。
+    - executor 的 unit 加 `Wants=agent-egress.service`、`After=agent-egress.service`；
+    - 代理重启会丢掉全部授权。已经建好的出网沙箱（含预热池里的）挂的是旧的 socket 文件，连不上新代理：executor 每分钟维护时发现 `control.sock` 换了，就换掉空闲的出网沙箱，所以最多一分钟后恢复；正在跑的那次出网失败。要立刻恢复就重启 executor。
+  - socket 目录由 systemd-tmpfiles 建：`/etc/tmpfiles.d/agent-egress.conf` 写 `d /run/agent-egress 2750 egress executor -`。
+    - 目录带 setgid，代理建的 socket 自动归 executor 组，egress 不用加进 executor 组；
+    - 别的用户进不了这个目录。
+  - 两个 socket 由代理启动时建，路径上已有的 socket 文件先删掉，是别的文件就拒绝启动：
+    - `control.sock`：属主 egress、属组 executor、0660，只有 executor 能连。设 `EGRESS_CONTROL_GROUP=executor`，属组改不过来就拒绝启动；
+    - `sandbox.sock`：0666，executor 把它挂进出网沙箱的 `/run/egress.sock`。沙箱里的用户要能连，每个请求都要带这次执行的令牌。
+  - 停机（SIGTERM）：停止接新连接，关掉在途隧道，删掉两个 socket。
+  - 设置（前缀 `EGRESS_`）：
+    - `SANDBOX_SOCKET`、`CONTROL_SOCKET`：默认 `/run/agent-egress/sandbox.sock`、`control.sock`，和 executor 的 `EXECUTOR_EGRESS_SANDBOX_SOCKET`、`EXECUTOR_EGRESS_CONTROL_SOCKET` 一致，改就两边一起改；
+    - `CONTROL_GROUP`：组名或 GID，空时不改属组；
+    - `TUNNELS_TOTAL`：全局隧道上限，默认 256；
+    - `LOG_LEVEL`、`LOG_JSON`。
+  - `EGRESS_EXTRA_DENY_CIDRS`：逗号分隔，单个地址直接写；网段的主机位要为 0，写错了拒绝启动。写这些：
+    - executor 主机自己的全部地址，包括公网地址；
+    - 宿主网关；
+    - 平台内部服务的地址：api、worker、数据库、Redis、对象存储、平台出口代理等，有公网地址的尤其要写；
+    - 指向自家内网的公网 NAT 地址：从外面访问会被转回内网的地址，比如机房、办公网的出入口 IP，自家持有的公网网段；
+    - 云平台另有的平台地址，比如 Azure 的 `168.63.129.16/32`。
+
+    内网段、环回、链路本地（含 169.254.169.254）、CGNAT（含 100.100.100.200）、组播、保留地址，IPv6 的 ULA、链路本地、IPv4 映射、NAT64、6to4、Teredo，以及其余不是全局地址的，代码里已经拒绝，不用写。没有放行内网段的开关，`TOOLHUB_PRIVATE_CIDRS` 对它不生效。
+  - unit 的写法（节选）：
+
+    ```ini
+    [Service]
+    User=egress
+    Group=egress
+    WorkingDirectory=/srv/agent-platform/executor
+    Environment=EGRESS_CONTROL_GROUP=executor
+    Environment=EGRESS_EXTRA_DENY_CIDRS=203.0.113.0/28,2001:db8:1::/48
+    ExecStart=/srv/agent-platform/executor/.venv/bin/python -m app.egress_proxy
+    NoNewPrivileges=yes
+    ProtectSystem=strict
+    ReadWritePaths=/run/agent-egress
+    PrivateTmp=yes
+    CapabilityBoundingSet=
+    RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+    ```
 - **平台连 executor**（后端 `backend/app/core/config.py`）：
   - `EXECUTOR_BASE_URL`：默认 `http://localhost:8001`，只能写 `http(s)://主机[:端口]`；staging、prod 必须是 https。
   - `EXECUTOR_CLIENT_CERT`、`EXECUTOR_CLIENT_KEY`：平台的客户端证书和私钥，要配就两个都配；staging、prod 必填。签发它的 CA 就是 executor 的 `EXECUTOR_TLS_CLIENT_CA_FILE`。
@@ -88,6 +130,11 @@
      - 只对本机开放 `127.0.0.1:8001`，后端用默认的 `EXECUTOR_BASE_URL` 就能连上；状态看 `curl http://127.0.0.1:8001/readyz`。
      - 它会删掉本机上带 `agentplatform.managed=1` 标签的容器，启动时一次，之后每分钟清扫一次。
      - Linux 上 `docker.sock` 属于 docker 组：`DOCKER_SOCKET_GID` 填它的 GID（`stat -c %g /var/run/docker.sock`）。Docker Desktop 上是 0，不用填。
+     - 沙箱出口代理（服务 `sandbox-egress`）随 executor 一起起：同一个镜像，用户 egress，健康检查发 `ping`。
+       - 两个 socket 在命名卷 `agent-platform-dev-egress-sockets` 里，executor 挂在同一个路径；
+       - 沙箱由宿主的 Docker 起，`EXECUTOR_EGRESS_SANDBOX_SOCKET` 写的是这个卷在宿主上的路径。Docker 数据目录不是 `/var/lib/docker` 时（如 rootless），把 `EGRESS_SOCKETS_ON_HOST` 设成 `docker volume inspect agent-platform-dev-egress-sockets` 给的 Mountpoint；
+       - 重启 `sandbox-egress` 后同样最多一分钟恢复，要立刻恢复就重启 executor；
+       - 拒绝名单同生产，开发环境里也只能经它访问公网域名的 443 端口。
 - **sandbox 测试**（要真的 Docker，runc 也行；默认不跑）：
   1. 构建测试镜像。ENTRYPOINT 是假运行器，只读一行请求、写一个结果帧：`docker build --label agentplatform.test=x1 -t agentplatform-x1/fake-runner:test executor/tests/sandbox_image`。
   2. 在 Linux 容器里跑，本机的 `.venv` 不能拿进容器用。Git Bash 里在命令前加 `MSYS_NO_PATHCONV=1`，挂载写成 `C:/…/executor:/src`：
@@ -103,3 +150,9 @@
 
   - 镜像由 `EXECUTOR_TEST_RUNTIME_IMAGE` 给，没给就跳过。
   - 测试起的容器带 `agentplatform.managed=1` 和 `agentplatform.test=x1`，测完按 ID 删掉；只认这两个标签，别的容器不碰。
+  - 出网的两个文件 `tests/test_sandbox_egress.py`、`test_sandbox_egress_proxy.py` 要用真运行器的镜像（`agent-platform/sandbox-python313:dev`），另外要：
+    - 挂上仓库的 `docs` 到 `/docs:ro`，脱敏样例在里面；
+    - 给一个测试容器和 Docker 守护进程都看得到的目录放 socket：如 `-v /tmp/agentplatform-egress:/egress`，再设 `EXECUTOR_TEST_EGRESS_DIR=/egress`、`EXECUTOR_TEST_EGRESS_HOST_DIR=/tmp/agentplatform-egress`；
+    - 测试容器用 root 跑。
+- **出口代理的 linux 测试**（要 Unix socket，不要 Docker）：同上在 Linux 容器里跑，不挂 `docker.sock`，不加 `-m sandbox`，测试文件换成 `tests/egress_proxy/` 下的。
+  - 上游是测试在本机起的服务，解析结果和地址策略都是注入的，只用文档保留地址，不连外部主机。

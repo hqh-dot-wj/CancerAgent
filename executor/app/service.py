@@ -4,7 +4,10 @@
 1. 安全基线（config.baseline_problems）：生产和预发有一项不满足就拒绝启动；
 2. 建驱动，按标签强删残留的沙箱容器；
 3. 自检（sandbox/selfcheck.py）：生产和预发不过就拒绝启动；开发环境照样起来，但不就绪；
-4. 装配预热池和执行服务，在后台预热；每分钟清扫一次、跟一次镜像、补池、记一行汇总。
+4. 探一次沙箱出口代理（egress_client.py），装配预热池和执行服务，在后台预热；
+   每分钟清扫一次、跟一次镜像、补池、探一次出口代理、记一行汇总；
+   探活时发现代理重启过（重建了 socket），换掉空闲的出网沙箱。
+出口代理不可用不影响就绪：断网的执行照常，声明了域名的执行返回 SANDBOX_ERROR，也不预热出网池。
 runc 是开发模式：启动日志和 /readyz 的 runtime 里写明，生产和预发的配置下拒绝启动。
 """
 
@@ -14,7 +17,7 @@ import asyncio
 import logging
 
 from app.config import ExecutorSettings, baseline_problems
-from app.egress_client import EgressClient, UnavailableEgress
+from app.egress_client import EgressClient, build_egress
 from app.execution import MS_PER_SECOND, ExecutionCounters, ExecutionService
 from app.generated.executor.v1 import executor_pb2
 from app.sandbox.docker import DockerDriver
@@ -58,7 +61,7 @@ class ExecutorService:
     ) -> None:
         self.settings = settings
         self.driver = driver
-        self.egress: EgressClient = egress if egress is not None else UnavailableEgress()
+        self.egress: EgressClient = egress if egress is not None else build_egress(settings)
         self.problems: list[str] = []
         self.pools: PoolManager | None = None
         self.executions: ExecutionService | None = None
@@ -93,8 +96,9 @@ class ExecutorService:
         if self.problems or check.image_id is None:
             logger.warning("executor 没有就绪：%s", "；".join(self.problems))
             return
+        egress = await self.egress.ping()
         self._assemble(check.image_id)
-        logger.info("executor 就绪：runtime=%s", self.settings.sandbox_runtime)
+        logger.info("executor 就绪：runtime=%s egress=%s", self.settings.sandbox_runtime, egress)
 
     def _refuse_if_production(self) -> None:
         if self.problems and self.settings.is_production:
@@ -135,7 +139,7 @@ class ExecutorService:
             await self.tick()
 
     async def tick(self) -> None:
-        """一次维护：清扫、跟镜像、补池、记汇总。"""
+        """一次维护：清扫、跟镜像、补池、探出口代理（重启过就换掉出网池）、记汇总。"""
         pools, reaper = self.pools, self._reaper
         if pools is None or reaper is None:
             return
@@ -145,7 +149,26 @@ class ExecutorService:
         except DriverError as exc:
             logger.warning("清扫失败，下一分钟再试：%s", exc)
         pools.recycle_expired()
+        generation = self.egress.generation
+        await self.egress.ping()
+        if self.egress.generation != generation:
+            self._replace_egress_pools(pools)
         self._log_summary(pools)
+
+    def _replace_egress_pools(self, pools: PoolManager) -> None:
+        """出口代理重启过：空闲的出网沙箱挂的是旧的 sandbox.sock，连上去被拒，全部换掉再补满。
+
+        正在跑的不动；它们这次出网会失败，跑完就删。
+        """
+        replaced = 0
+        for key in pools.warm_keys():
+            if not key.egress:
+                continue
+            while (sandbox := pools.take(key)) is not None:
+                pools.discard(sandbox)
+                replaced += 1
+        pools.fill()
+        logger.warning("沙箱出口代理重启过，换掉了 %d 个空闲的出网沙箱", replaced)
 
     async def _follow_image(self, pools: PoolManager) -> None:
         """开发机重建了运行镜像的标签时，旧池整个回收。生产按摘要引用，不会变。"""
@@ -162,7 +185,7 @@ class ExecutorService:
         idle = ",".join(f"{name}:{count}" for name, count in pools.idle_counts().items())
         logger.info(
             "summary idle=%s hits=%d cold_starts=%d create_failures=%d executions=%d busy=%d "
-            "queue_ms_max=%d",
+            "queue_ms_max=%d egress=%s",
             idle,
             stats.hits,
             stats.cold_starts,
@@ -170,4 +193,5 @@ class ExecutorService:
             counters.executions,
             counters.busy,
             counters.queue_ms_max,
+            self.egress.available,
         )

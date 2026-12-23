@@ -4,8 +4,10 @@
 2. 在 stdin 上等一行请求，最多 REQUEST_WAIT_SECONDS；读到请求之前不输出任何东西；
 3. 把代码写进 /workspace/main.py，任务写进一个已删除的临时文件，起子进程
    python -I -B -X int_max_str_digits=4300 -m runner.child（child.py）；
+   出网的执行先在 127.0.0.1:3128 上起转发（forward.py），用户代码结束后关掉；
 4. 同时读子进程的 stdout、stderr 和结果通道，计时，超限杀进程组（supervise.py）；
-5. 在 stdout 上写一个结果帧，后面跟一个 \\n，回收孤儿进程后退出。
+5. 在 stdout 上写一个结果帧，后面跟一个 \\n，回收孤儿进程后退出。错误信息、traceback 和
+   stdout、stderr 的预览按请求里的 redact 名单先脱敏、后截断（redact.py）。
 stderr 只放运行器自己的诊断；退出码见 protocol 的 EXIT_*，只有 EXIT_FRAME 写了帧。
 """
 
@@ -16,12 +18,14 @@ import contextlib
 import json
 import os
 import signal
+import socket
 import sys
 import tempfile
 
-from runner import outcome, supervise
+from runner import forward, outcome, supervise
 from runner.channel import CHILD_MODULE, ChildJob, SetupError, write_all
 from runner.jsonsafe import dumps_compact
+from runner.outcome import Watch
 from runner.protocol import (
     EXIT_BAD_REQUEST,
     EXIT_FRAME,
@@ -29,9 +33,11 @@ from runner.protocol import (
     EXIT_SETUP_FAILED,
     REQUEST_WAIT_SECONDS,
     WORKSPACE_DIR,
+    RunnerLimits,
     RunnerRequest,
     RunnerResult,
 )
+from runner.redact import Redactor
 from runner.request import RequestError, parse_request, read_request_line
 
 STDIN_FD = 0
@@ -97,6 +103,7 @@ def _job(request: RunnerRequest, source_path: str, fsize_bytes: int) -> ChildJob
         "memory_mb": limits["memory_mb"],
         "output_bytes": limits["output_bytes"],
         "fsize_bytes": fsize_bytes,
+        "redact": request["redact"],
     }
 
 
@@ -127,14 +134,47 @@ def prepare(request: RunnerRequest, workspace: str, python: str) -> supervise.Sp
     )
 
 
-def execute(request: RunnerRequest, workspace: str, python: str = sys.executable) -> RunnerResult:
-    """跑一次请求，返回结果帧。隔离或工作目录设不起来时抛 SetupError。
+async def _watch(
+    spawn: supervise.Spawn,
+    limits: RunnerLimits,
+    *,
+    slack: int,
+    listener: socket.socket | None,
+    socket_path: str,
+) -> Watch:
+    """看管子进程。出网的执行（listener 不为 None）只在子进程运行期间转发。"""
+    async with forward.forwarding(listener, socket_path):
+        return await supervise.watch_child(spawn, limits, slack=slack)
+
+
+def execute(
+    request: RunnerRequest,
+    workspace: str,
+    python: str = sys.executable,
+    *,
+    endpoints: forward.Endpoints = forward.SANDBOX,
+) -> RunnerResult:
+    """跑一次请求，返回结果帧。隔离、工作目录或转发设不起来时抛 SetupError。
 
     python 是起子进程用的解释器；它的 site-packages 里要能找到 runner 包（-I 不看 PYTHONPATH）。
+    endpoints 是出网的执行的转发两端，测试换成临时的 socket 和空闲端口。
     """
-    spawn = prepare(request, workspace, python)
-    watch = asyncio.run(supervise.watch_child(spawn, request["limits"]))
-    return outcome.build_frame(request["kind"], watch, request["limits"])
+    redactor = Redactor(request["redact"])
+    listener = forward.listen(endpoints) if request["egress"] else None
+    try:
+        spawn = prepare(request, workspace, python)
+        watching = _watch(
+            spawn,
+            request["limits"],
+            slack=redactor.max_bytes,
+            listener=listener,
+            socket_path=endpoints.socket_path,
+        )
+        watch = asyncio.run(watching)
+    finally:
+        if listener is not None:
+            listener.close()
+    return outcome.build_frame(request["kind"], watch, request["limits"], redactor)
 
 
 def encode_frame(frame: RunnerResult) -> bytes:

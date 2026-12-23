@@ -144,6 +144,27 @@ def _env(value: object) -> dict[str, str]:
     return env
 
 
+def _redact(value: object) -> list[str]:
+    """脱敏名单；缺省时为空。每项要是不含 NUL 和单独代理字符的字符串（要能按 UTF-8 编码）。"""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise RequestError("redact 要是字符串数组")
+    for item in value:
+        if not isinstance(item, str) or UNSTORABLE.search(item):
+            raise RequestError("redact 的每项要是不含 NUL 的字符串")
+    return list(value)
+
+
+def _egress(value: object) -> bool:
+    """要不要起转发；缺省时为 false。"""
+    if value is None:
+        return False
+    if not isinstance(value, bool):
+        raise RequestError("egress 要是布尔值")
+    return value
+
+
 def _bounded_int(value: object, name: str, low: int, high: int) -> int:
     if type(value) is not int or not low <= value <= high:
         raise RequestError(f"limits.{name} 要是 {low}–{high} 之间的整数")
@@ -167,7 +188,10 @@ def _limits(value: object) -> RunnerLimits:
 
 
 def parse_request(line: bytes) -> RunnerRequest:
-    """把一行请求解析成 RunnerRequest；不合协议抛 RequestError。不认识的字段忽略。"""
+    """把一行请求解析成 RunnerRequest；不合协议抛 RequestError。
+
+    不认识的字段忽略；redact、egress 缺省时补上空列表和 false。
+    """
     data = _load(line)
     version = data.get("v")
     if type(version) is not int or version != PROTOCOL_VERSION:
@@ -182,4 +206,6 @@ def parse_request(line: bytes) -> RunnerRequest:
         "idempotency_key": _text(data, "idempotency_key"),
         "env": _env(data.get("env")),
         "limits": _limits(data.get("limits")),
+        "redact": _redact(data.get("redact")),
+        "egress": _egress(data.get("egress")),
     }

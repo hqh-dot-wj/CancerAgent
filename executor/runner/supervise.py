@@ -127,8 +127,11 @@ def _exit_status(returncode: int | None) -> tuple[int | None, str | None]:
         return None, f"SIG{-returncode}"
 
 
-async def watch_child(spawn: Spawn, limits: RunnerLimits) -> Watch:
-    """起子进程并看管到它结束，返回看到的一切。起不来时抛 SetupError。"""
+async def watch_child(spawn: Spawn, limits: RunnerLimits, *, slack: int = 0) -> Watch:
+    """起子进程并看管到它结束，返回看到的一切。起不来时抛 SetupError。
+
+    slack：stdout、stderr 各比预览多留的字节数，先脱敏后截断要用（streams.py）。
+    """
     from runner import limits as rlimits  # 只在 Linux 上导入
 
     cpu_before = rlimits.children_cpu_seconds()
@@ -139,7 +142,8 @@ async def watch_child(spawn: Spawn, limits: RunnerLimits) -> Watch:
         transport.close()
         raise
     killer = GroupKiller(process.pid)
-    watch = Watch(StreamBuffer(limits["stream_bytes"]), StreamBuffer(limits["stream_bytes"]))
+    stream_bytes = limits["stream_bytes"]
+    watch = Watch(StreamBuffer(stream_bytes, slack), StreamBuffer(stream_bytes, slack))
     total = limits["stream_total_bytes"]
     budget = OutputBudget(
         total, lambda: killer.kill(OUTPUT_TOO_LARGE, f"stdout、stderr 合计超过 {total} 字节")

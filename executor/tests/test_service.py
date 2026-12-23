@@ -6,6 +6,7 @@ import logging
 
 import pytest
 
+from app.egress_client import EgressGrant, UnavailableEgress
 from app.sandbox.driver import managed_labels
 from app.sandbox.fake import FakeDriver
 from app.sandbox.reaper import UNKNOWN_GRACE_S
@@ -119,3 +120,111 @@ async def test_tick_sweeps_follows_image_and_logs_summary(
     assert "summary idle=runc/256:" in caplog.text
     await service.close()
     assert driver.containers == {}
+
+
+class SwitchableEgress:
+    """探活结果由测试决定；记下探了几次。"""
+
+    def __init__(self, up: bool) -> None:
+        self.up = up
+        self.pings = 0
+        self.restarted = False  # 下一次探活时算作代理重启过
+        self._available = False
+        self._generation = 0
+
+    @property
+    def available(self) -> bool:
+        return self._available
+
+    @property
+    def generation(self) -> int:
+        return self._generation
+
+    async def ping(self) -> bool:
+        self.pings += 1
+        self._available = self.up
+        if self.restarted:
+            self._generation += 1
+            self.restarted = False
+        return self.up
+
+    async def register(self, grant: EgressGrant) -> None:
+        return None
+
+    async def revoke(self, execution_id: str) -> None:
+        return None
+
+
+def test_fake_driver_settings_do_not_reach_for_a_proxy() -> None:
+    service = ExecutorService(make_settings(), FakeDriver())
+    assert isinstance(service.egress, UnavailableEgress)
+
+
+async def test_startup_pings_the_proxy_and_prewarms_egress_pools_when_up() -> None:
+    egress = SwitchableEgress(up=True)
+    service = ExecutorService(make_settings(memory_tiers_mb=(256,)), FakeDriver(), egress=egress)
+    await service.start()
+    assert egress.pings == 1
+    pools = service.pools
+    assert pools is not None
+    await pools.settle()
+    assert pools.idle_counts() == {"runc/256": 2, "runc-egress/256": 2}
+    await service.close()
+
+
+async def test_proxy_down_at_startup_keeps_egress_pools_cold_and_service_ready(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger="app")
+    egress = SwitchableEgress(up=False)
+    service = ExecutorService(make_settings(memory_tiers_mb=(256,)), FakeDriver(), egress=egress)
+    await service.start()
+    assert service.ready is True
+    assert service.pools is not None
+    assert service.pools.idle_counts() == {"runc/256": 0}
+    assert "egress=False" in caplog.text
+    await service.close()
+
+
+async def test_tick_pings_again_and_logs_egress_in_the_summary(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger="app")
+    egress = SwitchableEgress(up=False)
+    service = ExecutorService(make_settings(memory_tiers_mb=(256,)), FakeDriver(), egress=egress)
+    await service.start()
+    egress.up = True
+    await service.tick()
+    assert egress.pings == 2
+    assert egress.available is True
+    assert "egress=True" in caplog.text.splitlines()[-1]
+    await service.close()
+
+
+async def test_proxy_restart_replaces_idle_egress_sandboxes_only(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """代理重启后，空闲的出网沙箱挂的是旧 socket：换掉并补满；断网的池不动。"""
+    caplog.set_level(logging.INFO, logger="app")
+    egress = SwitchableEgress(up=True)
+    service = ExecutorService(make_settings(memory_tiers_mb=(256,)), FakeDriver(), egress=egress)
+    await service.start()
+    pools = service.pools
+    assert pools is not None
+    await pools.settle()
+    before = {sandbox.id: sandbox.key.egress for sandbox in pools.live()}
+    assert sorted(before.values()) == [False, False, True, True]
+    await service.tick()
+    await pools.settle()
+    assert {sandbox.id for sandbox in pools.live()} == set(before)
+    egress.restarted = True
+    await service.tick()
+    await pools.settle()
+    after = {sandbox.id: sandbox.key.egress for sandbox in pools.live()}
+    plain = {sandbox_id for sandbox_id, is_egress in before.items() if not is_egress}
+    stale = {sandbox_id for sandbox_id, is_egress in before.items() if is_egress}
+    assert plain <= set(after)
+    assert stale.isdisjoint(after)
+    assert pools.idle_counts() == {"runc/256": 2, "runc-egress/256": 2}
+    assert "换掉了 2 个空闲的出网沙箱" in caplog.text
+    await service.close()
