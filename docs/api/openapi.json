@@ -1298,8 +1298,39 @@
       },
       "BindingConfigOverrideIn": {
         "additionalProperties": false,
-        "description": "MCP 工具只有 credential 一项；不带凭据时传 {} 或不传。",
+        "description": "MCP 工具只有 credential 一项；不带凭据时传 {} 或不传。\n\nper_binding 的函数工具用 config、secrets：config 整份替换（不传不改）；secrets 里给了值的\n改掉，给 null 的清掉，没给的不动。",
         "properties": {
+          "config": {
+            "anyOf": [
+              {
+                "maxProperties": 20,
+                "patternProperties": {
+                  "^[a-z][a-z0-9_]{0,63}$": {
+                    "anyOf": [
+                      {
+                        "maxLength": 4096,
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config"
+          },
           "credential": {
             "anyOf": [
               {
@@ -1313,6 +1344,34 @@
               }
             ],
             "title": "Credential"
+          },
+          "secrets": {
+            "anyOf": [
+              {
+                "maxProperties": 20,
+                "patternProperties": {
+                  "^[a-z][a-z0-9_]{0,63}$": {
+                    "anyOf": [
+                      {
+                        "format": "password",
+                        "maxLength": 4096,
+                        "minLength": 1,
+                        "type": "string",
+                        "writeOnly": true
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secrets"
           }
         },
         "title": "BindingConfigOverrideIn",
@@ -1501,11 +1560,15 @@
           },
           "status": {
             "$ref": "#/components/schemas/ToolStatus"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ToolType"
           }
         },
         "required": [
           "id",
           "name",
+          "type",
           "status",
           "credential_mode",
           "auth_kind",
@@ -2897,6 +2960,58 @@
           "items"
         ],
         "title": "CursorPage[EvalRunBriefOut]",
+        "type": "object"
+      },
+      "CursorPage_FunctionVersionItem_": {
+        "properties": {
+          "has_more": {
+            "default": false,
+            "description": "是否还有更多记录",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FunctionVersionItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下一页游标，无更多数据时为 null",
+            "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "符合条件的总数，最多数到 10000",
+            "title": "Total"
+          },
+          "total_capped": {
+            "default": false,
+            "description": "总数超过上限时为 true",
+            "title": "Total Capped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[FunctionVersionItem]",
         "type": "object"
       },
       "CursorPage_KnowledgeBaseOut_": {
@@ -5858,6 +5973,889 @@
         ],
         "title": "FigureMode",
         "type": "string"
+      },
+      "FunctionAnalyzeIn": {
+        "additionalProperties": false,
+        "description": "POST /tools/{id}/function/analyze：分析编辑器里的代码，不用先保存。",
+        "properties": {
+          "source": {
+            "maxLength": 262144,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "FunctionAnalyzeIn",
+        "type": "object"
+      },
+      "FunctionAnalyzeOut": {
+        "description": "按签名和类型注解生成的草稿（10.3），只填进编辑器，由人确认后保存。",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "docstring 的摘要；没写时为空",
+            "title": "Description"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "warnings": {
+            "description": "认不出的注解、仅位置参数等，给人看",
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "description",
+          "input_schema",
+          "warnings"
+        ],
+        "title": "FunctionAnalyzeOut",
+        "type": "object"
+      },
+      "FunctionConfigIn": {
+        "additionalProperties": false,
+        "description": "PUT /tools/{id}/function/config：工具级的配置和密钥（shared 的工具）。\n\nconfig 整份替换；secrets 里给了值的改掉，给 null 的清掉，没给的不动。按当前版本的\nconfig_schema 校验，还没发布时按草稿的。密钥短于 8 个字符，400 SECRET_TOO_SHORT。",
+        "properties": {
+          "config": {
+            "patternProperties": {
+              "^[a-z][a-z0-9_]{0,63}$": {
+                "anyOf": [
+                  {
+                    "maxLength": 4096,
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              }
+            },
+            "title": "Config",
+            "type": "object"
+          },
+          "secrets": {
+            "patternProperties": {
+              "^[a-z][a-z0-9_]{0,63}$": {
+                "anyOf": [
+                  {
+                    "format": "password",
+                    "maxLength": 4096,
+                    "minLength": 1,
+                    "type": "string",
+                    "writeOnly": true
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "title": "Secrets",
+            "type": "object"
+          }
+        },
+        "title": "FunctionConfigIn",
+        "type": "object"
+      },
+      "FunctionConfigOut": {
+        "description": "一份配置：工具级的（shared），或者绑定上的（per_binding）。",
+        "properties": {
+          "config": {
+            "additionalProperties": true,
+            "description": "非密钥配置的值",
+            "title": "Config",
+            "type": "object"
+          },
+          "config_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "当前版本的 config_schema；还没发布时取草稿的",
+            "title": "Config Schema"
+          },
+          "missing": {
+            "description": "必填但还没有值的配置项；不为空时调用报 TOOL_UNAVAILABLE",
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "secret_hints": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "已经填了的密钥，每项一个脱敏提示",
+            "title": "Secret Hints",
+            "type": "object"
+          }
+        },
+        "required": [
+          "config_schema",
+          "config",
+          "secret_hints",
+          "missing"
+        ],
+        "title": "FunctionConfigOut",
+        "type": "object"
+      },
+      "FunctionCreateIn": {
+        "additionalProperties": false,
+        "description": "POST /tools/functions：建出工具和草稿，草稿里是默认代码（10.2）。还没发布，不能调用。",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "FunctionCreateIn",
+        "type": "object"
+      },
+      "FunctionDraftIn": {
+        "additionalProperties": false,
+        "description": "PUT /tools/{id}/function：整份替换草稿，带 If-Match。不影响线上。\n\n第一次发布以后改操作名，400 FUNCTION_OPERATION_IMMUTABLE。allowed_domains 的规则见 6.3。",
+        "properties": {
+          "allowed_domains": {
+            "items": {
+              "maxLength": 253,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Allowed Domains",
+            "type": "array"
+          },
+          "config_schema": {
+            "additionalProperties": true,
+            "title": "Config Schema",
+            "type": "object"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 1024,
+            "title": "Description",
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "memory_mb": {
+            "default": 256,
+            "enum": [
+              256,
+              512,
+              1024
+            ],
+            "title": "Memory Mb",
+            "type": "integer"
+          },
+          "operation": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Operation",
+            "type": "string"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "side_effect": {
+            "default": true,
+            "title": "Side Effect",
+            "type": "boolean"
+          },
+          "source": {
+            "maxLength": 262144,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "source",
+          "input_schema",
+          "config_schema"
+        ],
+        "title": "FunctionDraftIn",
+        "type": "object"
+      },
+      "FunctionDraftOut": {
+        "description": "草稿，含代码。etag 和响应头的 ETag 相同，改草稿时放进 If-Match。",
+        "properties": {
+          "allowed_domains": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Domains",
+            "type": "array"
+          },
+          "config_schema": {
+            "additionalProperties": true,
+            "title": "Config Schema",
+            "type": "object"
+          },
+          "current_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Version Id"
+          },
+          "current_version_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Version Number"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "etag": {
+            "title": "Etag",
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "memory_mb": {
+            "title": "Memory Mb",
+            "type": "integer"
+          },
+          "operation": {
+            "title": "Operation",
+            "type": "string"
+          },
+          "operation_locked": {
+            "description": "发布过以后操作名不能再改",
+            "title": "Operation Locked",
+            "type": "boolean"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "side_effect": {
+            "title": "Side Effect",
+            "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "tool_id": {
+            "title": "Tool Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "title": "Updated By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_id",
+          "operation",
+          "description",
+          "source",
+          "input_schema",
+          "output_schema",
+          "config_schema",
+          "allowed_domains",
+          "memory_mb",
+          "side_effect",
+          "operation_locked",
+          "current_version_id",
+          "current_version_number",
+          "updated_by",
+          "updated_at",
+          "etag"
+        ],
+        "title": "FunctionDraftOut",
+        "type": "object"
+      },
+      "FunctionPublishIn": {
+        "additionalProperties": false,
+        "description": "POST /tools/{id}/function/publish：校验草稿、在沙箱里 analyze 核对签名，再建版本。",
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "title": "FunctionPublishIn",
+        "type": "object"
+      },
+      "FunctionSchemaProblem": {
+        "description": "函数工具的 400。带 issues 的：FUNCTION_SCHEMA_INVALID、FUNCTION_SIGNATURE_MISMATCH、\nFUNCTION_ANALYZE_FAILED、FUNCTION_ARGUMENTS_INVALID、FUNCTION_CONFIG_INVALID，路径相对请求体\n（发布时相对草稿）。\n\nSECRET_TOO_SHORT、FUNCTION_OPERATION_IMMUTABLE 等只有标准成员。",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "平台内部机器可读错误码",
+            "title": "Code"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "具体错误说明",
+            "title": "Detail"
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "出错请求路径",
+            "title": "Instance"
+          },
+          "issues": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SchemaIssueOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "FUNCTION_SCHEMA_INVALID、FUNCTION_SIGNATURE_MISMATCH、FUNCTION_ANALYZE_FAILED、FUNCTION_ARGUMENTS_INVALID、FUNCTION_CONFIG_INVALID 带，最多 20 项",
+            "title": "Issues"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "便于日志检索的链路请求 ID",
+            "title": "Request Id"
+          },
+          "status": {
+            "description": "HTTP 状态码",
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "description": "简短可读的错误标题",
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "default": "about:blank",
+            "description": "问题类型 URI",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "status"
+        ],
+        "title": "FunctionSchemaProblem",
+        "type": "object"
+      },
+      "FunctionTestIn": {
+        "additionalProperties": false,
+        "description": "POST /tools/{id}/function/test：在真实的沙箱里跑一次（10.6）。\n\nconfig、secrets 只在这一次覆盖工具级的值，不保存。target 是 current 而还没发布过时，\n409 FUNCTION_NOT_PUBLISHED。",
+        "properties": {
+          "arguments": {
+            "additionalProperties": true,
+            "title": "Arguments",
+            "type": "object"
+          },
+          "config": {
+            "anyOf": [
+              {
+                "patternProperties": {
+                  "^[a-z][a-z0-9_]{0,63}$": {
+                    "anyOf": [
+                      {
+                        "maxLength": 4096,
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config"
+          },
+          "secrets": {
+            "anyOf": [
+              {
+                "patternProperties": {
+                  "^[a-z][a-z0-9_]{0,63}$": {
+                    "format": "password",
+                    "maxLength": 4096,
+                    "minLength": 1,
+                    "type": "string",
+                    "writeOnly": true
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secrets"
+          },
+          "target": {
+            "default": "draft",
+            "enum": [
+              "draft",
+              "current"
+            ],
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "title": "FunctionTestIn",
+        "type": "object"
+      },
+      "FunctionTestOut": {
+        "properties": {
+          "elapsed_ms": {
+            "title": "Elapsed Ms",
+            "type": "integer"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "executor 的错误码（5.7）",
+            "title": "Error Code"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output"
+          },
+          "output_issues": {
+            "description": "按 output_schema 校验出的问题；没有 output_schema 或校验通过时为空",
+            "items": {
+              "$ref": "#/components/schemas/SchemaIssueOut"
+            },
+            "title": "Output Issues",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "succeeded",
+              "failed",
+              "timeout"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "stderr": {
+            "$ref": "#/components/schemas/StreamTextOut"
+          },
+          "stdout": {
+            "$ref": "#/components/schemas/StreamTextOut"
+          },
+          "traceback": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Traceback"
+          }
+        },
+        "required": [
+          "status",
+          "output",
+          "output_issues",
+          "error_code",
+          "error_message",
+          "traceback",
+          "stdout",
+          "stderr",
+          "elapsed_ms"
+        ],
+        "title": "FunctionTestOut",
+        "type": "object"
+      },
+      "FunctionToolOut": {
+        "description": "ToolOut.function：函数工具的摘要。",
+        "properties": {
+          "config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FunctionConfigOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "工具级的配置；per_binding 的工具为空"
+          },
+          "current_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "还没发布过时为空，不能调用",
+            "title": "Current Version Id"
+          },
+          "current_version_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Version Number"
+          },
+          "operation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "当前版本的操作名；还没发布时为空",
+            "title": "Operation"
+          }
+        },
+        "required": [
+          "current_version_id",
+          "current_version_number",
+          "operation",
+          "config"
+        ],
+        "title": "FunctionToolOut",
+        "type": "object"
+      },
+      "FunctionVersionItem": {
+        "description": "版本列表的一行，不含代码。",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "current": {
+            "description": "是不是当前版本",
+            "title": "Current",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "memory_mb": {
+            "title": "Memory Mb",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "operation": {
+            "title": "Operation",
+            "type": "string"
+          },
+          "side_effect": {
+            "title": "Side Effect",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "operation",
+          "note",
+          "side_effect",
+          "memory_mb",
+          "current",
+          "created_by",
+          "created_at"
+        ],
+        "title": "FunctionVersionItem",
+        "type": "object"
+      },
+      "FunctionVersionOut": {
+        "description": "某个版本，含代码。",
+        "properties": {
+          "allowed_domains": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Domains",
+            "type": "array"
+          },
+          "config_schema": {
+            "additionalProperties": true,
+            "title": "Config Schema",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "current": {
+            "description": "是不是当前版本",
+            "title": "Current",
+            "type": "boolean"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "title": "Input Schema",
+            "type": "object"
+          },
+          "memory_mb": {
+            "title": "Memory Mb",
+            "type": "integer"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "operation": {
+            "title": "Operation",
+            "type": "string"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "side_effect": {
+            "title": "Side Effect",
+            "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_sha256": {
+            "title": "Source Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "operation",
+          "note",
+          "side_effect",
+          "memory_mb",
+          "current",
+          "created_by",
+          "created_at",
+          "description",
+          "source",
+          "source_sha256",
+          "input_schema",
+          "output_schema",
+          "config_schema",
+          "allowed_domains"
+        ],
+        "title": "FunctionVersionOut",
+        "type": "object"
       },
       "GrantIn": {
         "description": "新增或修改一个主体的授权；全员的 subject_id 固定为 '*'。",
@@ -14425,6 +15423,25 @@
         "title": "RunVariablesOut",
         "type": "object"
       },
+      "SchemaIssueOut": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "path": {
+            "description": "JSON Pointer，如 /input_schema/properties/text/type",
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "message"
+        ],
+        "title": "SchemaIssueOut",
+        "type": "object"
+      },
       "ServerInfoOut": {
         "description": "服务自报的信息，只用于显示。",
         "properties": {
@@ -14692,6 +15709,30 @@
           }
         },
         "title": "StepTokensOut",
+        "type": "object"
+      },
+      "StreamTextOut": {
+        "description": "脱敏、截断后的 stdout 或 stderr。",
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "total_bytes": {
+            "title": "Total Bytes",
+            "type": "integer"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "text",
+          "truncated",
+          "total_bytes"
+        ],
+        "title": "StreamTextOut",
         "type": "object"
       },
       "SubflowConfig": {
@@ -15218,6 +16259,17 @@
             "title": "Etag",
             "type": "string"
           },
+          "function_config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FunctionConfigOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有 per_binding 的函数工具有：绑定上的配置和密钥提示"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -15698,6 +16750,17 @@
             "title": "Etag",
             "type": "string"
           },
+          "function": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FunctionToolOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有函数工具有：当前版本和工具级的配置（executor-v1.md 10.4）"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -16132,6 +17195,17 @@
             "title": "Etag",
             "type": "string"
           },
+          "function": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FunctionToolOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有函数工具有：当前版本和工具级的配置（executor-v1.md 10.4）"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -16534,9 +17608,10 @@
         "type": "object"
       },
       "ToolType": {
-        "description": "M3 加 function（函数包），M4 加 skill（技能包）。",
+        "description": "function 是函数工具（M3.2，executor-v1.md 第 10 节）；M4 加 skill（技能包）。",
         "enum": [
-          "mcp"
+          "mcp",
+          "function"
         ],
         "title": "ToolType",
         "type": "string"
@@ -16782,7 +17857,8 @@
           "TOOL_OPERATION_REMOVED",
           "TOOL_OPERATION_PENDING_REVIEW",
           "HTTP_TARGET_NOT_ALLOWED",
-          "CREDENTIAL_ORIGIN_MISMATCH"
+          "CREDENTIAL_ORIGIN_MISMATCH",
+          "FUNCTION_CONFIG_MISSING"
         ],
         "title": "ToolhubIssueCode",
         "type": "string"
@@ -20058,11 +21134,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetail"
+                  "$ref": "#/components/schemas/FunctionSchemaProblem"
                 }
               }
             },
-            "description": "TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED"
+            "description": "TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED、FUNCTION_CONFIG_INVALID、SECRET_TOO_SHORT"
           },
           "403": {
             "content": {
@@ -20241,11 +21317,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetail"
+                  "$ref": "#/components/schemas/FunctionSchemaProblem"
                 }
               }
             },
-            "description": "TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED"
+            "description": "TOOL_OPERATION_NOT_CALLABLE、CREDENTIAL_MODE_MISMATCH、CREDENTIAL_KIND_MISMATCH、HEADER_NOT_ALLOWED、FUNCTION_CONFIG_INVALID、SECRET_TOO_SHORT"
           },
           "404": {
             "content": {
@@ -30144,6 +31220,78 @@
         ]
       }
     },
+    "/api/admin/v1/tools/functions": {
+      "post": {
+        "description": "建出工具和草稿，草稿里是默认代码（10.2）；同一事务里写全员「使用」的默认授权和审计。\n还没发布，没有操作，不能调用。",
+        "operationId": "create_function_tool_endpoint_api_admin_v1_tools_functions_post",
+        "parameters": [
+          {
+            "description": "同一个人、同样的请求体只建一次，重复请求回放第一次的结果",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "同一个人、同样的请求体只建一次，重复请求回放第一次的结果",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FunctionCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NAME_DUPLICATE"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Function Tool Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
     "/api/admin/v1/tools/test-connection": {
       "post": {
         "description": "不落库，整体超时 15 秒；返回协议版本、服务信息和操作预览（3.3）。",
@@ -30562,6 +31710,16 @@
             },
             "description": "TOOL_NOT_FOUND"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_TYPE_MISMATCH"
+          },
           "412": {
             "content": {
               "application/json": {
@@ -30725,6 +31883,861 @@
         ]
       }
     },
+    "/api/admin/v1/tools/{tool_id}/function": {
+      "get": {
+        "description": "草稿，含代码。",
+        "operationId": "get_function_draft_endpoint_api_admin_v1_tools__tool_id__function_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionDraftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_TYPE_MISMATCH"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Function Draft Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      },
+      "put": {
+        "description": "整份替换草稿，不影响线上。三份 schema 按 10.3、10.4 的规则校验，不合规 400\nFUNCTION_SCHEMA_INVALID，issues 带 JSON Pointer；第一次发布后改操作名 400\nFUNCTION_OPERATION_IMMUTABLE。If-Match 是草稿的 etag。",
+        "operationId": "update_function_draft_endpoint_api_admin_v1_tools__tool_id__function_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "上次拿到的 etag；不带 428，和当前的不一致 412",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "上次拿到的 etag；不带 428，和当前的不一致 412",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FunctionDraftIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionDraftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionSchemaProblem"
+                }
+              }
+            },
+            "description": "FUNCTION_OPERATION_IMMUTABLE"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_TYPE_MISMATCH"
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "ETAG_MISMATCH"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "PRECONDITION_REQUIRED"
+          }
+        },
+        "summary": "Update Function Draft Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/function/analyze": {
+      "post": {
+        "description": "在断网的沙箱里导入代码、读 main 的签名，按类型注解生成 schema 草稿（10.3）。\n导入就出错（语法错误等）400 FUNCTION_ANALYZE_FAILED；入口不对 400 FUNCTION_SIGNATURE_MISMATCH。\n不保存，生成的结果只填进编辑器。",
+        "operationId": "analyze_function_endpoint_api_admin_v1_tools__tool_id__function_analyze_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FunctionAnalyzeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionAnalyzeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionSchemaProblem"
+                }
+              }
+            },
+            "description": "FUNCTION_ANALYZE_FAILED、FUNCTION_SIGNATURE_MISMATCH"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_TYPE_MISMATCH"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "EXECUTOR_UNAVAILABLE"
+          }
+        },
+        "summary": "Analyze Function Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/function/config": {
+      "put": {
+        "description": "工具级的配置和密钥（10.4），只给 shared 的工具；per_binding 的 400\nCREDENTIAL_MODE_MISMATCH，值填在绑定上。按当前版本的 config_schema 校验，还没发布时按草稿的。\nIf-Match 是工具的 etag。",
+        "operationId": "update_function_config_endpoint_api_admin_v1_tools__tool_id__function_config_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "上次拿到的 etag；不带 428，和当前的不一致 412",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "上次拿到的 etag；不带 428，和当前的不一致 412",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FunctionConfigIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionSchemaProblem"
+                }
+              }
+            },
+            "description": "FUNCTION_CONFIG_INVALID、SECRET_TOO_SHORT、CREDENTIAL_MODE_MISMATCH"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_TYPE_MISMATCH"
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "ETAG_MISMATCH"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "PRECONDITION_REQUIRED"
+          }
+        },
+        "summary": "Update Function Config Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/function/publish": {
+      "post": {
+        "description": "校验草稿、在沙箱里 analyze 核对签名，再建版本、指为当前版本、写操作的定义和 outbox\n（10.2）。所有绑定马上改用新版本。If-Match 是草稿的 etag：发布的就是看到的那份。\n草稿和当前版本完全相同时不建新版本，原样返回当前版本，重试不会多出版本。",
+        "operationId": "publish_function_endpoint_api_admin_v1_tools__tool_id__function_publish_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "上次拿到的 etag；不带 428，和当前的不一致 412",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "上次拿到的 etag；不带 428，和当前的不一致 412",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FunctionPublishIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionVersionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionSchemaProblem"
+                }
+              }
+            },
+            "description": "FUNCTION_SCHEMA_INVALID、FUNCTION_SIGNATURE_MISMATCH、FUNCTION_ANALYZE_FAILED"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_TYPE_MISMATCH、TOOL_REVOKED"
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "ETAG_MISMATCH"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "PRECONDITION_REQUIRED"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "EXECUTOR_UNAVAILABLE"
+          }
+        },
+        "summary": "Publish Function Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/function/test": {
+      "post": {
+        "description": "在真实的沙箱里跑一次草稿或当前版本（10.6），资源限制、出网规则和正式调用一样。\n参数按 input_schema、配置按 config_schema 校验；config、secrets 只覆盖这一次，不保存。\n用户代码出错、超时照常 200，结果里带错误码。成功失败都记审计，摘要里不放参数和输出。",
+        "operationId": "test_function_endpoint_api_admin_v1_tools__tool_id__function_test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FunctionTestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionTestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionSchemaProblem"
+                }
+              }
+            },
+            "description": "FUNCTION_ARGUMENTS_INVALID、FUNCTION_CONFIG_INVALID、SECRET_TOO_SHORT"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_TYPE_MISMATCH、FUNCTION_NOT_PUBLISHED"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "EXECUTOR_UNAVAILABLE"
+          }
+        },
+        "summary": "Test Function Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/function/versions": {
+      "get": {
+        "description": "新的在前，不含代码。",
+        "operationId": "list_function_versions_endpoint_api_admin_v1_tools__tool_id__function_versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_FunctionVersionItem_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_TYPE_MISMATCH"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Function Versions Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/function/versions/{version_id}": {
+      "get": {
+        "description": "某个版本，含代码。",
+        "operationId": "get_function_version_endpoint_api_admin_v1_tools__tool_id__function_versions__version_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunctionVersionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND、FUNCTION_VERSION_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_TYPE_MISMATCH"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Function Version Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
+    "/api/admin/v1/tools/{tool_id}/function/versions/{version_id}/activate": {
+      "post": {
+        "description": "回滚：当前版本指回这个版本，操作的定义跟着换，写 outbox（10.2）。所有绑定马上改用它。\n已经是当前版本的原样返回。",
+        "operationId": "activate_function_version_endpoint_api_admin_v1_tools__tool_id__function_versions__version_id__activate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_NOT_FOUND、FUNCTION_VERSION_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_TYPE_MISMATCH、TOOL_REVOKED"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activate Function Version Endpoint",
+        "tags": [
+          "toolhub"
+        ]
+      }
+    },
     "/api/admin/v1/tools/{tool_id}/operations": {
       "get": {
         "description": "可调用的操作（2.7 的前两条），按服务返回的顺序；字段取自复核过的定义。",
@@ -30844,7 +32857,7 @@
         ]
       },
       "patch": {
-        "description": "改副作用标记或启停，记审计；改了副作用以后 side_effect_source 变成 admin。",
+        "description": "改副作用标记或启停，记审计；改了副作用以后 side_effect_source 变成 admin。\n函数工具的操作随发布生效，不在这里改（409 TOOL_TYPE_MISMATCH）。",
         "operationId": "update_operation_endpoint_api_admin_v1_tools__tool_id__operations__name__patch",
         "parameters": [
           {
@@ -30897,6 +32910,16 @@
             },
             "description": "TOOL_NOT_FOUND、TOOL_OPERATION_NOT_FOUND"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_TYPE_MISMATCH"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -30916,7 +32939,7 @@
     },
     "/api/admin/v1/tools/{tool_id}/operations/{name}/approve": {
       "post": {
-        "description": "definition_hash 必须等于当前的 current_hash；通过后已复核定义换成当前定义（3.5）。",
+        "description": "definition_hash 必须等于当前的 current_hash；通过后已复核定义换成当前定义（3.5）。\n函数工具的操作发布时就已复核，不在这里复核（409 TOOL_TYPE_MISMATCH）。",
         "operationId": "approve_operation_endpoint_api_admin_v1_tools__tool_id__operations__name__approve_post",
         "parameters": [
           {
@@ -30977,7 +33000,7 @@
                 }
               }
             },
-            "description": "OPERATION_CHANGED"
+            "description": "OPERATION_CHANGED、TOOL_TYPE_MISMATCH"
           },
           "422": {
             "content": {
@@ -31088,6 +33111,16 @@
               }
             },
             "description": "TOOL_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "TOOL_TYPE_MISMATCH"
           },
           "422": {
             "content": {

@@ -10,9 +10,10 @@ from enum import StrEnum
 
 
 class ToolType(StrEnum):
-    """M3 加 function（函数包），M4 加 skill（技能包）。"""
+    """function 是函数工具（M3.2，executor-v1.md 第 10 节）；M4 加 skill（技能包）。"""
 
     MCP = "mcp"
+    FUNCTION = "function"
 
 
 class ToolSource(StrEnum):
@@ -125,6 +126,8 @@ class ToolhubIssueCode(StrEnum):
     TOOL_OPERATION_PENDING_REVIEW = "TOOL_OPERATION_PENDING_REVIEW"
     HTTP_TARGET_NOT_ALLOWED = "HTTP_TARGET_NOT_ALLOWED"
     CREDENTIAL_ORIGIN_MISMATCH = "CREDENTIAL_ORIGIN_MISMATCH"
+    # 函数工具必填的配置还没有值（executor-v1.md 10.4）
+    FUNCTION_CONFIG_MISSING = "FUNCTION_CONFIG_MISSING"
 
 
 class CallErrorCode(StrEnum):

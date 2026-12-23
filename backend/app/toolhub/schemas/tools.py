@@ -43,6 +43,7 @@ from app.toolhub.schemas.common import (
     reject_nulls,
     unique_header_names,
 )
+from app.toolhub.schemas.function_config import FunctionToolOut
 from app.toolhub.tables import (
     AUTH_HEADERS_MAX,
     OPERATIONS_PER_TOOL_MAX,
@@ -265,6 +266,9 @@ class ToolOut(BaseSchema):
     updated_at: datetime
     my_actions: list[str]
     etag: str
+    function: FunctionToolOut | None = Field(
+        default=None, description="只有函数工具有：当前版本和工具级的配置（executor-v1.md 10.4）"
+    )
 
 
 class ToolDisabledOut(ToolOut):

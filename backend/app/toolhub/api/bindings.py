@@ -25,6 +25,7 @@ from app.toolhub.api.deps import (
     problem,
 )
 from app.toolhub.schemas import ToolBindingCreateIn, ToolBindingOut, ToolBindingUpdateIn
+from app.toolhub.schemas.functions import FunctionSchemaProblem
 
 BINDINGS_PATH = "/agents/{agent_id}/tool-bindings"
 BINDING_PATH = "/agents/{agent_id}/tool-bindings/{binding_id}"
@@ -32,13 +33,17 @@ BINDING_PATH = "/agents/{agent_id}/tool-bindings/{binding_id}"
 router = APIRouter()
 
 _NOT_FOUND = problem(HTTPStatus.NOT_FOUND, "TOOL_BINDING_NOT_FOUND")
-# 凭据、操作、请求头名不合规（7.1）
+# 凭据、操作、请求头名不合规（7.1）；per_binding 的函数工具的配置不合 config_schema（executor-v1.md
+# 10.4），FUNCTION_CONFIG_INVALID 带 issues
 _INVALID = problem(
     HTTPStatus.BAD_REQUEST,
     "TOOL_OPERATION_NOT_CALLABLE",
     "CREDENTIAL_MODE_MISMATCH",
     "CREDENTIAL_KIND_MISMATCH",
     "HEADER_NOT_ALLOWED",
+    "FUNCTION_CONFIG_INVALID",
+    "SECRET_TOO_SHORT",
+    model=FunctionSchemaProblem,
 )
 
 

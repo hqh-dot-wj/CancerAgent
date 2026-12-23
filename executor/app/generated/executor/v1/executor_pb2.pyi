@@ -122,7 +122,7 @@ class Analysis(_message.Message):
     def __init__(self, found: _Optional[bool] = ..., is_async: _Optional[bool] = ..., parameters: _Optional[_Iterable[_Union[Parameter, _Mapping]]] = ..., takes_ctx: _Optional[bool] = ..., has_var_args: _Optional[bool] = ..., has_positional_only: _Optional[bool] = ..., summary: _Optional[str] = ...) -> None: ...
 
 class ExecuteResponse(_message.Message):
-    __slots__ = ("status", "output_json", "error_code", "error_message", "error_traceback", "stdout", "stderr", "duration_ms", "analysis")
+    __slots__ = ("status", "output_json", "error_code", "error_message", "error_traceback", "stdout", "stderr", "duration_ms", "analysis", "error_type")
     STATUS_FIELD_NUMBER: _ClassVar[int]
     OUTPUT_JSON_FIELD_NUMBER: _ClassVar[int]
     ERROR_CODE_FIELD_NUMBER: _ClassVar[int]
@@ -132,6 +132,7 @@ class ExecuteResponse(_message.Message):
     STDERR_FIELD_NUMBER: _ClassVar[int]
     DURATION_MS_FIELD_NUMBER: _ClassVar[int]
     ANALYSIS_FIELD_NUMBER: _ClassVar[int]
+    ERROR_TYPE_FIELD_NUMBER: _ClassVar[int]
     status: ExecutionStatus
     output_json: bytes
     error_code: str
@@ -141,7 +142,8 @@ class ExecuteResponse(_message.Message):
     stderr: StreamPreview
     duration_ms: int
     analysis: Analysis
-    def __init__(self, status: _Optional[_Union[ExecutionStatus, str]] = ..., output_json: _Optional[bytes] = ..., error_code: _Optional[str] = ..., error_message: _Optional[str] = ..., error_traceback: _Optional[str] = ..., stdout: _Optional[_Union[StreamPreview, _Mapping]] = ..., stderr: _Optional[_Union[StreamPreview, _Mapping]] = ..., duration_ms: _Optional[int] = ..., analysis: _Optional[_Union[Analysis, _Mapping]] = ...) -> None: ...
+    error_type: str
+    def __init__(self, status: _Optional[_Union[ExecutionStatus, str]] = ..., output_json: _Optional[bytes] = ..., error_code: _Optional[str] = ..., error_message: _Optional[str] = ..., error_traceback: _Optional[str] = ..., stdout: _Optional[_Union[StreamPreview, _Mapping]] = ..., stderr: _Optional[_Union[StreamPreview, _Mapping]] = ..., duration_ms: _Optional[int] = ..., analysis: _Optional[_Union[Analysis, _Mapping]] = ..., error_type: _Optional[str] = ...) -> None: ...
 
 class PoolStatus(_message.Message):
     __slots__ = ("key", "idle")

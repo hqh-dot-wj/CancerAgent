@@ -5,7 +5,8 @@
 - 工具和白名单：读要「查看工具」，写要「管理工具」；工具列表带 action=use、操作列表对能用的人
   另有守卫；
 - 智能体下的绑定和 HTTP 凭据：读要智能体的「查看」，写要「编辑」；
-- 新建 201，删除 204；改设置、换连接带 If-Match，新建带 Idempotency-Key。
+- 新建 201，删除 204；改设置、换连接、改函数工具的草稿和配置、发布带 If-Match，新建带
+  Idempotency-Key。
 
 tests/security/test_iam_route_coverage.py 另外覆盖挂进 main.py 以后的守卫。
 """
@@ -35,6 +36,8 @@ TOOL = "/tools/{tool_id}"
 OPERATION = "/tools/{tool_id}/operations/{name}"
 BINDINGS = "/agents/{agent_id}/tool-bindings"
 CREDENTIALS = "/agents/{agent_id}/http-credentials"
+FUNCTION = "/tools/{tool_id}/function"
+FUNCTION_VERSION = f"{FUNCTION}/versions/{{version_id}}"
 
 EXPECTED_GUARDS: dict[tuple[str, str], str] = {
     ("GET", "/tools"): "permission:tool.read|action=use",
@@ -48,6 +51,17 @@ EXPECTED_GUARDS: dict[tuple[str, str], str] = {
     ("DELETE", TOOL): MANAGE,
     ("POST", f"{TOOL}/sync"): MANAGE,
     ("GET", f"{TOOL}/references"): READ,
+    # 函数工具（executor-v1.md 10.7）：看代码要「管理工具」，版本列表不带代码
+    ("POST", "/tools/functions"): MANAGE,
+    ("GET", FUNCTION): MANAGE,
+    ("PUT", FUNCTION): MANAGE,
+    ("POST", f"{FUNCTION}/analyze"): MANAGE,
+    ("POST", f"{FUNCTION}/test"): MANAGE,
+    ("POST", f"{FUNCTION}/publish"): MANAGE,
+    ("GET", f"{FUNCTION}/versions"): READ,
+    ("GET", FUNCTION_VERSION): MANAGE,
+    ("POST", f"{FUNCTION_VERSION}/activate"): MANAGE,
+    ("PUT", f"{FUNCTION}/config"): MANAGE,
     ("GET", f"{TOOL}/operations"): "permission:tool.read|resource:tool:use",
     ("GET", f"{TOOL}/catalog"): MANAGE,
     ("GET", OPERATION): MANAGE,
@@ -68,12 +82,21 @@ EXPECTED_GUARDS: dict[tuple[str, str], str] = {
     ("DELETE", "/egress-rules/{rule_id}"): MANAGE,
 }
 CREATES = frozenset(
-    {("POST", "/tools"), ("POST", BINDINGS), ("POST", CREDENTIALS), ("POST", "/egress-rules")}
+    {
+        ("POST", "/tools"),
+        ("POST", "/tools/functions"),
+        ("POST", BINDINGS),
+        ("POST", CREDENTIALS),
+        ("POST", "/egress-rules"),
+    }
 )
 IF_MATCH = frozenset(
     {
         ("PATCH", TOOL),
         ("PUT", f"{TOOL}/connection"),
+        ("PUT", FUNCTION),
+        ("POST", f"{FUNCTION}/publish"),
+        ("PUT", f"{FUNCTION}/config"),
         ("PATCH", f"{BINDINGS}/{{binding_id}}"),
         ("PATCH", f"{CREDENTIALS}/{{credential_id}}"),
         ("PATCH", "/egress-rules/{rule_id}"),

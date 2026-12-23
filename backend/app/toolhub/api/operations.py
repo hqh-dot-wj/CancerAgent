@@ -71,7 +71,7 @@ async def get_operation_endpoint(
     OPERATION_PATH,
     response_model=CatalogOperationOut,
     dependencies=[Depends(manage_guard)],
-    responses=_NOT_FOUND,
+    responses=_NOT_FOUND | problem(HTTPStatus.CONFLICT, "TOOL_TYPE_MISMATCH"),
 )
 async def update_operation_endpoint(
     tool_id: str,
@@ -81,7 +81,8 @@ async def update_operation_endpoint(
     principal: ToolManager,
     ctx: AdminContextDep,
 ) -> CatalogOperationOut:
-    """改副作用标记或启停，记审计；改了副作用以后 side_effect_source 变成 admin。"""
+    """改副作用标记或启停，记审计；改了副作用以后 side_effect_source 变成 admin。
+    函数工具的操作随发布生效，不在这里改（409 TOOL_TYPE_MISMATCH）。"""
     return await review.update_operation(ctx, tool_id, name, data)
 
 
@@ -89,7 +90,7 @@ async def update_operation_endpoint(
     f"{OPERATION_PATH}/approve",
     response_model=CatalogOperationOut,
     dependencies=[Depends(manage_guard)],
-    responses=_NOT_FOUND | problem(HTTPStatus.CONFLICT, "OPERATION_CHANGED"),
+    responses=_NOT_FOUND | problem(HTTPStatus.CONFLICT, "OPERATION_CHANGED", "TOOL_TYPE_MISMATCH"),
 )
 async def approve_operation_endpoint(
     tool_id: str,
@@ -99,5 +100,6 @@ async def approve_operation_endpoint(
     principal: ToolManager,
     ctx: AdminContextDep,
 ) -> CatalogOperationOut:
-    """definition_hash 必须等于当前的 current_hash；通过后已复核定义换成当前定义（3.5）。"""
+    """definition_hash 必须等于当前的 current_hash；通过后已复核定义换成当前定义（3.5）。
+    函数工具的操作发布时就已复核，不在这里复核（409 TOOL_TYPE_MISMATCH）。"""
     return await review.approve_operation(ctx, tool_id, name, data)

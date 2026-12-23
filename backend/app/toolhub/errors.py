@@ -10,10 +10,25 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from http import HTTPStatus
+from typing import Protocol
 
 from app.core.errors import AppError
 from app.iam.errors import bad_request, conflict, forbidden, not_found
 from app.toolhub.schemas.common import ToolhubReferenceOut
+
+# 函数工具的 400 最多带这么多处问题
+FUNCTION_ISSUES_MAX = 20
+
+
+class FunctionIssue(Protocol):
+    """函数工具 400 的 issues 的一项：path 是相对请求体的 JSON Pointer。"""
+
+    @property
+    def path(self) -> str: ...
+
+    @property
+    def message(self) -> str: ...
+
 
 # ---------------------------------------------------------------- 404
 
@@ -38,6 +53,11 @@ def http_credential_not_found() -> AppError:
 
 def egress_rule_not_found() -> AppError:
     return not_found(code="EGRESS_RULE_NOT_FOUND", title="规则不存在")
+
+
+def function_version_not_found() -> AppError:
+    """版本不存在，或不属于路径里的工具。"""
+    return not_found(code="FUNCTION_VERSION_NOT_FOUND", title="版本不存在")
 
 
 # ---------------------------------------------------------------- 409 名字重复
@@ -102,9 +122,21 @@ def tool_disabled() -> AppError:
     return conflict("TOOL_DISABLED", "工具已停用")
 
 
-def tool_revoked() -> AppError:
-    """启用已吊销的工具。吊销只由 M4 的仓库同步写入，后台不能撤销。"""
-    return conflict("TOOL_REVOKED", "工具已吊销，不能启用")
+def tool_revoked(action: str = "启用") -> AppError:
+    """启用、发布或回滚已吊销的工具。吊销只由 M4 的仓库同步写入，后台不能撤销。"""
+    return conflict("TOOL_REVOKED", f"工具已吊销，不能{action}")
+
+
+def tool_type_mismatch(detail: str) -> AppError:
+    """函数工具的接口用在 MCP 工具上，或 MCP 专有的接口（换连接、同步）用在函数工具上。"""
+    return conflict("TOOL_TYPE_MISMATCH", "工具类型不符", detail)
+
+
+def function_not_published() -> AppError:
+    """试运行当前版本，而工具还没发布过。"""
+    return conflict(
+        "FUNCTION_NOT_PUBLISHED", "函数工具还没有发布过", "还没有当前版本，可以试运行草稿"
+    )
 
 
 def tool_binding_limit(limit: int) -> AppError:
@@ -174,6 +206,62 @@ def egress_rule_invalid(detail: str) -> AppError:
     return bad_request("EGRESS_RULE_INVALID", "规则不合规", detail)
 
 
+# ---------------------------------------------------------------- 400 函数工具（10.3、10.4）
+
+
+def _with_issues(
+    code: str, title: str, issues: Iterable[FunctionIssue], detail: str | None = None
+) -> AppError:
+    """带扩展成员 issues 的 400，每项 {path, message}，最多 FUNCTION_ISSUES_MAX 项。"""
+    shown = [{"path": item.path, "message": item.message} for item in issues]
+    shown = shown[:FUNCTION_ISSUES_MAX]
+    first = f"{shown[0]['path'] or '/'}：{shown[0]['message']}" if shown else None
+    return AppError(
+        status_code=HTTPStatus.BAD_REQUEST,
+        code=code,
+        title=title,
+        detail=detail or first,
+        extensions={"issues": shown},
+    )
+
+
+def function_schema_invalid(issues: Iterable[FunctionIssue]) -> AppError:
+    """代码、三份 schema、allowed_domains 不合 10.3、10.4、6.3 的规则。"""
+    return _with_issues("FUNCTION_SCHEMA_INVALID", "函数的定义不合规", issues)
+
+
+def function_signature_mismatch(issues: Iterable[FunctionIssue]) -> AppError:
+    """main 不存在、不能调用，或签名和 input_schema 对不上（10.3）。"""
+    return _with_issues("FUNCTION_SIGNATURE_MISMATCH", "main 的签名和 input_schema 对不上", issues)
+
+
+def function_analyze_failed(detail: str, issues: Iterable[FunctionIssue]) -> AppError:
+    """导入代码时就出错（语法错误、顶层代码抛异常或超时）。detail 是「异常类型：消息」。"""
+    return _with_issues("FUNCTION_ANALYZE_FAILED", "代码导入失败", issues, detail)
+
+
+def function_arguments_invalid(issues: Iterable[FunctionIssue]) -> AppError:
+    """试运行的参数不合 input_schema。"""
+    return _with_issues("FUNCTION_ARGUMENTS_INVALID", "参数不合 input_schema", issues)
+
+
+def function_config_invalid(issues: Iterable[FunctionIssue]) -> AppError:
+    """配置或密钥不合 config_schema：没有这一项、类型不对、密钥和非密钥放错了地方、缺必填项。"""
+    return _with_issues("FUNCTION_CONFIG_INVALID", "配置不合 config_schema", issues)
+
+
+def function_operation_immutable(locked: str) -> AppError:
+    """第一次发布以后改了操作名：绑定的函数名、线上版本的工具节点都按它找操作。"""
+    return bad_request(
+        "FUNCTION_OPERATION_IMMUTABLE", "发布后不能改操作名", f"操作名已定为 {locked}"
+    )
+
+
+def secret_too_short(names: Sequence[str], minimum: int) -> AppError:
+    """密钥配置的值太短。detail 里只有配置项名，不带值。"""
+    return bad_request("SECRET_TOO_SHORT", "密钥太短", f"至少 {minimum} 个字符：{'、'.join(names)}")
+
+
 # ---------------------------------------------------------------- 5xx
 
 
@@ -183,6 +271,16 @@ def mcp_connect_failed(detail: str) -> AppError:
         status_code=HTTPStatus.BAD_GATEWAY,
         code="MCP_CONNECT_FAILED",
         title="连接 MCP 服务失败",
+        detail=detail,
+    )
+
+
+def executor_unavailable(detail: str | None = None) -> AppError:
+    """analyze、试运行、发布时 executor 不可用：没装配、连不上、沙箱忙或出错。不是用户代码的错。"""
+    return AppError(
+        status_code=HTTPStatus.SERVICE_UNAVAILABLE,
+        code="EXECUTOR_UNAVAILABLE",
+        title="执行服务暂时不可用",
         detail=detail,
     )
 

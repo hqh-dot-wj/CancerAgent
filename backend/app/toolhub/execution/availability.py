@@ -4,7 +4,7 @@
 和运行时交给模型、真正调用时的判断是同一组函数。这里只补上「操作不在绑定里」这一条。
 check_bindings 按 8.3 的顺序把发布人的使用权插在工具状态（TOOL_STATUS_ISSUES）和凭据之间。
 发布校验报问题码；线上运行映射成调用错误码：删除、移除、吊销报 REPUBLISH_REQUIRED（要重新发布），
-停用、待复核、缺凭据报 TOOL_UNAVAILABLE（处理后马上恢复）。
+停用、待复核、缺凭据、函数工具缺配置报 TOOL_UNAVAILABLE（处理后马上恢复）。
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ CALL_ERRORS: Mapping[Issue, CallErrorCode] = MappingProxyType(
         Issue.TOOL_OPERATION_NOT_FOUND: CallErrorCode.REPUBLISH_REQUIRED,
         Issue.TOOL_OPERATION_REMOVED: CallErrorCode.REPUBLISH_REQUIRED,
         Issue.TOOL_OPERATION_PENDING_REVIEW: CallErrorCode.TOOL_UNAVAILABLE,
+        Issue.FUNCTION_CONFIG_MISSING: CallErrorCode.TOOL_UNAVAILABLE,
     }
 )
 # 调用失败时给 runtime 和模型看的说明
@@ -54,6 +55,7 @@ CALL_MESSAGES: Mapping[Issue, str] = MappingProxyType(
         Issue.TOOL_OPERATION_NOT_FOUND: "操作不在这个绑定里，需要重新发布",
         Issue.TOOL_OPERATION_REMOVED: "操作已从服务上移除，需要重新发布",
         Issue.TOOL_OPERATION_PENDING_REVIEW: "操作的定义有变化，等管理员复核后才能调用",
+        Issue.FUNCTION_CONFIG_MISSING: "函数工具必填的配置还没有填",
     }
 )
 

@@ -3,7 +3,8 @@
 repo/execution.py 用 SQL 实现 ExecutionRepository；单元测试换成内存实现。绑定、工具、操作直接用
 ORM 行：能不能调用要和绑定接口用同一组函数判断（admin/binding_rules.py），那组函数收的就是 ORM 行。
 行离开会话以后照样能读：会话工厂 expire_on_commit=False，只读会话不提交，关闭时行只是脱离会话，
-已加载的列都在。执行侧只读不改这些行。白名单规则和 HTTP 凭据只取用到的列，是不可变的数据类。
+已加载的列都在。执行侧只读不改这些行。白名单规则、HTTP 凭据和函数工具的版本只取用到的列，是不可变的
+数据类。
 
 agent_id 比较前规范成 uuid 的标准写法：仓储按 agent_id 过滤，执行侧拿到行以后再用 belongs_to
 核对一遍，仓储漏了过滤也不会用到别的智能体的绑定和凭据。
@@ -12,10 +13,10 @@ agent_id 比较前规范成 uuid 的标准写法：仓储按 agent_id 过滤，�
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 from app.toolhub.tables import InstalledToolTable, ToolBindingTable, ToolOperationTable
 
@@ -25,6 +26,7 @@ __all__ = [
     "CallTarget",
     "EgressRuleRow",
     "ExecutionRepository",
+    "FunctionVersionRow",
     "HttpCredentialRow",
     "belongs_to",
     "canonical_agent_id",
@@ -93,6 +95,19 @@ class EgressRuleRow:
     path_prefix: str
 
 
+@dataclass(frozen=True, slots=True)
+class FunctionVersionRow:
+    """函数工具的一个版本里调用要用的列（tool_function_version，executor-v1.md 10.1）。"""
+
+    id: str
+    tool_id: str
+    source: str
+    config_schema: Mapping[str, Any]
+    output_schema: Mapping[str, Any] | None
+    allowed_domains: tuple[str, ...]
+    memory_mb: int
+
+
 class ExecutionRepository(Protocol):
     """执行侧的取数和两种写（工具的 last_call_error、next_sync_at）。不提交，提交由调用方做。"""
 
@@ -122,6 +137,12 @@ class ExecutionRepository(Protocol):
         self, agent_id: str, credential_id: str
     ) -> HttpCredentialRow | None:
         """属于 agent_id 的 HTTP 凭据。"""
+        ...
+
+    async def load_function_version(
+        self, tool_id: str, version_id: str
+    ) -> FunctionVersionRow | None:
+        """函数工具的一个版本；不存在或不属于 tool_id 时为 None。"""
         ...
 
     async def mark_call_error(self, tool_id: str, message: str, at: datetime) -> bool:

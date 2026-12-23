@@ -8,6 +8,9 @@
   admin/operation_views.py 的函数，描述再截到 8000 个字符；requires_confirmation 是副作用或
   绑定设了需确认；timeout_ms 是工具的单次调用上限；tool_name 是工具的显示名；
 - 问题：按 8.3 的表逐项查，命中第一条就记，不再往下查。refs 里重复的只查一次，顺序照旧。
+
+函数工具（executor-v1.md 10.4）不用另写：它唯一的操作也是 tool_operation 的一行，字段同样取自
+approved_definition；能不能调用多出的两条（发布过、必填配置都有值）在 binding_issue 里。
 """
 
 from __future__ import annotations

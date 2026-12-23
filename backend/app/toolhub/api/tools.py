@@ -55,6 +55,8 @@ router = APIRouter()
 
 _NOT_FOUND = problem(HTTPStatus.NOT_FOUND, "TOOL_NOT_FOUND")
 _CONNECT_FAILED = problem(HTTPStatus.BAD_GATEWAY, "MCP_CONNECT_FAILED")
+# 换连接、同步是 MCP 专有的：用在函数工具上 409（executor-v1.md 10.4）
+_MCP_ONLY = problem(HTTPStatus.CONFLICT, "TOOL_TYPE_MISMATCH")
 
 
 def _with_etag[T: ToolOut](response: Response, out: T) -> T:
@@ -163,6 +165,7 @@ async def update_tool_endpoint(
         "CREDENTIAL_MODE_MISMATCH",
     )
     | _NOT_FOUND
+    | _MCP_ONLY
     | PRECONDITION_RESPONSES
     | _CONNECT_FAILED,
 )
@@ -225,7 +228,7 @@ async def delete_tool_endpoint(
     f"{TOOL_PATH}/sync",
     response_model=ToolSyncOut,
     dependencies=[Depends(manage_guard)],
-    responses=_NOT_FOUND | _CONNECT_FAILED,
+    responses=_NOT_FOUND | _MCP_ONLY | _CONNECT_FAILED,
 )
 async def sync_tool_endpoint(
     tool_id: str, *, principal: ToolManager, ctx: AdminContextDep

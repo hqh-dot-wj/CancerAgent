@@ -5,8 +5,12 @@
   会话按 batch_allowed_actions 查一次发布人的使用权；组装在 bindings_view.py，能不能调用和描述的
   字段都用绑定接口（画布）的同一套函数；
 - call_operation（8.4）：calls.py；限流、并发、熔断在 limits.py，收尾的附带动作在 call_effects.py；
+  函数工具到「调用」一步分派到 function_calls.py，经 functions 连 executor；
 - check_http_target、http_request（8.5、8.6）：http_calls.py；
-- run_code（executor-v1.md 8.3）：code_calls.py，经 executor/client.py 连 executor。
+- run_code（executor-v1.md 8.3）：code_calls.py，经 executor/client.py 连 executor；
+- 函数工具（executor-v1.md 第 10 节）：functions 是 function_runs.FunctionRunner，和 run_code 共用
+  executor 的客户端；install_toolhub_service 把它挂到 app.state.toolhub_functions，后台的试运行、
+  analyze、发布经它连 executor。
 
 MCP 调用经 caller（mcp/contracts.py 的 McpCaller）：测试传假的；不传时第一次调用工具才取本进程的
 连接池（B1 的 shared_client_pool）。地址检查按模块属性取 egress.check_target_url（B1 的测试
@@ -42,6 +46,8 @@ from app.toolhub.execution.call_effects import CallEffects
 from app.toolhub.execution.calls import CallRunner
 from app.toolhub.execution.code_calls import CodeRunner
 from app.toolhub.execution.egress import CheckedTarget
+from app.toolhub.execution.function_calls import FunctionCalls
+from app.toolhub.execution.function_runs import FunctionRunner
 from app.toolhub.execution.http_calls import HttpRunner, TargetCheck
 from app.toolhub.execution.limits import CallLimits, ClaimStore
 from app.toolhub.execution.metrics import ExecutionMetrics
@@ -126,12 +132,20 @@ class ToolhubServiceImpl:
             resync_cooldown_seconds=deps.settings.toolhub_resync_cooldown_seconds,
             clock=clock,
         )
+        executor = extra.executor or ExecutorClient(deps.settings)
+        self._code = CodeRunner(base, executor)
+        # 函数工具的调用、试运行、analyze（executor-v1.md 第 10 节）：和 run_code 共用一个客户端
+        self.functions = FunctionRunner(base, executor)
         target_check = extra.target_check or _module_target_check
         self._calls = CallRunner(
-            base, limits=limits, effects=effects, target_check=target_check, caller=self._mcp
+            base,
+            limits=limits,
+            effects=effects,
+            target_check=target_check,
+            caller=self._mcp,
+            functions=FunctionCalls(base, effects=effects, executor=self.functions),
         )
         self._http = HttpRunner(base, target_check=target_check, transport=extra.http_transport)
-        self._code = CodeRunner(base, extra.executor or ExecutorClient(deps.settings))
 
     def _mcp(self) -> McpCaller:
         if self._caller is None:

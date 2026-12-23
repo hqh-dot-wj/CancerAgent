@@ -1,8 +1,8 @@
 """工具中心的集成测试（真实 PostgreSQL，docs/design/toolhub-v1.md）。按功能分节，后续批次往里加：
 
-- 迁移 0011：upgrade head 后六张表和 ORM 元数据无差异，约束、索引名一致，CHECK 表达式、
+- 迁移 0011、0012：upgrade head 后八张表和 ORM 元数据无差异，约束、索引名一致，CHECK 表达式、
   索引定义、列默认值和按元数据建的表逐条相同；枚举 CHECK 的取值和代码一致；外键的删除规则、
-  next_sync_at 的部分索引；降级删掉六张表和工具的授权行，别的授权不动，再升级不报错；
+  next_sync_at 的部分索引；降级删掉八张表和工具的授权行，别的授权不动，再升级不报错；
 - 约束：唯一约束、操作随工具级联删除、绑定的操作随绑定级联删除、有绑定的工具删不掉（RESTRICT），
   成对出现的列、复核状态、取值范围、正则都由 CHECK 挡住；
 - 默认授权：注册时授给全员「使用」，删除时删掉全部授权行；两个函数都不提交，跟着调用方的事务走；
@@ -62,6 +62,7 @@ from app.toolhub.enums import (
     ToolStatus,
     ToolType,
 )
+from app.toolhub.function_tables import ToolFunctionDraftTable, ToolFunctionVersionTable
 from app.toolhub.resources import ToolResolver, delete_tool_grants, grant_everyone_use
 from app.toolhub.tables import (
     EgressRuleTable,
@@ -86,6 +87,8 @@ TABLES = frozenset(
         "tool_binding_operation",
         "http_credential",
         "egress_rule",
+        ToolFunctionDraftTable.__tablename__,
+        ToolFunctionVersionTable.__tablename__,
     }
 )
 ENUM_CHECKS: dict[str, type[StrEnum]] = {
@@ -104,6 +107,8 @@ FOREIGN_KEYS = {
     "fk_tool_operation_tool_id_installed_tool": "CASCADE",
     "fk_tool_binding_tool_id_installed_tool": "RESTRICT",
     "fk_tool_binding_operation_binding_id_tool_binding": "CASCADE",
+    "fk_tool_function_draft_tool_id_installed_tool": "CASCADE",
+    "fk_tool_function_version_tool_id_installed_tool": "CASCADE",
 }
 HASH = "a" * 64
 OTHER_HASH = "b" * 64
@@ -111,7 +116,7 @@ ACTOR = "usr_admin"
 DEFAULT_GRANT = {"subject_type": "everyone", "subject_id": "*", "level": 2}
 
 
-# ================================================================ 迁移 0011
+# ================================================================ 迁移 0011、0012
 
 
 def _selector_run[T](original: Callable[..., T]) -> Callable[..., T]:
@@ -158,7 +163,7 @@ def engine(pg_url: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[Engine]:
 
 @pytest.fixture
 def metadata_engine(pg_url: str) -> Iterator[Engine]:
-    """按 ORM 元数据只建六张表的空库，和迁移出来的逐条对比。"""
+    """按 ORM 元数据只建这八张表的空库，和迁移出来的逐条对比。"""
     with _fresh_database(pg_url, "toolhub_metadata") as url, _sync_engine(url) as sync_engine:
         Base.metadata.create_all(sync_engine, tables=[Base.metadata.tables[n] for n in TABLES])
         yield sync_engine
@@ -249,7 +254,7 @@ def _definitions(engine: Engine) -> dict[str, dict[tuple[str, str], str]]:
         }
 
 
-def test_upgrade_head_creates_six_tables_matching_models(
+def test_upgrade_head_creates_tables_matching_models(
     alembic_config: Config, engine: Engine
 ) -> None:
     command.upgrade(alembic_config, "head")

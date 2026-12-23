@@ -24,6 +24,7 @@ importlib.import_module("app.knowledge.tables")
 importlib.import_module("app.agent.tables")
 importlib.import_module("app.runtime.tables")
 importlib.import_module("app.toolhub.tables")
+importlib.import_module("app.toolhub.function_tables")
 # 向量分区由应用按空间创建（app/knowledge/vectors/layout.py），不归迁移管
 VECTOR_PARTITION_PREFIX = "kb_chunk_vector_s"
 

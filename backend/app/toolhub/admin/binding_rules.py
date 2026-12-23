@@ -6,14 +6,18 @@
 - 绑定自带的凭据（7.1、9.2）：只有 per_binding 的工具能带，写法按工具的 auth_kind 二选一，
   headers 的请求头名要和工具的 auth_header_names 一一对应（不区分大小写，存成工具上的写法）；
 - 响应：操作按工具里的顺序排，字段取自复核过的定义（没复核过的取当前定义），凭据只给提示。
+  per_binding 的函数工具另带 function_config（绑定上的配置和密钥提示，config_schema 取工具当前
+  版本的）；函数工具的绑定没有 credential，configured 恒为假。
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from app.core.crypto import EnvelopeCipher
+from app.toolhub.admin.function_views import config_out
 from app.toolhub.admin.operation_views import (
     display_title,
     input_schema_of,
@@ -25,6 +29,7 @@ from app.toolhub.enums import (
     ReviewStatus,
     ToolhubIssueCode,
     ToolStatus,
+    ToolType,
 )
 from app.toolhub.errors import (
     credential_kind_mismatch,
@@ -37,6 +42,7 @@ from app.toolhub.execution.secrets import (
     header_values_secret,
     mcp_secret_hint,
 )
+from app.toolhub.function_rules import function_issue
 from app.toolhub.schemas.bindings import (
     BearerCredentialIn,
     BindingCredentialOut,
@@ -46,6 +52,7 @@ from app.toolhub.schemas.bindings import (
     ToolBindingOut,
 )
 from app.toolhub.schemas.common import is_mcp_auth_header_allowed, row_etag
+from app.toolhub.schemas.function_config import FunctionConfigOut
 from app.toolhub.tables import (
     InstalledToolTable,
     ToolBindingOperationTable,
@@ -86,12 +93,16 @@ class BindingSecret:
 
 @dataclass(frozen=True, slots=True)
 class BindingView:
-    """组一个绑定的响应要用的行：工具、工具的全部操作（按名字）、绑定启用的操作。"""
+    """组一个绑定的响应要用的行：工具、工具的全部操作（按名字）、绑定启用的操作。
+
+    config_schema 只有 per_binding 的函数工具有：工具当前版本的，校验和响应都按它。
+    """
 
     binding: ToolBindingTable
     tool: InstalledToolTable
     operations: Mapping[str, ToolOperationTable]
     links: Sequence[ToolBindingOperationTable]
+    config_schema: Mapping[str, Any] | None = None
 
 
 def binding_etag(row: ToolBindingTable) -> str:
@@ -126,11 +137,14 @@ def ordered_operations(
 
 
 def binding_issue(tool: InstalledToolTable, binding: ToolBindingTable) -> _Issue | None:
-    """2.7 的第 1、4 条：工具启用；per_binding 的工具，绑定要有自带凭据。"""
+    """2.7 的第 1、4 条：工具启用；per_binding 的 MCP 工具，绑定要有自带凭据。函数工具换成
+    executor-v1.md 10.4 的两条：发布过，必填的配置都有值（function_rules.function_issue）。"""
     if tool.status == ToolStatus.REVOKED:
         return _Issue.TOOL_REVOKED
     if tool.status != ToolStatus.ENABLED:
         return _Issue.TOOL_DISABLED
+    if tool.type == ToolType.FUNCTION:
+        return function_issue(tool, binding)
     if tool.credential_mode == CredentialMode.PER_BINDING and binding.secret_enc is None:
         return _Issue.CREDENTIAL_NOT_FOUND
     return None
@@ -216,6 +230,7 @@ def _tool_out(tool: InstalledToolTable) -> BindingToolOut:
     return BindingToolOut(
         id=tool.id,
         name=tool.name,
+        type=ToolType(tool.type),
         status=ToolStatus(tool.status),
         credential_mode=CredentialMode(tool.credential_mode),
         auth_kind=AuthKind(tool.auth_kind),
@@ -223,11 +238,19 @@ def _tool_out(tool: InstalledToolTable) -> BindingToolOut:
     )
 
 
+def _function_config(view: BindingView) -> FunctionConfigOut | None:
+    tool, binding = view.tool, view.binding
+    if tool.type != ToolType.FUNCTION or tool.credential_mode != CredentialMode.PER_BINDING:
+        return None
+    return config_out(view.config_schema, binding.config_override, binding.secret_hints)
+
+
 def binding_out(view: BindingView) -> ToolBindingOut:
     binding = view.binding
     links = {link.operation: link for link in view.links}
     order = ordered_operations(links, view.operations)
     base_issue = binding_issue(view.tool, binding)
+    mcp = view.tool.type != ToolType.FUNCTION
     return ToolBindingOut(
         id=binding.id,
         alias=binding.alias,
@@ -235,8 +258,9 @@ def binding_out(view: BindingView) -> ToolBindingOut:
         operations=[_operation_out(view, links[name], base_issue) for name in order],
         require_confirmation=binding.require_confirmation,
         credential=BindingCredentialOut(
-            configured=binding.secret_enc is not None, hint=binding.secret_hint
+            configured=mcp and binding.secret_enc is not None, hint=binding.secret_hint
         ),
+        function_config=_function_config(view),
         rate_limit_per_minute=binding.rate_limit_per_minute,
         created_at=binding.created_at,
         updated_at=binding.updated_at,

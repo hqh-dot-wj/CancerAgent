@@ -2,6 +2,9 @@
 
 地址只给 server_origin 和 server_url_hint，凭据只给 {kind, header_names, hint}。my_actions 一次
 批量算（同一类资源只查一次授权表），操作数一次分组查询。
+
+函数工具的详情另带 function（当前版本和工具级的配置，admin/function_views.py），读都经 stores：
+单测换成内存实现也能组出来。函数工具没有地址、认证和同步，这几项为空或取默认值。
 """
 
 from __future__ import annotations
@@ -15,10 +18,12 @@ from app.iam.permissions import ResourceType
 from app.iam.resource_deps import batch_allowed_actions
 from app.iam.resources import ResourceRef
 from app.toolhub.admin.context import AdminContext
+from app.toolhub.admin.function_views import function_summary
 from app.toolhub.admin.operation_views import annotations_of
 from app.toolhub.enums import (
     AuthKind,
     CredentialMode,
+    ReviewStatus,
     SyncStatus,
     ToolSource,
     ToolStatus,
@@ -27,6 +32,7 @@ from app.toolhub.enums import (
 from app.toolhub.mcp.discovery import NormalizedOperation, ToolListing
 from app.toolhub.repo.tools import OperationCounts, count_operations
 from app.toolhub.schemas.common import ServerInfoOut, ToolhubWarning, row_etag
+from app.toolhub.schemas.function_config import FunctionToolOut
 from app.toolhub.schemas.tools import (
     ConnectionTestOut,
     OperationPreviewOut,
@@ -35,10 +41,11 @@ from app.toolhub.schemas.tools import (
     ToolOut,
     ToolUsableItem,
 )
-from app.toolhub.tables import InstalledToolTable
+from app.toolhub.tables import InstalledToolTable, ToolOperationTable
 
 __all__ = [
     "connection_test_out",
+    "function_tool_out",
     "tool_etag",
     "tool_list_items",
     "tool_out",
@@ -49,6 +56,7 @@ __all__ = [
 ]
 
 _NO_COUNTS = OperationCounts()
+_PENDING = frozenset({ReviewStatus.PENDING.value, ReviewStatus.CHANGED.value})
 
 
 def tool_etag(row: InstalledToolTable) -> str:
@@ -74,7 +82,12 @@ def _server_info(raw: Mapping[str, Any] | None) -> ServerInfoOut | None:
     return ServerInfoOut.model_validate(raw) if raw else None
 
 
-def _tool_out(row: InstalledToolTable, counts: OperationCounts, actions: frozenset[str]) -> ToolOut:
+def _tool_out(
+    row: InstalledToolTable,
+    counts: OperationCounts,
+    actions: frozenset[str],
+    function: FunctionToolOut | None = None,
+) -> ToolOut:
     return ToolOut(
         id=row.id,
         name=row.name,
@@ -109,6 +122,7 @@ def _tool_out(row: InstalledToolTable, counts: OperationCounts, actions: frozens
         updated_at=row.updated_at,
         my_actions=sorted(actions),
         etag=tool_etag(row),
+        function=function,
     )
 
 
@@ -126,8 +140,24 @@ async def tool_views(
 
 
 async def tool_out(ctx: AdminContext, row: InstalledToolTable) -> ToolOut:
+    if row.type == ToolType.FUNCTION:
+        return await function_tool_out(ctx, row)
     counts, actions = await tool_views(ctx, [row])
     return _tool_out(row, counts.get(row.id, _NO_COUNTS), actions.get(row.id, frozenset()))
+
+
+def _counts(rows: Sequence[ToolOperationTable]) -> OperationCounts:
+    usable = [row for row in rows if row.enabled and row.review_status == ReviewStatus.APPROVED]
+    pending = [row for row in rows if row.enabled and row.review_status in _PENDING]
+    return OperationCounts(usable=len(usable), pending=len(pending))
+
+
+async def function_tool_out(ctx: AdminContext, row: InstalledToolTable) -> ToolOut:
+    """函数工具的详情：操作（至多一个）和 function 都经 stores 读。"""
+    operations = await ctx.stores.operations.list_operations([row.id])
+    actions = await _actions(ctx, [row])
+    summary = await function_summary(ctx, row)
+    return _tool_out(row, _counts(operations), actions.get(row.id, frozenset()), summary)
 
 
 def _usable_fields(

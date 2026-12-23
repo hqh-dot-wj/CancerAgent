@@ -6,8 +6,10 @@
   没有 Redis 或 Redis 出错时退回进程内的桶（只限本进程），记一条警告；
 - 并发：每个工具每个进程一个 asyncio.Semaphore(max_concurrency)，最多等 5 秒（也不超过截止时刻）。
   管理员改了 max_concurrency 时换一个新的信号量，正在跑的调用还回旧的那个；
-- 熔断：每个工具每个进程一个 core 的 CircuitBreaker，连续 5 次失败后断开 30 秒。哪些结果算失败由
-  调用方定（连接失败、5xx、超时）。
+- 熔断：每个工具每个进程一个 core 的 CircuitBreaker，连续 5 次失败后断开 30 秒。哪些结果算失败
+  按工具类型分两套，都在这里：MCP 按失败类别（连接失败、5xx、超时，MCP_BREAKER_FAILURES）；
+  函数工具按 executor 的错误码（executor-v1.md 10.5，EXECUTOR_BREAKER_FAILURES）：SANDBOX_*
+  （连不上、503 也映射成 SANDBOX_ERROR）和超时算失败，用户代码抛的异常、输出不合格都不算。
 
 ToolhubService 一个进程一份（api 挂在 app.state 上，worker 的 runtime 缓存一份），这里的进程内状态
 就是每个进程一份。
@@ -24,11 +26,14 @@ from typing import Any, Protocol
 
 from app.core.http_client import CircuitBreaker
 from app.core.redis import RateLimitDecision, TokenBucketLimiter
+from app.toolhub.executor.errors import ExecutorCode
 
 __all__ = [
     "BREAKER_FAILURES",
     "BREAKER_RECOVERY_SECONDS",
     "CONCURRENCY_WAIT_SECONDS",
+    "EXECUTOR_BREAKER_FAILURES",
+    "MCP_BREAKER_FAILURES",
     "SCOPE_BINDING",
     "SCOPE_TOOL",
     "TOKEN_WAIT_MAX_SECONDS",
@@ -44,6 +49,13 @@ TOKEN_WAIT_MAX_SECONDS = 1.0
 CONCURRENCY_WAIT_SECONDS = 5.0
 BREAKER_FAILURES = 5
 BREAKER_RECOVERY_SECONDS = 30.0
+# 计入熔断的失败（4.3）：MCP 按 mcp/contracts.py 的失败类别，函数工具按 executor 的错误码
+# （SANDBOX_*；连不上 executor 也映射成 SANDBOX_ERROR；超时）。用户代码的异常、输出不合格不计
+MCP_BREAKER_FAILURES = frozenset({"connection", "server", "timeout"})
+EXECUTOR_BREAKER_FAILURES = frozenset(
+    code.value
+    for code in (ExecutorCode.SANDBOX_BUSY, ExecutorCode.SANDBOX_ERROR, ExecutorCode.TIMEOUT)
+)
 _SECONDS_PER_MINUTE = 60
 _MS_PER_SECOND = 1000
 

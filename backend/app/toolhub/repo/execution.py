@@ -4,6 +4,8 @@
   能不能调用都取）：能不能调用由执行侧用绑定接口的同一组函数判断（admin/binding_rules.py），
   不在 SQL 里另写一遍；call_operation 一条连接查询取齐绑定、工具和操作；HTTP 请求取候选的白名单
   规则和凭据。都按 agent_id 过滤，执行侧拿到以后再核对一遍。绑定、工具、操作给出 ORM 行。
+  函数工具调用时另取当前版本（executor-v1.md 10.5）：按工具 id 和版本 id 一起查，只取调用要用的列，
+  不取 analysis、发布说明这些。
 - 写：last_call_error（写库前已脱敏、截断）和 next_sync_at（排一次同步）。两种都不改 version，
   也不动 updated_at：它们不是配置变更，不该让后台的 ETag 失效。不提交，由调用方提交。
 """
@@ -24,8 +26,10 @@ from app.toolhub.execution.rows import (
     BoundTool,
     CallTarget,
     EgressRuleRow,
+    FunctionVersionRow,
     HttpCredentialRow,
 )
+from app.toolhub.function_tables import ToolFunctionVersionTable
 from app.toolhub.tables import (
     EgressRuleTable,
     HttpCredentialTable,
@@ -187,6 +191,32 @@ class ExecutionRepo:
             header_name=row.header_name,
             secret_enc=row.secret_enc,
             allowed_origin=row.allowed_origin,
+        )
+
+    async def load_function_version(
+        self, tool_id: str, version_id: str
+    ) -> FunctionVersionRow | None:
+        version = ToolFunctionVersionTable
+        stmt = select(
+            version.id,
+            version.tool_id,
+            version.source,
+            version.config_schema,
+            version.output_schema,
+            version.allowed_domains,
+            version.memory_mb,
+        ).where(version.id == version_id, version.tool_id == tool_id)
+        row = (await self._session.execute(stmt)).first()
+        if row is None:
+            return None
+        return FunctionVersionRow(
+            id=row.id,
+            tool_id=row.tool_id,
+            source=row.source,
+            config_schema=row.config_schema,
+            output_schema=row.output_schema,
+            allowed_domains=tuple(row.allowed_domains),
+            memory_mb=row.memory_mb,
         )
 
     async def mark_call_error(self, tool_id: str, message: str, at: datetime) -> bool:

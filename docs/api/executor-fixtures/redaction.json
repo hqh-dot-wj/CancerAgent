@@ -1,0 +1,347 @@
+{
+  "marker": "[已脱敏]",
+  "min_variant_length": 8,
+  "variant_cases": [
+    {
+      "name": "plain",
+      "secret": "test-secret-value-01",
+      "variants": [
+        "0ZXN0LXNlY3JldC12YWx1ZS0wM",
+        "746573742D7365637265742D76616C75652D3031",
+        "746573742d7365637265742d76616c75652d3031",
+        "Rlc3Qtc2VjcmV0LXZhbHVlLTAx",
+        "dGVzdC1zZWNyZXQtdmFsdWUtMD",
+        "dGVzdC1zZWNyZXQtdmFsdWUtMDE=",
+        "test-secret-value-01"
+      ]
+    },
+    {
+      "name": "symbols",
+      "secret": "tok_AB+cd/ef=gh&ij k",
+      "variants": [
+        "0b2tfQUIrY2QvZWY9Z2gmaWoga",
+        "746F6B5F41422B63642F65663D676826696A206B",
+        "746f6b5f41422b63642f65663d676826696a206b",
+        "Rva19BQitjZC9lZj1naCZpaiBr",
+        "dG9rX0FCK2NkL2VmPWdoJmlqIG",
+        "dG9rX0FCK2NkL2VmPWdoJmlqIGs=",
+        "tok_AB%2Bcd%2Fef%3Dgh%26ij+k",
+        "tok_AB%2Bcd/ef%3Dgh%26ij%20k",
+        "tok_AB+cd/ef=gh&amp;ij k",
+        "tok_AB+cd/ef=gh&ij k"
+      ]
+    },
+    {
+      "name": "unicode",
+      "secret": "测试密钥-仅用于样例-001",
+      "variants": [
+        "%E6%B5%8B%E8%AF%95%E5%AF%86%E9%92%A5-%E4%BB%85%E7%94%A8%E4%BA%8E%E6%A0%B7%E4%BE%8B-001",
+        "5rWL6K+V5a+G6ZKlLeS7heeUqOS6juagt+S+iy0wMD",
+        "5rWL6K+V5a+G6ZKlLeS7heeUqOS6juagt+S+iy0wMDE=",
+        "5rWL6K-V5a-G6ZKlLeS7heeUqOS6juagt-S-iy0wMD",
+        "5rWL6K-V5a-G6ZKlLeS7heeUqOS6juagt-S-iy0wMDE=",
+        "E6B58BE8AF95E5AF86E992A52DE4BB85E794A8E4BA8EE6A0B7E4BE8B2D303031",
+        "\\u6d4b\\u8bd5\\u5bc6\\u94a5-\\u4ec5\\u7528\\u4e8e\\u6837\\u4f8b-001",
+        "a1i+ivleWvhumSpS3ku4XnlKjkuo7moLfkvostMDAx",
+        "a1i-ivleWvhumSpS3ku4XnlKjkuo7moLfkvostMDAx",
+        "e6b58be8af95e5af86e992a52de4bb85e794a8e4ba8ee6a0b7e4be8b2d303031",
+        "mtYvor5Xlr4bpkqUt5LuF55So5LqO5qC35L6LLTAwM",
+        "测试密钥-仅用于样例-001"
+      ]
+    },
+    {
+      "name": "multiline",
+      "secret": "first-line-aaaa\nsecond-line-bbbb\nend",
+      "variants": [
+        "66697273742D6C696E652D61616161",
+        "66697273742D6C696E652D616161610A7365636F6E642D6C696E652D626262620A656E64",
+        "66697273742d6c696e652d61616161",
+        "66697273742d6c696e652d616161610a7365636f6e642d6c696e652d626262620a656e64",
+        "7365636F6E642D6C696E652D62626262",
+        "7365636f6e642d6c696e652d62626262",
+        "NlY29uZC1saW5lLWJiYm",
+        "Zmlyc3QtbGluZS1hYWFh",
+        "Zmlyc3QtbGluZS1hYWFhCnNlY29uZC1saW5lLWJiYmIKZW5k",
+        "ZpcnN0LWxpbmUtYWFhY",
+        "ZpcnN0LWxpbmUtYWFhYQpzZWNvbmQtbGluZS1iYmJiCmVuZ",
+        "c2Vjb25kLWxpbmUtYmJiY",
+        "c2Vjb25kLWxpbmUtYmJiYg==",
+        "first-line-aaaa",
+        "first-line-aaaa\nsecond-line-bbbb\nend",
+        "first-line-aaaa%0Asecond-line-bbbb%0Aend",
+        "first-line-aaaa\\nsecond-line-bbbb\\nend",
+        "maXJzdC1saW5lLWFhYW",
+        "maXJzdC1saW5lLWFhYWEKc2Vjb25kLWxpbmUtYmJiYgplbm",
+        "second-line-bbbb",
+        "zZWNvbmQtbGluZS1iYmJi"
+      ]
+    },
+    {
+      "name": "short",
+      "secret": "abc1234",
+      "variants": [
+        "61626331323334",
+        "FiYzEyMz",
+        "YWJjMTIzN",
+        "YWJjMTIzNA==",
+        "hYmMxMjM0"
+      ]
+    }
+  ],
+  "text_cases": [
+    {
+      "name": "raw",
+      "secrets": [
+        "test-secret-value-01"
+      ],
+      "input": "key=test-secret-value-01;",
+      "expected": "key=[已脱敏];"
+    },
+    {
+      "name": "several_occurrences",
+      "secrets": [
+        "test-secret-value-01"
+      ],
+      "input": "test-secret-value-01 and again test-secret-value-01",
+      "expected": "[已脱敏] and again [已脱敏]"
+    },
+    {
+      "name": "two_secrets_adjacent",
+      "secrets": [
+        "test-secret-value-01",
+        "Q1w2E3r4T5y6U7i8O9p0-_aSdFgHjKlZx"
+      ],
+      "input": "[test-secret-value-01Q1w2E3r4T5y6U7i8O9p0-_aSdFgHjKlZx]",
+      "expected": "[[已脱敏]]"
+    },
+    {
+      "name": "overlapping_secrets",
+      "secrets": [
+        "abcdefgh-1234",
+        "gh-1234-wxyz"
+      ],
+      "input": "x abcdefgh-1234-wxyz y",
+      "expected": "x [已脱敏] y"
+    },
+    {
+      "name": "json_escaped",
+      "secrets": [
+        "it's \"quoted\" \\ value"
+      ],
+      "input": "{\"k\": \"it's \\\"quoted\\\" \\\\ value\"}",
+      "expected": "{\"k\": \"[已脱敏]\"}"
+    },
+    {
+      "name": "json_ascii_escaped",
+      "secrets": [
+        "测试密钥-仅用于样例-001"
+      ],
+      "input": "{\"k\": \"\\u6d4b\\u8bd5\\u5bc6\\u94a5-\\u4ec5\\u7528\\u4e8e\\u6837\\u4f8b-001\"}",
+      "expected": "{\"k\": \"[已脱敏]\"}"
+    },
+    {
+      "name": "json_unicode_kept",
+      "secrets": [
+        "测试密钥-仅用于样例-001"
+      ],
+      "input": "{\"k\": \"测试密钥-仅用于样例-001\"}",
+      "expected": "{\"k\": \"[已脱敏]\"}"
+    },
+    {
+      "name": "repr_escaped",
+      "secrets": [
+        "it's \"quoted\" \\ value"
+      ],
+      "input": "{'k': 'it\\'s \"quoted\" \\\\ value'}",
+      "expected": "{'k': '[已脱敏]'}"
+    },
+    {
+      "name": "url_quote",
+      "secrets": [
+        "tok_AB+cd/ef=gh&ij k"
+      ],
+      "input": "https://api.example.test/v1?x=tok_AB%2Bcd/ef%3Dgh%26ij%20k&y=1",
+      "expected": "https://api.example.test/v1?x=[已脱敏]&y=1"
+    },
+    {
+      "name": "url_quote_plus",
+      "secrets": [
+        "tok_AB+cd/ef=gh&ij k"
+      ],
+      "input": "a=1&key=tok_AB%2Bcd%2Fef%3Dgh%26ij+k&b=2",
+      "expected": "a=1&key=[已脱敏]&b=2"
+    },
+    {
+      "name": "html_escaped",
+      "secrets": [
+        "<a&b>\"c'd-12345"
+      ],
+      "input": "<p>&lt;a&amp;b&gt;&quot;c&#x27;d-12345</p>",
+      "expected": "<p>[已脱敏]</p>"
+    },
+    {
+      "name": "hex_lower",
+      "secrets": [
+        "test-secret-value-01"
+      ],
+      "input": "hex: 746573742d7365637265742d76616c75652d3031",
+      "expected": "hex: [已脱敏]"
+    },
+    {
+      "name": "hex_upper",
+      "secrets": [
+        "test-secret-value-01"
+      ],
+      "input": "HEX: 746573742D7365637265742D76616C75652D3031",
+      "expected": "HEX: [已脱敏]"
+    },
+    {
+      "name": "base64_whole",
+      "secrets": [
+        "test-secret-value-01"
+      ],
+      "input": "b64 dGVzdC1zZWNyZXQtdmFsdWUtMDE= end",
+      "expected": "b64 [已脱敏] end"
+    },
+    {
+      "name": "base64_offset_1",
+      "secrets": [
+        "test-secret-value-01"
+      ],
+      "input": "eHRlc3Qtc2VjcmV0LXZhbHVlLTAxdGFpbA==",
+      "expected": "eH[已脱敏]dGFpbA=="
+    },
+    {
+      "name": "base64_offset_2",
+      "secrets": [
+        "test-secret-value-01"
+      ],
+      "input": "eHl0ZXN0LXNlY3JldC12YWx1ZS0wMXRhaWw=",
+      "expected": "eHl[已脱敏]XRhaWw="
+    },
+    {
+      "name": "base64_offset_0_embedded",
+      "secrets": [
+        "test-secret-value-01"
+      ],
+      "input": "eHl6dGVzdC1zZWNyZXQtdmFsdWUtMDF0YWls",
+      "expected": "eHl6[已脱敏]F0YWls"
+    },
+    {
+      "name": "urlsafe_base64",
+      "secrets": [
+        "tok_AB+cd/ef=gh&ij k"
+      ],
+      "input": "az10b2tfQUIrY2QvZWY9Z2gmaWogaw==",
+      "expected": "az1[已脱敏]w=="
+    },
+    {
+      "name": "multiline_whole",
+      "secrets": [
+        "first-line-aaaa\nsecond-line-bbbb\nend"
+      ],
+      "input": "cert:\nfirst-line-aaaa\nsecond-line-bbbb\nend\n",
+      "expected": "cert:\n[已脱敏]\n"
+    },
+    {
+      "name": "multiline_one_line",
+      "secrets": [
+        "first-line-aaaa\nsecond-line-bbbb\nend"
+      ],
+      "input": "log: second-line-bbbb printed alone",
+      "expected": "log: [已脱敏] printed alone"
+    },
+    {
+      "name": "multiline_short_line_kept",
+      "secrets": [
+        "first-line-aaaa\nsecond-line-bbbb\nend"
+      ],
+      "input": "the word end stays",
+      "expected": "the word end stays"
+    },
+    {
+      "name": "short_secret_not_redacted",
+      "secrets": [
+        "abc1234"
+      ],
+      "input": "abc1234 stays",
+      "expected": "abc1234 stays"
+    },
+    {
+      "name": "no_secrets",
+      "secrets": [],
+      "input": "nothing test-secret-value-01 here",
+      "expected": "nothing test-secret-value-01 here"
+    },
+    {
+      "name": "traceback_like",
+      "secrets": [
+        "test-secret-value-01"
+      ],
+      "input": "ValueError: bad key \"test-secret-value-01\"\n  File \"main.py\", line 3",
+      "expected": "ValueError: bad key \"[已脱敏]\"\n  File \"main.py\", line 3"
+    }
+  ],
+  "json_cases": [
+    {
+      "name": "keys_and_values",
+      "secrets": [
+        "test-secret-value-01"
+      ],
+      "input": {
+        "test-secret-value-01": "value",
+        "nested": {
+          "list": [
+            "xtest-secret-value-01y",
+            1,
+            true,
+            null
+          ]
+        },
+        "n": 3.5
+      },
+      "expected": {
+        "[已脱敏]": "value",
+        "nested": {
+          "list": [
+            "x[已脱敏]y",
+            1,
+            true,
+            null
+          ]
+        },
+        "n": 3.5
+      }
+    },
+    {
+      "name": "numbers_untouched",
+      "secrets": [
+        "12345678"
+      ],
+      "input": {
+        "a": 12345678,
+        "b": "12345678"
+      },
+      "expected": {
+        "a": 12345678,
+        "b": "[已脱敏]"
+      }
+    },
+    {
+      "name": "key_collision_later_wins",
+      "secrets": [
+        "test-secret-value-01",
+        "Q1w2E3r4T5y6U7i8O9p0-_aSdFgHjKlZx"
+      ],
+      "input": {
+        "test-secret-value-01": 1,
+        "Q1w2E3r4T5y6U7i8O9p0-_aSdFgHjKlZx": 2,
+        "keep": 3
+      },
+      "expected": {
+        "[已脱敏]": 2,
+        "keep": 3
+      }
+    }
+  ]
+}

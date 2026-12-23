@@ -1,9 +1,9 @@
 """工具中心后台仓储的内存实现（app/toolhub/repo/ 的 OperationStore、BindingStore、CredentialStore、
-EgressStore，以及工作单元 AdminStores）。
+EgressStore、FunctionStore，以及工作单元 AdminStores）。
 
 单测用 app.dependency_overrides[admin_stores] 换成 MemoryAdminStores。行为和 SQL 实现一致的部分由
 tests/helpers/toolhub_admin_contract.py 钉住（两套都跑）：排序、只认本智能体的行、唯一约束转成的
-409、删绑定时级联删它的操作。
+409、删绑定时级联删它的操作；函数工具的草稿、版本另由 toolhub_function_contract.py 钉住。
 
 和真实库不同的地方：没有事务，请求失败时已经改过的行不会回滚；函数名的唯一约束在这里直接断言
 （服务层先查后写，撞上就是服务层的 bug）。outbox 事件记在 ToolhubMemory.events 里。
@@ -20,7 +20,9 @@ from app.toolhub.errors import (
     binding_alias_duplicate,
     egress_rule_duplicate,
     http_credential_name_duplicate,
+    tool_name_duplicate,
 )
+from app.toolhub.function_tables import ToolFunctionDraftTable, ToolFunctionVersionTable
 from app.toolhub.tables import (
     EgressRuleTable,
     HttpCredentialTable,
@@ -41,6 +43,8 @@ class ToolhubMemory:
     links: dict[tuple[str, str], ToolBindingOperationTable] = field(default_factory=dict)
     credentials: dict[str, HttpCredentialTable] = field(default_factory=dict)
     rules: dict[str, EgressRuleTable] = field(default_factory=dict)
+    drafts: dict[str, ToolFunctionDraftTable] = field(default_factory=dict)
+    versions: dict[str, ToolFunctionVersionTable] = field(default_factory=dict)
     events: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
     commits: int = 0
     agent_locks: list[uuid.UUID] = field(default_factory=list)
@@ -48,6 +52,21 @@ class ToolhubMemory:
     def add_tool(self, tool: InstalledToolTable, *operations: ToolOperationTable) -> None:
         self.tools[tool.id] = tool
         self.operations.extend(operations)
+
+    def add_function(
+        self,
+        tool: InstalledToolTable,
+        draft: ToolFunctionDraftTable,
+        *rows: ToolFunctionVersionTable | ToolOperationTable,
+    ) -> None:
+        """函数工具、它的草稿，以及版本和操作行。"""
+        self.tools[tool.id] = tool
+        self.drafts[tool.id] = draft
+        for row in rows:
+            if isinstance(row, ToolFunctionVersionTable):
+                self.versions[row.id] = row
+            else:
+                self.operations.append(row)
 
     def add_binding(self, binding: ToolBindingTable, *links: ToolBindingOperationTable) -> None:
         self.bindings[binding.id] = binding
@@ -220,6 +239,69 @@ class MemoryEgressStore:
         self._m.rules.pop(row.id, None)
 
 
+class MemoryFunctionStore:
+    """草稿、版本存在 ToolhubMemory.drafts、versions 里；版本号的唯一约束在这里直接断言。"""
+
+    def __init__(self, memory: ToolhubMemory) -> None:
+        self._m = memory
+
+    def _versions(self, tool_id: str) -> list[ToolFunctionVersionTable]:
+        return [row for row in self._m.versions.values() if row.tool_id == tool_id]
+
+    async def lock_tool(self, tool_id: str) -> InstalledToolTable | None:
+        return self._m.tools.get(tool_id)
+
+    async def is_name_taken(self, name: str) -> bool:
+        return any(tool.name == name for tool in self._m.tools.values())
+
+    async def add_tool(self, tool: InstalledToolTable, draft: ToolFunctionDraftTable) -> None:
+        if await self.is_name_taken(tool.name):
+            raise tool_name_duplicate()
+        self._m.tools[tool.id] = tool
+        self._m.drafts[draft.tool_id] = draft
+
+    async def get_draft(self, tool_id: str) -> ToolFunctionDraftTable | None:
+        return self._m.drafts.get(tool_id)
+
+    async def lock_draft(self, tool_id: str) -> ToolFunctionDraftTable | None:
+        return self._m.drafts.get(tool_id)
+
+    async def get_version(self, tool_id: str, version_id: str) -> ToolFunctionVersionTable | None:
+        row = self._m.versions.get(version_id)
+        return row if row is not None and row.tool_id == tool_id else None
+
+    async def get_versions(
+        self, version_ids: Collection[str]
+    ) -> dict[str, ToolFunctionVersionTable]:
+        return {key: self._m.versions[key] for key in version_ids if key in self._m.versions}
+
+    async def list_versions(
+        self, tool_id: str, *, before_number: int | None, limit: int
+    ) -> list[ToolFunctionVersionTable]:
+        rows = [
+            row
+            for row in self._versions(tool_id)
+            if before_number is None or row.number < before_number
+        ]
+        return sorted(rows, key=lambda row: row.number, reverse=True)[:limit]
+
+    async def count_versions(self, tool_id: str) -> int:
+        return len(self._versions(tool_id))
+
+    async def last_version_number(self, tool_id: str) -> int:
+        return max((row.number for row in self._versions(tool_id)), default=0)
+
+    async def add_version(self, row: ToolFunctionVersionTable) -> None:
+        numbers = {other.number for other in self._versions(row.tool_id)}
+        assert row.number not in numbers, f"版本号重复：{row.number}"
+        self._m.versions[row.id] = row
+
+    async def add_operation(self, row: ToolOperationTable) -> None:
+        taken = {(op.tool_id, op.name) for op in self._m.operations}
+        assert (row.tool_id, row.name) not in taken, f"操作重复：{row.name}"
+        self._m.operations.append(row)
+
+
 class MemoryAdminStores:
     """一次请求的工作单元；flush 什么也不做，commit 只计数。"""
 
@@ -229,6 +311,7 @@ class MemoryAdminStores:
         self.bindings = MemoryBindingStore(memory)
         self.credentials = MemoryCredentialStore(memory)
         self.egress = MemoryEgressStore(memory)
+        self.functions = MemoryFunctionStore(memory)
 
     async def flush(self) -> None:
         return None

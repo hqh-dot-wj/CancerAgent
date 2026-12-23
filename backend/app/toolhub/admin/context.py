@@ -38,6 +38,7 @@ from app.iam.ports import IamStore
 from app.iam.principal import Principal
 from app.iam.resource_deps import AuthorizedResource
 from app.toolhub.errors import toolhub_uninitialized
+from app.toolhub.execution.function_runs import FunctionExecutor
 from app.toolhub.references import ToolhubReference, ToolhubReferenceRegistry
 from app.toolhub.repo.bindings import (
     BindingStore,
@@ -46,8 +47,14 @@ from app.toolhub.repo.bindings import (
     SqlCredentialStore,
 )
 from app.toolhub.repo.egress import EgressStore, SqlEgressStore
+from app.toolhub.repo.functions import FunctionStore, SqlFunctionStore
 from app.toolhub.repo.operations import OperationStore, SqlOperationStore
-from app.toolhub.tables import EgressRuleTable, HttpCredentialTable, ToolBindingTable
+from app.toolhub.tables import (
+    EgressRuleTable,
+    HttpCredentialTable,
+    InstalledToolTable,
+    ToolBindingTable,
+)
 
 __all__ = [
     "ETAG_HEADER",
@@ -83,7 +90,7 @@ _FINGERPRINT_LABEL = b"toolhub.idempotency-fingerprint"
 
 
 class AdminStores(Protocol):
-    """一次请求的工作单元：四组仓储共用一个事务，outbox 事件和业务写在同一个事务里。"""
+    """一次请求的工作单元：几组仓储共用一个事务，outbox 事件和业务写在同一个事务里。"""
 
     @property
     def operations(self) -> OperationStore: ...
@@ -96,6 +103,9 @@ class AdminStores(Protocol):
 
     @property
     def egress(self) -> EgressStore: ...
+
+    @property
+    def functions(self) -> FunctionStore: ...
 
     async def flush(self) -> None: ...
 
@@ -113,6 +123,7 @@ class SqlAdminStores:
         self.bindings = SqlBindingStore(session)
         self.credentials = SqlCredentialStore(session)
         self.egress = SqlEgressStore(session)
+        self.functions = SqlFunctionStore(session)
 
     async def flush(self) -> None:
         await self._session.flush()
@@ -124,7 +135,9 @@ class SqlAdminStores:
         await enqueue_outbox_event(self._session, topic=topic, payload=payload)
 
 
-def touch(row: ToolBindingTable | HttpCredentialTable | EgressRuleTable) -> None:
+def touch(
+    row: ToolBindingTable | HttpCredentialTable | EgressRuleTable | InstalledToolTable,
+) -> None:
     """改过的行：version 加 1（ETag 跟着变），更新时间写成现在。"""
     row.version += 1
     row.updated_at = utcnow()
@@ -147,6 +160,8 @@ class AdminContext:
     references: ToolhubReferenceRegistry
     cipher: EnvelopeCipher | None
     idempotency: IdempotencyStore | None
+    # 函数工具的试运行、analyze、发布（executor-v1.md 10.2、10.6）；没装配时为空，接口报 503
+    functions: FunctionExecutor | None = None
 
     def require_cipher(self) -> EnvelopeCipher:
         if self.cipher is None:
@@ -180,10 +195,12 @@ async def admin_context(
 
     引用登记表没装配时（只挂了 toolhub 的测试应用）按空表处理：一律查不到引用。
     幂等存储取 app.state.redis.idempotency，没有 Redis 时不做幂等，照常新建。
+    函数工具的执行器取 app.state.toolhub_functions（install_toolhub_service 挂上的）。
     """
     redis = getattr(request.app.state, "redis", None)
     idempotency = getattr(redis, "idempotency", None)
     references = _state_of(request, "toolhub_references", ToolhubReferenceRegistry)
+    functions = getattr(request.app.state, "toolhub_functions", None)
     return AdminContext(
         principal=principal,
         request=request,
@@ -195,6 +212,7 @@ async def admin_context(
         references=references or ToolhubReferenceRegistry(),
         cipher=_state_of(request, "cipher", EnvelopeCipher),
         idempotency=idempotency if isinstance(idempotency, IdempotencyStore) else None,
+        functions=functions if isinstance(functions, FunctionExecutor) else None,
     )
 
 

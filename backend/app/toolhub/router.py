@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.toolhub.api import bindings, egress_rules, http_credentials, operations, tools
+from app.toolhub.api import bindings, egress_rules, functions, http_credentials, operations, tools
 
 TOOLHUB_API_PREFIX = "/api/admin/v1"
 
 router = APIRouter(tags=["toolhub"])
 # tools 在 operations 之前：/tools/test-connection 要先于 /tools/{tool_id}/… 匹配
-for _module in (tools, operations, bindings, http_credentials, egress_rules):
+for _module in (tools, functions, operations, bindings, http_credentials, egress_rules):
     router.include_router(_module.router, prefix=TOOLHUB_API_PREFIX)

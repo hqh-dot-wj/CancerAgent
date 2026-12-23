@@ -7,7 +7,7 @@
 
 BindingStore、CredentialStore 是服务层用的端口，内存实现在 tests/helpers/toolhub_admin_memory.py。
 clear_binding_credentials 给工具侧（B1）用：工具改成 shared，或 per_binding 的工具换了认证方式、
-请求头名时，清掉各绑定自带的凭据。
+请求头名时，清掉各绑定自带的凭据；函数工具的绑定连同配置（config_override）和密钥提示一起清。
 """
 
 from __future__ import annotations
@@ -16,7 +16,8 @@ import uuid
 from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Protocol
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, literal, or_, select, update
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -250,15 +251,24 @@ class SqlCredentialStore:
 async def clear_binding_credentials(
     session: AsyncSession, tool_id: str
 ) -> list[tuple[str, uuid.UUID]]:
-    """清掉这个工具各绑定自带的凭据，version 加 1，返回受影响的 (binding_id, agent_id)。
+    """清掉这个工具各绑定自带的凭据和配置，version 加 1，返回受影响的 (binding_id, agent_id)。
 
     不提交，跟着调用方的事务走。per_binding 的工具的这些绑定，补上凭据之前都不能调用
-    （CREDENTIAL_NOT_FOUND，运行时 TOOL_UNAVAILABLE）。
+    （CREDENTIAL_NOT_FOUND，运行时 TOOL_UNAVAILABLE）。函数工具的绑定：密钥配置在 secret_enc，
+    提示在 secret_hints，非密钥配置在 config_override，一起清（MCP 的这两列恒为空）。
     """
+    empty = literal({}, JSONB)
     stmt = (
         update(_B)
-        .where(_B.tool_id == tool_id, _B.secret_enc.is_not(None))
-        .values(secret_enc=None, secret_hint=None, version=_B.version + 1, updated_at=func.now())
+        .where(_B.tool_id == tool_id, or_(_B.secret_enc.is_not(None), _B.config_override != empty))
+        .values(
+            secret_enc=None,
+            secret_hint=None,
+            secret_hints={},
+            config_override={},
+            version=_B.version + 1,
+            updated_at=func.now(),
+        )
         .returning(_B.id, _B.agent_id)
         .execution_options(synchronize_session=False)
     )

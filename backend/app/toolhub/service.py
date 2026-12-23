@@ -236,9 +236,14 @@ def build_toolhub_service(deps: ToolhubDeps) -> ToolhubService:
 
 
 def install_toolhub_service(state: Any, deps: ToolhubDeps) -> ToolhubService:
-    """api 启动时挂到 app.state.toolhub_service：运行时和智能体的发布校验共用这一份。"""
+    """api 启动时挂到 app.state.toolhub_service：运行时和智能体的发布校验共用这一份。
+
+    函数工具的执行器另挂到 app.state.toolhub_functions，给后台接口用。
+    """
     service = build_toolhub_service(deps)
     state.toolhub_service = service
+    # 后台的试运行、analyze、发布用（executor-v1.md 10.2、10.6）；同一个 executor 客户端
+    state.toolhub_functions = getattr(service, "functions", None)
     return service
 
 

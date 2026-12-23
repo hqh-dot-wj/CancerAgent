@@ -8,7 +8,10 @@
 - 换连接：保存前先连一次（地址 400、连不上 502），用这次取到的列表立刻同步；
 - 停用不查引用，响应带受影响的智能体数；删除时任一绑定被当前线上版本引用就 409 TOOL_IN_USE，
   否则连同绑定和授权行一起删；
-- 手动同步失败时另开事务记下失败（sync_status = failed，间隔翻倍），再返回 502。
+- 手动同步失败时另开事务记下失败（sync_status = failed，间隔翻倍），再返回 502；
+- 函数工具（executor-v1.md 10.4）：改设置、启停、删除同 MCP 工具；换连接、同步是 MCP 专有的，
+  409 TOOL_TYPE_MISMATCH。改成 per_binding 清掉工具级的配置和密钥（值改填在各绑定上），改成
+  shared 清掉各绑定上的；启用后不排定时同步。
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ from app.core.etag import assert_if_match
 from app.core.telemetry import TelemetryManager
 from app.core.utils import utcnow
 from app.toolhub.admin.context import AdminContext, find_references, record_change, toolhub_event
+from app.toolhub.admin.function_config import clear_tool_config
 from app.toolhub.admin.sync import SyncChanges, changed_payload, sync_metrics, write_listing
 from app.toolhub.admin.sync_runner import (
     OPERATIONS_CHANGED_TOPIC,
@@ -49,13 +53,14 @@ from app.toolhub.admin.tools_service import (
     tool_target,
 )
 from app.toolhub.admin.tools_views import tool_etag, tool_out
-from app.toolhub.enums import AuthKind, CredentialMode, ToolStatus
+from app.toolhub.enums import AuthKind, CredentialMode, ToolStatus, ToolType
 from app.toolhub.errors import (
     credential_mode_mismatch,
     tool_in_use,
     tool_name_duplicate,
     tool_not_found,
     tool_revoked,
+    tool_type_mismatch,
 )
 from app.toolhub.repo.bindings import clear_binding_credentials
 from app.toolhub.repo.tools import (
@@ -102,6 +107,7 @@ _UPDATABLE = (
     "rate_limit_per_minute",
 )
 _NONE_PER_BINDING = "认证方式是 none 的工具只能用 shared"
+_MCP_ONLY = "函数工具没有连接，不能换连接、同步"
 
 
 def _touch(tool: InstalledToolTable) -> None:
@@ -114,6 +120,11 @@ async def _locked(ctx: AdminContext, tool_id: str) -> InstalledToolTable:
     if tool is None:
         raise tool_not_found()
     return tool
+
+
+def _ensure_mcp(tool: InstalledToolTable) -> None:
+    if tool.type != ToolType.MCP:
+        raise tool_type_mismatch(_MCP_ONLY)
 
 
 async def _flush(ctx: AdminContext) -> None:
@@ -158,20 +169,31 @@ def _changed_fields(tool: InstalledToolTable, data: ToolUpdateIn) -> dict[str, t
     return changes
 
 
+def _to_per_binding(tool: InstalledToolTable) -> dict[str, Any]:
+    """MCP 工具配 none 400；函数工具清掉工具级的配置和密钥，摘要里记清了哪几项。"""
+    if tool.type == ToolType.FUNCTION:
+        cleared = clear_tool_config(tool)
+        return {"cleared_tool_config": cleared} if cleared else {}
+    if tool.auth_kind == AuthKind.NONE.value:
+        raise credential_mode_mismatch(_NONE_PER_BINDING)
+    return {}
+
+
 async def _check_update(
     ctx: AdminContext, tool: InstalledToolTable, changes: dict[str, tuple[Any, Any]]
-) -> int:
-    """名字重复 409；per_binding 配 none 400。改成 shared 时清掉绑定的凭据，返回清了几个。"""
+) -> dict[str, Any]:
+    """名字重复 409；改 credential_mode 时清掉对不上的凭据、配置，返回要并进审计摘要的几项。"""
     if "name" in changes and await is_name_taken(
         ctx.session, changes["name"][1], exclude_id=tool.id
     ):
         raise tool_name_duplicate()
     mode = changes.get("credential_mode", (None, None))[1]
-    if mode == CredentialMode.PER_BINDING.value and tool.auth_kind == AuthKind.NONE.value:
-        raise credential_mode_mismatch(_NONE_PER_BINDING)
+    if mode == CredentialMode.PER_BINDING.value:
+        return _to_per_binding(tool)
     if mode == CredentialMode.SHARED.value:
-        return len(await clear_binding_credentials(ctx.session, tool.id))
-    return 0
+        cleared = len(await clear_binding_credentials(ctx.session, tool.id))
+        return {"cleared_binding_credentials": cleared} if cleared else {}
+    return {}
 
 
 async def update_tool(
@@ -189,10 +211,9 @@ async def update_tool(
         _touch(tool)
         await _flush(ctx)
     summary: dict[str, Any] = {
-        "changes": {field: {"old": old, "new": new} for field, (old, new) in changes.items()}
+        "changes": {field: {"old": old, "new": new} for field, (old, new) in changes.items()},
+        **cleared,
     }
-    if cleared:
-        summary["cleared_binding_credentials"] = cleared
     event = toolhub_event(ctx, UPDATE_ACTION, tool_target(tool), summary)
     await record_change(ctx, event, topic=TOOL_CHANGED_TOPIC, payload=tool_changed_payload(tool))
     return await tool_out(ctx, tool)
@@ -234,6 +255,7 @@ async def update_connection(
     ctx: AdminContext, tool_id: str, data: ToolConnectionIn, *, if_match: str | None
 ) -> ToolOut:
     tool = await _locked(ctx, tool_id)
+    _ensure_mcp(tool)
     assert_if_match(if_match, tool_etag(tool))
     event = toolhub_event(ctx, CONNECTION_ACTION, tool_target(tool), {})
     async with audited(ctx, event):
@@ -285,7 +307,7 @@ async def _operations_changed(
 
 
 async def enable_tool(ctx: AdminContext, tool_id: str) -> ToolOut:
-    """已启用的原样返回；已吊销的不能启用（409）。启用后尽快同步一次（下一轮定时同步）。"""
+    """已启用的原样返回；已吊销的不能启用（409）。MCP 工具启用后尽快同步一次（下一轮定时同步）。"""
     tool = await _locked(ctx, tool_id)
     if tool.status == ToolStatus.ENABLED.value:
         return await tool_out(ctx, tool)
@@ -293,7 +315,8 @@ async def enable_tool(ctx: AdminContext, tool_id: str) -> ToolOut:
         if tool.status == ToolStatus.REVOKED.value:
             raise tool_revoked()
     tool.status = ToolStatus.ENABLED.value
-    tool.next_sync_at = utcnow()
+    if tool.type == ToolType.MCP:
+        tool.next_sync_at = utcnow()
     _touch(tool)
     summary = {"affected_agent_count": await _affected_agents(ctx, tool)}
     event = toolhub_event(ctx, ENABLE_ACTION, tool_target(tool), summary)
@@ -350,6 +373,7 @@ def _runner_deps(ctx: AdminContext) -> SyncRunnerDeps | None:
 
 async def sync_tool(ctx: AdminContext, tool_id: str) -> ToolSyncOut:
     tool = await require_tool(ctx, tool_id)
+    _ensure_mcp(tool)
     event = toolhub_event(ctx, SYNC_ACTION, tool_target(tool), {})
     async with audited(ctx, event):
         connection = stored_connection(tool, ctx.require_cipher())

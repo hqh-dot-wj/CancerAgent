@@ -1,7 +1,9 @@
-"""工具中心的六张表（docs/design/toolhub-v1.md 第 2 节）。迁移 0011 建表，约束名和这里一致。
+"""工具中心的六张表（docs/design/toolhub-v1.md 第 2 节）。迁移 0011 建表，0012 加函数工具的列，
+约束名和这里一致。函数工具的草稿、版本两张表在 function_tables.py。
 
 - installed_tool：注册的工具。完整地址和凭据都信封加密（server_url_enc、secret_enc，AAD 见 2.6），
-  明文只有 server_origin 和脱敏提示；
+  明文只有 server_origin 和脱敏提示。函数工具（executor-v1.md 10.1）没有地址、认证和同步，
+  secret_enc 存密钥配置（一个 JSON 对象），提示在 secret_hints；
 - tool_operation：工具的操作。current_* 是服务最近一次返回的定义，approved_* 是复核过的，
   模型和画布只看后者；
 - tool_binding、tool_binding_operation：把工具挂到智能体上。agent_id 不设外键：toolhub 不认识
@@ -149,7 +151,25 @@ _APPROVED_PAIR_CHECK = (
     "(approved_definition IS NULL) = (approved_hash IS NULL) "
     "AND (approved_hash IS NULL) = (approved_at IS NULL)"
 )
-_HINT_PAIR_CHECK = "(secret_enc IS NULL) = (secret_hint IS NULL)"
+# 密钥和提示成对：MCP 是一个 secret_hint，函数工具是每项一个的 secret_hints，两种不会同时有
+_HINT_PAIR_CHECK = (
+    "(secret_enc IS NULL) = (secret_hint IS NULL AND secret_hints = '{}'::jsonb) "
+    "AND (secret_hint IS NULL OR secret_hints = '{}'::jsonb)"
+)
+# MCP 工具：none 时没有凭据，bearer、headers 一定有；函数工具的列恒为空
+_MCP_CREDENTIAL_CHECK = "type <> 'mcp' OR (auth_kind = 'none') = (secret_enc IS NULL)"
+_MCP_FUNCTION_COLUMNS_CHECK = (
+    "type <> 'mcp' OR (config = '{}'::jsonb AND current_version_id IS NULL "
+    "AND required_config = '[]'::jsonb)"
+)
+# 函数工具：没有地址、认证、同步；per_binding 时工具上没有配置值；没发布过就没有必填项
+_FUNCTION_TOOL_CHECK = (
+    "type <> 'function' OR (server_origin IS NULL AND server_url_enc IS NULL "
+    "AND server_url_hint IS NULL AND auth_kind = 'none' AND secret_hint IS NULL "
+    "AND protocol_version IS NULL AND next_sync_at IS NULL "
+    "AND (credential_mode = 'shared' OR (config = '{}'::jsonb AND secret_enc IS NULL)) "
+    "AND (current_version_id IS NOT NULL OR required_config = '[]'::jsonb))"
+)
 
 
 class InstalledToolTable(Base, TimestampMixin, VersionedMixin):
@@ -166,13 +186,18 @@ class InstalledToolTable(Base, TimestampMixin, VersionedMixin):
         CheckConstraint(_in("sync_status", SyncStatus), name="sync_status"),
         CheckConstraint(_MCP_SERVER_CHECK, name="mcp_server"),
         CheckConstraint(_AUTH_HEADER_NAMES_CHECK, name="auth_header_names"),
-        # none 时没有凭据，bearer、headers 一定有
-        CheckConstraint("(auth_kind = 'none') = (secret_enc IS NULL)", name="secret"),
+        CheckConstraint(_MCP_CREDENTIAL_CHECK, name="secret"),
         CheckConstraint(_HINT_PAIR_CHECK, name="secret_hint"),
-        # per_binding 的绑定按工具的认证方式填自己的凭据，工具不能是 none
+        # MCP 的 per_binding 绑定按工具的认证方式填自己的凭据，工具不能是 none
         CheckConstraint(
-            "credential_mode = 'shared' OR auth_kind <> 'none'", name="credential_mode_auth"
+            "type <> 'mcp' OR credential_mode = 'shared' OR auth_kind <> 'none'",
+            name="credential_mode_auth",
         ),
+        CheckConstraint(_MCP_FUNCTION_COLUMNS_CHECK, name="mcp_function_columns"),
+        CheckConstraint(_FUNCTION_TOOL_CHECK, name="function_tool"),
+        CheckConstraint("jsonb_typeof(config) = 'object'", name="config"),
+        CheckConstraint("jsonb_typeof(secret_hints) = 'object'", name="secret_hints"),
+        CheckConstraint("jsonb_typeof(required_config) = 'array'", name="required_config"),
         CheckConstraint(_between("timeout_ms", TIMEOUT_MS_MIN, TIMEOUT_MS_MAX), name="timeout_ms"),
         CheckConstraint(
             _between("max_concurrency", MAX_CONCURRENCY_MIN, MAX_CONCURRENCY_MAX),
@@ -249,6 +274,13 @@ class InstalledToolTable(Base, TimestampMixin, VersionedMixin):
     sha256: Mapped[str | None] = mapped_column(CHAR(DEFINITION_HASH_LENGTH), nullable=True)
     manifest: Mapped[dict[str, Any] | None] = mapped_column(NULLABLE_JSONB, nullable=True)
     created_by: Mapped[str] = mapped_column(String(ID_MAX_LENGTH), nullable=False)
+    # 函数工具（executor-v1.md 10.1、10.4）：工具级的非密钥配置、每项密钥的提示、当前版本（还没
+    # 发布过时为空），以及当前版本里必填的配置项。required_config 随发布、回滚一起改，判断能不能
+    # 调用时不用再查版本。MCP 工具这几列恒为空
+    config: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    secret_hints: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False, default=dict)
+    current_version_id: Mapped[str | None] = mapped_column(String(ID_MAX_LENGTH), nullable=True)
+    required_config: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
 
 
 class ToolOperationTable(Base):
@@ -316,6 +348,7 @@ class ToolBindingTable(Base, TimestampMixin, VersionedMixin):
             name="rate_limit_per_minute",
         ),
         CheckConstraint("jsonb_typeof(config_override) = 'object'", name="config_override"),
+        CheckConstraint("jsonb_typeof(secret_hints) = 'object'", name="secret_hints"),
         Index("ix_tool_binding_tool_id", "tool_id"),
     )
 
@@ -333,10 +366,12 @@ class ToolBindingTable(Base, TimestampMixin, VersionedMixin):
     alias: Mapped[str] = mapped_column(String(ALIAS_MAX_LENGTH), nullable=False)
     # 只管没有副作用的操作；有副作用的一律要确认
     require_confirmation: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    # 绑定自带的凭据，工具是 per_binding 时才有
+    # 绑定自带的凭据，工具是 per_binding 时才有。MCP 工具的提示在 secret_hint；函数工具的
+    # secret_enc 是密钥配置（一个 JSON 对象），每项的提示在 secret_hints
     secret_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
     secret_hint: Mapped[str | None] = mapped_column(String(SECRET_HINT_MAX_LENGTH), nullable=True)
-    # 非密钥配置，留给 M3、M4 的包；MCP 恒为 {}
+    secret_hints: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False, default=dict)
+    # 非密钥配置：per_binding 的函数工具的配置值（executor-v1.md 10.4）；MCP 恒为 {}
     config_override: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     # 为空时只受工具级限流
     rate_limit_per_minute: Mapped[int | None] = mapped_column(Integer, nullable=True)

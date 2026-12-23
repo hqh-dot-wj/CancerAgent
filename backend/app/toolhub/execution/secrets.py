@@ -7,7 +7,9 @@ B1、B2、B3 共用：注册、换连接时加密（B1），建绑定、HTTP 凭
 密文里存什么：
 - MCP 工具级、绑定级凭据：auth_kind 为 bearer 时是令牌；为 headers 时是 {请求头名: 值} 的 JSON，
   键就是工具的 auth_header_names；
-- HTTP 凭据：bearer 是令牌，header 是请求头的值，basic 是 {"username": …, "password": …} 的 JSON。
+- HTTP 凭据：bearer 是令牌，header 是请求头的值，basic 是 {"username": …, "password": …} 的 JSON；
+- 函数工具的工具级、绑定级密钥配置（executor-v1.md 10.4）：{配置项名: 值} 的 JSON，AAD 同 MCP 的
+  凭据（TOOL_CREDENTIAL、BINDING_CREDENTIAL 加行 id）；提示每项一个，存在 secret_hints。
 """
 
 from __future__ import annotations
@@ -30,6 +32,9 @@ __all__ = [
     "credential_fingerprint",
     "decrypt_secret",
     "encrypt_secret",
+    "function_secret_hints",
+    "function_secret_values",
+    "function_secrets_plaintext",
     "header_values_secret",
     "http_credential_header",
     "http_credential_hint",
@@ -209,6 +214,23 @@ def url_secrets(url: str) -> tuple[str, ...]:
     long_segments = [s for s in parts.path.split("/") if len(s) > URL_SECRET_SEGMENT_LENGTH]
     query_values = [value for _, value in parse_qsl(parts.query, keep_blank_values=False)]
     return tuple(dict.fromkeys([*long_segments, *query_values]))
+
+
+# ---------------------------------------------------------------- 函数工具的密钥配置
+
+
+def function_secrets_plaintext(values: Mapping[str, str]) -> str:
+    """要加密的明文。全部密钥项都清空时不加密，secret_enc 存空。"""
+    return _compact_json(values)
+
+
+def function_secret_values(secret: str) -> dict[str, str]:
+    """解密后的明文转回 {配置项名: 值}；不是这个形状时抛 ValueError。"""
+    return _json_object(secret)
+
+
+def function_secret_hints(values: Mapping[str, str]) -> dict[str, str]:
+    return {name: _hint(mask_secret(value)) for name, value in values.items()}
 
 
 # ---------------------------------------------------------------- 脱敏（B2 加）
