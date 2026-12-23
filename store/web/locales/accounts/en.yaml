@@ -1,0 +1,22 @@
+accounts:
+  search: Name or email
+  empty: No accounts
+  columns:
+    kind: Kind
+    belonging: Belongs to
+    status: Status
+  kind:
+    staff: Store staff
+    publisher: Publisher
+  staffRole:
+    admin: Store admin
+    reviewer: Reviewer
+  status:
+    active: Active
+    disabled: Disabled
+  disable: Disable
+  disableTitle: Disable {name}
+  disableWarning: This account will be signed out right away and cannot sign in again. Invitations it sent will stop working too.
+  enable: Enable
+  enableTitle: Enable {name}
+  enableWarning: This account will be able to sign in again.

@@ -1,0 +1,80 @@
+# Packages, upload, revocation
+packages:
+  search: Name or package ID
+  publisherName: Publisher identifier
+  empty: No packages
+  packageId: Package ID
+  withdrawnAt: Withdrawn
+  copyHash: Copy SHA-256
+  columns:
+    name: Name
+    type: Type
+    publisher: Publisher
+    latest: Latest version
+    version: Version
+    status: Status
+    risk: Risk
+    size: Size
+    uploadedBy: Uploaded by
+    uploadedAt: Uploaded
+    publishedAt: Published
+    updatedAt: Updated
+  type:
+    function: Function
+    skill: Skill
+  status:
+    checking: Checking
+    rejected: Rejected
+    in_review: In review
+    signing: Signing
+    published: Published
+    withdrawn: Withdrawn
+    revoked: Revoked
+  # Changes that were submitted and take effect once new metadata is published
+  pending:
+    published: Restoring
+    withdrawn: Withdrawing
+    revoked: Revoking
+  withdraw:
+    action: Withdraw
+    title: Withdraw {version}
+    warning: Platforms can no longer install this version. Existing installations keep working.
+    done: Withdrawal submitted
+  restore:
+    action: Restore
+    title: Restore {version}
+    warning: Platforms will be able to install this version again.
+    done: Restoration submitted
+upload:
+  drop: Drop or choose a {extension} file
+  onlyOne: Upload one package at a time
+  done: '{name} {version} uploaded'
+  failed: 'Failed to upload {file}: {reason}'
+  wholePackage: Whole package
+  columns:
+    path: Location
+    message: Problem
+revoke:
+  action: Revoke
+  title:
+    version: Revoke version
+    package: Revoke all versions
+    publisher: Revoke all packages
+  warning:
+    version: Platforms that installed this version will disable it at the next sync. This cannot be undone.
+    package: All published versions are revoked and disabled on platforms at the next sync. This cannot be undone. Versions still in progress are rejected.
+    publisher: All packages of this publisher are revoked and the publisher is disabled. Platforms disable them at the next sync. This cannot be undone. Versions still in progress are rejected.
+  reasonLabel: Reason
+  reason:
+    malicious: Malicious
+    vulnerability: Vulnerability
+    policy: Policy violation
+    legal: Legal requirement
+    other: Other
+  note: Note (shown on the tool page of platforms)
+  done: 'Revocation submitted, versions: {n}'
+  packageDone: 'Revocation submitted, versions: {versions}. Rejected while in progress: {rejected}'
+  publisherDone: 'Publisher disabled. Revocation submitted, versions: {versions}. Rejected while in progress: {rejected}'
+  none: There are no versions to revoke
+  revokedFor: 'Revoked: {reason}'
+  revokingFor: 'Revoking: {reason}'

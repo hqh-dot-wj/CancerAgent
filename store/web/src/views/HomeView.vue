@@ -1,33 +1,13 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
+import EmptyState from '@/components/common/EmptyState.vue';
 
-defineOptions({
-  name: 'StoreHomeView',
-});
+/** 首页由守卫直接跳到第一个能用的页面；一个都没有时（被移出了发布者）才停在这里 */
+defineOptions({ name: 'HomeView' });
 
 const { t } = useI18n();
 </script>
 
 <template>
-  <main class="store-placeholder">
-    <h1 class="store-placeholder__title">{{ t('store.title') }}</h1>
-    <p class="store-placeholder__desc">{{ t('store.ready') }}</p>
-  </main>
+  <EmptyState :text="t('common.noFeature')" />
 </template>
-
-<style scoped lang="scss">
-.store-placeholder {
-  padding: 24px;
-
-  &__title {
-    margin: 0 0 8px;
-    font-size: 20px;
-    font-weight: 600;
-  }
-
-  &__desc {
-    margin: 0;
-    color: #475569;
-  }
-}
-</style>

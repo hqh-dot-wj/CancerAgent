@@ -1,0 +1,45 @@
+# Review queue and review page
+reviews:
+  empty: No versions to review
+  claimed: Claimed {name} {version}
+  columns:
+    reasons: Reasons
+    claim: Claimed by
+  reason:
+    policy: Every version is reviewed
+    new_publisher: New publisher
+    high_risk: Higher risk
+    permissions_expanded: Permissions expanded
+    check_warning: Check warnings
+    wildcard_domain: Wildcard domain
+    sampled: Sampled
+    previously_rejected: Rejected before
+    publisher_disabled: Publisher disabled
+review:
+  action: Review
+  resume: Continue
+  claim: Claim
+  renew: Extend
+  unclaimed: Not claimed
+  claimedUntil: Claimed until {time}
+  claimedBy: '{name} is reviewing until {time}'
+  comment: Review comment
+  approve: Approve
+  approved: Approved, waiting for signing
+  reject: Reject
+  rejected: Rejected
+  checklist:
+    all_files_read: All files have been read
+    no_hostile_instructions: No instructions to overstep, conceal or leak data
+    code_matches_description: The code does what the description says
+    domains_declared: All accessed domains are declared
+    no_hardcoded_secrets: No hard-coded credentials
+    side_effects_declared: Side effects are declared truthfully
+  recheck: Check again
+  recheckWarning: The automatic checks run again and replace the current reports.
+  recheckDone: Checking again
+  decision:
+    approve: Approved
+    reject: Rejected
+  earlierUpload: Earlier upload
+  noHistory: No reviews

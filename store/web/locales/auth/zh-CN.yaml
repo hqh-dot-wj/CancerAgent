@@ -1,0 +1,45 @@
+# 登录、两步验证、一次性链接、邀请、账号设置
+auth:
+  login: 登录
+  logout: 退出登录
+  logoutFailed: 退出失败，请重试
+  back: 返回
+  email: 邮箱
+  password: 密码
+  newPassword: 新密码
+  passwordAgain: 确认密码
+  passwordTooShort: 至少 {min} 位
+  passwordMismatch: 两次输入的密码不一样
+totp:
+  title: 两步验证
+  code: 验证码
+  currentCode: 现在的验证码
+  bind: 绑定两步验证
+  bindAction: 绑定
+  rebind: 换绑两步验证
+  rebindAction: 换绑
+  bound: 已绑定
+  unbound: 未绑定
+  next: 下一步
+  confirm: 确认
+  qr: 两步验证的二维码
+  copySecret: 复制密钥
+  done: 两步验证已绑定
+link:
+  setup: 设置密码
+  reset: 重置密码
+  submit: 保存
+  done: 密码已保存，请登录
+invitation:
+  title: 接受邀请
+  join: 加入 {name}
+  name: 姓名
+  accept: 接受邀请
+  done: 已加入，请登录
+  linkTitle: 邀请链接
+  copyLink: 复制链接
+  onceHint: 链接只显示这一次，{time} 前有效
+  linkMissed: 给 {email} 的邀请链接没来得及显示，请作废后重新邀请
+account:
+  title: 账号设置
+  name: 姓名

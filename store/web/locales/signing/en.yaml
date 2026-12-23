@@ -1,0 +1,16 @@
+signing:
+  empty: No signed metadata
+  columns:
+    role: Role
+    version: Version
+    signedAt: Last signed
+    expiresAt: Expires
+    threshold: Threshold
+    keys: Key IDs
+  expiry:
+    warning: Expiring soon
+    danger: Expired
+  pending: 'Changes waiting to be published: {n}'
+  copyKey: Copy key ID
+  resign: Sign again now
+  resignDone: Signing submitted

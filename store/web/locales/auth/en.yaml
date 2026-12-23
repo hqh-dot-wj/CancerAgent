@@ -1,0 +1,45 @@
+# Sign-in, two-step verification, one-time links, invitations, account settings
+auth:
+  login: Sign in
+  logout: Sign out
+  logoutFailed: Failed to sign out, please try again
+  back: Back
+  email: Email
+  password: Password
+  newPassword: New password
+  passwordAgain: Confirm password
+  passwordTooShort: At least {min} characters
+  passwordMismatch: The passwords do not match
+totp:
+  title: Two-step verification
+  code: Verification code
+  currentCode: Current verification code
+  bind: Set up two-step verification
+  bindAction: Set up
+  rebind: Replace two-step verification
+  rebindAction: Replace
+  bound: 'On'
+  unbound: 'Off'
+  next: Next
+  confirm: Confirm
+  qr: QR code for two-step verification
+  copySecret: Copy secret
+  done: Two-step verification is on
+link:
+  setup: Set password
+  reset: Reset password
+  submit: Save
+  done: Password saved, please sign in
+invitation:
+  title: Accept invitation
+  join: Join {name}
+  name: Name
+  accept: Accept invitation
+  done: You have joined, please sign in
+  linkTitle: Invitation link
+  copyLink: Copy link
+  onceHint: This link is shown only once and is valid until {time}
+  linkMissed: The invitation link for {email} was not shown. Cancel that invitation and send a new one.
+account:
+  title: Account settings
+  name: Name

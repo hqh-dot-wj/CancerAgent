@@ -1,0 +1,62 @@
+# API error codes to texts; codes not listed here fall back to the title given by the server
+errors:
+  unknown: Request failed, please try again later
+  network: Cannot reach the server, please check your network
+  withRequestId: '{message} (request ID {id})'
+  STORE_INTERNAL_ERROR: Something went wrong on the server
+  HTTP_404: This API does not exist, please reload the page
+  HTTP_405: This API does not support the action, please reload the page
+  CLIENT_HEADER_REQUIRED: Request rejected, please reload the page
+  INVALID_CURSOR: The list has changed, please reload
+  VALIDATION_ERROR: The submitted data is not valid
+  # Sign-in and accounts
+  UNAUTHENTICATED: Your session has expired, please sign in again
+  PERMISSION_DENIED: You do not have permission
+  LOGIN_FAILED: Incorrect email or password
+  LOGIN_RATE_LIMITED: Too many failed sign-ins, please try again later
+  LOGIN_LOCKED: Too many incorrect passwords or codes, please try again later
+  PASSWORD_INVALID: Incorrect password
+  TOTP_REQUIRED: Enter the verification code
+  TOTP_INVALID: Incorrect verification code
+  TOTP_SETUP_REQUIRED: Two-step verification is not set up. Open the setup link from your admin
+  TOTP_SETUP_NOT_STARTED: Generate a secret for two-step verification first
+  TOTP_SETUP_NOT_ALLOWED: This link cannot be used to set up two-step verification
+  LINK_INVALID: The link is invalid or has expired
+  EMAIL_TAKEN: This email already has an account
+  ACCOUNT_NOT_FOUND: Account not found
+  CANNOT_DISABLE_SELF: You cannot disable your own account
+  LAST_ADMIN: The last store admin cannot be disabled
+  # Publishers, members, namespaces
+  PUBLISHER_NOT_FOUND: Publisher not found
+  PUBLISHER_EXISTS: This identifier is already taken
+  PUBLISHER_DISABLED: The publisher is disabled
+  MEMBER_NOT_FOUND: Member not found
+  INVITATION_NOT_FOUND: The invitation does not exist or was already accepted
+  LAST_OWNER: The last owner cannot be removed
+  NAMESPACE_INVALID: Invalid format. Use a reversed domain name such as com.example
+  NAMESPACE_RESERVED: This namespace is reserved and can only be assigned by a store admin
+  NAMESPACE_TAKEN: This namespace belongs to another publisher
+  NAMESPACE_NOT_FOUND: Namespace not found
+  NAMESPACE_CLAIM_EXPIRED: The claim is no longer valid, please claim again
+  NAMESPACE_NOT_VERIFIED: The namespace of the package is not verified or belongs to someone else
+  # Packages and versions
+  PACKAGE_INVALID: The package does not meet the requirements
+  PACKAGE_TOO_LARGE: The package is too large, the limit is 8 MB
+  PACKAGE_TYPE_MISMATCH: The type of a package cannot change
+  PACKAGE_OWNED_BY_OTHER: This package belongs to another publisher
+  PACKAGE_NOT_FOUND: Package not found
+  VERSION_EXISTS: This version was already uploaded
+  VERSIONS_IN_PROGRESS: Too many versions of this package are in progress, wait for them to finish
+  UPLOAD_RATE_LIMITED: Upload limit reached, please try again later
+  VERSION_NOT_FOUND: Version not found
+  VERSION_BUSY: The previous change has not taken effect yet, please try again later
+  VERSION_STATUS_INVALID: The status of this version has changed, this action is not possible now
+  NO_BASE_VERSION: No earlier published version
+  PACKAGE_NOT_INSPECTED: The structure check has not passed, files are not available
+  FILE_NOT_FOUND: There is no such file in the package
+  FILE_NOT_TEXT: Binary files cannot be compared line by line
+  # Review
+  REVIEW_CLAIMED: Someone else is reviewing this version
+  REVIEW_NOT_CLAIMED: Your claim has expired, please claim again
+  VERSION_NOT_IN_REVIEW: This version is no longer in review
+  CHECKLIST_INCOMPLETE: The checklist is not complete

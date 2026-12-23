@@ -1,0 +1,71 @@
+# Publishers, namespaces, members
+publishers:
+  search: Name or identifier
+  empty: No publishers
+  columns:
+    displayName: Name
+    name: Identifier
+    status: Status
+    namespaces: Namespaces
+    members: Members
+    packages: Packages
+  status:
+    active: Active
+    disabled: Disabled
+  isNew: New publisher
+  packageCount: 'Packages: {n}'
+  create: New publisher
+  createAction: Create
+  nameInvalid: Use lowercase letters, digits and hyphens; no hyphen at the start or end
+  ownerEmail: Owner email
+  disable: Disable
+  disableTitle: Disable {name}
+  disableWarning: Its accounts can only view, and can no longer upload, withdraw or manage members. Published versions are not affected.
+  enable: Enable
+  enableTitle: Enable {name}
+  enableWarning: Its accounts will be able to upload and make changes again.
+namespaces:
+  name: Namespace
+  empty: No namespaces
+  status:
+    pending: Unverified
+    verifying: Verifying
+    expired: Expired
+    verified: Verified
+    revoked: Revoked
+  claim: Claim namespace
+  claimAction: Claim
+  claimed: Claimed. Add the TXT record, then verify
+  assign: Assign namespace
+  assignAction: Assign
+  assigned: Assigned
+  reclaim: Claim again
+  verify: Verify
+  recordName: Host name
+  recordValue: TXT record
+  copyName: Copy host name
+  copyValue: Copy TXT record
+  expiresAt: Expires
+  revoke: Take back
+  revokeTitle: Take back {name}
+  revokeWarning: Packages under it can no longer be uploaded. Published versions are not affected.
+members:
+  empty: No members
+  columns:
+    name: Name
+    role: Role
+    joinedAt: Joined
+  role:
+    owner: Owner
+    member: Member
+  invite: Invite member
+  inviteOwner: Invite owner
+  createLink: Create invitation link
+  invited: Invited
+  expiresAt: Expires {time}
+  cancelInvitation: Cancel invitation
+  cancelTitle: Cancel the invitation for {email}
+  cancelWarning: The link that was sent out will stop working.
+  remove: Remove
+  removeTitle: Remove {name}
+  removeWarning: Their account will be disabled and signed out right away. Invitations they sent will stop working too.

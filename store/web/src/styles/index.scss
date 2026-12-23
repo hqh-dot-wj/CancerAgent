@@ -1,4 +1,6 @@
 @use './reset';
+@use './theme';
+@use './shades';
 
 body {
   font-family:
@@ -9,6 +11,40 @@ body {
     'PingFang SC',
     'Microsoft YaHei',
     sans-serif;
-  color: #0f172a;
-  background-color: #f8fafc;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ap-text-primary);
+  background-color: var(--ap-bg-page);
+}
+
+/* 包 ID、版本号、路径、哈希这类要逐字看的内容 */
+.mono {
+  font-family: var(--ap-font-mono);
+  font-size: 0.93em;
+  overflow-wrap: anywhere;
+}
+
+/* 错误提示显示在两项之间，默认的间距太小，看着像是下一项的 */
+.el-form--label-top .el-form-item {
+  margin-bottom: 24px;
+}
+
+/* 加载的遮罩淡出要 0.3 秒，这时内容已经看得见了，点击不能还被它挡着 */
+.el-loading-fade-leave-active {
+  pointer-events: none;
+}
+
+/* 站内链接：和 Element Plus 的文字按钮同色 */
+.text-link {
+  color: var(--el-color-primary);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--el-color-primary);
+    outline-offset: 2px;
+  }
 }

@@ -1,0 +1,85 @@
+# Contents of a version: manifest, permissions, check reports, files, diff
+version:
+  tab:
+    overview: Overview
+    checks: Checks
+    files: Files
+    diff: Diff
+    reviews: Reviews
+manifest:
+  title: Manifest
+  empty: No manifest
+  summary: Summary
+  license: License
+  platform: Platform
+  runtime: Runtime
+  homepage: Homepage
+permissions:
+  title: Permissions
+  comparedWith: Permission changes since {version}
+  same: No permission changes
+  expanded: Expanded
+  change:
+    added: Added
+    removed: Removed
+    changed: Changed
+  kind:
+    risk: Risk
+    network: Domain
+    subprocess: Subprocess
+    timeout: Time limit
+    memory: Memory limit
+    action: Action
+    secret: Secret
+    runtime: Dependency
+  allowed: Allowed
+  denied: Not allowed
+  sideEffect: Has side effects
+  noSideEffect: No side effects
+  seconds: '{n} s'
+  megabytes: '{n} MB'
+checks:
+  empty: No check reports
+  checker:
+    structure: Structure
+    runtime: Runtime
+    code: Code
+    guarddog: Malicious behavior
+    secrets: Secrets
+    text: Text
+    skill_scan: Skill scan
+    license: License
+  version: version {version}
+  result:
+    passed: Passed
+    warning: Warnings
+    failed: Failed
+    error: Check error
+  level:
+    error: Error
+    warning: Warning
+    info: Info
+  columns:
+    level: Level
+    message: Message
+    location: Location
+files:
+  empty: The file is empty
+  binary: Binary file, content not shown
+  truncated: File too large, only the beginning is shown
+  showAll: Show all
+  notInspected: Available after the structure check passes
+diff:
+  noBase: No earlier published version
+  comparedWith: Compared with {version}
+  noFiles: No file changes since {version}
+  sameText: No content changes
+  emptyFile: Empty file
+  lineEndings: Only line endings changed
+  binary: Binary file, no line-by-line comparison
+  tooManyChanges: Too many changes, not compared line by line
+  tooLarge: File too large, not compared line by line
+  change:
+    added: Added
+    modified: Modified
+    removed: Removed

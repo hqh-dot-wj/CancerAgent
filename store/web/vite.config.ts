@@ -8,6 +8,17 @@ import { compression } from 'vite-plugin-compression2';
 
 const appDir = dirname(fileURLToPath(import.meta.url));
 
+/** 第三方库单独成块：只改页面时，浏览器里缓存的这几块还能用 */
+const VENDOR_GROUPS = [
+  { name: 'vue-vendor', test: /node_modules[\\/](vue|vue-router|pinia|@vue)[\\/]/, priority: 30 },
+  {
+    name: 'element-plus',
+    test: /node_modules[\\/](element-plus|@element-plus)[\\/]/,
+    priority: 25,
+  },
+  { name: 'i18n-vendor', test: /node_modules[\\/](vue-i18n|@intlify)[\\/]/, priority: 20 },
+];
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, appDir);
   const port = Number(env.VITE_PORT || 5175);
@@ -52,6 +63,7 @@ export default defineConfig(({ mode }) => {
           chunkFileNames: 'static/js/[name]-[hash].js',
           entryFileNames: 'static/js/[name]-[hash].js',
           assetFileNames: 'static/[ext]/[name]-[hash].[ext]',
+          codeSplitting: { groups: VENDOR_GROUPS },
         },
       },
     },

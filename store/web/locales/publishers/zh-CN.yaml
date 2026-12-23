@@ -1,0 +1,71 @@
+# 发布者、命名空间、成员
+publishers:
+  search: 名称或标识
+  empty: 暂无发布者
+  columns:
+    displayName: 名称
+    name: 标识
+    status: 状态
+    namespaces: 命名空间
+    members: 成员
+    packages: 包
+  status:
+    active: 正常
+    disabled: 已停用
+  isNew: 新发布者
+  packageCount: '{n} 个包'
+  create: 新建发布者
+  createAction: 新建
+  nameInvalid: 只能用小写字母、数字和连字符，连字符不能在开头和结尾
+  ownerEmail: 负责人邮箱
+  disable: 停用
+  disableTitle: 停用 {name}
+  disableWarning: 停用后它的账号只能查看，不能再上传、撤回和管理成员；已经发布的版本不受影响。
+  enable: 启用
+  enableTitle: 启用 {name}
+  enableWarning: 启用后它的账号可以继续上传和操作。
+namespaces:
+  name: 命名空间
+  empty: 暂无命名空间
+  status:
+    pending: 待验证
+    verifying: 验证中
+    expired: 已过期
+    verified: 已验证
+    revoked: 已收回
+  claim: 申领命名空间
+  claimAction: 申领
+  claimed: 已申领，加好 TXT 记录后再验证
+  assign: 分配命名空间
+  assignAction: 分配
+  assigned: 已分配
+  reclaim: 重新申领
+  verify: 验证
+  recordName: 主机名
+  recordValue: TXT 记录
+  copyName: 复制主机名
+  copyValue: 复制 TXT 记录
+  expiresAt: 到期时间
+  revoke: 收回
+  revokeTitle: 收回 {name}
+  revokeWarning: 收回后不能再上传它下面的包，已经发布的版本不受影响。
+members:
+  empty: 暂无成员
+  columns:
+    name: 姓名
+    role: 角色
+    joinedAt: 加入时间
+  role:
+    owner: 负责人
+    member: 成员
+  invite: 邀请成员
+  inviteOwner: 邀请负责人
+  createLink: 生成邀请链接
+  invited: 待接受
+  expiresAt: '{time} 到期'
+  cancelInvitation: 作废
+  cancelTitle: 作废给 {email} 的邀请
+  cancelWarning: 作废后，已经发出去的链接不能再用。
+  remove: 移除
+  removeTitle: 移除 {name}
+  removeWarning: 移除后这个账号会停用，并马上退出登录；它发出的邀请一起作废。

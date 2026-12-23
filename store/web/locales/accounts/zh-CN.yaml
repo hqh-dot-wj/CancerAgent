@@ -1,0 +1,22 @@
+accounts:
+  search: 姓名或邮箱
+  empty: 暂无账号
+  columns:
+    kind: 类别
+    belonging: 归属
+    status: 状态
+  kind:
+    staff: 仓库人员
+    publisher: 发布者
+  staffRole:
+    admin: 仓库管理员
+    reviewer: 审核员
+  status:
+    active: 正常
+    disabled: 已停用
+  disable: 停用
+  disableTitle: 停用 {name}
+  disableWarning: 停用后这个账号马上退出登录，不能再登录；它发出的邀请一起作废。
+  enable: 启用
+  enableTitle: 启用 {name}
+  enableWarning: 启用后这个账号可以重新登录。

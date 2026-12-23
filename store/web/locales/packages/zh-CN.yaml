@@ -1,0 +1,80 @@
+# 包、上传、吊销
+packages:
+  search: 名称或包 ID
+  publisherName: 发布者标识
+  empty: 暂无包
+  packageId: 包 ID
+  withdrawnAt: 撤回时间
+  copyHash: 复制 SHA-256
+  columns:
+    name: 名称
+    type: 类型
+    publisher: 发布者
+    latest: 最新版本
+    version: 版本
+    status: 状态
+    risk: 风险等级
+    size: 大小
+    uploadedBy: 上传者
+    uploadedAt: 上传时间
+    publishedAt: 发布时间
+    updatedAt: 更新时间
+  type:
+    function: 函数包
+    skill: 技能包
+  status:
+    checking: 检查中
+    rejected: 未通过
+    in_review: 待审核
+    signing: 签名中
+    published: 已发布
+    withdrawn: 已撤回
+    revoked: 已吊销
+  # 已经提交、等新的元数据发布出去才生效的变动
+  pending:
+    published: 恢复中
+    withdrawn: 撤回中
+    revoked: 吊销中
+  withdraw:
+    action: 撤回
+    title: 撤回 {version}
+    warning: 撤回后平台不能再新装这个版本，已经安装的照常使用。
+    done: 已提交撤回
+  restore:
+    action: 恢复
+    title: 恢复 {version}
+    warning: 恢复后平台又能安装这个版本。
+    done: 已提交恢复
+upload:
+  drop: 拖入或选择 {extension} 文件
+  onlyOne: 一次只能上传一个
+  done: '{name} {version} 已上传'
+  failed: '{file} 上传失败：{reason}'
+  wholePackage: 整个包
+  columns:
+    path: 位置
+    message: 问题
+revoke:
+  action: 吊销
+  title:
+    version: 吊销版本
+    package: 吊销全部版本
+    publisher: 吊销全部包
+  warning:
+    version: 已安装这个版本的平台会在下次同步时停用它，不能撤销。
+    package: 已发布的版本全部吊销，已安装的平台会在下次同步时停用它们，不能撤销。还没走完流程的版本直接驳回。
+    publisher: 这个发布者的包全部吊销，发布者同时停用。已安装的平台会在下次同步时停用它们，不能撤销。还没走完流程的版本直接驳回。
+  reasonLabel: 原因
+  reason:
+    malicious: 恶意
+    vulnerability: 有漏洞
+    policy: 违规
+    legal: 法律要求
+    other: 其他
+  note: 说明（显示在平台的工具页上）
+  done: 已提交吊销，共 {n} 个版本
+  packageDone: 已提交吊销 {versions} 个版本，驳回 {rejected} 个没走完流程的版本
+  publisherDone: 发布者已停用，已提交吊销 {versions} 个版本，驳回 {rejected} 个没走完流程的版本
+  none: 没有可吊销的版本
+  revokedFor: 已吊销：{reason}
+  revokingFor: 吊销中：{reason}

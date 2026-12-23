@@ -1,0 +1,85 @@
+# 版本的内容：清单、权限、检查报告、文件、差异
+version:
+  tab:
+    overview: 概览
+    checks: 检查报告
+    files: 文件
+    diff: 差异
+    reviews: 审核记录
+manifest:
+  title: 清单
+  empty: 暂无清单
+  summary: 简介
+  license: 许可证
+  platform: 平台版本
+  runtime: 运行环境
+  homepage: 主页
+permissions:
+  title: 权限
+  comparedWith: 和 {version} 相比的权限变化
+  same: 权限没有变化
+  expanded: 扩大
+  change:
+    added: 新增
+    removed: 去掉
+    changed: 变更
+  kind:
+    risk: 风险等级
+    network: 访问域名
+    subprocess: 启动子进程
+    timeout: 执行时限
+    memory: 内存上限
+    action: 操作
+    secret: 密钥配置
+    runtime: 依赖
+  allowed: 允许
+  denied: 不允许
+  sideEffect: 有副作用
+  noSideEffect: 无副作用
+  seconds: '{n} 秒'
+  megabytes: '{n} MB'
+checks:
+  empty: 暂无检查报告
+  checker:
+    structure: 结构
+    runtime: 运行环境
+    code: 代码
+    guarddog: 恶意行为
+    secrets: 密钥
+    text: 说明文本
+    skill_scan: 技能扫描
+    license: 许可证
+  version: 版本 {version}
+  result:
+    passed: 通过
+    warning: 有警告
+    failed: 未通过
+    error: 检查出错
+  level:
+    error: 错误
+    warning: 警告
+    info: 提示
+  columns:
+    level: 级别
+    message: 说明
+    location: 位置
+files:
+  empty: 文件是空的
+  binary: 二进制文件，不显示内容
+  truncated: 文件太大，只显示开头一段
+  showAll: 显示全部
+  notInspected: 结构检查通过以后才能看
+diff:
+  noBase: 没有更早的已发布版本
+  comparedWith: 和 {version} 相比
+  noFiles: 和 {version} 相比，文件没有变化
+  sameText: 内容没有变化
+  emptyFile: 空文件
+  lineEndings: 只改了换行符
+  binary: 二进制文件，不能逐行比较
+  tooManyChanges: 改动太多，没有逐行比较
+  tooLarge: 文件太大，没有逐行比较
+  change:
+    added: 新增
+    modified: 修改
+    removed: 删除

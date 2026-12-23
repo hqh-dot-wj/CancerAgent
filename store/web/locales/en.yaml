@@ -1,3 +1,35 @@
-store:
-  title: Tool & Skill Registry · Publisher Portal
-  ready: Standalone store-web engineering foundation is ready
+# Shared texts. Domain texts live in locales/<domain>/en.yaml and are merged per locale at build time.
+app:
+  name: Tool & Skill Store
+menus:
+  reviews: Review queue
+  packages: Packages
+  upload: Upload
+  namespaces: Namespaces
+  members: Members
+  publishers: Publishers
+  accounts: Accounts
+  signing: Signing
+common:
+  actions: Actions
+  backHome: Back to home
+  breadcrumb: Parent pages
+  cancel: Cancel
+  close: Close
+  copied: Copied
+  copyFailed: Copy failed, please select and copy manually
+  createdAt: Created
+  deletedAccount: Deleted account
+  emailInvalid: Invalid email address
+  invisibleChar: Invisible characters are not allowed
+  listSeparator: ', '
+  mainMenu: Main menu
+  nextPage: Next
+  prevPage: Previous
+  noFeature: No features available
+  retry: Retry
+  total: '{n} total'
+errorPage:
+  forbidden: You do not have access to this page
+  loadFailed: This page could not be loaded, please try again later
+  notFound: Page not found

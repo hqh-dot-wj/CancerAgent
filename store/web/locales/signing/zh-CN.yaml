@@ -1,0 +1,16 @@
+signing:
+  empty: 暂无签名元数据
+  columns:
+    role: 角色
+    version: 版本
+    signedAt: 最近签名
+    expiresAt: 过期时间
+    threshold: 门限
+    keys: 密钥 ID
+  expiry:
+    warning: 快过期
+    danger: 已过期
+  pending: '{n} 项变动等待发布'
+  copyKey: 复制密钥 ID
+  resign: 立即重签
+  resignDone: 已提交重签

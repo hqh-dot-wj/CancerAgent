@@ -1,0 +1,62 @@
+# 接口错误码 → 文案；没有列在这里的，显示后端给的标题
+errors:
+  unknown: 请求失败，请稍后再试
+  network: 连不上服务器，请检查网络
+  withRequestId: '{message}（请求编号 {id}）'
+  STORE_INTERNAL_ERROR: 服务器出错了
+  HTTP_404: 接口不存在，请刷新页面再试
+  HTTP_405: 接口不支持这个操作，请刷新页面再试
+  CLIENT_HEADER_REQUIRED: 请求被拒绝，请刷新页面再试
+  INVALID_CURSOR: 列表已经变了，请重新加载
+  VALIDATION_ERROR: 提交的内容不符合要求
+  # 登录和账号
+  UNAUTHENTICATED: 登录已过期，请重新登录
+  PERMISSION_DENIED: 没有权限
+  LOGIN_FAILED: 邮箱或密码不正确
+  LOGIN_RATE_LIMITED: 登录失败次数太多，请稍后再试
+  LOGIN_LOCKED: 密码或验证码输错的次数太多，请稍后再试
+  PASSWORD_INVALID: 密码不正确
+  TOTP_REQUIRED: 请输入两步验证的验证码
+  TOTP_INVALID: 验证码不正确
+  TOTP_SETUP_REQUIRED: 还没有绑定两步验证，请打开管理员给的设置链接绑定
+  TOTP_SETUP_NOT_STARTED: 请先生成两步验证的密钥
+  TOTP_SETUP_NOT_ALLOWED: 这个链接不能用来绑定两步验证
+  LINK_INVALID: 链接无效或者已经过期
+  EMAIL_TAKEN: 这个邮箱已经有账号了
+  ACCOUNT_NOT_FOUND: 账号不存在
+  CANNOT_DISABLE_SELF: 不能停用自己的账号
+  LAST_ADMIN: 不能停用最后一个仓库管理员
+  # 发布者、成员、命名空间
+  PUBLISHER_NOT_FOUND: 发布者不存在
+  PUBLISHER_EXISTS: 这个标识已经被占用了
+  PUBLISHER_DISABLED: 发布者已停用
+  MEMBER_NOT_FOUND: 成员不存在
+  INVITATION_NOT_FOUND: 邀请不存在，或者已经接受了
+  LAST_OWNER: 不能移除最后一个负责人
+  NAMESPACE_INVALID: 格式不对，要写成反过来的域名，如 com.example
+  NAMESPACE_RESERVED: 这个命名空间是保留的，只能由仓库管理员分配
+  NAMESPACE_TAKEN: 这个命名空间已经属于别的发布者
+  NAMESPACE_NOT_FOUND: 命名空间不存在
+  NAMESPACE_CLAIM_EXPIRED: 申领已经失效，请重新申领
+  NAMESPACE_NOT_VERIFIED: 包的命名空间还没有验证，或者不属于这个发布者
+  # 包和版本
+  PACKAGE_INVALID: 包不合规
+  PACKAGE_TOO_LARGE: 包太大了，最多 8 MB
+  PACKAGE_TYPE_MISMATCH: 包的类型定下来以后不能变
+  PACKAGE_OWNED_BY_OTHER: 这个包属于别的发布者
+  PACKAGE_NOT_FOUND: 包不存在
+  VERSION_EXISTS: 这个版本号已经上传过了
+  VERSIONS_IN_PROGRESS: 这个包没走完流程的版本太多了，等它们有结果以后再传
+  UPLOAD_RATE_LIMITED: 上传次数到上限了，请过一会儿再传
+  VERSION_NOT_FOUND: 版本不存在
+  VERSION_BUSY: 上一项变动还没生效，请稍后再试
+  VERSION_STATUS_INVALID: 版本的状态已经变了，现在不能这样操作
+  NO_BASE_VERSION: 没有更早的已发布版本
+  PACKAGE_NOT_INSPECTED: 结构检查还没通过，看不了里面的文件
+  FILE_NOT_FOUND: 包里没有这个文件
+  FILE_NOT_TEXT: 二进制文件不能逐行比较
+  # 审核
+  REVIEW_CLAIMED: 别人正在审核这个版本
+  REVIEW_NOT_CLAIMED: 认领已经过期，请重新认领
+  VERSION_NOT_IN_REVIEW: 这个版本已经不在待审核了
+  CHECKLIST_INCOMPLETE: 审核清单没有勾全

@@ -1,0 +1,37 @@
+/*
+ * Element Plus 的 light-3 到 light-9：主色和底色按比例混合，跟着 theme.scss 的主色走。
+ * 选择器带上 html.dark，才能盖过 Element Plus 深色变量里写死的那一份。
+ */
+:root,
+html.dark {
+  --el-color-primary-light-3: color-mix(in srgb, var(--el-color-primary) 70%, var(--ap-shade));
+  --el-color-primary-light-5: color-mix(in srgb, var(--el-color-primary) 50%, var(--ap-shade));
+  --el-color-primary-light-7: color-mix(in srgb, var(--el-color-primary) 30%, var(--ap-shade));
+  --el-color-primary-light-8: color-mix(in srgb, var(--el-color-primary) 20%, var(--ap-shade));
+  --el-color-primary-light-9: color-mix(in srgb, var(--el-color-primary) 10%, var(--ap-shade));
+  --el-color-success-light-3: color-mix(in srgb, var(--el-color-success) 70%, var(--ap-shade));
+  --el-color-success-light-5: color-mix(in srgb, var(--el-color-success) 50%, var(--ap-shade));
+  --el-color-success-light-7: color-mix(in srgb, var(--el-color-success) 30%, var(--ap-shade));
+  --el-color-success-light-8: color-mix(in srgb, var(--el-color-success) 20%, var(--ap-shade));
+  --el-color-success-light-9: color-mix(in srgb, var(--el-color-success) 10%, var(--ap-shade));
+  --el-color-warning-light-3: color-mix(in srgb, var(--el-color-warning) 70%, var(--ap-shade));
+  --el-color-warning-light-5: color-mix(in srgb, var(--el-color-warning) 50%, var(--ap-shade));
+  --el-color-warning-light-7: color-mix(in srgb, var(--el-color-warning) 30%, var(--ap-shade));
+  --el-color-warning-light-8: color-mix(in srgb, var(--el-color-warning) 20%, var(--ap-shade));
+  --el-color-warning-light-9: color-mix(in srgb, var(--el-color-warning) 10%, var(--ap-shade));
+  --el-color-danger-light-3: color-mix(in srgb, var(--el-color-danger) 70%, var(--ap-shade));
+  --el-color-danger-light-5: color-mix(in srgb, var(--el-color-danger) 50%, var(--ap-shade));
+  --el-color-danger-light-7: color-mix(in srgb, var(--el-color-danger) 30%, var(--ap-shade));
+  --el-color-danger-light-8: color-mix(in srgb, var(--el-color-danger) 20%, var(--ap-shade));
+  --el-color-danger-light-9: color-mix(in srgb, var(--el-color-danger) 10%, var(--ap-shade));
+  --el-color-error-light-3: color-mix(in srgb, var(--el-color-error) 70%, var(--ap-shade));
+  --el-color-error-light-5: color-mix(in srgb, var(--el-color-error) 50%, var(--ap-shade));
+  --el-color-error-light-7: color-mix(in srgb, var(--el-color-error) 30%, var(--ap-shade));
+  --el-color-error-light-8: color-mix(in srgb, var(--el-color-error) 20%, var(--ap-shade));
+  --el-color-error-light-9: color-mix(in srgb, var(--el-color-error) 10%, var(--ap-shade));
+  --el-color-info-light-3: color-mix(in srgb, var(--el-color-info) 70%, var(--ap-shade));
+  --el-color-info-light-5: color-mix(in srgb, var(--el-color-info) 50%, var(--ap-shade));
+  --el-color-info-light-7: color-mix(in srgb, var(--el-color-info) 30%, var(--ap-shade));
+  --el-color-info-light-8: color-mix(in srgb, var(--el-color-info) 20%, var(--ap-shade));
+  --el-color-info-light-9: color-mix(in srgb, var(--el-color-info) 10%, var(--ap-shade));
+}
